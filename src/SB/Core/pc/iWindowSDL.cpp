@@ -40,6 +40,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include "iConfig.h"
 #endif
 
 #include <stdio.h>
@@ -97,10 +98,10 @@ static void SetResourceIcons(HWND hwnd)
 
     HICON big =
         (HICON)LoadImageA(instance, MAKEINTRESOURCEA(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON),
-                          GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+                            GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR | LR_SHARED);
     HICON small_icon =
         (HICON)LoadImageA(instance, MAKEINTRESOURCEA(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
-                          GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+                            GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR | LR_SHARED);
 
     if (big != NULL)
     {
@@ -111,6 +112,41 @@ static void SetResourceIcons(HWND hwnd)
     {
         SendMessageA(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)small_icon);
     }
+}
+bool iWindowSetPngIcon(SDL_Window* window, const char* path)
+{
+    SDL_IOStream* file = SDL_IOFromFile(path, "rb");
+    if (file == NULL) return false;
+    const Sint64 length = SDL_GetIOSize(file);
+    if (length <= 0 || length > 16 * 1024 * 1024)
+    {
+        SDL_CloseIO(file);
+        return SDL_SetError("Choose a PNG smaller than 16 MB.");
+    }
+    size_t n = 0;
+    unsigned char* bytes = (unsigned char*)SDL_LoadFile_IO(file, &n, true);
+    if (bytes == NULL) return false;
+    LodePNGState state;
+    lodepng_state_init(&state);
+    unsigned w = 0, h = 0;
+    unsigned error = lodepng_inspect(&w, &h, &state, bytes, n);
+    lodepng_state_cleanup(&state);
+    unsigned char* pixels = NULL;
+    if (!error && w && h && w <= 4096 && h <= 4096)
+    {
+        error = lodepng_decode32(&pixels, &w, &h, bytes, n);
+    }
+    SDL_free(bytes);
+    if (error || pixels == NULL)
+    {
+        free(pixels);
+        return SDL_SetError("Choose a valid PNG up to 4096 pixels on each side.");
+    }
+    SDL_Surface* icon = SDL_CreateSurfaceFrom((int)w, (int)h, SDL_PIXELFORMAT_RGBA32, pixels, (int)w * 4);
+    const bool ok = icon != NULL && SDL_SetWindowIcon(window, icon);
+    SDL_DestroySurface(icon);
+    free(pixels);
+    return ok;
 }
 #endif
 
@@ -126,6 +162,13 @@ void iWindowSetIcon(SDL_Window* window)
         return;
     }
 
+#ifdef _WIN32
+    const char* path = iConfigGetString("gui.window_icon", "");
+    if (path[0] && iWindowSetPngIcon(window, path))
+    {
+        return;
+    }
+#endif
     // Decoded once; SDL_SetWindowIcon takes a copy for each window.
     static unsigned char* sPixels;
     static unsigned sW;

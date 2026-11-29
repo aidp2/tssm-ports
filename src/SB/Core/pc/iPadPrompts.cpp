@@ -19,6 +19,16 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef __3DS__
+namespace rw
+{
+    namespace c3d
+    {
+        void keepTexturesWhole(int on); // 3ds/c3d/rwc3d.h
+    }
+} // namespace rw
+#endif
+
 // ---------------------------------------------------------------------------
 // 1. The move layout
 
@@ -343,6 +353,7 @@ namespace
         STYLE_KEY,      // a keycap
         STYLE_ROUND,    // a round button with a letter
         STYLE_PILL,     // a shoulder or a small button: text on a rounded bar
+        STYLE_3DS_TRIGGER,
         STYLE_PS_CROSS, // the PlayStation's four shapes
         STYLE_PS_CIRCLE,
         STYLE_PS_SQUARE,
@@ -590,6 +601,13 @@ namespace
             c.text(gl.label, len <= 2 ? 2 : 1, 255, 255, 255);
             break;
 
+        case STYLE_3DS_TRIGGER:
+            // Match the 29-pixel face buttons while keeping the shoulder silhouette.
+            c.roundRect(1.5f, 1.5f, 30.5f, 30.5f, 8.0f, 20, 20, 20, 255);
+            c.roundRect(3.0f, 3.0f, 29.0f, 29.0f, 7.0f, gl.r, gl.g, gl.b, 255);
+            c.text(gl.label, scale, 255, 255, 255);
+            break;
+
         case STYLE_STICK:
             c.circle(16.0f, 16.0f, 14.5f, 20, 20, 20, 255);
             c.circle(16.0f, 16.0f, 13.0f, gl.r, gl.g, gl.b, 255);
@@ -692,6 +710,10 @@ namespace
 
         bool face = input == PADIN_A || input == PADIN_B || input == PADIN_X || input == PADIN_Y;
         g.style = face ? STYLE_ROUND : STYLE_PILL;
+        if ((input == PADIN_LT || input == PADIN_RT) && iHostStrCaseCmp(set, "3ds") == 0)
+        {
+            g.style = STYLE_3DS_TRIGGER;
+        }
         Colour(g, 70, 70, 75);
 
         if (iHostStrCaseCmp(set, "playstation") == 0)
@@ -881,11 +903,19 @@ namespace
 
         RwRaster* raster =
             RwRasterCreate(kSize, kSize, 32, rwRASTERTYPETEXTURE | rwRASTERFORMAT8888);
+#ifdef __3DS__
+        // The 3DS halves what it reads but font atlases; a button drawn here
+        // sits in a line of text and is kept whole like one.
+        rw::c3d::keepTexturesWhole(1);
+#endif
         if (raster != NULL && RwRasterSetFromImage(raster, image) == NULL)
         {
             RwRasterDestroy(raster);
             raster = NULL;
         }
+#ifdef __3DS__
+        rw::c3d::keepTexturesWhole(0);
+#endif
         RwImageDestroy(image);
 
         if (raster == NULL)
@@ -1192,6 +1222,34 @@ static void Restore(Applied& a)
     a.swapped = false;
 }
 
+// The GameCube font draws its L and R pictures in a 4:3 box, for its wide
+// shoulder art (button_picture_05 is R, _07 is L; the Xbox's are square). A
+// square button drawn over them gets a square box of the same height.
+static void ApplyShoulderBox(S32 slot, bool square)
+{
+    static const char kWide[] = "dst=0,-.8,1.6,1.2;off=1.6,0";
+    static const char kSquare[] = "dst=0,-.8,1.2,1.2;off=1.2,0";
+
+    const char* name = NULL;
+    if (iHostStrCaseCmp(kSlots[slot].texture, "pad_button_R1") == 0)
+    {
+        name = "button_picture_05";
+    }
+    else if (iHostStrCaseCmp(kSlots[slot].texture, "pad_button_L1") == 0)
+    {
+        name = "button_picture_07";
+    }
+    U32 size = 0;
+    void* asset = name != NULL ? xSTFindAsset(xStrHash(name), &size) : NULL;
+    if (asset == NULL || size <= sizeof(U32))
+    {
+        return;
+    }
+    square = square && sGameCubeFont;
+    iPadPromptsPatchWords((U32*)asset, (char*)asset + sizeof(U32), size - (U32)sizeof(U32),
+                          square ? kWide : kSquare, square ? kSquare : kWide);
+}
+
 static void ApplyGlyphs(const char* set)
 {
     // Whose pictures they are, asked again whenever a new copy of them comes
@@ -1241,6 +1299,7 @@ static void ApplyGlyphs(const char* set)
         Glyph g;
         S32 retailInput;
         RwRaster* want = a.retail;
+        bool square = false;
 
         if (set != NULL && Decide(set, i, g, &retailInput))
         {
@@ -1254,9 +1313,12 @@ static void ApplyGlyphs(const char* set)
                 if (drawn != NULL)
                 {
                     want = drawn;
+                    square = g.style != STYLE_PILL;
                 }
             }
         }
+
+        ApplyShoulderBox(i, square);
 
         if (want == a.retail)
         {

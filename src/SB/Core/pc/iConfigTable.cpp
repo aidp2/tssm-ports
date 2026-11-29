@@ -76,6 +76,9 @@ const iConfigSetting kConfigSettings[] = {
     { "game", "intro_movies", "on",
       "Play the logo movies at startup.", ICONFIG_BOOL, NULL,
       kNone, kNone },
+    { "game", "skip_startup", "off",
+      "Skip the copyright screen and logo movies when the game starts.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "game", "save_folder", "",
       "Folder for saves. Empty: the per-user data folder. TSSM_SAVE_DIR overrides\n"
       "; this.",
@@ -160,6 +163,10 @@ const iConfigSetting kConfigSettings[] = {
       "; a screen taller than 4:3), for a TV that cuts the edges of the picture\n"
       "; off. 0 to 25.",
       ICONFIG_FLOAT, NULL, 0.0f, 25.0f },
+    { "video", "ui_edges_paused", "off",
+      "With the HUD at the screen's edges: on keeps it there while the game is\n"
+      "; paused. Off: it moves in around the pause screen, as the original draws it.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
 #ifdef __3DS__
     { "video", "framerate", "30",
 #else
@@ -434,6 +441,11 @@ const iConfigSetting kConfigSettings[] = {
       NULL, 0.0f, 100.0f },
     { "audio", "movie_volume", "100", "Movie and cutscene volume, 0 to 100.", ICONFIG_INT, NULL,
       0.0f, 100.0f },
+#ifdef _WIN32
+    { "gui", "window_icon", "",
+      "PNG picture for the launcher, game window and taskbar. Empty uses the built-in icon.",
+      ICONFIG_STRING, NULL, kNone, kNone },
+#endif
     { "gui", "launcher", "auto",
 #if defined(__3DS__)
       "Not used on the 3DS: the game's files are always in /3ds/tssm/files.",

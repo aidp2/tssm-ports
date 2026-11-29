@@ -1244,6 +1244,23 @@ static void TestManager()
     CHECK(iModCount() == 4 && iModFind("AModD") == 2 && iModFind("ModC") == 3,
           "new mods: D at %d, C at %d", (int)iModFind("AModD"), (int)iModFind("ModC"));
 
+    iModDisableAll();
+    CHECK(iModSaveList(), "save all mods disabled");
+    iModRescan();
+    CHECK(iModCount() == 4 && iModFind("ModB") == 0 &&
+              !iModGet(0)->enabled && !iModGet(1)->enabled &&
+              !iModGet(2)->enabled && !iModGet(3)->enabled &&
+              iModFindTexture("ui_loading_bkg") == NULL,
+          "all mods stay disabled and in order after a rescan");
+
+    CHECK(iModSetEnabled(iModFind("ModC"), 1) && iModSaveList(), "save mod C enabled");
+    WriteText(mods + "/ModC/mod.json", "{\"MergeFiles\":\"MN/MNUC.HIP\"}");
+    iModRescan();
+    S32 partial = iModFind("ModC");
+    CHECK(partial >= 0 && iModGet(partial)->needsPreparation && !iModGet(partial)->enabled &&
+              !iModSetEnabled(partial, 1), "partial packages stay off even with a saved on switch");
+    remove((mods + "/ModC/mod.json").c_str());
+
     // The global switch.
     Setenv("TSSM_MODS", "0");
     iModInit();

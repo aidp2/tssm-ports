@@ -27,8 +27,8 @@ on the screen.
    is named *The SpongeBob SquarePants Movie Video Game*, and can take its HOME Menu icon
    and animated banner from your game files (*An icon from your own game files*, *An
    animated HOME Menu banner from your own game files*).
-3. Your own copy of the game's **Xbox** files (the same files the PC, Android and Switch
-   builds use).
+3. Your own copy of the game's **Xbox** or **GameCube** files (the same files the PC,
+   Android and Switch builds use).
 4. For sound, the console's DSP firmware dump, `sdmc:/3ds/dspfirm.cdc`. Make it once:
    open the Rosalina menu (L + Down + SELECT), Miscellaneous options, Dump DSP firmware.
    Without it the game runs silent and the log says so.
@@ -58,10 +58,15 @@ network loader), then on the PC run `3dslink -a <console IP> tssm.3dsx`.
 
 ### The game's files
 
-Put the SD card in a PC and copy the files of your Xbox game disc into the SD card's
-`3ds/tssm/files` folder (make the folder if it is not there), as they are at the top of
-the disc: `boot.HIP`, `font.HIP`, `plat.HIP`, the level folders (`B1`, `BB`, `JK`, `MN`,
-...) and `FMV`. Not the folder above them, and not a disc image. Copy all of them: a level
+Put the SD card in a PC and copy the files of your Xbox or GameCube game disc into the SD
+card's `3ds/tssm/files` folder (make the folder if it is not there): `boot.HIP`,
+`font.HIP`, `plat.HIP`, the level folders (`B1`, `BB`, `JK`, `MN`, ...) and `FMV`. Xbox: as
+they are at the top of the disc. GameCube (since 0.9.7): in Dolphin, right-click the game,
+choose *Extract Entire Disc*, and copy what is in the `files` folder it makes. Not the
+folder above them, and not a disc image. The About tab's *Release* row says which disc's
+files the game found; below it, the tab lists what differs with each disc's files (longer
+loads with the GameCube files, which are converted as each level loads; the title screen).
+PlayStation 2 files are not read on the 3DS. Copy all of them: a level
 whose `.HIP` or `.HOP` is missing stops the game when it is entered, with the file's name
 on the bottom screen. A missing movie is skipped.
 
@@ -74,7 +79,7 @@ Everything the game writes goes into the same folder:
 
 | Path on the SD card | What |
 |---|---|
-| `/3ds/tssm/files/` | the game's Xbox files (you copy these) |
+| `/3ds/tssm/files/` | the game's Xbox or GameCube files (you copy these) |
 | `/3ds/tssm/tssm.3dsx` | the .3dsx, when you use it |
 | `/3ds/tssm/config.ini` | settings, written with the defaults on the first run |
 | `/3ds/tssm/saves/` | saves (`docs/SAVES.md`) |
@@ -153,6 +158,8 @@ takes no input from the buttons.
   The 3DS's renderer has no Xbox glow, light beams or Xbox water, so those stay `gamecube`
   whatever `config.ini` says. The Sonic Wave Guitar's swirl (0.9.5 on the other ports) is
   not on the 3DS either.
+- **HUD when paused** (since 0.9.7): *Stay at the edges* keeps the HUD at the screen's
+  edges while the game is paused (`[video] ui_edges_paused`, off by default).
 - **HUD position** (since 0.9.6): Settings, *HUD position*, *Screen edges* puts the HUD at
   the top screen's real edges (the health top left, the manliness meter top right, the
   chests bottom left, the tokens and the nitro bottom right); *4:3 area* is the original
@@ -208,7 +215,10 @@ Nothing goes online unless you ask. In the settings menu, Settings tab, at the b
     Homebrew Launcher.
 - **Check for updates when the game starts**: off unless you turn it on; then the game
   checks once at each start, and a line at the top of the menu says when a new version is
-  waiting.
+  waiting (since 0.9.7 the bottom screen also says *Update available* under the START +
+  SELECT line). Since 0.9.7 the check waits until the title screen is up (60 steady
+  frames): from 0.9.4 to 0.9.6 it ran during the start-up loads, where it could fail with
+  "The connection to the update server broke off".
 
 **Coming from 0.9.2 on a console:** 0.9.2's updater cannot reach GitHub on a real 3DS (it
 always says "Could not connect to the update server": it misread the console's answer to
@@ -456,8 +466,8 @@ At run time only where closing goes differs: libctru's exit returns an installed
 the HOME Menu and a .3dsx to the Homebrew Launcher. The log's start says which it is, and
 the settings menu's Quit names that menu.
 
-The title version follows `TSSM_3DS_VERSION`: 0.9.6 is the TMD's and the ticket's 0.9.6
-(`0 << 10 | 9 << 4 | 6`, 150; 0.9.5 was 149), which the system compares when one build is
+The title version follows `TSSM_3DS_VERSION`: 0.9.7 is the TMD's and the ticket's 0.9.7
+(`0 << 10 | 9 << 4 | 7`, 151; 0.9.6 was 150), which the system compares when one build is
 installed over another. makerom v0.19.0 loses the minor number, so CMake gives makerom the
 major and the micro and `tools/3ds/cia_version.py` then writes the whole version into the
 TMD and the ticket (no hash covers the field). Without Python the version stays `major.0.micro` (a
@@ -469,7 +479,7 @@ The prebuilt `tssm.3dsx` and `tssm.cia` on this repository's Releases page, *TSS
 Dehydrated*, are this build with six settings: the name "TSSM Dehydrated"
 (`TSSM_3DS_TITLE`: the SMDH's short and long title in the Homebrew Launcher and the HOME
 Menu, the About tab's heading and the game-files screen), the release's version
-(`TSSM_3DS_VERSION`, 0.9.6 for TSSM Dehydrated 0.9.6), author "aidp2", the updater
+(`TSSM_3DS_VERSION`, 0.9.7 for TSSM Dehydrated 0.9.7), author "aidp2", the updater
 (`TSSM_UPDATE`), the port's own icon for both files (`dist/3ds/cia_icon.png`) and the
 banner picture
 `dist/3ds/cia_banner_dehydrated.png` with the port's chime (`TSSM_3DS_BANNER` takes a
@@ -494,7 +504,7 @@ bannertool on the `PATH` and FFmpeg n9.0.2's source extracted into the work fold
     sh tools/3ds/build_ffmpeg.sh $R/FFmpeg-n9.0.2 $R/ffmpeg $R/prefix
     CFLAGS="$MAP" CXXFLAGS="$MAP" sh tools/3ds/build_port.sh $R/build $R/prefix \
       -DTSSM_PYTHON=/c/Python314/python.exe \
-      "-DTSSM_3DS_TITLE=TSSM Dehydrated" -DTSSM_3DS_VERSION=0.9.6 -DTSSM_3DS_AUTHOR=aidp2 \
+      "-DTSSM_3DS_TITLE=TSSM Dehydrated" -DTSSM_3DS_VERSION=0.9.7 -DTSSM_3DS_AUTHOR=aidp2 \
       -DTSSM_3DS_ICON=$S/dist/3ds/cia_icon.png \
       -DTSSM_3DS_BANNER=$S/dist/3ds/cia_banner_dehydrated.png \
       -DTSSM_UPDATE=ON
@@ -954,6 +964,13 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
 
 ## Known gaps
 
+- **0.9.7** adds the GameCube files (with Mindy's shell drawn right and the converted
+  level packages dropped when a level is left), the start-up update check's fix, the
+  *Startup* options (skip the copyright screen and logo movies), *HUD when paused*, the
+  *Update available* line, the Mods tab's *Disable all*, a square, sharp ZL/ZR prompt and
+  a quit that no longer opens the port's threads to log them. It is checked in Azahar,
+  and a test copy (without the About tab's file notes) was played on a New 3DS before
+  release. The quit's change has had no console test of its own.
 - **0.9.6** is 0.9.5 with the *HUD position* row in the settings menu. It is checked in
   Azahar.
 - **0.9.5 has not been played on a console yet.** It brings the Windows 0.9.5 work that
@@ -978,13 +995,15 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
   been looked at on the 3DS.
 - **The frame-rate cap is the 3DS's own.** With the cap at 60 (Settings), the levels the
   GameCube holds at 30 fps are not held there, as in 0.9.2.
-- **GameCube disc files** start and play in Azahar, as on the PC, but take about 13 MB
-  more memory in the first level, and the game's font is drawn too widely spaced with
-  them. No console has run them, so the settings menu and the game-files screen still ask
-  for the Xbox files. The spacing comes from the game measuring each letter by reading the
-  font's texture back (`xFont.cpp`): the 3DS keeps a copy to read back only of a paletted
-  texture, and librw's GameCube reader turns the disc's paletted fonts into 32-bit pixels
-  before the 3DS sees them.
+- **GameCube disc files** (offered since 0.9.7). Each package is converted as it is
+  opened, so loads take longer than with the Xbox files, and a level takes more memory
+  (BB02 about 60 MB of the 84 MB heap, 46 MB with the Xbox files). The converted level
+  packages are dropped when a level is left; the start-up, menu and player packages are
+  kept, so they are not converted again. Until 0.9.7 the font was drawn too widely spaced
+  with them: the game measures each letter by reading the font's texture back
+  (`xFont.cpp`), and librw's GameCube reader turns the disc's paletted fonts into 32-bit
+  pixels, which the 3DS halves. Now the three font atlases are kept whole with a copy to
+  read back (`iAssetHooks.cpp`, `rw::c3d::keepTexturesWhole`).
 - **Played on a console mostly in scripted runs.** On a New 3DS XL the console probes
   14-16 (*Developer tools*) have played BB01, BB02, GG02, TR01 and JK01, the opening
   fly-through, the title screen and the pause menu with every effect on: 27 to 30 fps in 2D

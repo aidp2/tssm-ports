@@ -21,6 +21,10 @@
 
 #include <stdio.h>
 
+#ifdef __3DS__
+#include <SDL3/SDL.h>
+#endif
+
 #if !defined(TSSM_UPDATE_REPO) || !defined(TSSM_UPDATE_VERSION)
 #error "CMakeLists.txt sets TSSM_UPDATE_REPO and TSSM_UPDATE_VERSION for this file"
 #endif
@@ -32,6 +36,15 @@ namespace
     bool sStarted;
     // iUpdateCreatePlatform had nothing: this copy cannot update itself.
     bool sNoPlatform;
+
+#ifdef __3DS__
+    // The check at start-up, waiting for kSteadyFramesBeforeCheck of the
+    // game's frames in a row (UpdatesFrame): 2 s at 30 fps.
+    const int kSteadyFramesBeforeCheck = 60;
+    bool sCheckDue;
+    int sSteadyFrames;
+    Uint64 sLastFrameMs;
+#endif
 
     // Fewer than 32 lines' heights across: the 3DS's bottom screen.
     bool Narrow()
@@ -146,10 +159,67 @@ void iGui::UpdatesStartup()
     {
         return;
     }
+#ifdef __3DS__
+    // The updater's thread has the lowest priority, so while the game's
+    // start-up loads keep the CPU busy the TLS handshake crawls (about 6 s in
+    // Azahar) and GitHub closes the connection before the request. The check
+    // waits for the game to show its own frames (UpdatesFrame).
+    sCheckDue = true;
+    printf("tssm: update: the check at start-up waits for the game's first frames "
+           "(update.check_at_start = on)\n");
+    fflush(stdout);
+#else
     printf("tssm: update: checking at start-up (update.check_at_start = on)\n");
     fflush(stdout);
     iUpdateCheck();
+#endif
 }
+
+#ifdef __3DS__
+void iGui::UpdatesFrame()
+{
+    if (!sCheckDue)
+    {
+        return;
+    }
+    // The player checked from the menu first: that was the check.
+    iUpdateStatus st;
+    iUpdateGetStatus(&st);
+    if (st.state != IUPDATE_IDLE)
+    {
+        sCheckDue = false;
+        return;
+    }
+    // The game's frames at their pace, one after another (a frame that comes
+    // late follows a load).
+    const Uint64 now = SDL_GetTicks();
+    sSteadyFrames = now - sLastFrameMs < 200 ? sSteadyFrames + 1 : 0;
+    sLastFrameMs = now;
+    if (sSteadyFrames < kSteadyFramesBeforeCheck)
+    {
+        return;
+    }
+    sCheckDue = false;
+    printf("tssm: update: checking at start-up (update.check_at_start = on), after %d steady "
+           "frames\n",
+           kSteadyFramesBeforeCheck);
+    fflush(stdout);
+    iUpdateCheck();
+}
+#endif
+
+#ifdef __3DS__
+bool iGui::UpdateWaiting()
+{
+    if (!iUpdateReady())
+    {
+        return false;
+    }
+    iUpdateStatus st;
+    iUpdateGetStatus(&st);
+    return st.state == IUPDATE_AVAILABLE;
+}
+#endif
 
 void iGui::UpdatesNotice()
 {

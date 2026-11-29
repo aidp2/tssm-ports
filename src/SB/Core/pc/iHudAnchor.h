@@ -41,7 +41,8 @@
 //     prompts, subtitles, the guitar's sights (they sit on what they aim at);
 //   - the HUD itself while the game is paused: the pause screen is drawn around
 //     it (the chest and the token either side of the chest count's box). It
-//     glides between the two places in a fifth of a second.
+//     glides between the two places in a fifth of a second. With [video]
+//     ui_edges_paused = on it stays at the edges.
 //
 // Nothing here is game state: it changes where a widget is drawn and nothing
 // the game reads, so each player of a co-op session keeps their own setting.

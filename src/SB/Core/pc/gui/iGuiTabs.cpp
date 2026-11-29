@@ -103,6 +103,7 @@ namespace
     // before the game runs, if anything does.
     const iGui::Tab kTabs[] = {
         { "settings", "Settings", iGui::DrawSettings, NULL },
+        { "enhancements", "Enhancements", iGui::DrawEnhancements, NULL },
         { "controls", "Controls", ControlsTab, NULL },
         { "saves", "Saves", SavesTab, SavesNotBeforeGame },
         { "mods", "Mods", ModsTab, NULL },
@@ -138,6 +139,30 @@ S32 iGui::TabFind(const char* name, size_t length)
     }
     return -1;
 }
+
+#ifdef __3DS__
+namespace
+{
+    // Whose files the game reads, from boot.HIP once (each read is a trip to
+    // the SD card).
+    const char* AssetRelease()
+    {
+        static const char* sRelease;
+        if (sRelease == NULL)
+        {
+            const char* id = iFileAssetPlatform(NULL);
+            if (id == NULL)
+            {
+                return "unknown";
+            }
+            sRelease = strcmp(id, "GC") == 0                          ? "GameCube" :
+                       strcmp(id, "BX") == 0 || strcmp(id, "XB") == 0 ? "Xbox" :
+                                                                         id;
+        }
+        return sRelease;
+    }
+} // namespace
+#endif
 
 void iGui::DrawAbout()
 {
@@ -203,6 +228,9 @@ void iGui::DrawAbout()
 #endif
             { "Game files",
               iFileAssetRoot()[0] != '\0' ? ShownPath(iFileAssetRoot()) : "(working folder)" },
+#ifdef __3DS__
+            { "Release", AssetRelease() },
+#endif
             { "Settings file", iConfigPath() != NULL ? ShownPath(iConfigPath()) : "(none)" },
         };
 
@@ -231,15 +259,28 @@ void iGui::DrawAbout()
     }
 
     ImGui::Spacing();
-#ifdef __3DS__
-    // The 3DS asks for the Xbox files (docs/3DS.md, GameCube files).
-    ImGui::TextWrapped("This port contains no game data. It reads the files of your own copy of "
-                       "the Xbox release. The SpongeBob SquarePants Movie and its characters "
-                       "belong to their owners; this project is not affiliated with them.");
-#else
     ImGui::TextWrapped("This port contains no game data. It reads the files of your own copy of "
                        "the Xbox or GameCube release. The SpongeBob SquarePants Movie and its characters "
                        "belong to their owners; this project is not affiliated with them.");
+
+#ifdef __3DS__
+    // What differs with each disc's files (docs/3DS.md, GameCube files).
+    ImGui::SeparatorText("Xbox or GameCube files");
+    static const char* const kFileNotes[] = {
+        "Both play the same game. The Release row above says which files were found.",
+        "GameCube files are converted as each level loads, so loading takes longer and "
+        "uses more memory than with Xbox files.",
+        "With GameCube files the title screen keeps the GameCube disc's own wording and "
+        "background.",
+        "Water, glow and the other effects look the same with both: the 3DS draws "
+        "them the GameCube way for both.",
+        "PlayStation 2 files do not work on the 3DS.",
+    };
+    for (size_t i = 0; i < sizeof(kFileNotes) / sizeof(kFileNotes[0]); i++)
+    {
+        ImGui::Bullet();
+        ImGui::TextWrapped("%s", kFileNotes[i]);
+    }
 #endif
 
     ImGui::SeparatorText("Licenses");

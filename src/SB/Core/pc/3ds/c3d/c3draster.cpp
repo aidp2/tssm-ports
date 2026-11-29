@@ -176,6 +176,7 @@ namespace rw
             {
                 int32 total = w * h;
                 int32 between = 0;
+                int32 kept = 0;
                 bool any = false;
                 for (int32 i = 0; i < total; i++)
                 {
@@ -188,10 +189,22 @@ namespace rw
                     {
                         between++;
                     }
+                    if (a >= ALPHACUTOUTREF)
+                    {
+                        kept++;
+                    }
                 }
                 if (!any)
                 {
                     return ALPHAOPAQUE;
+                }
+                // A picture of which nothing would be left if it were cut at
+                // the cut-out reference is not a cut-out: its alpha (the
+                // GameCube files' mindy_talk, Mindy's shell, all below 40) is
+                // left to the game's own test and blend, as graded alpha is.
+                if (kept == 0)
+                {
+                    return ALPHAGRADED;
                 }
                 return between * 100 < total * ALPHAKEYEDPERCENT ? ALPHAKEYED : ALPHAGRADED;
             }
@@ -919,8 +932,18 @@ namespace rw
             return 1;
         }
 
+        // keepTexturesWhole: the textures being read now are font atlases
+        // that arrive in 32 bits (the GameCube files').
+        static bool sKeepWhole;
+
+        void keepTexturesWhole(int on)
+        {
+            sKeepWhole = on != 0;
+        }
+
         // An Image into a raster, by the policy above: half size and mips
-        // unless the image is paletted (a font atlas, kept whole).
+        // unless the image is paletted or keepTexturesWhole is on (a font
+        // atlas, kept whole).
         bool32 rasterFromImage(Raster* raster, Image* image)
         {
             if ((raster->type & 0xF) != Raster::TEXTURE)
@@ -928,7 +951,7 @@ namespace rw
                 return 0;
             }
             C3dRaster* natras = GETC3DRASTEREXT(raster);
-            const bool font = image->depth <= 8;
+            const bool font = image->depth <= 8 || sKeepWhole;
 
             Image* copy = Image::create(image->width, image->height, image->depth);
             copy->allocate();

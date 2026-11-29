@@ -10,6 +10,8 @@
 #include "iModAudio.h"
 #include "iModIni.h"
 #include "iModPackage.h"
+#undef null
+#include "../../../../third_party/picojson/picojson.h"
 
 #include <ctype.h>
 #include <stdarg.h>
@@ -429,6 +431,38 @@ namespace
         Copy(m->info.name, sizeof(m->info.name), folder);
         m->info.enabled = 1;
 
+        // Heavy Mod Manager packages can contain only the assets to add to a
+        // disc package. Loading those files on their own loses the other assets.
+        const std::string manifestPath = dir + "/mod.json";
+        iHostFileInfo manifestInfo;
+        if (iHostStat(manifestPath.c_str(), &manifestInfo) && manifestInfo.is_file)
+        {
+            std::vector<U8> bytes;
+            picojson::value manifest;
+            if (manifestInfo.size > 1024 * 1024 || !ReadWhole(manifestPath, &bytes) ||
+                !picojson::parse(manifest, std::string(bytes.begin(), bytes.end())).empty() ||
+                !manifest.is<picojson::object>())
+            {
+                Problem(*m, "Cannot read mod.json. Check the mod download.");
+                m->info.needsPreparation = 1;
+            }
+            else
+            {
+                const picojson::value& merge = manifest.get("MergeFiles");
+                if (!merge.is<picojson::null>() && (!merge.is<std::string>() ||
+                    merge.get<std::string>().find_first_not_of(" \r\n\t") != std::string::npos))
+                {
+                    Problem(*m, "This mod needs files from the disc merged first. See the Heavy Mod Manager section in docs/MODDING.md.");
+                    m->info.needsPreparation = 1;
+                }
+            }
+            if (m->info.needsPreparation)
+            {
+                m->info.enabled = 0;
+                return true;
+            }
+        }
+
         if (hasIni)
         {
             std::vector<U8> text;
@@ -486,6 +520,15 @@ namespace
 
     // --- the index ---------------------------------------------------------------------
 
+    void ClearGameCubeViews()
+    {
+        for (size_t i = 0; i < sGCViews.size(); i++)
+        {
+            iModPkgRelease(sGCViews[i].pkg);
+        }
+        sGCViews.clear();
+    }
+
     void ClearPackages()
     {
         for (std::map<std::string, iModPkg*>::iterator it = sPackages.begin();
@@ -494,11 +537,7 @@ namespace
             iModPkgRelease(it->second); // open files keep their own reference
         }
         sPackages.clear();
-        for (size_t i = 0; i < sGCViews.size(); i++)
-        {
-            iModPkgRelease(sGCViews[i].pkg);
-        }
-        sGCViews.clear();
+        ClearGameCubeViews();
     }
 
     void BuildIndex()
@@ -1061,6 +1100,35 @@ namespace
 
 // --- life cycle --------------------------------------------------------------------------
 
+#ifdef __3DS__
+void iModSceneExit()
+{
+    // Streams reopen the converted packages while the scene plays, so they are
+    // cached. A level's own packages are dropped before the next one loads: kept,
+    // they filled the heap after a few levels. The ones every level load opens stay:
+    // the load would convert them again, for seconds, and cache them anyway. Any
+    // open file still owns its reference.
+    static const char* const kShared[] = { "boot",    "boot_us", "mnuc", "mnuc_us",
+                                           "mnui",    "mnui_us", "plsx", "plpx" };
+    for (size_t i = sGCViews.size(); i > 0; i--)
+    {
+        // The key is the path, lower case, then "|size|time".
+        const std::string& key = sGCViews[i - 1].key;
+        const std::string name = Stem(Leaf(key.substr(0, key.find('|'))));
+        bool shared = false;
+        for (size_t k = 0; k < sizeof(kShared) / sizeof(kShared[0]); k++)
+        {
+            shared = shared || name == kShared[k];
+        }
+        if (!shared)
+        {
+            iModPkgRelease(sGCViews[i - 1].pkg);
+            sGCViews.erase(sGCViews.begin() + (i - 1));
+        }
+    }
+}
+#endif
+
 void iModInit()
 {
     bool first = !sInitialised;
@@ -1129,7 +1197,7 @@ S32 iModRescan()
                 if (!taken[f] && Lower(found[f].info.folder) == Lower(listed[l].first))
                 {
                     taken[f] = true;
-                    found[f].info.enabled = listed[l].second;
+                    found[f].info.enabled = !found[f].info.needsPreparation && listed[l].second;
                     sMods.push_back(found[f]);
                     break;
                 }
@@ -1241,11 +1309,26 @@ bool iModSetEnabled(S32 index, S32 enabled)
     {
         return false;
     }
+    if (enabled && sMods[index].info.needsPreparation)
+    {
+        return false;
+    }
     sMods[index].info.enabled = enabled ? 1 : 0;
     BuildIndex();
     sChangedAfterOpen = sChangedAfterOpen || sOpenedPackage;
     iModLogf("%s %s", sMods[index].info.name, enabled ? "enabled" : "disabled");
     return true;
+}
+
+void iModDisableAll()
+{
+    for (size_t i = 0; i < sMods.size(); ++i)
+    {
+        sMods[i].info.enabled = 0;
+    }
+    BuildIndex();
+    sChangedAfterOpen = sChangedAfterOpen || sOpenedPackage;
+    iModLogf("all listed mods disabled");
 }
 
 bool iModMove(S32 index, S32 newIndex)

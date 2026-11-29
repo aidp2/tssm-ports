@@ -21,8 +21,8 @@ screen.
 Two ways to play
 ----------------
 
-- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.6
-  for the New 3DS: `TSSM-Dehydrated-0.9.6-3DS.3dsx` and `TSSM-Dehydrated-0.9.6-3DS.cia`.
+- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.7
+  for the New 3DS: `TSSM-Dehydrated-0.9.7-3DS.3dsx` and `TSSM-Dehydrated-0.9.7-3DS.cia`.
   They are this branch, built under that neutral name with the port's own icon, banner and
   chime, and have no game data. Install them as `tssm.3dsx` and `tssm.cia` below (the
   .3dsx renamed to `tssm.3dsx`). From 0.9.4 on it can update itself when you ask:
@@ -61,8 +61,8 @@ You need your own copy of the game
 ----------------------------------
 
 This repository contains **no game data**, and neither does the program. It reads the
-files of the **Xbox** release of *The SpongeBob SquarePants Movie*, so you need your own
-copy of that disc and its files copied off it (about 1 GB). Never put those files in the
+files of the **Xbox** or **GameCube** release of *The SpongeBob SquarePants Movie*, so you
+need your own copy of one of those discs and its files copied off it (about 1 GB). Never put those files in the
 repository.
 
 Building
@@ -112,8 +112,9 @@ step and which versions were tested.
 Playing
 -------
 
-1. Copy your Xbox game files into `/3ds/tssm/files/` on the SD card: the files at the top
-   of the disc (`boot.HIP`, `font.HIP`, `plat.HIP`, `FMV/` and the level folders), not the
+1. Copy your Xbox or GameCube game files into `/3ds/tssm/files/` on the SD card: the files
+   at the top of the Xbox disc, or what is in the `files` folder Dolphin makes with *Extract
+   Entire Disc* (`boot.HIP`, `font.HIP`, `plat.HIP`, `FMV/` and the level folders), not the
    folder above them and not a disc image.
 2. Install one or both packages:
    - **.3dsx:** copy `tssm.3dsx` to `/3ds/tssm/tssm.3dsx` and start it from the Homebrew

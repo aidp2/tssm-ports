@@ -82,6 +82,11 @@ namespace rw
         // whose fourth byte is padding, not alpha.
         Raster* convertXboxRaster(Raster* xbox, int paddedRGB);
 
+        // While on, every texture made from an Image (the GameCube files')
+        // is kept as a font atlas is: full size, no mips, its texels kept for
+        // rasterToImage. iAssetHooks.cpp turns it on for the font atlases.
+        void keepTexturesWhole(int on);
+
         // The frame just presented, read back from the top screen's colour
         // buffer: `width` x `height` (400 x 240) RGBA bytes, top row first.
         // Only between a present and the next frame's first draw (the frame

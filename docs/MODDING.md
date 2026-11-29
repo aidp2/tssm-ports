@@ -21,6 +21,18 @@ replace the same thing, and every such clash is reported.
 The code is in `src/SB/Core/pc/iMod*.{h,cpp}`; `iMod.h` is the overview and holds the API the
 in-game mod manager (the overlay's Mods tab, `docs/GUI.md`) uses.
 
+## Heavy Mod Manager downloads
+
+A GameCube mod with a `MergeFiles` list in `mod.json` contains parts of disc packages. The Mods tab shows it as awaiting preparation. On Windows, extract the mod ZIP, then run the helper with your extracted GameCube disc files, an unpacked copy of [Heavy Mod Manager](https://github.com/igorseabra4/HeavyModManager/releases/tag/v2026.02.24) and its .NET 10 Desktop Runtime. Choose a new destination inside the port’s mods folder.
+
+```powershell
+.\tools\prepare_hmm_mod.ps1 -ModFolder 'C:\Mods\Sandwich Driving' -GameFiles 'C:\Games\TSSM GameCube\files' -ManagerFolder 'C:\Tools\HeavyModManager' -Destination 'C:\Mods\Sandwich Driving (prepared)'
+```
+
+The helper merges copies using Heavy Mod Manager, copies whole-file replacements, and puts the mod’s game settings in an INI overlay. Rescan the Mods tab, then start the game with the prepared folder enabled. The prepared Sandwich Driving mod works on Windows with GameCube or Xbox game files. Keep the prepared folder on your computer because it contains assets from your disc.
+
+Preparation supports file overrides, package merges and INI replacements. The port reads its usual disc for files a disc builder would remove. Mods needing console executable patches require separate porting work.
+
 ## Where mods go
 
     <game folder>/

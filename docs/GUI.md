@@ -11,7 +11,7 @@ There are two parts, and they never run at the same time:
 - **The launcher** is a window shown before the game's own window opens. It has every tab the
   overlay has, so every setting can be changed before the game starts, and the folder with the
   game's files is chosen there.
-- **The overlay** is drawn over the running game. It has Settings, Controls, Saves, Mods, Cheats
+- **The overlay** is drawn over the running game. It has Settings, Enhancements, Controls, Saves, Mods, Cheats
   and About tabs.
 
 The two show the same list of tabs (`gui/iGuiTabs.cpp`): a tab added later is in both.
@@ -85,10 +85,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
 ### The tabs
 
 - **Settings:**
-  - **Display:** renderer, window mode, aspect ratio, HUD position (in the 4:3 area as the
-    original, or at the screen edges, with a margin for a TV that cuts the picture's edges off;
-    on a screen taller than 4:3 always at the top and bottom edges: `docs/WIDESCREEN.md`), render
-    size, anti-aliasing, vsync, frame-rate cap, field of view, glow
+  - **Display:** renderer, window mode, aspect ratio, render size, anti-aliasing, vsync, frame-rate cap, field of view, glow
     and screen warp. Three of the settings say what they cost, in a line
     under the control:
     - **Frame rate cap** above 60 (a number, or "Display rate" on a 90, 120 or 144 Hz screen) says
@@ -114,6 +111,39 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Anti-aliasing** says when the GPU gave fewer samples than asked (most phones give 4x for
       8x), and that it costs GPU time in every frame otherwise.
     - **Render size** says that a bigger picture costs more GPU time in every frame.
+  - **Audio:** master, music, effects and movie volumes, all live. Music is the game's music,
+    Sound effects its effects and speech, Movies the movies and the cutscenes, whose tracks are one
+    mix of speech, music and effects. Master scales all of them. The game's own music and effects
+    volumes, in its options menu, stay separate from these and apply on top; its effects volume
+    covers the movies and cutscenes as well, as on the console.
+  - **Game:** the save folder and the **save screen text**: what the save, load and
+    New Game screens ask you not to do while the game saves (`[game] save_text`). It applies at
+    once, to a screen already showing too.
+
+    | Choice | Says |
+    |---|---|
+    | Automatic (the default) | this platform's own words: PC "Please don't close the game." (Android, Switch and 3DS builds have their own) |
+    | Xbox (original) | the Xbox disc's line, "Please don't turn off your Xbox console." |
+    | GameCube (original) | the GameCube disc's line, "Do not touch the Memory Card or the POWER Button" |
+    | PlayStation 2 | the US PS2 disc's line, "Do not remove memory card (8MB) (for PlayStationÂ®2) in MEMORY CARD slot 1, or the DUALSHOCKÂ®2 analog controller, or reset/switch off the console." |
+    | Any console | "Please don't turn off the power or quit the game." |
+    | PC, Android, Switch, 3DS | that platform's words, on any build: "Please don't close the game.", "Please don't close the app.", "Please don't close the game or turn off the console.", "Please don't turn off the power or close the game." |
+
+    Xbox and GameCube are the discs' own words. With the Xbox disc's files, Xbox leaves every line
+    exactly as the disc has it; with the GameCube disc's files, GameCube does. The other disc's
+    choice puts its words into the same lines. Only these lines change, and only their warning: the
+    rest of each line ("Saving Game.....", "Would you like to create a game save...") stays the
+    disc's, and no other text in the game is touched. The PS2 wording is the US PS2 disc's own
+    line, with the controller's name written in where the PS2 program fills it in itself; the
+    slot reads "slot A" with the GameCube disc's files (`src/SB/Core/pc/iSaveTextTable.cpp` keeps
+    it in one place).
+  - **Game files:** the folder, with a folder picker and a check of what is in it.
+  - **This window:** overlay size, the key that opens it, the controller shortcut, when the launcher
+    shows, and where `config.ini` is.
+- **Enhancements** in the launcher and in-game settings contains these options.
+  - **Window and taskbar icon** on Windows lets you choose a PNG or restore the built-in picture.
+  - **Startup** can skip the copyright screen and logo movies, or the logo movies alone. Both boxes are clear by default. Story movies play as usual.
+  - **HUD** sets its position and edge margin, and whether a HUD at the screen's edges stays there while the game is paused (off by default).
   - **Xbox extras:** the features of the Xbox release that the GameCube release cut, each a choice
     between the two (`[extras]`; `docs/EXTRAS.md`). **All Xbox** and **All GameCube** set every
     one. **Glow** (the Xbox's wide glow, stronger in some levels, or the GameCube's)
@@ -133,35 +163,6 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     when its value is neither xbox nor gamecube (the default is used). The Android and Switch
     versions do not have these rows yet; they come with a later update. The 3DS shows none of
     them either (its defaults are the GameCube versions until each is timed on the console).
-  - **Audio:** master, music, effects and movie volumes, all live. Music is the game's music,
-    Sound effects its effects and speech, Movies the movies and the cutscenes, whose tracks are one
-    mix of speech, music and effects. Master scales all of them. The game's own music and effects
-    volumes, in its options menu, stay separate from these and apply on top; its effects volume
-    covers the movies and cutscenes as well, as on the console.
-  - **Game:** intro movies, the save folder, and the **save screen text**: what the save, load and
-    New Game screens ask you not to do while the game saves (`[game] save_text`). It applies at
-    once, to a screen already showing too.
-
-    | Choice | Says |
-    |---|---|
-    | Automatic (the default) | this platform's own words: PC "Please don't close the game." (Android, Switch and 3DS builds have their own) |
-    | Xbox (original) | the Xbox disc's line, "Please don't turn off your Xbox console." |
-    | GameCube (original) | the GameCube disc's line, "Do not touch the Memory Card or the POWER Button" |
-    | PlayStation 2 | the US PS2 disc's line, "Do not remove memory card (8MB) (for PlayStation®2) in MEMORY CARD slot 1, or the DUALSHOCK®2 analog controller, or reset/switch off the console." |
-    | Any console | "Please don't turn off the power or quit the game." |
-    | PC, Android, Switch, 3DS | that platform's words, on any build: "Please don't close the game.", "Please don't close the app.", "Please don't close the game or turn off the console.", "Please don't turn off the power or close the game." |
-
-    Xbox and GameCube are the discs' own words. With the Xbox disc's files, Xbox leaves every line
-    exactly as the disc has it; with the GameCube disc's files, GameCube does. The other disc's
-    choice puts its words into the same lines. Only these lines change, and only their warning: the
-    rest of each line ("Saving Game.....", "Would you like to create a game save...") stays the
-    disc's, and no other text in the game is touched. The PS2 wording is the US PS2 disc's own
-    line, with the controller's name written in where the PS2 program fills it in itself; the
-    slot reads "slot A" with the GameCube disc's files (`src/SB/Core/pc/iSaveTextTable.cpp` keeps
-    it in one place).
-  - **Game files:** the folder, with a folder picker and a check of what is in it.
-  - **This window:** overlay size, the key that opens it, the controller shortcut, when the launcher
-    shows, and where `config.ini` is.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
@@ -202,12 +203,13 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     GCI folder** a new `gci-YYYYMMDD-HHMMSS/` folder. Nothing is written over: a second export of
     the same name gets `-2`, `-3`. The status line says where each file went, and the tab says where
     the two folders are.
-- **Mods:** the mods folder, with **Open**, **Rescan** and the **Use mods** switch, then the mods in
+- **Mods:** the mods folder, with **Open**, **Rescan**, **Disable all** and the **Use mods** switch, then the mods in
   load order: each switched on or off, moved with the arrows or by dragging its name, with what it
   replaces and how many conflicts it has; a click shows its description and counts. Then the
   conflicts (what, which mod is used, over which) and the mod log, with a filter, **Copy** and
   **Open mods.log**. Every change is written to `mods/mods.ini` at once. The single mod folder of
   `[assets] mod` is kept at the bottom. `docs/MODDING.md` is the modder's guide.
+  **Disable all** clears each listed mod's checkbox and saves the order. Players can then turn individual mods back on. `docs/MODDING.md` is the modder's guide.
 - **Cheats:** the game's own cheats and the port's (`docs/CHEATS.md`).
   - **The game's own cheats:** the original's nine button codes, each with its code, what it does and
     how long it lasts, as a switch or an **Enter** button (pressed twice for a code that cannot be
@@ -260,8 +262,7 @@ that ask do not know which one answered.
 The launcher shows on its own when the game's files are not where `config.ini` says. On a first run,
 that turns the "files not found" error into a folder picker.
 
-It has every tab of the overlay: **Settings** (every section: Game files first, then Display, Xbox
-extras, Audio, Game and This window), **Controls**, **Saves**, **Mods**, **Cheats** and **About**.
+The launcher has **Settings**, **Enhancements**, **Controls**, **Saves**, **Mods**, **Cheats** and **About**. Game files appear first in Settings.
 Everything there works before the game starts (in the Cheats tab: the port's cheats; the game's own
 are listed greyed until a level is running):
 
@@ -304,7 +305,8 @@ saves then, so they are changed there.
 | `[gui] pad_combo` | `on` | whether Back+Start opens the overlay |
 | `[gui] scale` | `auto` | the overlay's size: `auto`, or a factor from 0.5 to 4 |
 | `[gui] file_picker` | `auto` | `auto`, `system` or `builtin`: which file and folder picker Import, Export and Browse use; see "The built-in file browser" |
-| `[video] ui`, `ui_margin` | `pillarbox`, `0` | where the HUD goes on a screen wider than 4:3 (on a taller one it is always at the top and bottom edges), from the Settings tab's Display section: `pillarbox` (the 4:3 area, as the original) or `native` (the screen's edges), and the margin in percent (`docs/WIDESCREEN.md`) |
+| `[video] ui`, `ui_margin` | `pillarbox`, `0` | HUD placement in the Enhancements tab. On wide screens choose the original 4:3 area (`pillarbox`) or the edges (`native`), and set a margin in percent. On taller screens the HUD stays at the top and bottom edges (`docs/WIDESCREEN.md`). |
+| `[video] ui_edges_paused` | `off` | **HUD when paused** in the Enhancements tab: `on` keeps a HUD at the screen's edges there while the game is paused. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 

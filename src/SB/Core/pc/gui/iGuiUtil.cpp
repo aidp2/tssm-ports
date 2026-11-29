@@ -591,6 +591,12 @@ void iGui::RestartTag(const char* key)
         return;
     }
     ImGui::SameLine();
+    // On the next line when there is no room beside the control: squeezed into
+    // what is left, the word wraps a letter to a line.
+    if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize("restart").x)
+    {
+        ImGui::NewLine();
+    }
     ImGui::TextColored(ImVec4(0.98f, 0.82f, 0.31f, 1.0f), "restart");
     if (ImGui::BeginItemTooltip())
     {

@@ -112,6 +112,8 @@ namespace
     // The game started without the DSP firmware (i3DSNoSoundText): the
     // bottom screen says so above the line, and stays until a tap.
     bool sNoSoundNote;
+    // A newer version waits: "Update available" under the line.
+    bool sUpdateWaiting;
     int sResumes;
     S32 sHintAge;
     // The black is drawn this many times, kBlackEvery frames apart, then no
@@ -375,6 +377,12 @@ namespace
                                            (io.DisplaySize.y - size.y) * 0.5f));
                 ImGui::TextDisabled("%s", text);
             }
+            if (sUpdateWaiting)
+            {
+                const char* const news = "Update available";
+                ImGui::SetCursorPosX((io.DisplaySize.x - ImGui::CalcTextSize(news).x) * 0.5f);
+                ImGui::TextColored(ImVec4(0.47f, 0.86f, 0.55f, 1.0f), "%s", news);
+            }
         }
         ImGui::End();
     }
@@ -469,6 +477,28 @@ namespace
                 }
             }
         }
+
+#ifdef TSSM_UPDATE
+        // A newer version found: the line comes back to say so, for as long as
+        // after start-up (unless the line is turned off).
+        const bool waiting = iGui::UpdateWaiting();
+        if (waiting != sUpdateWaiting)
+        {
+            sUpdateWaiting = waiting;
+            sHintDue = true;
+            if (waiting && sHintSeconds != 0)
+            {
+                if (sHint == HINT_SHOWN)
+                {
+                    sHintMs = 0;
+                }
+                else if (sHint != HINT_FADE_IN)
+                {
+                    HintEnter(HINT_FADE_IN, (U64)HintBrightness() * kFadeInMs / 256);
+                }
+            }
+        }
+#endif
 
         sHintMs += dt;
         switch (sHint)
@@ -1119,6 +1149,9 @@ namespace
     bool Frame()
     {
         sPresents++;
+#if defined(__3DS__) && defined(TSSM_UPDATE)
+        iGui::UpdatesFrame();
+#endif
         if (sOpenAt > 0 && sPresents == sOpenAt)
         {
             printf("tssm: gui: TSSM_GUI_OPEN_AT=%d reached\n", (int)sOpenAt);

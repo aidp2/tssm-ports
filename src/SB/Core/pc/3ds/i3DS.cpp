@@ -1159,89 +1159,17 @@ namespace
     u32 sThreadIds[kMaxThreadIds];
     u32 sThreadsMade; // past kMaxThreadIds only counted
 
-    struct OwnThread
-    {
-        u32 id;
-        s32 prio;
-        s32 core;
-        bool ended; // exited, its object kept by a handle not yet closed
-    };
-
-    // The port's threads the kernel still has, the main one first; each
-    // opened by id and closed at once (svcOpenThread gives back its own
-    // reference to the process). -1: the kernel would not open the main
-    // thread, so none of them is known.
-    int OwnThreads(OwnThread* out, int max)
-    {
-        u32 mainId = sMainThreadId;
-        if (mainId == 0)
-        {
-            svcGetThreadId(&mainId, CUR_THREAD_HANDLE);
-        }
-        const u32 made = __atomic_load_n(&sThreadsMade, __ATOMIC_ACQUIRE);
-        const int known = made < (u32)kMaxThreadIds ? (int)made : kMaxThreadIds;
-        int n = 0;
-        for (int i = -1; i < known && n < max; i++)
-        {
-            const u32 id = i < 0 ? mainId : __atomic_load_n(&sThreadIds[i], __ATOMIC_ACQUIRE);
-            Handle h = 0;
-            if (id == 0 || R_FAILED(svcOpenThread(&h, CUR_PROCESS_HANDLE, id)))
-            {
-                if (i < 0)
-                {
-                    return -1;
-                }
-                continue; // gone: ended and freed
-            }
-            OwnThread& t = out[n++];
-            t.id = id;
-            // Outside the kernel's ranges: not answered (Azahar leaves the
-            // registers as they were).
-            if (R_FAILED(svcGetThreadPriority(&t.prio, h)) || t.prio < 0 || t.prio > 0x3F)
-            {
-                t.prio = -1;
-            }
-            if (R_FAILED(svcGetThreadIdealProcessor(&t.core, h)) || t.core < -2 || t.core > 3)
-            {
-                t.core = -9;
-            }
-            // A thread object is signalled once its thread has exited.
-            t.ended = i >= 0 && svcWaitSynchronization(h, 0) == 0;
-            svcCloseHandle(h);
-        }
-        return n;
-    }
-
-    // The port's threads with their priorities and cores, after `head`. On
-    // a console the quit starts with the game's, SDL's and libctru's and
-    // should end with the main thread and APT's.
+    // A worker may already have exited. Report the recorded IDs without opening it.
     void FormatThreads(char* line, size_t size, const char* head)
     {
-        OwnThread t[kMaxThreadIds + 1];
-        const int n = OwnThreads(t, kMaxThreadIds + 1);
-        if (n < 0)
-        {
-            snprintf(line, size, "%sno thread of the port's opened by the kernel", head);
-            return;
-        }
-        int live = 0;
-        for (int i = 0; i < n; i++)
-        {
-            live += t[i].ended ? 0 : 1;
-        }
-        int len = snprintf(line, size, "%s%d thread(s) of the port's:", head, live);
-        for (int i = 0; i < n && len < (int)size - 48; i++)
-        {
-            len += snprintf(line + len, size - (size_t)len, " %lu%s (0x%lx, core %ld)%s",
-                            (unsigned long)t[i].id, i == 0 ? " main" : "",
-                            (unsigned long)t[i].prio, (long)t[i].core,
-                            t[i].ended ? " ended, handle open" : "");
-        }
         const u32 made = __atomic_load_n(&sThreadsMade, __ATOMIC_ACQUIRE);
-        if (made > (u32)kMaxThreadIds && len < (int)size - 40)
+        int len = snprintf(line, size, "%smain %lu, %lu worker threads recorded:",
+                           head, (unsigned long)sMainThreadId, (unsigned long)made);
+        for (u32 i = 0; i < made && i < kMaxThreadIds && len >= 0 && (size_t)len + 12 < size; ++i)
         {
-            snprintf(line + len, size - (size_t)len, "; %lu made, the first %d known",
-                     (unsigned long)made, kMaxThreadIds);
+            const u32 id = __atomic_load_n(&sThreadIds[i], __ATOMIC_ACQUIRE);
+            if (id)
+                len += snprintf(line + len, size - (size_t)len, " %lu", (unsigned long)id);
         }
     }
 
@@ -1252,28 +1180,6 @@ namespace
         char line[440];
         FormatThreads(line, sizeof(line), head);
         i3DSQuitLine("%s", line);
-    }
-
-    // The port's running threads on `core` (the main one never is on core
-    // 1); -1 unknown.
-    int ThreadsOnCore(s32 core)
-    {
-        OwnThread t[kMaxThreadIds + 1];
-        const int n = OwnThreads(t, kMaxThreadIds + 1);
-        if (n < 0 || __atomic_load_n(&sThreadsMade, __ATOMIC_ACQUIRE) > (u32)kMaxThreadIds)
-        {
-            return -1;
-        }
-        int on = 0;
-        for (int i = 0; i < n; i++)
-        {
-            if (!t[i].ended && t[i].core == -9)
-            {
-                return -1;
-            }
-            on += !t[i].ended && t[i].core == core ? 1 : 0;
-        }
-        return on;
     }
 
     // ------------------------------------------------------------------ ndsp
@@ -1823,19 +1729,6 @@ namespace
         StopUpdater();
 
         StopAudio();
-        const int core1 = ThreadsOnCore(1);
-        if (core1 == 0)
-        {
-            Step("core 1: no thread of the game's left");
-        }
-        else if (core1 > 0)
-        {
-            i3DSQuitLine("core 1: %d thread(s) of the game's still there", core1);
-        }
-        else
-        {
-            Step("core 1: not known (the kernel did not give every thread's core)");
-        }
         LogCpuLimit();
         if (sOwnCache)
         {
@@ -5032,7 +4925,7 @@ void i3DSStartup()
         }
     }
 
-    // The player's own Xbox game files, laid out as on every other platform.
+    // The player's own Xbox or GameCube game files, laid out as on every other platform.
     // TSSM_ASSETS wins over config.ini's [assets] path, as on Android and the
     // Switch; without the folder, config.ini decides.
     const char* env = getenv("TSSM_ASSETS");
@@ -5228,8 +5121,8 @@ void i3DSGameFilesScreen(const char* folder, const char* file, int unreadable, i
         TopText(fb, format, 18, 2, 0xFFE14D,
                 unreadable ? "Game files can't be read" : "Game files not found");
         TopText(fb, format, 60, 2, 0xFFFFFF, "Copy the files of your");
-        TopText(fb, format, 80, 2, 0xFFFFFF, "Xbox game disc to the");
-        TopText(fb, format, 100, 2, 0xFFFFFF, "SD card's folder");
+        TopText(fb, format, 80, 2, 0xFFFFFF, "Xbox or GameCube disc");
+        TopText(fb, format, 100, 2, 0xFFFFFF, "to the SD card's folder");
         const int len = (int)strlen(card);
         const int scale = len <= 16 ? 3 : len <= 24 ? 2 : 1;
         TopText(fb, format, 132 + (3 - scale) * 4, scale, 0x7FD8FF, card);
@@ -5263,9 +5156,10 @@ void i3DSGameFilesScreen(const char* folder, const char* file, int unreadable, i
     snprintf(text, sizeof(text),
              "Put the SD card in a PC and copy the files into the SD card's %s folder. Make the "
              "folder if it is not there.\n\n"
-             "What goes in: the files of your Xbox game disc, as they are at the top of the "
-             "disc: boot.HIP, font.HIP, plat.HIP, the level folders (B1, BB, JK, MN, ...) and "
-             "FMV. Not the folder above them, and not a disc image.",
+             "What goes in: the files of your Xbox or GameCube disc: boot.HIP, font.HIP, "
+             "plat.HIP, the level folders (B1, BB, JK, MN, ...) and FMV. Xbox: as they are at "
+             "the top of the disc. GameCube: what is in the files folder that Dolphin's "
+             "Extract Entire Disc makes. Not the folder above them, and not a disc image.",
              card);
     BoxWrap(text);
     if (hint[0] != '\0')

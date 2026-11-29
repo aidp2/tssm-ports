@@ -18,11 +18,65 @@ extern void (*gAssetWidenFree)(void*);
 
 #ifndef TSSM_PTR64
 
+#ifdef __3DS__
+#include "xString.h"
+
+namespace rw
+{
+    namespace c3d
+    {
+        void keepTexturesWhole(int on); // 3ds/c3d/rwc3d.h
+    }
+} // namespace rw
+
+// The 3DS halves every texture it reads but the font atlases, which xfont
+// reads back to measure each letter (xFont.cpp reset_font_spacing). The Xbox
+// files' atlases are palettised and found by that; the GameCube files' come
+// decoded to 32 bits, so the three atlases are named here instead.
+namespace
+{
+    void* (*sGameReadRWTX)(void*, U32, void*, U32, U32*);
+
+    void* ReadRWTX(void* userdata, U32 assetid, void* indata, U32 insize, U32* outsize)
+    {
+        static const U32 kFonts[] = { xStrHash("font_sb"), xStrHash("font1_sb"),
+                                      xStrHash("font_numbers") };
+        bool font = false;
+        for (U32 i = 0; i < sizeof(kFonts) / sizeof(kFonts[0]); i++)
+        {
+            font = font || assetid == kFonts[i];
+        }
+        rw::c3d::keepTexturesWhole(font);
+        void* out = sGameReadRWTX(userdata, assetid, indata, insize, outsize);
+        rw::c3d::keepTexturesWhole(0);
+        return out;
+    }
+
+    void InstallRWTX(PKRAssetType* handlers)
+    {
+        PKRAssetType* t = handlers;
+        while (t != NULL && t->typetag != 0 && t->typetag != 'RWTX')
+        {
+            t++;
+        }
+        if (t == NULL || t->typetag == 0 || t->readXForm == ReadRWTX || t->readXForm == NULL)
+        {
+            return;
+        }
+        sGameReadRWTX = t->readXForm;
+        t->readXForm = ReadRWTX;
+    }
+} // namespace
+#endif
+
 void iAssetTypesInstall(PKRAssetType* handlers)
 {
     // 32-bit: every slot is pointer-sized already; the assets are read as they are.
     // The save screens' warning is a setting on every host (iSaveText.h).
     iSaveTextInstall(handlers);
+#ifdef __3DS__
+    InstallRWTX(handlers);
+#endif
 }
 
 #else

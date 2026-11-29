@@ -232,12 +232,14 @@ namespace
 
             ImGui::TableSetColumnIndex(1);
             bool on = m->enabled != 0;
+            ImGui::BeginDisabled(m->needsPreparation != 0);
             if (ImGui::Checkbox("##on", &on))
             {
                 iModSetEnabled(i, on ? 1 : 0);
                 SaveList();
                 Say(false, "%s %s.", m->name, on ? "switched on" : "switched off");
             }
+            ImGui::EndDisabled();
 
             ImGui::TableSetColumnIndex(2);
             char label[200];
@@ -580,6 +582,18 @@ void iGui::DrawMods()
     }
 
     ImGui::SeparatorText("Load order");
+    if (iModCount() > 0 && ImGui::Button("Disable all"))
+    {
+        iModDisableAll();
+        if (iModSaveList())
+        {
+            Say(false, "All listed mods are turned off.");
+        }
+        else
+        {
+            Say(true, "The mods are off for this session. Could not save the list to mods.ini.");
+        }
+    }
     Note("Further down wins where two mods replace the same thing. Drag a name, or use the "
          "arrows, to move a mod.");
     DrawList();

@@ -43,6 +43,7 @@ namespace
     // How far short of the real edges the HUD stops, as a share of the
     // screen's width (height, on a tall screen) at each side.
     F32 sUISafeMargin = 0.0f;
+    S32 sUIPauseEdges;
 
     // The offset in force, in UI units. Set per widget, because which edge a
     // widget belongs to is a property of the widget and not of the screen.
@@ -182,6 +183,16 @@ void iScreenSetUIMode(iScreenUIMode mode)
     sAnchorOffsetX = 0.0f;
     sAnchorOffsetY = 0.0f;
     sAnchorSet = false;
+}
+
+void iScreenSetUIPauseEdges(S32 keep)
+{
+    sUIPauseEdges = keep;
+}
+
+S32 iScreenUIPauseEdges()
+{
+    return sUIPauseEdges;
 }
 
 S32 iScreenUITall()

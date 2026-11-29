@@ -76,6 +76,7 @@ namespace iGui
 
     // The Settings tab, and its sections on their own for the launcher.
     void DrawSettings();
+    void DrawEnhancements();
     void SettingsGameFiles();
     void SettingsDisplay();
 #ifdef __3DS__
@@ -91,6 +92,13 @@ namespace iGui
     void SettingsUpdates();
     void UpdatesNotice();
     void UpdatesStartup();
+#ifdef __3DS__
+    // Each of the game's frames: starts the check at start-up once the
+    // start-up loads are done.
+    void UpdatesFrame();
+    // TRUE while a newer version waits to be taken (the bottom screen says so).
+    bool UpdateWaiting();
+#endif
 
     // The other tabs.
     void DrawControls();

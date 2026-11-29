@@ -256,6 +256,7 @@ static void ApplyConfig()
         const char* ui = iConfigGetString("video.ui", "pillarbox");
         iScreenSetUIMode(iScreenUIModeFromName(ui));
         iScreenSetUISafeMargin(0.01f * iConfigGetFloat("video.ui_margin", 0.0f));
+        iScreenSetUIPauseEdges(iConfigGetBool("video.ui_edges_paused", FALSE));
         if (iScreenUIModeInForce() == iSCREENUI_NATIVE)
         {
             printf("tssm: HUD at the screen's edges (%s, margin %.1f%%)\n",
@@ -341,7 +342,7 @@ static void ApplyConfig()
             introEnv = NULL;
         }
     }
-    iBootSetIntroMovies(intro);
+    iBootSetIntroMovies(intro && !iConfigGetBool("game.skip_startup", FALSE));
 
     if (bootEnv != NULL || introEnv != NULL)
     {

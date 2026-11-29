@@ -156,6 +156,9 @@
 #include "iExtras.h"
 #include "iExtrasGC.h"
 #include "iXboxDistort.h"
+#ifdef __3DS__
+#include "iMod.h"
+#endif
 #include "iLoadFrame.h"
 #endif
 
@@ -1425,6 +1428,9 @@ void zSceneExit(S32 beginReload)
     zPlayerUnloadHIP();
 
     xSndMgrSceneExit();
+#ifdef __3DS__
+    iModSceneExit();
+#endif
     xUtil_idtag2string(globals.sceneCur->sceneID, 0);
 
     static S32 scenesCompleted = 1;

@@ -93,6 +93,7 @@ struct iModInfo
     char version[32];
     char description[512];
     S32 enabled;
+    S32 needsPreparation; // partial disc packages cannot be loaded on their own
     S32 priority; // mod.ini priority; places a mod mods.ini does not list
     S32 counts[IMOD_KIND_COUNT]; // what it replaces, by kind
     S32 conflicts; // overrides it shares with another enabled mod
@@ -109,6 +110,7 @@ S32 iModFind(const char* folder);
 // Switch a mod on or off / move it to `newIndex`. The index is rebuilt at
 // once; mods.ini is written only by iModSaveList. False for a bad index.
 bool iModSetEnabled(S32 index, S32 enabled);
+void iModDisableAll();
 bool iModMove(S32 index, S32 newIndex);
 
 // Writes the load order and switches to mods.ini, creating the mods folder if
@@ -157,6 +159,10 @@ bool iModResolveFile(const char* rel, char* out, size_t outsize);
 // top. *failed (when not NULL) says the package cannot be converted -- an
 // asset with no rule, or one that does not fit its own counts -- and the
 // result is then NULL; the reason has been printed.
+#ifdef __3DS__
+void iModSceneExit();
+#endif
+
 struct iModPkg;
 iModPkg* iModOpenPackage(const char* path, bool gamecube = false, bool* failed = NULL);
 
