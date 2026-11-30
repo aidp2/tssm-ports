@@ -29,6 +29,7 @@ menu, the DE01 fly-through and the PT03 belt at 16:9.
 | `fov` | 30 to 140 | The field of view at 4:3, in degrees (75 is the game's). An offset on every angle the game asks for, so zooms and cutscene cameras keep their differences. |
 | `ui` | `pillarbox` (default), `native` | Where the HUD goes on a screen wider than 4:3. `pillarbox`: in the 4:3 area, where the original game draws it. `native`: at the screen's real edges (see "The HUD at the screen's edges"). On a screen taller than 4:3 the HUD is at the top and bottom edges with either value (see "A screen taller than 4:3"). |
 | `ui_margin` | 0 to 25 | With `ui = native`, and on any screen taller than 4:3: how far short of the screen's edges the HUD stops, in percent of the screen's width (of its height, on a screen taller than 4:3). For a TV that cuts the edges of the picture off. |
+| `ui_edges_paused` | `off` (default), `on` | `on`: a HUD at the screen's edges stays there while the game is paused. |
 
 The overlay's Settings tab has the same choices: **Aspect ratio** (Widescreen (match window), 4:3
 (original), Custom size), **Render size** as a list of heights with the width each one gives,
@@ -115,7 +116,8 @@ With `ui = native` each group of the HUD goes to its corner of the real screen o
 - **While the game is paused the HUD is in the 4:3 area too**: the pause screen is drawn around it
   (the chest and the token sit either side of the chest count's box). It glides between the two
   places in a fifth of a second. The mouse in the menus (`iMenuMouse.h`) points at the same places
-  with either setting, because no menu widget moves.
+  with either setting, because no menu widget moves. With `ui_edges_paused = on` the HUD stays
+  at the edges while paused instead.
 
 ## A screen taller than 4:3
 

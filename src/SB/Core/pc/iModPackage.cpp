@@ -639,6 +639,17 @@ iModPkg* iModPkgBuild(const char* path, iModPkgLookupFn lookup, void* ctx,
         byId[P.assets[i].id] = i;
     }
 
+    // A PS2 package's SNDI is VAG headers, not the Xbox entries PatchSNDI
+    // rewrites: its sounds are kept, as a GameCube table's are.
+    bool ps2Sound = false;
+    for (S32 i = 0; i < n && !ps2Sound; i++)
+    {
+        U8 head[12];
+        ps2Sound = P.assets[i].type == kSNDI && P.assets[i].size >= sizeof(head) &&
+                   src.Read(P.assets[i].off, head, sizeof(head)) &&
+                   memcmp(head + 8, "VAGp", 4) == 0;
+    }
+
     // --- what is replaced ---------------------------------------------------------
     std::vector<S32> replOf(n, -1);
     std::vector<iModPkgReplacement> repls;
@@ -657,6 +668,29 @@ iModPkg* iModPkgBuild(const char* path, iModPkgLookupFn lookup, void* ctx,
             {
                 log->push_back(Format("  %08X '%s': %s replaces a sound in a GameCube sound "
                                       "table, which is not supported yet; kept the original",
+                                      a.id, a.name.c_str(), r.source.c_str()));
+            }
+            continue;
+        }
+        if (ps2Sound && (a.type == kSND || a.type == kSNDS || r.pcm))
+        {
+            if (log != NULL)
+            {
+                log->push_back(Format("  %08X '%s': %s replaces a sound in a PlayStation 2 sound "
+                                      "table, which is not supported yet; kept the original",
+                                      a.id, a.name.c_str(), r.source.c_str()));
+            }
+            continue;
+        }
+        // A table names its sounds in its own release's format.
+        const bool ps2Table =
+            r.bytes.size() == 8 || (r.bytes.size() >= 12 && memcmp(&r.bytes[8], "VAGp", 4) == 0);
+        if (a.type == kSNDI && !r.bytes.empty() && ps2Table != ps2Sound)
+        {
+            if (log != NULL)
+            {
+                log->push_back(Format("  %08X '%s': %s is a sound table of another release than "
+                                      "the package's; kept the original",
                                       a.id, a.name.c_str(), r.source.c_str()));
             }
             continue;
@@ -684,7 +718,7 @@ iModPkg* iModPkgBuild(const char* path, iModPkgLookupFn lookup, void* ctx,
 
     // SNDI tables describing replaced sounds. Taken after the lookups, so a
     // mod that replaces the table itself is patched too.
-    for (S32 i = 0; i < n && !(flags & IMODPKG_GAMECUBE); i++)
+    for (S32 i = 0; i < n && !(flags & IMODPKG_GAMECUBE) && !ps2Sound; i++)
     {
         if (P.assets[i].type != kSNDI)
         {

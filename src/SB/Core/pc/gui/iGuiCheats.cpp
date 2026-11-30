@@ -277,6 +277,15 @@ namespace
         }
         ImGui::EndDisabled();
 
+        // Display only, so each co-op player keeps their own choice.
+        bool health = iConfigGetBool("cheats.enemy_health", FALSE) != 0;
+        if (ImGui::Checkbox("Enemy health", &health))
+        {
+            iGui::Commit("cheats.enemy_health", health ? "on" : "off");
+        }
+        Indented("Shows each enemy's health, such as 3/5, over its head. Hits and damage are "
+                 "unchanged. The bosses keep their own health bars.");
+
         ImGui::Spacing();
         ImGui::BeginDisabled(following || !status.inGame || status.health == 0 ||
                              status.health >= status.maxHealth);

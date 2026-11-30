@@ -46,6 +46,7 @@ namespace
     bool sBootFilesKnown;
     iExtrasLook sInForce[iEXTRAS_FEATURE_COUNT];
     iExtrasLook sAtLoad[iEXTRAS_FEATURE_COUNT];
+    bool sPs2WaterAtLoad;
     const char* sWhy[iEXTRAS_FEATURE_COUNT];
     // A level's own fallback after the decision (iExtrasFallBack), and its note
     // for the level's line (iExtrasNote).
@@ -138,6 +139,26 @@ namespace
     // and it did not run (iXboxWater.h: plat.HIP's bump frames, the renderer's
     // shaders, the targets, the body objects): its sentence, else NULL.
     // iXboxWaterStatus() is set only in a level whose files have water bodies.
+    // The water's reason with GameCube files, as the PS2 water's when the
+    // setting is ps2: those files lack it too (SC02's bodies and their models,
+    // B301's reflection models).
+    const char* WaterWhy(iExtrasFeature feature, const char* why)
+    {
+        if (feature != iEXTRAS_WATER || why == NULL || !iExtrasWaterPs2())
+        {
+            return why;
+        }
+        if (strstr(why, "This level's files are GameCube files") == why)
+        {
+            return "This level's files are GameCube files: they have no PS2 water.";
+        }
+        if (strstr(why, "The game's files are GameCube files") == why)
+        {
+            return "The game's files are GameCube files: they have no PS2 water.";
+        }
+        return why;
+    }
+
     const char* WaterFellBack()
     {
         if (!sHaveScene || sInForce[iEXTRAS_WATER] != iEXTRAS_XBOX || iXboxWaterActive())
@@ -158,6 +179,10 @@ namespace
         if (feature == iEXTRAS_GUITAR_DISTORTION)
         {
             return sInForce[feature] == iEXTRAS_XBOX ? iXboxDistortStatus() : NULL;
+        }
+        if (feature == iEXTRAS_WATER && iExtrasNeedsLevelLoad(feature))
+        {
+            return NULL;
         }
         return feature == iEXTRAS_WATER ? WaterFellBack() : sLateWhy[feature];
     }
@@ -286,7 +311,8 @@ iExtrasLook iExtrasSetting(iExtrasFeature feature)
     {
         return iEXTRAS_GAMECUBE;
     }
-    if (iHostStrCaseCmp(value, "xbox") == 0)
+    if (iHostStrCaseCmp(value, "xbox") == 0 ||
+        (feature == iEXTRAS_WATER && iHostStrCaseCmp(value, "ps2") == 0))
     {
         return iEXTRAS_XBOX;
     }
@@ -300,17 +326,23 @@ iExtrasLook iExtrasSetting(iExtrasFeature feature)
     if (feature >= 0 && feature < iEXTRAS_FEATURE_COUNT && !sToldBad[feature])
     {
         sToldBad[feature] = true;
-        printf("tssm: config: %s is not xbox or gamecube, using %s: %s\n", key,
+        printf("tssm: config: unknown value for %s, using %s: %s\n", key,
                look == iEXTRAS_XBOX ? "xbox" : "gamecube", value);
         fflush(stdout);
     }
     return look;
 }
 
+bool iExtrasWaterPs2()
+{
+    return iHostStrCaseCmp(iConfigGetString(iExtrasKey(iEXTRAS_WATER), "xbox"), "ps2") == 0;
+}
+
 const char* iExtrasBadValue(iExtrasFeature feature)
 {
     const char* value = iConfigGetString(iExtrasKey(feature), "xbox");
-    if (iHostStrCaseCmp(value, "gamecube") == 0 || iHostStrCaseCmp(value, "xbox") == 0)
+    if (iHostStrCaseCmp(value, "gamecube") == 0 || iHostStrCaseCmp(value, "xbox") == 0 ||
+        (feature == iEXTRAS_WATER && iHostStrCaseCmp(value, "ps2") == 0))
     {
         return NULL;
     }
@@ -453,6 +485,7 @@ iExtrasLook iExtrasResolve(iExtrasFeature feature, iExtrasLook setting, iExtrasF
 void iExtrasSceneEnter(U32 sceneID)
 {
     sSceneID = sceneID;
+    sPs2WaterAtLoad = iExtrasWaterPs2();
     sHaveScene = true;
     sCrowdsHeld = 0;
     sSceneFiles = PackageFiles(sceneID);
@@ -468,6 +501,7 @@ void iExtrasSceneEnter(U32 sceneID)
         const iExtrasFeature f = (iExtrasFeature)i;
         sAtLoad[i] = iExtrasSetting(f);
         sInForce[i] = iExtrasResolve(f, sAtLoad[i], FilesFor(f), renderer, sceneID, &sWhy[i]);
+        sWhy[i] = WaterWhy(f, sWhy[i]);
     }
 
     sFrameLockOn = sInForce[iEXTRAS_FRAME_LOCK] == iEXTRAS_GAMECUBE;
@@ -484,8 +518,20 @@ void iExtrasSceneReady(U32 sceneID, U32 minVSyncCnt)
 
     char line[768];
     size_t n = 0;
+    // PS2 files are the Xbox layout, and the extras take them as such; the
+    // line names them as what they are.
+    char path[16];
+    snprintf(path, sizeof(path), "%c%c/%s.HIP", name[0], name[1], name);
+    iGCPlatform platform = iFilePackagePlatformOf(path);
+    if (platform == IGCPLAT_NONE)
+    {
+        snprintf(path, sizeof(path), "%s.HIP", name);
+        platform = iFilePackagePlatformOf(path);
+    }
     Append(line, sizeof(line), &n, "tssm: extras: %s (%s files):", name,
-           sSceneFiles == iEXTRAS_FILES_GAMECUBE ? "GameCube" : "Xbox");
+           sSceneFiles == iEXTRAS_FILES_GAMECUBE ? "GameCube" :
+           platform == IGCPLAT_PS2               ? "PS2" :
+                                                   "Xbox");
 
     bool first = true;
     for (S32 i = 0; i < iEXTRAS_FEATURE_COUNT; i++)
@@ -498,12 +544,20 @@ void iExtrasSceneReady(U32 sceneID, U32 minVSyncCnt)
         // says the same), or the level's files' (iExtrasFallBack): what the
         // level got.
         const char* late = LevelFellBack((iExtrasFeature)i);
+        // The water's ps2 is the Xbox water's bodies with the PS2 surface;
+        // its status says which one the level got.
+        const bool ps2 = i == iEXTRAS_WATER && iExtrasWaterPs2();
+        const char* status = ps2 ? iXboxWaterStatus() : NULL;
+        const bool ps2On = ps2 && late == NULL && status != NULL &&
+                           strncmp(status, "Now: PS2 water", 14) == 0;
         Append(line, sizeof(line), &n, "%s %s %s", first ? "" : ",", kNames[i],
-               sInForce[i] == iEXTRAS_XBOX && late == NULL ? "xbox" : "gamecube");
+               ps2On                                         ? "ps2" :
+               sInForce[i] == iEXTRAS_XBOX && late == NULL ? "xbox" :
+                                                               "gamecube");
         first = false;
         if (late != NULL)
         {
-            Append(line, sizeof(line), &n, " [asked for xbox: %s]",
+            Append(line, sizeof(line), &n, " [asked for %s: %s]", ps2 ? "ps2" : "xbox",
                    strncmp(late, "Now: ", 5) == 0 ? late + 5 : late);
         }
         if (sNote[i][0] != '\0')
@@ -528,7 +582,7 @@ void iExtrasSceneReady(U32 sceneID, U32 minVSyncCnt)
         }
         if (sWhy[i] != NULL)
         {
-            Append(line, sizeof(line), &n, " [asked for xbox: %s]", sWhy[i]);
+            Append(line, sizeof(line), &n, " [asked for %s: %s]", ps2 ? "ps2" : "xbox", sWhy[i]);
         }
     }
 
@@ -590,6 +644,13 @@ iExtrasLook iExtrasAtLevelLoad(iExtrasFeature feature)
     return sHaveScene ? sAtLoad[feature] : iExtrasSetting(feature);
 }
 
+bool iExtrasNeedsLevelLoad(iExtrasFeature feature)
+{
+    return sHaveScene &&
+           (iExtrasAtLevelLoad(feature) != iExtrasSetting(feature) ||
+            (feature == iEXTRAS_WATER && sPs2WaterAtLoad != iExtrasWaterPs2()));
+}
+
 iExtrasFiles iExtrasLevelFiles()
 {
     return SceneFiles();
@@ -636,6 +697,7 @@ bool iExtrasStatus(iExtrasFeature feature, char* out, size_t outSize)
     const char* why = NULL;
     iExtrasResolve(feature, setting, FilesFor(feature), CurrentRenderer(),
                    sHaveScene ? sSceneID : 0, &why);
+    why = WaterWhy(feature, why);
     // The level may still have fallen back, for a reason of its own, when it
     // loaded with xbox: the water's (iXboxWaterActive) or its files'
     // (iExtrasFallBack).

@@ -107,7 +107,22 @@ S32 iSaveTextRewrite(const char* text, iSaveTextChoice choice, char* out, size_t
 S32 iSaveTextLineCount();
 S32 iSaveTextLine(S32 index, char* out, size_t outSize, const char** asset, iSaveTextChoice* disc);
 
+// Text the game asks for by name that one disc lacks (the PS2's
+// text_mem_card_no_space_overwrite), in the port's words; NULL for any other
+// name. The count and names are for the tests.
+const char* iSaveTextFallback(const char* name);
+S32 iSaveTextFallbackCount();
+const char* iSaveTextFallbackName(S32 index);
+
 // --- the game side (iSaveText.cpp) ---
+
+// xTextFindString's answer for a TEXT asset that is not loaded: a fallback
+// above whose name hashes to `key`, as an xTextAsset's string, or NULL.
+char* iSaveTextFind(U32 key, U32* len);
+
+// Whether the loaded asset called `assetName` came from a PS2 package
+// (iFilePackagePlatformOf): its words are the PS2 disc's.
+S32 iSaveTextFromPS2(const char* assetName);
 
 // The packer's handler table, as zAssetStartup hands it to iAssetTypesInstall:
 // the TEXT type gets the readXForm that rewrites the lines as they load.

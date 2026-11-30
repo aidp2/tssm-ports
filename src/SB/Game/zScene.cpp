@@ -157,6 +157,7 @@
 #include "iExtrasGC.h"
 #include "iXboxDistort.h"
 #include "iLoadFrame.h"
+#include "iEnemyHealth.h"
 #endif
 
 #include <stdlib.h>
@@ -3509,6 +3510,9 @@ static void zSceneRenderPostFX()
 
     zRenderState(SDRS_Font);
     xDrawTextRender();
+#ifdef PLATFORM_PC
+    iEnemyHealthRender();
+#endif
 
     if (globals.sceneCur->enableDrawing)
     {

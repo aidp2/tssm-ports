@@ -470,7 +470,7 @@ S32 iCSLoadStep(xCutscene* csn)
 // chunk is late would play a chunk twice here, so this waits instead.
 //
 // The PCM itself is found by iSndXboxCsnAudio, bounded by the chunk's size.
-void* iCSSoundPull(U32 assetID, U32* size)
+void* iCSSoundPull(U32 assetID, U32* size, U32 align)
 {
     xCutscene* csn = xCutscene_CurrentCutscene();
     S32 ch;
@@ -541,7 +541,7 @@ void* iCSSoundPull(U32 assetID, U32* size)
         }
 
         U32 bytes = csn->TimeChunkOffs[req + 1] - csn->TimeChunkOffs[req];
-        const void* pcm = iSndXboxCsnAudio(chunk, bytes, assetID, size);
+        const void* pcm = iSndXboxCsnAudioAligned(chunk, bytes, assetID, size, align);
 
         csn->SndChannelReq[ch] = req + 1;
 

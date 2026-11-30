@@ -47,7 +47,8 @@
 // loaded again; iModRestartAdvised says when that matters.
 //
 // The legacy single mod folder, `[assets] mod` / TSSM_MOD (a copy of the asset
-// folder's layout), still works and is applied over every mod here.
+// folder's layout), still works and is applied over every mod here. `[assets]
+// mods = off` turns it off too.
 
 // --- life cycle ---------------------------------------------------------------------
 
@@ -67,6 +68,11 @@ const char* iModDefaultFolder();
 
 // `[assets] mods` (or TSSM_MODS): whether mods are applied at all.
 S32 iModsEnabled();
+
+// The same switch as the settings say it now, without iModInit (the command
+// line and iFileInit ask before it runs). Off also turns off the single mod
+// folder, `[assets] mod`: off is the unmodified game.
+S32 iModsSwitchOn();
 
 // --- the list, for the mod manager --------------------------------------------------
 
@@ -93,6 +99,7 @@ struct iModInfo
     char version[32];
     char description[512];
     S32 enabled;
+    S32 needsPreparation; // partial disc packages cannot be loaded on their own
     S32 priority; // mod.ini priority; places a mod mods.ini does not list
     S32 counts[IMOD_KIND_COUNT]; // what it replaces, by kind
     S32 conflicts; // overrides it shares with another enabled mod
@@ -109,6 +116,7 @@ S32 iModFind(const char* folder);
 // Switch a mod on or off / move it to `newIndex`. The index is rebuilt at
 // once; mods.ini is written only by iModSaveList. False for a bad index.
 bool iModSetEnabled(S32 index, S32 enabled);
+void iModDisableAll();
 bool iModMove(S32 index, S32 newIndex);
 
 // Writes the load order and switches to mods.ini, creating the mods folder if
@@ -159,6 +167,14 @@ bool iModResolveFile(const char* rel, char* out, size_t outsize);
 // result is then NULL; the reason has been printed.
 struct iModPkg;
 iModPkg* iModOpenPackage(const char* path, bool gamecube = false, bool* failed = NULL);
+
+// The view of a package from the PS2 release (iFilePackagePlatform): its data
+// is the Xbox layout already, and its texture names, which the PS2 disc leaves
+// empty, are taken from the asset names (iPS2PackageRestoreTextureNames), so
+// texture mods and the button prompts find its textures; mods' replacements
+// are applied on top. NULL when it has no texture to name and no mod
+// replaces anything; a package that does not hold together is read as it is.
+iModPkg* iModOpenPS2Package(const char* path);
 
 // The replacement image for the texture called `name`, or NULL.
 const char* iModFindTexture(const char* name);

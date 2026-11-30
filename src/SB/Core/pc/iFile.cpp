@@ -161,6 +161,12 @@ const char* iFileModRoot()
 {
     static char sRoot[512];
     iReadFolderSetting("TSSM_MOD", "assets.mod", sRoot, sizeof(sRoot));
+    // `[assets] mods = off` (TSSM_MODS=0) is the unmodified game: this folder
+    // is a mod too.
+    if (!iModsSwitchOn())
+    {
+        sRoot[0] = '\0';
+    }
     return sRoot;
 }
 
@@ -237,6 +243,16 @@ void iFileInit()
     sModRoot[0] = 0;
 
     const char* mod = iFileModRoot();
+    if (mod[0] == 0 && !iModsSwitchOn())
+    {
+        char set[512];
+        iReadFolderSetting("TSSM_MOD", "assets.mod", set, sizeof(set));
+        if (set[0] != 0)
+        {
+            printf("tssm: mod folder not used, [assets] mods is off: %s\n", set);
+            fflush(stdout);
+        }
+    }
     if (mod[0] != 0)
     {
         if (!iHostPathExists(mod))
@@ -486,14 +502,14 @@ const char* iFileMissingAssetPath()
 
 // Which console's packer wrote the assets, out of boot.HIP's own header.
 //
-// The port reads the Xbox release and the GameCube one, whose packages are
-// converted to the Xbox layout as they are opened (iMod.h). Neither a GameCube
-// nor a PS2 package announces itself -- the packer's container is the same on
-// every platform and only what is inside it differs -- and read as Xbox data a
-// GameCube boot.HIP gets as far as the animation tables before
-// zAssetTypes.cpp's `(xAnimAssetTable*)indata` reads a big-endian count of 74
-// as 1,241,513,984 and walks off the end of memory. A PS2 set, which the port
-// cannot read, would do the same, far from the cause.
+// The port reads the Xbox release, the GameCube one, whose packages are
+// converted to the Xbox layout as they are opened (iMod.h), and the PS2 one,
+// whose data is in the Xbox layout already (its textures and world meshes are
+// read by librw). Neither a GameCube nor a PS2 package announces itself -- the
+// packer's container is the same on every platform and only what is inside it
+// differs -- and read as Xbox data a GameCube boot.HIP gets as far as the
+// animation tables before zAssetTypes.cpp's `(xAnimAssetTable*)indata` reads a
+// big-endian count of 74 as 1,241,513,984 and walks off the end of memory.
 //
 // The PLAT chunk says which: iGCPackage.h reads it. iHipPlatform asks it of
 // any package; iFileAssetPlatform of the asset root's boot.HIP. Writes "" to
@@ -691,12 +707,11 @@ static bool iModPackageHoldsTogether(const char* path, std::string* why)
 // and is used only if it converts: one that cannot (a table of contents that
 // does not hold together, an asset with no rule, or one that does not fit its
 // own counts) is refused with the reason, and the original is read. An Xbox
-// package is used only if its table of contents holds together
-// (iModPkgCheck). A file with a package's name that is not a package (empty,
-// or not a HIPA file) is refused, and so is a package from any other
-// console's release: the port understands the Xbox and GameCube layouts only,
-// and a PS2 HIP loads and then crashes far from the cause. See
-// iFileAssetPlatform.
+// or PS2 package (the Xbox's layout) is used only if its table of contents
+// holds together (iModPkgCheck). A file with a package's name that is not a
+// package (empty, or not a HIPA file) is refused, and so is a package from any
+// other release: the port understands the Xbox, GameCube and PS2 layouts only.
+// See iFileAssetPlatform.
 //
 // TSSM: the mods/ folder's loose files (iMod.h, `files/` in each mod) are
 // asked after the single mod folder, with the same platform check.
@@ -765,7 +780,7 @@ static bool iModOverride(char* path, size_t pathsize)
                 char id[8];
                 char unused[32];
                 iHipPlatform(candidate, id, sizeof(id), unused, sizeof(unused));
-                printf("tssm: mod: %s is from the %s release, not the Xbox or GameCube one; "
+                printf("tssm: mod: %s is from the %s release, not the Xbox, GameCube or PS2 one; "
                        "using the original\n",
                        rel, id);
                 fflush(stdout);
@@ -1260,9 +1275,12 @@ U32 iFileOpen(const char* name, S32 flags, tag_xFile* file)
 
         // A GameCube package is converted to the Xbox layout in its view
         // (iMod.h), mods or not.
-        const bool gamecube = iFilePackagePlatform(ps->path) == IGCPLAT_GAMECUBE;
+        // A PS2 one gets the texture names its disc leaves out.
+        const iGCPlatform platform = iFilePackagePlatform(ps->path);
+        const bool gamecube = platform == IGCPLAT_GAMECUBE;
         bool failed = false;
-        ps->view = iModOpenPackage(ps->path, gamecube, &failed);
+        ps->view = platform == IGCPLAT_PS2 ? iModOpenPS2Package(ps->path) :
+                                             iModOpenPackage(ps->path, gamecube, &failed);
         if (failed)
         {
             // Only a game file gets here: a mod's package that cannot be

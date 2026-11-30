@@ -3,6 +3,7 @@
 #include "iSndDsp.h"
 #include "iSndGC.h"
 #include "iSndHost.h"
+#include "iSndPS2.h"
 #include "iSndXbox.h"
 
 #include "gui/iGui.h"
@@ -48,6 +49,12 @@
 // track as its chunks come in (iPumpFeed), the history carried from block to
 // block as the console's DSP does. Tables of both kinds can be loaded at once.
 //
+// **Or the PlayStation 2's.** A PS2 package's table (iSndPS2.h) names one SND,
+// SNDS or CSSS asset of mono PS-ADPCM per sound, at the PS2's rates; it is
+// read and played like the Xbox's, with the PS2's loop rules: an effect by its
+// frames' flags, a stream by "_loop" in its asset name. Its cutscene tracks'
+// records start on a 64-byte boundary (the PS2's iCSSoundGetData), not 32.
+//
 // Differences from the console a player could notice:
 //
 //  - Streams start at once. The console opens one stream at a time from disc
@@ -67,6 +74,10 @@
 //    inverse-distance falloff between the inner and outer radius, for
 //    comparison.
 //  - Dolby Pro Logic II (the console's default mode) is mixed as stereo.
+//  - PS2 files are mixed by the PS2's law instead (iSndPS2Mix): a sound not
+//    placed in the world (music, speech, cutscenes, menus) about 3 dB below
+//    one panned to a side, the PS2's pan for a placed one, and its linear fade
+//    from the inner to the outer radius.
 //  - The cave reverb is an approximation of FMOD's (iSndReverb.cpp), applied
 //    per voice as FMOD did: only to voices xSndMgr marks for it.
 //  - The Settings tab's volumes (iSettingsVolumes), which the console does not
@@ -94,11 +105,13 @@ struct pcentry
     U32 size; // (a CSSS: its PCM is in a cutscene)
     U8 flags; // iSndFileInfo's uFlags
     const iSndGCSound* gc; // a GameCube table's sound, or NULL
+    const iSndPS2Sound* ps2; // a PS2 table's sound, or NULL
 };
 
 // The format_tag a GameCube sound's made-up entry carries: no WAVEFORMATEX tag,
 // so nothing that reads Xbox entries takes it for one.
 #define ISND_FORMAT_GCDSP 0xD5D5
+#define ISND_FORMAT_PS2ADPCM 0x5053 // likewise for a PS2 sound
 
 struct pctable
 {
@@ -110,6 +123,7 @@ struct pctable
     pcentry* entry; // parallel to info
     bool sorted; // false only if sorting ran out of memory
     iSndGCTable gc; // a GameCube table's sounds and cutscene tracks; empty for Xbox
+    iSndPS2Table ps2; // a PS2 table's sounds; empty otherwise
 };
 
 static pctable sTables[ISND_MAX_TABLES];
@@ -125,6 +139,7 @@ struct pcslot
     bool looping;
     bool paused; // by iSndPause
     U32 channels; // of the source: a stereo source is not panned
+    bool ps2Mix; // a PS2 table's sound: mixed by the PS2's law (iSndPS2Mix)
 
     // A stream (an SNDS asset), read and decoded ahead of the mixer.
     bool stream;
@@ -154,6 +169,11 @@ struct pcslot
     iSndDspState dspState;
     U32 dspLeft; // sample frames still to play (the last block is padded)
     U32 dspTotal;
+
+    // A stream or cutscene track of a PS2 table: PS-ADPCM, likewise carried
+    // (dspLeft and dspTotal count its samples).
+    bool ps2;
+    iSndPS2State ps2State;
 
     // TSSM_SND_DUMP's copy of a fed track.
     S16* dump;
@@ -336,6 +356,30 @@ static void iApplyMix(S32 i, F32 vol)
         return;
     }
 
+    if (s->ps2Mix)
+    {
+        // PS2 files are mixed as the PS2 mixes them: centred sounds 3 dB
+        // down, its pan and its fade with distance (iSndPS2.h).
+        iSndPS2MixIn in;
+        in.flags = vp->flags;
+        in.vol = vol;
+        in.damped = xSndMgrGetDampedVolume(vp->category);
+        in.dx = vp->playPos.x - gSnd.pos.x;
+        in.dz = vp->playPos.z - gSnd.pos.z;
+        in.dist = vp->distToListener;
+        in.innerRadius = vp->innerRadius;
+        in.outerRadius = vp->outerRadius;
+        in.atX = gSnd.at.x;
+        in.atZ = gSnd.at.z;
+        in.rightX = gSnd.right.x;
+        in.rightZ = gSnd.right.z;
+        in.mono = sMono;
+        F32 l, r;
+        iSndPS2Mix(&in, &l, &r);
+        iSndHostSetVol(s->host, l, r);
+        return;
+    }
+
     F32 gain = vol * xSndMgrGetDampedVolume(vp->category);
     gain = gain < 0.0f ? 0.0f : (gain > 1.0f ? 1.0f : gain);
 
@@ -460,6 +504,7 @@ static void iFreeTables()
         free(sTables[i].info);
         free(sTables[i].entry);
         iSndGCFreeTable(&sTables[i].gc);
+        iSndPS2FreeTable(&sTables[i].ps2);
     }
 
     memset(sTables, 0, sizeof(sTables));
@@ -702,7 +747,8 @@ static bool iLoadTable(U32 index, const PKRAssetTOCInfo& sndi)
     }
 
     // Which release's table: an Xbox one is exactly 12 + 44 * n bytes by its
-    // own counts, a GameCube one starts with the console's header (iSndGC.h).
+    // own counts, a GameCube one starts with the console's header (iSndGC.h),
+    // a PS2 one is 8 + 0x30 * n bytes of VAG headers (iSndPS2.h).
     U8 head[0x20];
     const U32 headBytes = sndiSize < sizeof(head) ? sndiSize : (U32)sizeof(head);
     const bool headOk =
@@ -711,10 +757,13 @@ static bool iLoadTable(U32 index, const PKRAssetTOCInfo& sndi)
     const bool xbox = headOk && headBytes >= sizeof(iSndXboxTable) &&
                       iSndXboxTableEntries(head, sndiSize, &count) != NULL;
     const bool gamecube = !xbox && headOk && iSndGCLooksLikeTable(head, headBytes, sndiSize);
+    const bool ps2 =
+        !xbox && !gamecube && headOk && iSndPS2LooksLikeTable(head, headBytes, sndiSize);
 
     U8* raw = NULL;
     const iSndXboxEntry* entries = NULL;
     bool gcOk = false;
+    bool ps2Ok = false;
     char why[160];
     why[0] = '\0';
 
@@ -733,15 +782,36 @@ static bool iLoadTable(U32 index, const PKRAssetTOCInfo& sndi)
                t->gc.numSounds <= 0xFFFF;
         count = gcOk ? t->gc.numSounds : 0;
     }
-    iFileClose(&file);
-
-    if ((entries == NULL && !gcOk) || count > 0xFFFF)
+    else if (ps2)
     {
+        // A few kilobytes: read whole.
+        raw = (U8*)malloc(sndiSize);
+        ps2Ok = raw != NULL && iReadPkg(&reader, sndiOffset, raw, sndiSize) == sndiSize &&
+                iSndPS2ReadTable(raw, sndiSize, &t->ps2, why, sizeof(why));
+        count = ps2Ok ? t->ps2.numSounds : 0;
+        if (ps2Ok && t->ps2.numSkipped != 0)
+        {
+            printf("iSnd: sound table %08x in %s: %u of its sounds cannot be played and are "
+                   "silent (%s)\n",
+                   sndi.aid, t->path, t->ps2.numSkipped, why);
+            fflush(stdout);
+        }
+    }
+
+    if ((entries == NULL && !gcOk && !ps2Ok) || count > 0xFFFF)
+    {
+        iFileClose(&file);
         if (gamecube)
         {
             printf("iSnd: sound table %08x in %s is a GameCube table the port cannot read (%s); "
                    "its sounds are silent\n",
                    sndi.aid, t->path, why[0] != '\0' ? why : "too many sounds");
+        }
+        else if (ps2)
+        {
+            printf("iSnd: sound table %08x in %s is a PlayStation 2 table the port cannot read "
+                   "(%s); its sounds are silent\n",
+                   sndi.aid, t->path, why[0] != '\0' ? why : "it cannot be read");
         }
         else
         {
@@ -753,12 +823,15 @@ static bool iLoadTable(U32 index, const PKRAssetTOCInfo& sndi)
         free(raw);
         free(assets);
         iSndGCFreeTable(&t->gc);
+        iSndPS2FreeTable(&t->ps2);
         memset(t, 0, sizeof(*t));
         return false;
     }
 
     t->count = count;
-    t->numSfx = gcOk ? count - t->gc.numStreams : ((const iSndXboxTable*)raw)->num_sfx;
+    t->numSfx = gcOk  ? count - t->gc.numStreams :
+                ps2Ok ? t->ps2.numEffects :
+                        ((const iSndXboxTable*)raw)->num_sfx;
     t->info = (iSndFileInfo*)calloc(count != 0 ? count : 1, sizeof(iSndFileInfo));
     t->entry = (pcentry*)calloc(count != 0 ? count : 1, sizeof(pcentry));
     U16* order = (U16*)malloc(sizeof(U16) * (count != 0 ? count : 1));
@@ -771,11 +844,14 @@ static bool iLoadTable(U32 index, const PKRAssetTOCInfo& sndi)
         free(raw);
         free(assets);
         iSndGCFreeTable(&t->gc);
+        iSndPS2FreeTable(&t->ps2);
+        iFileClose(&file);
         memset(t, 0, sizeof(*t));
         return false;
     }
 
     U32 located = 0;
+    U32 damaged = 0;
     for (U32 k = 0; k < count; k++)
     {
         pcentry* e = &t->entry[k];
@@ -802,6 +878,61 @@ static bool iLoadTable(U32 index, const PKRAssetTOCInfo& sndi)
             e->size = g->size;
             located++;
         }
+        else if (ps2Ok)
+        {
+            iSndPS2Sound* q = &t->ps2.sounds[k];
+            const iSndHipAsset* a = nAssets > 0 ? iFindHipAsset(assets, nAssets, q->assetID) : NULL;
+            if (a != NULL && a->type != 'SNDI' && q->bytes != 0)
+            {
+                if (q->bytes > a->size)
+                {
+                    // Damaged: play what the asset holds.
+                    damaged++;
+                    q->bytes = a->size - a->size % ISNDPS2_FRAME_BYTES;
+                    q->samples = q->bytes / ISNDPS2_FRAME_BYTES * ISNDPS2_FRAME_SAMPLES;
+                }
+                e->offset = a->offset;
+                e->size = q->bytes;
+                located++;
+            }
+
+            if (!(q->flags & 0x2) && e->size != 0)
+            {
+                // An effect: its length and loop from its frames' flags, which
+                // the game needs before the first play (iSndLookup's uFlags).
+                U8* body = (U8*)malloc(e->size);
+                iSndPS2Shape shape = { 0, 0, false };
+                if (body != NULL && iReadPkg(&reader, e->offset, body, e->size) == e->size)
+                {
+                    iSndPS2Layout(body, e->size, &shape);
+                }
+                else
+                {
+                    damaged++;
+                    e->size = 0;
+                }
+                free(body);
+                q->samples = shape.samples;
+                q->loopStart = shape.loops ? shape.loopStart : 0;
+                q->flags |= shape.loops ? 0x1 : 0;
+            }
+            else if ((q->flags & 0x2) && iSndPS2NameLoops(xSTAssetName(q->assetID)))
+            {
+                q->flags |= 0x1;
+            }
+
+            memset(&e->fmt, 0, sizeof(e->fmt));
+            e->fmt.format_tag = ISND_FORMAT_PS2ADPCM;
+            e->fmt.channels = 1;
+            e->fmt.samples_per_sec = q->rate;
+            e->fmt.block_align = ISNDPS2_FRAME_BYTES;
+            e->fmt.bits_per_sample = 4;
+            e->fmt.data_size = q->bytes;
+            e->fmt.assetID = q->assetID;
+            e->fmt.loop_flag = q->flags & 0x1;
+            e->flags = q->flags & 0x3;
+            e->ps2 = q;
+        }
         else
         {
             e->fmt = entries[k];
@@ -818,6 +949,15 @@ static bool iLoadTable(U32 index, const PKRAssetTOCInfo& sndi)
         }
 
         order[k] = (U16)k;
+    }
+    iFileClose(&file);
+
+    if (damaged != 0)
+    {
+        printf("iSnd: sound table %08x in %s: %u sound(s) run past their asset or cannot be "
+               "read; what is there plays\n",
+               sndi.aid, t->path, damaged);
+        fflush(stdout);
     }
 
     // Sorted by id, for the binary search the console's iSndLookup does (its
@@ -860,7 +1000,7 @@ static bool iLoadTable(U32 index, const PKRAssetTOCInfo& sndi)
     {
         printf("iSnd: table %08x from %s: %u sounds, %u streams; %u of them in the package%s\n",
                sndi.aid, t->path, t->numSfx, count - t->numSfx, located,
-               gcOk ? " (a GameCube table)" : "");
+               gcOk ? " (a GameCube table)" : (ps2Ok ? " (a PlayStation 2 table)" : ""));
         if (gcOk && t->gc.numCutscene != 0)
         {
             printf("iSnd:   and %u cutscene track(s)\n", t->gc.numCutscene);
@@ -881,7 +1021,8 @@ static U32 iEntryFrames(const pcentry* e)
     {
         return 0;
     }
-    return e->gc != NULL ? e->gc->samples : iSndXboxFrames(&e->fmt);
+    return e->gc != NULL ? e->gc->samples :
+                           (e->ps2 != NULL ? e->ps2->samples : iSndXboxFrames(&e->fmt));
 }
 
 // A GameCube table's cutscene track of that id, or NULL.
@@ -1337,6 +1478,7 @@ bool iSndPlay(xSndVoiceInfo* vp)
     src.bits = e->fmt.bits_per_sample;
     src.sample_rate = e->fmt.samples_per_sec;
     src.gc = e->gc;
+    src.ps2 = e->ps2;
 
     U32 bytes = 0;
     const void* data = iSndDataAcquire(vp->assetID, &src, &bytes);
@@ -1346,6 +1488,7 @@ bool iSndPlay(xSndVoiceInfo* vp)
     s->data = data;
     s->looping = looping;
     s->channels = src.channels;
+    s->ps2Mix = e->ps2 != NULL;
 
     iSndHostSample sample;
     memset(&sample, 0, sizeof(sample));
@@ -1356,6 +1499,13 @@ bool iSndPlay(xSndVoiceInfo* vp)
     sample.sample_rate = e->fmt.samples_per_sec;
     sample.looping = looping;
     sample.num_samples = data != NULL ? bytes / (2 * src.channels) : iEntryFrames(e);
+    if (e->ps2 != NULL && looping && data != NULL && e->ps2->samples < sample.num_samples)
+    {
+        // The SPU's loop goes back to the loop-start frame (frame 1: the
+        // first is silent), not to the start; iSndPS2DecodeSound put a copy of
+        // the loop, decoded as after the turn, after the first pass.
+        sample.loop_start = e->ps2->samples;
+    }
 
     vp->ps.channel = i;
 
@@ -1379,7 +1529,14 @@ static bool iPlayCutscene(S32 i, xSndVoiceInfo* vp)
     // (gc/iSnd.cpp's iSndFindCutsceneHeader).
     pcentry* e = iFindEntry(vp->assetID);
     const iSndGCCutscene* gct = NULL;
-    if (e == NULL || e->fmt.format_tag != ISNDXBOX_FORMAT_PCM || e->fmt.bits_per_sample != 16)
+    const iSndPS2Sound* pst = e != NULL ? e->ps2 : NULL;
+    if (pst != NULL && (pst->bytes == 0 || pst->rate == 0))
+    {
+        pst = NULL;
+        e = NULL;
+    }
+    else if (pst == NULL && (e == NULL || e->fmt.format_tag != ISNDXBOX_FORMAT_PCM ||
+                             e->fmt.bits_per_sample != 16))
     {
         e = NULL;
         gct = iFindGCCutscene(vp->assetID);
@@ -1391,8 +1548,8 @@ static bool iPlayCutscene(S32 i, xSndVoiceInfo* vp)
         if (!sSaidNoTrack)
         {
             sSaidNoTrack = true;
-            printf("iSnd: cutscene track %08x is not in a loaded sound table as 16-bit PCM or "
-                   "GameCube DSP-ADPCM; the cutscene is silent\n",
+            printf("iSnd: cutscene track %08x is not in a loaded sound table as 16-bit PCM, "
+                   "GameCube DSP-ADPCM or PS-ADPCM; the cutscene is silent\n",
                    vp->assetID);
             fflush(stdout);
         }
@@ -1415,6 +1572,7 @@ static bool iPlayCutscene(S32 i, xSndVoiceInfo* vp)
     s->feedAsset = vp->assetID;
     s->feedFrameBytes = 2 * channels;
     s->channels = channels;
+    s->ps2Mix = pst != NULL;
     s->dumpRate = rate;
 
     if (gct != NULL)
@@ -1426,6 +1584,17 @@ static bool iPlayCutscene(S32 i, xSndVoiceInfo* vp)
         iSndDspReset(&s->dspState, s->dspCh, 1, false);
         s->dspLeft = gct->samples;
         s->dspTotal = gct->samples;
+    }
+    else if (pst != NULL)
+    {
+        // A PS2 track is one channel of PS-ADPCM (the left, as on the Xbox),
+        // decoded across the chunks with its history carried, as the SPU's
+        // external stream does.
+        s->ps2 = true;
+        s->ps2State.hist1 = 0;
+        s->ps2State.hist2 = 0;
+        s->dspLeft = pst->samples;
+        s->dspTotal = pst->samples;
     }
 
     vp->ps.channel = i;
@@ -1496,7 +1665,7 @@ static void iPumpStream(S32 i)
             return;
         }
 
-        if (s->srcPos >= s->srcSize || (s->dsp && s->dspLeft == 0))
+        if (s->srcPos >= s->srcSize || ((s->dsp || s->ps2) && s->dspLeft == 0))
         {
             if (s->looping && s->srcSize >= s->blockAlign)
             {
@@ -1506,6 +1675,11 @@ static void iPumpStream(S32 i)
                 {
                     // The DSP goes back to the loop's own history.
                     iSndDspReset(&s->dspState, s->dspCh, ch, true);
+                    s->dspLeft = s->dspTotal;
+                }
+                if (s->ps2)
+                {
+                    // The SPU's history runs on across the seam.
                     s->dspLeft = s->dspTotal;
                 }
             }
@@ -1520,7 +1694,7 @@ static void iPumpStream(S32 i)
         // DSP-ADPCM blocks are small (8 bytes a channel), and 16-bit PCM's are
         // one sample frame, so a read of either takes as many as the buffers
         // hold.
-        const bool small = s->dsp || s->formatTag != ISNDXBOX_FORMAT_ADPCM;
+        const bool small = s->dsp || s->ps2 || s->formatTag != ISNDXBOX_FORMAT_ADPCM;
         U32 want = small ? (U32)sizeof(sStreamRead) / s->blockAlign * s->blockAlign :
                            ISND_STREAM_BLOCKS * s->blockAlign;
         if (want > s->srcSize - s->srcPos)
@@ -1546,6 +1720,16 @@ static void iPumpStream(S32 i)
             frames = iSndDspDecode(sStreamRead, want, ch, s->dspCh, &s->dspState, sStreamPcm,
                                    want / s->blockAlign);
             // The last block's padding is not played.
+            if (frames > s->dspLeft)
+            {
+                frames = s->dspLeft;
+            }
+            s->dspLeft -= frames;
+        }
+        else if (s->ps2)
+        {
+            frames =
+                iSndPS2Decode(sStreamRead, want / ISNDPS2_FRAME_BYTES, &s->ps2State, sStreamPcm);
             if (frames > s->dspLeft)
             {
                 frames = s->dspLeft;
@@ -1579,13 +1763,17 @@ static bool iPlayStream(S32 i, xSndVoiceInfo* vp, S32 host, const pcentry* e, bo
     pctable* t = iTableOf(vp->pSndFileInfo);
     U32 ch = e->fmt.channels != 0 ? e->fmt.channels : 1;
     bool dsp = e->gc != NULL;
-    bool adpcm = !dsp && e->fmt.format_tag == ISNDXBOX_FORMAT_ADPCM;
-    bool pcm16 = !dsp && e->fmt.format_tag == ISNDXBOX_FORMAT_PCM && e->fmt.bits_per_sample == 16;
-    U32 align = dsp ? ISNDDSP_FRAME_BYTES * ch : (adpcm ? e->fmt.block_align : 2 * ch);
+    bool ps2 = e->ps2 != NULL;
+    bool adpcm = !dsp && !ps2 && e->fmt.format_tag == ISNDXBOX_FORMAT_ADPCM;
+    bool pcm16 =
+        !dsp && !ps2 && e->fmt.format_tag == ISNDXBOX_FORMAT_PCM && e->fmt.bits_per_sample == 16;
+    U32 align = dsp ? ISNDDSP_FRAME_BYTES * ch :
+                ps2 ? ISNDPS2_FRAME_BYTES :
+                      (adpcm ? e->fmt.block_align : 2 * ch);
 
-    if (t == NULL || e->size == 0 || ch > 8 || (!adpcm && !pcm16 && !dsp) || align == 0 ||
+    if (t == NULL || e->size == 0 || ch > 8 || (!adpcm && !pcm16 && !dsp && !ps2) || align == 0 ||
         align > ISND_MAX_BLOCK_ALIGN || (adpcm && (align % ch != 0 || align / ch < 5)) ||
-        (dsp && ch > ISNDDSP_MAX_CHANNELS))
+        (dsp && ch > ISNDDSP_MAX_CHANNELS) || (ps2 && (ch != 1 || e->ps2->samples == 0)))
     {
         return false;
     }
@@ -1602,6 +1790,7 @@ static bool iPlayStream(S32 i, xSndVoiceInfo* vp, S32 host, const pcentry* e, bo
     s->stream = true;
     s->looping = looping;
     s->channels = ch;
+    s->ps2Mix = ps2;
     s->feedAsset = vp->assetID;
     s->feedFrameBytes = 2 * ch;
     s->srcOffset = e->offset;
@@ -1618,6 +1807,14 @@ static bool iPlayStream(S32 i, xSndVoiceInfo* vp, S32 host, const pcentry* e, bo
         iSndDspReset(&s->dspState, s->dspCh, ch, false);
         s->dspLeft = e->gc->samples;
         s->dspTotal = e->gc->samples;
+    }
+    else if (ps2)
+    {
+        s->ps2 = true;
+        s->ps2State.hist1 = 0;
+        s->ps2State.hist2 = 0;
+        s->dspLeft = e->ps2->samples;
+        s->dspTotal = e->ps2->samples;
     }
 
     vp->ps.channel = i;
@@ -1687,6 +1884,59 @@ static void iFeedDsp(pcslot* s, const U8* p, U32 size)
     }
 }
 
+// A block of a PS2 cutscene track: PS-ADPCM, as iFeedDsp. Every SOUND record
+// on the disc is whole frames (0x6B80 bytes a chunk, the SPU's half-buffer).
+static void iFeedPS2(pcslot* s, const U8* p, U32 size)
+{
+    const U32 frame = ISNDPS2_FRAME_BYTES;
+    const U32 most = (U32)(sizeof(sStreamPcm) / sizeof(sStreamPcm[0])) / ISNDPS2_FRAME_SAMPLES;
+
+    if (s->carryBytes != 0 && size != 0)
+    {
+        U32 take = frame - s->carryBytes;
+        if (take > size)
+        {
+            take = size;
+        }
+        memcpy(s->carry + s->carryBytes, p, take);
+        s->carryBytes += take;
+        p += take;
+        size -= take;
+
+        if (s->carryBytes == frame)
+        {
+            U32 n = iSndPS2Decode(s->carry, 1, &s->ps2State, sStreamPcm);
+            n = n < s->dspLeft ? n : s->dspLeft;
+            s->dspLeft -= n;
+            iSndHostFeed(s->host, sStreamPcm, n);
+            iDumpFeed(s, sStreamPcm, n);
+            s->carryBytes = 0;
+        }
+    }
+
+    while (size >= frame && s->dspLeft != 0)
+    {
+        U32 frames = size / frame;
+        if (frames > most)
+        {
+            frames = most;
+        }
+        U32 n = iSndPS2Decode(p, frames, &s->ps2State, sStreamPcm);
+        n = n < s->dspLeft ? n : s->dspLeft;
+        s->dspLeft -= n;
+        iSndHostFeed(s->host, sStreamPcm, n);
+        iDumpFeed(s, sStreamPcm, n);
+        p += frames * frame;
+        size -= frames * frame;
+    }
+
+    if (size != 0 && size < frame && s->dspLeft != 0)
+    {
+        memcpy(s->carry, p, size);
+        s->carryBytes = size;
+    }
+}
+
 // Copies whatever the cutscene has read of this track into the voice's ring.
 static void iPumpFeed(S32 i)
 {
@@ -1704,7 +1954,8 @@ static void iPumpFeed(S32 i)
         }
 
         U32 size = 0;
-        const U8* p = (const U8*)iCSSoundPull(s->feedAsset, &size);
+        // The PS2's records start on a 64-byte boundary, the others' on 32.
+        const U8* p = (const U8*)iCSSoundPull(s->feedAsset, &size, s->ps2 ? 64 : 32);
         if (p == NULL)
         {
             return;
@@ -1713,6 +1964,11 @@ static void iPumpFeed(S32 i)
         if (s->dsp)
         {
             iFeedDsp(s, p, size);
+            continue;
+        }
+        if (s->ps2)
+        {
+            iFeedPS2(s, p, size);
             continue;
         }
 

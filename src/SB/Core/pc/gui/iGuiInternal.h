@@ -60,6 +60,7 @@ namespace iGui
 
     // The Settings tab, and its sections on their own for the launcher.
     void DrawSettings();
+    void DrawEnhancements();
     void SettingsGameFiles();
     void SettingsDisplay();
     void SettingsExtras();

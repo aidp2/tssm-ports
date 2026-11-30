@@ -774,6 +774,23 @@ static void TestConfig(const char* scratch)
     CHECK(iExtrasResolve(iEXTRAS_WATER, iEXTRAS_XBOX, iEXTRAS_FILES_XBOX, iEXTRAS_RENDERER_FIXED,
                          'B301', &waterWhy) == iEXTRAS_GAMECUBE);
     CHECK(waterWhy != NULL && strstr(waterWhy, "fixed path") != NULL);
+    // ps2 is decided as xbox (the PS2 surface runs on the Xbox water's
+    // bodies), whose answer it gets.
+    iConfigSet("extras.water", "ps2");
+    CHECK(iExtrasSetting(iEXTRAS_WATER) == iEXTRAS_XBOX);
+    CHECK(iExtrasResolve(iEXTRAS_WATER, iExtrasSetting(iEXTRAS_WATER), iEXTRAS_FILES_XBOX,
+                         iEXTRAS_RENDERER_SHADERS, 'B301', &waterWhy) == iEXTRAS_XBOX);
+    CHECK(waterWhy == NULL);
+    iConfigSet("extras.water", "xbox");
+
+    iExtrasSceneEnter('SC02');
+    CHECK(!iExtrasNeedsLevelLoad(iEXTRAS_WATER));
+    iConfigSet("extras.water", "ps2");
+    CHECK(iExtrasNeedsLevelLoad(iEXTRAS_WATER));
+    iExtrasSceneEnter('SC02');
+    CHECK(!iExtrasNeedsLevelLoad(iEXTRAS_WATER));
+    iConfigSet("extras.water", "xbox");
+    CHECK(iExtrasNeedsLevelLoad(iEXTRAS_WATER));
 
     // The frame lock: the count reaches the pacer only with gamecube, every
     // frame, and a change made through the overlay applies at once. (The
@@ -854,6 +871,14 @@ static void TestConfig(const char* scratch)
             const iConfigSetting* row = iConfigTableFind(iExtrasKey(f));
             CHECK(row != NULL);
             iConfigSet(iExtrasKey(f), bad[i]);
+            if (f == iEXTRAS_WATER && strcmp(bad[i], "ps2") == 0)
+            {
+                // The PS2 water: a good value for the water only, decided as xbox.
+                CHECK(iExtrasSetting(f) == iEXTRAS_XBOX);
+                CHECK(iExtrasBadValue(f) == NULL);
+                CHECK(iExtrasWaterPs2());
+                continue;
+            }
             const iExtrasLook want =
                 row != NULL && strcmp(row->value, "gamecube") == 0 ? iEXTRAS_GAMECUBE : iEXTRAS_XBOX;
             CHECK(iExtrasSetting(f) == want);

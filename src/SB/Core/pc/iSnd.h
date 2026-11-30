@@ -157,7 +157,8 @@ void iSndEffectShutdown();
 // track (xCutscene::SndChannelReq), so each block comes back once. The block
 // points into the cutscene's read buffer and is good until the next chunk
 // swap: copy it at once. gc/iCutscene.cpp's iCSSoundGetData is the console's
-// form, which FMOD's stream callback calls as the stream runs dry.
-void* iCSSoundPull(U32 assetID, U32* size);
+// form, which FMOD's stream callback calls as the stream runs dry. `align` is
+// the boundary a record's samples start on: 32 (Xbox, GameCube) or 64 (PS2).
+void* iCSSoundPull(U32 assetID, U32* size, U32 align);
 
 #endif

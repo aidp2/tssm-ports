@@ -148,6 +148,11 @@ struct zWaterBody : xBase
     // GameCube look.
     bool usable;
 
+    // The PS2's visible: the asset's bit 0 at load and reset, then the
+    // Visible and Invisible events; used by the PS2 water only
+    // (iPs2Water.h), from setup on.
+    bool visible;
+
     static void load(xBase& data, xDynAsset& asset, size_t size);
     static void setup_all();
     static void update_all();

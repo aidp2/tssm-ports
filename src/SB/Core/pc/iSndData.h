@@ -30,6 +30,10 @@ struct iSndDataSource
     // A sound of a GameCube table (iSndGC.h): DSP-ADPCM, decoded with its own
     // coefficients, and the format fields above are not used. NULL for Xbox.
     const struct iSndGCSound* gc;
+
+    // A sound of a PlayStation 2 table (iSndPS2.h): mono PS-ADPCM, played up
+    // to its end frame. NULL otherwise.
+    const struct iSndPS2Sound* ps2;
 };
 
 // The samples of one asset as 16-bit PCM, interleaved, reading and decoding

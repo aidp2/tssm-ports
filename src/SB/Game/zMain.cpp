@@ -50,6 +50,7 @@
 
 #ifdef PLATFORM_PC
 #include "iBoot.h"
+#include "iConfig.h"
 #endif
 
 // Defined in other translation units, but not yet declared in any header.
@@ -229,7 +230,12 @@ int main(S32 argc, char** argv)
     xMemPushBase();
     zSceneLoadPackFile('FONT', 1, false, NULL);
     xfont::init();
-    zMainFirstScreen(1);
+#ifdef PLATFORM_PC
+    if (!iConfigGetBool("game.skip_startup", FALSE))
+#endif
+    {
+        zMainFirstScreen(1);
+    }
 
     globals.pad0 = xPadEnable(globals.currentActivePad);
     globals.pad1 = NULL;

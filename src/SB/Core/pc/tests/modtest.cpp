@@ -940,6 +940,20 @@ static void TestGameCubePackages()
         CHECK(iGCPackagePlatform(none, sizeof(none), NULL, 0, NULL, 0) == IGCPLAT_NOTPACKAGE,
               "zeros");
         CHECK(iGCPackagePlatform(&hip[0], 512, NULL, 0, NULL, 0) == IGCPLAT_GAMECUBE, "jk01.HIP");
+        // The PS2 disc's PLAT, and one id the port does not read.
+        static const U8 ps2[] = { 'H', 'I', 'P', 'A', 0, 0, 0, 0, 'P', 'A', 'C', 'K', 0, 0, 0, 20,
+                                  'P', 'L', 'A', 'T', 0, 0, 0, 12, 'P', 'S', '2', 0, 'U', 'S', 0, 0,
+                                  'N', 'T', 'S', 'C' };
+        char id[8];
+        char region[8];
+        CHECK(iGCPackagePlatform(ps2, sizeof(ps2), id, sizeof(id), region, sizeof(region)) ==
+                      IGCPLAT_PS2 &&
+                  strcmp(id, "PS2") == 0 && strcmp(region, "US") == 0,
+              "PS2 PLAT");
+        U8 other[sizeof(ps2)];
+        memcpy(other, ps2, sizeof(ps2));
+        other[26] = '3';
+        CHECK(iGCPackagePlatform(other, sizeof(other), NULL, 0, NULL, 0) == IGCPLAT_OTHER, "PS3 PLAT");
         std::string empty = sScratch + "/gc/empty.HIP";
         CHECK(WriteFile(empty, NULL, 0), "write empty.HIP");
         std::string why;
@@ -1244,6 +1258,23 @@ static void TestManager()
     CHECK(iModCount() == 4 && iModFind("AModD") == 2 && iModFind("ModC") == 3,
           "new mods: D at %d, C at %d", (int)iModFind("AModD"), (int)iModFind("ModC"));
 
+    iModDisableAll();
+    CHECK(iModSaveList(), "save all mods disabled");
+    iModRescan();
+    CHECK(iModCount() == 4 && iModFind("ModB") == 0 &&
+              !iModGet(0)->enabled && !iModGet(1)->enabled &&
+              !iModGet(2)->enabled && !iModGet(3)->enabled &&
+              iModFindTexture("ui_loading_bkg") == NULL,
+          "all mods stay disabled and in order after a rescan");
+
+    CHECK(iModSetEnabled(iModFind("ModC"), 1) && iModSaveList(), "save mod C enabled");
+    WriteText(mods + "/ModC/mod.json", "{\"MergeFiles\":\"MN/MNUC.HIP\"}");
+    iModRescan();
+    S32 partial = iModFind("ModC");
+    CHECK(partial >= 0 && iModGet(partial)->needsPreparation && !iModGet(partial)->enabled &&
+              !iModSetEnabled(partial, 1), "partial packages stay off even with a saved on switch");
+    remove((mods + "/ModC/mod.json").c_str());
+
     // The global switch.
     Setenv("TSSM_MODS", "0");
     iModInit();
@@ -1254,7 +1285,15 @@ static void TestManager()
     {
         CHECK(iModOpenPackage((sAssets + "/font_US.hip").c_str()) == NULL, "mods off: package");
     }
+    // The switch as the settings say it, which iFileModRoot asks: off turns the
+    // single mod folder ([assets] mod) off too.
+    CHECK(iModsSwitchOn() == 0, "switch: TSSM_MODS=0");
+    Setenv("TSSM_MODS", "off");
+    CHECK(iModsSwitchOn() == 0, "switch: TSSM_MODS=off");
+    Setenv("TSSM_MODS", "1");
+    CHECK(iModsSwitchOn() == 1, "switch: TSSM_MODS=1");
     Setenv("TSSM_MODS", NULL);
+    CHECK(iModsSwitchOn() == 1, "switch: default on");
 
     // No mods at all: an empty folder.
     std::string empty = sScratch + "/nomods";
@@ -1277,6 +1316,160 @@ static void TestManager()
     iModInit();
     CHECK(iModCount() == 0 && iModFolder()[0] == '\0', "missing folder");
     Setenv("TSSM_MODS_DIR", NULL);
+}
+
+// A PS2 package's sound table is VAG headers: a sound replaced in it, or an
+// Xbox table put over it, is kept as the original (iModPackage.cpp).
+static void TestPS2Sounds(const std::string& root)
+{
+    printf("-- PS2 sound tables\n");
+    std::string boot = root + "/BOOT.HIP";
+    iModPkgToc toc;
+    FILE* fp = fopen(boot.c_str(), "rb");
+    CHECK(fp != NULL && iModPkgReadToc(fp, NULL, &toc), "%s", boot.c_str());
+    if (fp)
+        fclose(fp);
+    const iModPkgTocAsset* snd = NULL;
+    const iModPkgTocAsset* sndi = NULL;
+    const iModPkgTocAsset* other = NULL;
+    for (size_t i = 0; i < toc.assets.size(); i++)
+    {
+        const iModPkgTocAsset& a = toc.assets[i];
+        if (a.type == 0x534E4420 && snd == NULL) // 'SND '
+            snd = &a;
+        if (a.type == 0x534E4449) // 'SNDI'
+            sndi = &a;
+        if (a.type != 0x534E4420 && a.type != 0x534E4453 && a.type != 0x534E4449 && a.size > 16 &&
+            other == NULL)
+            other = &a;
+    }
+    CHECK(snd && sndi && other, "the assets these tests use");
+    if (!(snd && sndi && other))
+        return;
+
+    {
+        Replacements r;
+        r[snd->id].bytes = Pattern(snd->size * 2, 8);
+        r[snd->id].pcm = true;
+        r[snd->id].channels = 1;
+        r[snd->id].rate = 22050;
+        std::vector<std::string> log;
+        iModPkg* pkg = iModPkgBuild(boot.c_str(), MapLookup, &r, &log);
+        bool said = false;
+        for (size_t i = 0; i < log.size(); i++)
+            said = said || log[i].find("PlayStation 2 sound table") != std::string::npos;
+        CHECK(pkg == NULL && said, "a sound in a PS2 table was replaced");
+        iModPkgRelease(pkg);
+    }
+    {
+        // An Xbox-shaped table: a 12-byte header and 44-byte entries.
+        Replacements r;
+        r[sndi->id].bytes = Pattern(12 + 44, 9);
+        memset(&r[sndi->id].bytes[0], 0, 12);
+        r[sndi->id].bytes[0] = 1;
+        std::vector<std::string> log;
+        iModPkg* pkg = iModPkgBuild(boot.c_str(), MapLookup, &r, &log);
+        CHECK(pkg == NULL, "an Xbox sound table replaced a PS2 one");
+        iModPkgRelease(pkg);
+    }
+    {
+        // Anything else is replaced, and the table is left as it is.
+        Replacements r;
+        r[other->id].bytes = Pattern(other->size + 100, 10);
+        std::map<U32, std::vector<U8> > expect;
+        expect[other->id] = r[other->id].bytes;
+        iModPkg* pkg = iModPkgBuild(boot.c_str(), MapLookup, &r, NULL);
+        CHECK(pkg != NULL && iModPkgReplacedCount(pkg) == 1, "another asset in a PS2 package");
+        if (pkg)
+        {
+            FILE* f = fopen(boot.c_str(), "rb");
+            std::vector<U8> table = ReadView(pkg, f, sndi->off, sndi->size);
+            std::vector<U8> before = ReadRange(f, sndi->off, sndi->size);
+            fclose(f);
+            CHECK(iModPkgMovedLayers(pkg) != 0 || table == before, "the PS2 sound table changed");
+            VerifyView(boot, pkg, expect, "PS2 other asset");
+            iModPkgRelease(pkg);
+        }
+    }
+}
+
+// A PS2 package read through its view (iModOpenPS2Package): every texture
+// named after its asset, as the Xbox disc's are, and every other asset the
+// file's own bytes; damaged dictionaries are given no names and read nothing
+// outside themselves.
+static void TestPS2TextureNames(const std::string& root)
+{
+    printf("-- PS2 texture names\n");
+    std::string font = root + "/FONT.HIP";
+    iModPkgToc toc;
+    FILE* fp = fopen(font.c_str(), "rb");
+    CHECK(fp != NULL && iModPkgReadToc(fp, NULL, &toc), "%s", font.c_str());
+    if (fp == NULL)
+    {
+        return;
+    }
+
+    std::map<U32, std::vector<U8> > expect;
+    S32 named = 0;
+    for (size_t i = 0; i < toc.assets.size(); i++)
+    {
+        const iModPkgTocAsset& a = toc.assets[i];
+        if (a.type != 0x52575458 && a.type != 0x54455853) // 'RWTX', 'TEXS'
+        {
+            continue;
+        }
+        std::vector<U8> bytes = ReadRange(fp, a.off, a.size);
+        U32 need = 0;
+        if (iPS2PackageRestoreTextureNames(&bytes[0], a.size, a.name.c_str(), NULL, 0, &need) == 0)
+        {
+            continue;
+        }
+        std::vector<U8> out(need);
+        U32 got = 0;
+        named += (S32)iPS2PackageRestoreTextureNames(&bytes[0], a.size, a.name.c_str(), &out[0],
+                                                     need, &got);
+        CHECK(got == need && need > a.size, "%s: named copy", a.name.c_str());
+        // The name is in the copy, NUL-terminated, where the file had none.
+        std::string want = a.name.substr(0, a.name.size() >= 4 &&
+                                                    a.name.compare(a.name.size() - 4, 4, ".RW3") == 0 ?
+                                                a.name.size() - 4 :
+                                                a.name.size());
+        CHECK(std::search(out.begin(), out.end(), want.begin(), want.end()) != out.end(),
+              "%s: its name is in the copy", a.name.c_str());
+        expect[a.id] = out;
+
+        // Cut short and damaged: no name, or a copy that holds together;
+        // never a read past the bytes given (ASan builds).
+        for (U32 cut = 0; cut < a.size; cut += 1 + a.size / 61)
+        {
+            std::vector<U8> part(bytes.begin(), bytes.begin() + cut);
+            U32 n2 = 0;
+            iPS2PackageRestoreTextureNames(part.empty() ? NULL : &part[0], cut, a.name.c_str(),
+                                           NULL, 0, &n2);
+            CHECK(n2 == 0 || n2 > cut, "%s cut to %u", a.name.c_str(), cut);
+        }
+        std::vector<U8> bad = bytes;
+        bad[4] ^= 0x40; // the dictionary's size
+        U32 n3 = 0;
+        CHECK(iPS2PackageRestoreTextureNames(&bad[0], a.size, a.name.c_str(), NULL, 0, &n3) == 0,
+              "%s: a dictionary larger than its asset", a.name.c_str());
+        std::vector<U8> small(need - 1);
+        U32 n4 = 0;
+        CHECK(iPS2PackageRestoreTextureNames(&bytes[0], a.size, a.name.c_str(), &small[0],
+                                             need - 1, &n4) == 0 &&
+                  n4 == 0,
+              "%s: no room for the copy", a.name.c_str());
+    }
+    fclose(fp);
+    CHECK(named >= 12, "%d PS2 textures named in FONT.HIP", (int)named);
+
+    iModPkg* view = iModOpenPS2Package(font.c_str());
+    CHECK(view != NULL, "FONT.HIP's PS2 view");
+    if (view != NULL)
+    {
+        VerifyView(font, view, expect, "PS2 texture names");
+        iModPkgRelease(view);
+    }
 }
 
 int main(int argc, char** argv)
@@ -1329,6 +1522,18 @@ int main(int argc, char** argv)
         TestPackages();
     }
     TestGameCubePackages();
+    {
+        // argv[4] or TSSM_TEST_PS2_ASSETS: a PS2 disc's files, optional.
+        std::string ps2 =
+            argc > 4 ? argv[4] :
+                       (getenv("TSSM_TEST_PS2_ASSETS") ? getenv("TSSM_TEST_PS2_ASSETS") : "");
+        std::replace(ps2.begin(), ps2.end(), '\\', '/');
+        if (!ps2.empty() && iHostPathExists((ps2 + "/BOOT.HIP").c_str()))
+        {
+            TestPS2Sounds(ps2);
+            TestPS2TextureNames(ps2);
+        }
+    }
     TestManager();
 
     printf("%d checks, %d failed\n", sChecks, sFailures);

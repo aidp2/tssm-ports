@@ -1,0 +1,269 @@
+diff --git a/src/ps2/ps2raster.cpp b/src/ps2/ps2raster.cpp
+index db266de..1203098 100644
+--- a/src/ps2/ps2raster.cpp
++++ b/src/ps2/ps2raster.cpp
+@@ -1741,6 +1741,10 @@ rasterToImage(Raster *raster)
+ 	}
+ 
+ 	uint8 *in, *out;
++	// A raster its caller has locked at a level is read at that level, as it
++	// stands: locking again would unswizzle it a second time, and unlocking
++	// would put it back at level 0 under the caller.
++	bool32 locked = raster->privateFlags & (Raster::PRIVATELOCK_READ|Raster::PRIVATELOCK_WRITE);
+ 	image = Image::create(raster->width, raster->height, depth);
+ 	image->allocate();
+ 
+@@ -1763,7 +1767,7 @@ rasterToImage(Raster *raster)
+ 	transferMinSize(depth == 4 ? PSMT4 : PSMT8, natras->flags, &minw, &minh);
+ 	tw = max(raster->width, minw);
+ 	uint8 *dst = image->pixels;
+-	in = raster->lock(0, Raster::LOCKREAD);
++	in = locked ? raster->pixels : raster->lock(0, Raster::LOCKREAD);
+ 	if(depth == 4){
+ 		expandPal4(dst, image->stride, in, tw/2, raster->width, raster->height);
+ 	}else if(depth == 8){
+@@ -1804,7 +1808,8 @@ rasterToImage(Raster *raster)
+ 			dst += image->stride;
+ 		}
+ 	}
+-	raster->unlock(0);
++	if(!locked)
++		raster->unlock(0);
+ 
+ 	return image;
+ }
+@@ -2000,6 +2005,45 @@ struct StreamRasterExt
+ 	uint32 mipmapVal;
+ };
+ 
++// A name or mask longer than the texture's 32 bytes keeps what fits.
++static void
++readName(Stream *stream, char *name, uint32 length)
++{
++	uint32 n = length < 32 ? length : 32;
++	memset(name, 0, 32);
++	stream->read8(name, n);
++	name[31] = '\0';
++	stream->seek(length - n);
++}
++
++// What Raster::create and the swizzle can take: a texture of a power-of-two
++// size up to 1024 (unswizzleRaster's row buffer), palettized at 4 or 8 bits
++// or direct at 16 or 32, and nothing else in the format.
++static bool32
++rasterExtFits(const StreamRasterExt *ext)
++{
++	if(ext->width < 1 || ext->width > 1024 || (ext->width & (ext->width-1)) ||
++	   ext->height < 1 || ext->height > 1024 || (ext->height & (ext->height-1)))
++		return 0;
++	int32 fmt = ext->rasterFormat;
++	if(fmt & ~(0x7 | 0xF00 | Raster::AUTOMIPMAP | Raster::PAL8 | Raster::PAL4 | Raster::MIPMAP))
++		return 0;
++	if((fmt & 0x7) != Raster::TEXTURE)
++		return 0;
++	switch(fmt & 0xF00){
++	case Raster::C1555: case Raster::C565: case Raster::C4444:
++	case Raster::C8888: case Raster::C888:
++		break;
++	default:
++		return 0;
++	}
++	if(fmt & Raster::PAL8)
++		return !(fmt & Raster::PAL4) && ext->depth == 8;
++	if(fmt & Raster::PAL4)
++		return ext->depth == 4;
++	return ext->depth == 16 || ext->depth == 32;
++}
++
+ Texture*
+ readNativeTexture(Stream *stream)
+ {
+@@ -2026,12 +2070,12 @@ readNativeTexture(Stream *stream)
+ 		RWERROR((ERR_CHUNK, "STRING"));
+ 		goto fail;
+ 	}
+-	stream->read8(tex->name, length);
++	readName(stream, tex->name, length);
+ 	if(!findChunk(stream, ID_STRING, &length, nil)){
+ 		RWERROR((ERR_CHUNK, "STRING"));
+ 		goto fail;
+ 	}
+-	stream->read8(tex->mask, length);
++	readName(stream, tex->mask, length);
+ 
+ 	// Raster
+ 	StreamRasterExt streamExt;
+@@ -2063,6 +2107,10 @@ streamExt.paletteSize,
+ streamExt.totalSize,
+ streamExt.mipmapVal);
+ */
++	if(!rasterExtFits(&streamExt)){
++		RWERROR((ERR_GENERAL, "PS2 texture with an unsupported size or format"));
++		goto fail;
++	}
+ 	noNewStyleRasters = streamExt.version < 2;
+ 	rw::version = version;
+ 	raster = Raster::create(streamExt.width, streamExt.height,
+@@ -2070,6 +2118,8 @@ streamExt.mipmapVal);
+ 	                        PLATFORM_PS2);
+ 	noNewStyleRasters = 0;
+ 	rw::version = oldversion;
++	if(raster == nil)
++		goto fail;
+ 	tex->raster = raster;
+ 	natras = GETPS2RASTEREXT(raster);
+ //printf("%X %X\n", natras->paletteBase, natras->tex1low);
+@@ -2083,8 +2133,12 @@ streamExt.mipmapVal);
+ //	printTEX1(tex1);
+ 
+ 	// TODO: GTA SA LD_OTB.txd loses here
+-	assert(natras->pixelSize >= streamExt.pixelSize);
+-	assert(natras->paletteSize >= streamExt.paletteSize);
++	// The pixels are read into buffers of librw's sizes.
++	if(natras->pixelSize < streamExt.pixelSize ||
++	   natras->paletteSize < streamExt.paletteSize){
++		RWERROR((ERR_GENERAL, "PS2 texture larger than its format"));
++		goto fail;
++	}
+ 
+ //if(natras->tex0 != streamExt.tex0){
+ //printf("TEX0: %016llX\n      %016llX\n", natras->tex0, streamExt.tex0);
+@@ -2111,21 +2165,25 @@ streamExt.mipmapVal);
+ 	streamExt.tex0 &= ~0x3FFFULL;
+ 	streamExt.tex0 &= ~(0x3FFFULL << 37);
+ 
+-	assert(natras->tex0 == streamExt.tex0);
++	// librw works out a GS memory layout of its own; another exporter's
++	// (TSSM's) places the palette and TEX1 elsewhere. These only matter to a
++	// real GS, so the file's values are kept as they are.
++	// Except the level count, which locking walks in librw's layout: no more
++	// levels than it made room for, and none of TEX1's other bits, which
++	// MAXLEVEL would take for levels.
++	uint32 mxl;
++	mxl = raster->format & Raster::MIPMAP ? streamExt.tex1low>>2 & 7 : 0;
++	if(mxl > MAXLEVEL(natras)){
++		RWERROR((ERR_GENERAL, "PS2 texture with more levels than its size has"));
++		goto fail;
++	}
+ 	natras->tex0 = streamExt.tex0;
+-	assert(natras->paletteBase == streamExt.paletteOffset);
+ 	natras->paletteBase = streamExt.paletteOffset;
+-	assert(natras->tex1low == streamExt.tex1low);
+-	natras->tex1low = streamExt.tex1low;
+-	assert(natras->miptbp1 == streamExt.miptbp1);
++	natras->tex1low = mxl<<2;
+ 	natras->miptbp1 = streamExt.miptbp1;
+-	assert(natras->miptbp2 == streamExt.miptbp2);
+ 	natras->miptbp2 = streamExt.miptbp2;
+-	assert(natras->pixelSize == streamExt.pixelSize);
+ 	natras->pixelSize = streamExt.pixelSize;
+-	assert(natras->paletteSize == streamExt.paletteSize);
+ 	natras->paletteSize = streamExt.paletteSize;
+-	assert(natras->totalSize == streamExt.totalSize);
+ 	natras->totalSize = streamExt.totalSize;
+ 	natras->kl = streamExt.mipmapVal;
+ //printf("%X %X\n", natras->paletteBase, natras->tex1low);
+@@ -2158,11 +2216,20 @@ streamExt.mipmapVal);
+ 		RWERROR((ERR_CHUNK, "STRUCT"));
+ 		goto fail;
+ 	}
++	// No more than the buffers hold, and the stream left at the chunk's end.
+ 	if(streamExt.version < 2){
+-		stream->read8(raster->pixels, length);
++		uint32 n;
++		n = length < natras->pixelSize ? length : natras->pixelSize;
++		stream->read8(raster->pixels, n);
++		stream->seek(length - n);
+ 	}else{
++		if(length < natras->pixelSize + natras->paletteSize){
++			RWERROR((ERR_GENERAL, "PS2 texture shorter than its pixels"));
++			goto fail;
++		}
+ 		stream->read8(((Ps2Raster::PixelPtr*)raster->originalPixels)->pixels, natras->pixelSize);
+ 		stream->read8(raster->palette-0x50, natras->paletteSize);
++		stream->seek(length - natras->pixelSize - natras->paletteSize);
+ 	}
+ //printf("\n");
+ 	return tex;
+diff --git a/src/raster.cpp b/src/raster.cpp
+index f78f8a4..dbfb8b4 100644
+--- a/src/raster.cpp
++++ b/src/raster.cpp
+@@ -615,6 +615,56 @@ xbox_to_gl3(rw::Raster *ras)
+ #endif
+ }
+ 
++// A backend raster made with MIPMAP has room for the whole chain, and a PS2
++// texture stores 1-3 levels of it (below). The rest are the last stored one,
++// halved again and again, so that nothing samples a level that was never
++// written.
++static void
++fillMissingLevelsPS2(rw::Raster *ras, rw::Raster *newras, int32 numLevels)
++{
++	using namespace rw;
++
++	int32 total = newras->getNumLevels();
++	if(numLevels < 1 || total <= numLevels)
++		return;
++	Image *img;
++	if(numLevels > 1){
++		ras->lock(numLevels-1, Raster::LOCKREAD);
++		img = ras->toImage();
++		ras->unlock(numLevels-1);
++	}else
++		img = ras->toImage();	// locks level 0 itself
++	if(img == nil)
++		return;
++	img->unpalettize();
++	if(img->bpp != 3 && img->bpp != 4)
++		img->convertTo32();
++	for(int32 i = numLevels; i < total; i++){
++		int32 w = img->width > 1 ? img->width/2 : 1;
++		int32 h = img->height > 1 ? img->height/2 : 1;
++		Image *half = Image::create(w, h, img->depth);
++		half->allocate();
++		int32 bpp = img->bpp;
++		for(int32 y = 0; y < h; y++)
++			for(int32 x = 0; x < w; x++){
++				int32 x0 = img->width > 1 ? 2*x : 0, x1 = img->width > 1 ? 2*x+1 : 0;
++				int32 y0 = img->height > 1 ? 2*y : 0, y1 = img->height > 1 ? 2*y+1 : 0;
++				uint8 *d = half->pixels + y*half->stride + x*bpp;
++				for(int32 c = 0; c < bpp; c++)
++					d[c] = (img->pixels[y0*img->stride + x0*bpp + c] +
++					        img->pixels[y0*img->stride + x1*bpp + c] +
++					        img->pixels[y1*img->stride + x0*bpp + c] +
++					        img->pixels[y1*img->stride + x1*bpp + c] + 2) / 4;
++			}
++		img->destroy();
++		img = half;
++		newras->lock(i, Raster::LOCKWRITE|Raster::LOCKNOFETCH);
++		newras->setFromImage(img);
++		newras->unlock(i);
++	}
++	img->destroy();
++}
++
+ rw::Raster*
+ Raster::convertTexToCurrentPlatform(rw::Raster *ras)
+ {
+@@ -666,6 +716,11 @@ Raster::convertTexToCurrentPlatform(rw::Raster *ras)
+ 	newras->setFromImage(img);
+ 	img->destroy();
+ 	int numLevels = ras->getNumLevels();
++	// A PS2 raster's stored levels are read as they are (its toImage reads
++	// the level locked here), as many as the new raster has room for; it
++	// makes the levels the PS2 file leaves out.
++	if(ras->platform == PLATFORM_PS2 && numLevels > newras->getNumLevels())
++		numLevels = newras->getNumLevels();
+ 	for(int i = 1; i < numLevels; i++){
+ 		ras->lock(i, Raster::LOCKREAD);
+ 		img = ras->toImage();
+@@ -676,6 +731,8 @@ Raster::convertTexToCurrentPlatform(rw::Raster *ras)
+ 		newras->unlock(i);
+ 		ras->unlock(i);
+ 	}
++	if(ras->platform == PLATFORM_PS2)
++		fillMissingLevelsPS2(ras, newras, numLevels);
+ 	ras->destroy();
+ 	ras = newras;
+ 	return ras;

@@ -346,6 +346,36 @@ static void TestTables()
               "back to xbox: spin prompt shows X again");
     }
 
+    // The PS2 disc numbers the pictures by its own slots: Y 2 -> triangle 3,
+    // B 3 -> circle 4, X 4 -> square 2. Its prompts go to the Xbox's numbers
+    // while the port picks the pictures and back to its own with icons off.
+    Check(iPadPromptsPS2Digit('2') == '3' && iPadPromptsPS2Digit('3') == '4' &&
+              iPadPromptsPS2Digit('4') == '2' && iPadPromptsPS2Digit('1') == '1',
+          "PS2 picture numbers");
+    if (spinMove != NULL && bowlMove != NULL)
+    {
+        char ps2spin[] = "{i:button_picture_02}";
+        Check(iPadPromptsPatchMove(*spinMove, ps2spin, sizeof(ps2spin), IPAD_LAYOUT_XBOX) &&
+                  strcmp(ps2spin, "{i:button_picture_04}") == 0,
+              "PS2 spin prompt in the Xbox's numbers: X");
+        Check(iPadPromptsPatchMove(*spinMove, ps2spin, sizeof(ps2spin), IPAD_LAYOUT_XBOX, true) &&
+                  strcmp(ps2spin, "{i:button_picture_02}") == 0,
+              "PS2 spin prompt in its own numbers: square");
+        Check(iPadPromptsPatchMove(*spinMove, ps2spin, sizeof(ps2spin), IPAD_LAYOUT_GAMECUBE,
+                                   true) &&
+                  strcmp(ps2spin, "{i:button_picture_04}") == 0,
+              "PS2 spin prompt, gamecube layout, its own numbers: circle");
+    }
+    Check(kPadPromptPS2MoveCount == 3, "three PS2-only move prompts");
+    for (S32 i = 0; i < kPadPromptPS2MoveCount; i++)
+    {
+        char t[] = "{i:button_picture_0?}";
+        t[19] = iPadPromptsPS2Digit(kPadPromptPS2Moves[i].xbox);
+        Check(iPadPromptsPatchMove(kPadPromptPS2Moves[i], t, sizeof(t), IPAD_LAYOUT_XBOX) &&
+                  t[19] == kPadPromptPS2Moves[i].xbox,
+              "a PS2-only move prompt in the Xbox's numbers");
+    }
+
     // "Pull" / "Press", in place, with the length word kept right.
     {
         char word[8] = "Pull";
@@ -543,6 +573,26 @@ static void TestXboxPad()
     CheckStr(iPadPromptsLabelFor("playstation", "b"), "Circle", "PlayStation icons: B is circle");
     CheckStr(iPadPromptsLabelFor("keyboard", "a"), "SPC", "keyboard icons: A is Space");
     CheckStr(iPadPromptsLabelFor("keyboard", "x"), "LMB", "keyboard icons: X is the left button");
+
+    // The PS2 release's font.HIP has PS2 pictures: the playstation set picks
+    // them by where each button is, and the others are drawn.
+    iPadPromptsSetPS2Font(true);
+    CheckStr(iPadPromptsLabelFor("playstation", "a"), "playstation:Cross",
+             "PS2 font: A is the disc's cross");
+    CheckStr(iPadPromptsLabelFor("playstation", "b"), "playstation:Circle",
+             "PS2 font: B is the disc's circle");
+    CheckStr(iPadPromptsLabelFor("playstation", "x"), "playstation:Square",
+             "PS2 font: X is the disc's square");
+    CheckStr(iPadPromptsLabelFor("playstation", "y"), "playstation:Triangle",
+             "PS2 font: Y is the disc's triangle");
+    CheckStr(iPadPromptsLabelFor("playstation", "rt"), "playstation:R2",
+             "PS2 font: RT is the disc's R2 (the trigger)");
+    CheckStr(iPadPromptsLabelFor("playstation", "black"), "playstation:R1",
+             "PS2 font: black (RB) is the disc's R1");
+    CheckStr(iPadPromptsLabelFor("xbox", "b"), "B", "PS2 font: xbox icons are drawn");
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "SPC", "PS2 font: keyboard icons as ever");
+    iPadPromptsSetPS2Font(false);
+    CheckStr(iPadPromptsLabelFor("xbox", "a"), "xbox:A", "Xbox font again: the disc's A");
 
     // Hot-plug: pull it out, and port 0 is the keyboard's.
     Detach(pad);
