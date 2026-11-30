@@ -1446,6 +1446,15 @@ void BuildIt(char* build_txt, S32 i)
             displaySizeUnit = units_txt;
         }
 
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: the PS2 disc has no unit texts, and its program prints no size.
+        if (displaySizeUnit == NULL)
+        {
+            sprintf(biggerbuf, "%d%%  %s    \n%s", zSaveLoadGameTable[i].progress, date2,
+                    zSaveLoadGameTable[i].label);
+        }
+        else
+#endif
         sprintf(biggerbuf, "%d%%  %s    (%d %s)\n%s", zSaveLoadGameTable[i].progress, date2,
                 zSaveLoadGameTable[i].size, displaySizeUnit, zSaveLoadGameTable[i].label);
         strncpy(build_txt, biggerbuf, 128);

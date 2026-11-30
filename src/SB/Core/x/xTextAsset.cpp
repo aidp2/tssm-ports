@@ -2,6 +2,10 @@
 #include "xString.h"
 #include "xstransvc.h"
 
+#ifdef PLATFORM_PC
+#include "iSaveText.h"
+#endif
+
 char* xTextFindString(U32 key, U32* len)
 {
     U32 size;
@@ -15,7 +19,12 @@ char* xTextFindString(U32 key, U32* len)
     asset = (xTextAsset*)xSTFindAsset(key, &size);
     if (asset == NULL)
     {
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: a text one disc lacks (iSaveText.h).
+        return iSaveTextFind(key, len);
+#else
         return NULL;
+#endif
     }
 
     if (len != NULL)

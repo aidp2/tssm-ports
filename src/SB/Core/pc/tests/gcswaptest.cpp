@@ -698,6 +698,7 @@ int main(int argc, char** argv)
         platformCounts[std::string("xbox folder: ") +
                        (xb.platform == IGCPLAT_XBOX       ? "Xbox"
                         : xb.platform == IGCPLAT_GAMECUBE ? "GameCube"
+                        : xb.platform == IGCPLAT_PS2      ? "PS2"
                         : xb.platform == IGCPLAT_OTHER    ? "other"
                                                           : "no PLAT")]++;
         if (sSkbMagic == 0)
@@ -734,6 +735,7 @@ int main(int argc, char** argv)
                 platformCounts[std::string("GameCube folder: ") +
                                (gc.platform == IGCPLAT_XBOX       ? "Xbox"
                                 : gc.platform == IGCPLAT_GAMECUBE ? "GameCube"
+                                : gc.platform == IGCPLAT_PS2      ? "PS2"
                                 : gc.platform == IGCPLAT_OTHER    ? "other"
                                                                   : "no PLAT")]++;
             }

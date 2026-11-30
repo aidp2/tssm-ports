@@ -34,6 +34,10 @@ void iSwitchEarly();
 // directory and points TSSM_ASSETS at kSwitchRoot/assets when that exists.
 void iSwitchStartup();
 
+// config.ini's [assets] path, "" when none is chosen (the game's types clash with
+// libnx's, so iSwitch.cpp cannot include iConfig.h; iHostSwitch.cpp answers).
+const char* iSwitchChosenAssets();
+
 // Unmounts the RomFS, which holds the running .nro open, so the updater can
 // replace that file (iSwitchUpdate.cpp). Nothing reads the RomFS after start-up.
 void iSwitchReleaseRomfs();

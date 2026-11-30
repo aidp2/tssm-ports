@@ -42,14 +42,13 @@ DEFAULTS = {
     "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png": "1fd12d2a74307e6e9a20ecc6fe7616003366d96b",
     "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png": "5bc215089d6afeef73bfb195a9a210db47132cac",
     "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": "8a555867776a1fe38a7a30127ff99cc5a7793bb9",
-    # The Switch .nro's default icon: the same plain sponge block,
-    # drawn by tools/switch/draw_default_icon.ps1.
-    "dist/switch/default_icon.jpg": "88c7a1acb6728499fb0d06ed997ca640b2644af6",
-    # The PC build's default icon: the same sponge block, made by
-    # tools/make_icons.ps1 from dist/switch/default_icon.jpg (the switch branch);
-    # byte for byte what the releases' tssm.exe carries.
-    "dist/pc/default_icon.ico": "2675ce9b25f41895f063b98328c64e14bb727a9a",
-    "dist/pc/default_icon-64.png": "8172b8c9f987fa8511f608e1c40f1cadfc09aa41",
+    # The Switch .nro's default icon (0.9.7): the dried sponge and sea star (icon B), the
+    # 3DS icon's square art scaled to 256x256, JPEG quality 95.
+    "dist/switch/default_icon.jpg": "b2018f995f54821cc8067e0116f77547470d8cdb",
+    # The PC build's default icon (Windows 0.9.6): the dried sponge and sea star; byte for
+    # byte what the releases' tssm.exe carries.
+    "dist/pc/default_icon.ico": "b1c9d1432fd902e60e156e8a7a15b2de2b1c4d54",
+    "dist/pc/default_icon-64.png": "774eba751b12a20da49ac04d55a56e8ff7c3f30a",
 }
 
 IMAGE_EXTENSIONS = {

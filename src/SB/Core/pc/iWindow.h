@@ -265,5 +265,8 @@ const char* iWindowBackendName();
 // SDL windows.
 struct SDL_Window;
 void iWindowSetIcon(SDL_Window* window);
+#ifdef _WIN32
+bool iWindowSetPngIcon(SDL_Window* window, const char* path);
+#endif
 
 #endif

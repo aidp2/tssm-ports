@@ -25,6 +25,7 @@
 // "sdmc:".
 
 #include "iAudioSDL.h"
+#include "iConfig.h"
 #include "iLog.h"
 #include "iTime.h"
 #include "switch/iSwitch.h"
@@ -588,4 +589,9 @@ void iHostPrintCallers(const char* why, S32 maxFrames)
                (unsigned long)(frames[i] - base));
     }
     fflush(stdout);
+}
+
+const char* iSwitchChosenAssets()
+{
+    return iConfigGetString("assets.path", "");
 }

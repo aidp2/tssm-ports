@@ -1,7 +1,7 @@
 // tssm_savetexttest: the save screens' warning as a setting ([game] save_text,
 // iSaveText.h), without the game.
 //
-//   tssm_savetexttest [<Xbox files> [<GameCube files>]]
+//   tssm_savetexttest [<Xbox files> [<GameCube files> [<PS2 files>]]]
 //
 // With no folders: every line of both discs, as the table has it, rewritten
 // with every choice and checked against the words written out again here; the
@@ -79,6 +79,17 @@ namespace
           "Do not touch the Memory Card or POWER Button", "" },
         { ISAVETEXT_GAMECUBE, false, "{font=0}{w*1.5}{h*1.5}Deleting file(s)....{n}",
           "Do not touch the Memory Card or POWER Button.", "" },
+        { ISAVETEXT_PS2, false, "WARNING: {var:MCAccessType}...{n}",
+          "Do not remove {i:PS2_MEMCARD} in {var:MCSelectedCard}, or the {i:PS2_PAD}, or "
+          "reset/switch off the console.",
+          "" },
+        { ISAVETEXT_PS2, false, "WARNING: {var:MCAccessType}...{n}",
+          "Do not remove {i:PS2_MEMCARD} in {var:MCSelectedCard}, or the {i:PS2_PAD}, or "
+          "reset/power off the console.",
+          "" },
+        { ISAVETEXT_PS2, true, "The game uses an autosave feature. While playing, ",
+          "Do not remove {i:PS2_MEMCARD}, the {i:PS2_PAD}, or reset/switch off the console.",
+          "{n}{n}Would you like to create a game save to save your progress?" },
     };
     const int kExpectCount = (int)(sizeof(kExpect) / sizeof(kExpect[0]));
 
@@ -192,7 +203,9 @@ static void TestEveryChoice()
             CHECK(got.size() >= strlen(e.after) &&
                       got.compare(got.size() - strlen(e.after), strlen(e.after), e.after) == 0,
                   "line %d, %s: the end is kept", i, kExpectWords[c].word);
-            std::vector<std::string> before = Markup(original);
+            // (The PS2 disc's warnings hold markup of their own, which goes
+            // with them.)
+            std::vector<std::string> before = Markup(std::string(e.before) + e.after);
             std::vector<std::string> after = Markup(got);
             for (size_t m = 0; m < before.size(); m++)
             {
@@ -210,11 +223,19 @@ static void TestEveryChoice()
                   kExpectWords[c].word, (int)got.size());
 
             // Rewriting a rewritten line does nothing more: it is no longer one
-            // of the disc's lines unless it is the disc's own line.
+            // of the disc's lines unless it is the disc's own line, or the
+            // chosen disc's own (the PS2's New Game line with xbox is the
+            // Xbox's, word for word).
             char again[512];
             const S32 twice = iSaveTextRewrite(out, ISAVETEXT_GENERIC, again, sizeof(again));
-            CHECK(!twice || want == original, "line %d, %s: a rewritten line is not a line again",
-                  i, kExpectWords[c].word);
+            bool chosenOwn = false;
+            for (int k = 0; k < kExpectCount; k++)
+            {
+                chosenOwn = chosenOwn || (kExpect[k].disc == iSaveTextResolve((iSaveTextChoice)c) &&
+                                          Whole(kExpect[k]) == out);
+            }
+            CHECK(!twice || want == original || chosenOwn,
+                  "line %d, %s: a rewritten line is not a line again", i, kExpectWords[c].word);
         }
     }
 
@@ -497,7 +518,7 @@ namespace
 
 static void TestDisc(const char* folder, iSaveTextChoice disc)
 {
-    const char* name = disc == ISAVETEXT_XBOX ? "Xbox" : "GameCube";
+    const char* name = disc == ISAVETEXT_XBOX ? "Xbox" : disc == ISAVETEXT_PS2 ? "PS2" : "GameCube";
     printf("the %s disc: %s\n", name, folder);
 
     std::vector<std::pair<std::string, std::string> > packages;
@@ -597,6 +618,21 @@ int main(int argc, char** argv)
     {
         printf("(no GameCube folder given: the disc checks are skipped)\n");
     }
+    if (argc > 3 && argv[3][0] != '\0')
+    {
+        TestDisc(argv[3], ISAVETEXT_PS2);
+    }
+
+    // The text a disc lacks: the PS2's text_mem_card_no_space_overwrite.
+    CHECK(iSaveTextFallbackCount() == 1 &&
+              strcmp(iSaveTextFallbackName(0), "text_mem_card_no_space_overwrite") == 0,
+          "one fallback text");
+    CHECK(iSaveTextFallback("text_mem_card_no_space_overwrite") != NULL &&
+              strstr(iSaveTextFallback("text_mem_card_no_space_overwrite"), "{i:PS2_MEMCARD}") !=
+                  NULL,
+          "the fallback is in the PS2 disc's words");
+    CHECK(iSaveTextFallback("text_mem_card_no_space") == NULL && iSaveTextFallback(NULL) == NULL,
+          "no fallback for any other name");
 
     printf("%s: %d checks, %d failed\n", sFailures == 0 ? "PASS" : "FAIL", sChecks, sFailures);
     return sFailures == 0 ? 0 : 1;

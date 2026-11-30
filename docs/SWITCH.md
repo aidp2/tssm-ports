@@ -25,7 +25,7 @@ Copy them to the SD card:
 | Path on the SD card | What |
 |---|---|
 | `/switch/tssm/tssm.nro` | the program |
-| `/switch/tssm/assets/` | the game's files: the folder with `boot.HIP`, `font.HIP`, `FMV/` (Xbox) and the level folders; from a GameCube disc, Dolphin's `files` folder, or the folder holding `files` and `sys` |
+| `/switch/tssm/assets/` | the game's files: the folder with `boot.HIP`, `font.HIP`, `FMV/` (Xbox) and the level folders; from a GameCube disc, Dolphin's `files` folder, or the folder holding `files` and `sys`; from a PlayStation 2 disc, the folder with `SYSTEM.CNF` and `BOOT.HIP`. To use another folder (to switch between releases), choose it in the **Game files** tab with **Browse...** and **Use /switch/tssm/assets** brings the default back |
 
 The program writes everything else into the same folder:
 
@@ -264,8 +264,8 @@ NACP and a 256x256 icon. These CMake options set what the Homebrew Menu shows:
 |---|---|---|
 | `TSSM_SWITCH_NAME` | `The SpongeBob SquarePants Movie Video Game` | the program's name (the prebuilt release sets `TSSM Dehydrated`, below) |
 | `TSSM_SWITCH_AUTHOR` | `TSSM port` | the author line |
-| `TSSM_SWITCH_VERSION` | `0.9.5` | the version |
-| `TSSM_SWITCH_ICON` | empty | a 256x256 JPEG; empty uses `TSSM_ICON_DIR`'s `icon.jpg` when one was made (docs/ICON.md), otherwise `dist/switch/default_icon.jpg` (a plain sponge block drawn by `tools/switch/draw_default_icon.ps1`) |
+| `TSSM_SWITCH_VERSION` | `0.9.7` | the version |
+| `TSSM_SWITCH_ICON` | empty | a 256x256 JPEG; empty uses `TSSM_ICON_DIR`'s `icon.jpg` when one was made (docs/ICON.md), otherwise `dist/switch/default_icon.jpg` (the dried sponge and sea star, 256x256) |
 
 CMake caches them, so a build directory keeps what it was configured with
 (including an older default) until it is configured again with `-D...`.
@@ -339,9 +339,9 @@ debug information clean as well. In devkitPro's MSYS2 shell:
         "-DTSSM_SWITCH_NAME=TSSM Dehydrated" \
         "-DTSSM_PC_TITLE=TSSM Dehydrated" \
         -DTSSM_SWITCH_AUTHOR=aidp2 \
-        -DTSSM_SWITCH_VERSION=0.9.5 \
+        -DTSSM_SWITCH_VERSION=0.9.7 \
         -DTSSM_SWITCH_ICON=$R/src/tssm/dist/switch/default_icon.jpg \
-        "-DTSSM_VERSION_LINE=0.9.5 (TSSM Dehydrated)" \
+        "-DTSSM_VERSION_LINE=0.9.7 (TSSM Dehydrated)" \
         -DTSSM_UPDATE=ON
 
 `TSSM_VERSION_LINE` is the About tab's version line (docs/GUI.md). The
@@ -603,9 +603,14 @@ What is known not to work or not to exist yet, with the place to change it:
   without its end byte, `switch/iSwitchUpdate.cpp`). That fix is first used by
   0.9.5's own **Check for updates**: the update from 0.9.2 runs 0.9.2's
   updater, the old code (Updates above, "Coming from 0.9.2").
-- **The Sonic Wave Guitar's swirl** (`extras.guitar_distortion`) stays off
-  here until it has been seen on a console: its pass is written for OpenGL 3
-  but `iExtrasResolve` gives `gamecube` on the Switch, and the row says so.
+- **The Sonic Wave Guitar's swirl** (`extras.guitar_distortion`) is on from
+  0.9.7 with Xbox files: its pass is written for OpenGL 3, as the Xbox water's
+  and glow's are (`rw/xboxdistort.cpp`'s GL3 arm; the same shader runs on the PC's
+  OpenGL 3 and in Android's GLES 3). Not yet seen on a console.
+- **PlayStation 2 files and water** (0.9.7): the folder holding `SYSTEM.CNF` and
+  `BOOT.HIP` is read like the other releases' (the Game files tab says which release
+  it found); the PS2 water is the **Water** row's `ps2` choice. Neither has been on a
+  console.
 - **The exception handler** is libnx's documented hook; that hbloader's process
   reaches it is untested.
 - **Folder and file dialogs**: SDL has none; the built-in browser stands in

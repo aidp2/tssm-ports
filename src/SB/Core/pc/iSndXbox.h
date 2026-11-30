@@ -111,6 +111,11 @@ S32 iSndHipFindAssets(iSndHipReader read, void* ctx, const U32* types, iSndHipAs
 // so a damaged chunk cannot send it past the buffer.
 const void* iSndXboxCsnAudio(const void* chunk, U32 bytes, U32 assetID, U32* size);
 
+// The same with the samples on an `align`-byte boundary (a power of two, 16 or
+// more): the PS2's cutscenes put them on 64 (its iCSSoundGetData).
+const void* iSndXboxCsnAudioAligned(const void* chunk, U32 bytes, U32 assetID, U32* size,
+                                    U32 align);
+
 // ---------------------------------------------------------------------------
 // Diagnostics
 

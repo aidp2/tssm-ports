@@ -1,13 +1,8 @@
 # The app icon
 
-The repository carries no art but its own default icon, a plain sponge block
-drawn for the port. Like the game's own files, a picture of yours used as the
-app icon stays on the machine that builds: it is never committed, and neither
-is anything made from it. Without one, every build has the default: the sponge
-block (PC: `dist/pc/default_icon.ico` and `default_icon-64.png`, which
-`tools/make_icons.ps1` made from `dist/switch/default_icon.jpg`, the same icon
-the released Windows zips carry; Android: `android/app/src/main/res`; Switch:
-`dist/switch/default_icon.jpg`).
+The port ships its own app icons. In Windows builds, the dried sponge and sea star
+are in `dist/pc/default_icon.ico` and `dist/pc/default_icon-64.png`. Android and Switch
+have their own defaults. Use a local picture to make a custom icon for your build.
 
 ## Making the icons
 
@@ -67,9 +62,9 @@ docs/ANDROID.md.
 
 **Switch.** The Switch build passes `TSSM_SWITCH_ICON` (any 256x256 JPEG) to
 `nx_create_nro` when that is set, else `TSSM_ICON_DIR`'s `icon.jpg` when there
-is one, and otherwise the port's own default, `dist/switch/default_icon.jpg` (a
-plain sponge block drawn from shapes by `tools/switch/draw_default_icon.ps1`,
-registered in `tools/check_icon_art.py`):
+is one, and otherwise the port's own default, `dist/switch/default_icon.jpg` (the
+dried sponge and sea star, the square art scaled to 256x256, registered in
+`tools/check_icon_art.py`):
 
 ```cmake
 if(TSSM_SWITCH_ICON)

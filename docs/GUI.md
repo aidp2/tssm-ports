@@ -11,7 +11,7 @@ There are two parts, and they never run at the same time:
 - **The launcher** is a window shown before the game's own window opens. It has every tab the
   overlay has, so every setting can be changed before the game starts, and the folder with the
   game's files is chosen there.
-- **The overlay** is drawn over the running game. It has Settings, Controls, Saves, Mods, Cheats
+- **The overlay** is drawn over the running game. It has Settings, Enhancements, Controls, Saves, Mods, Cheats
   and About tabs.
 
 The two show the same list of tabs (`gui/iGuiTabs.cpp`): a tab added later is in both.
@@ -82,10 +82,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
 ### The tabs
 
 - **Settings:**
-  - **Display:** renderer, window mode, aspect ratio, HUD position (in the 4:3 area as the
-    original, or at the screen edges, with a margin for a TV that cuts the picture's edges off;
-    on a screen taller than 4:3 always at the top and bottom edges: `docs/WIDESCREEN.md`), render
-    size, anti-aliasing, vsync, frame-rate cap, field of view, glow
+  - **Display:** renderer, window mode, aspect ratio, render size, anti-aliasing, vsync, frame-rate cap, field of view, glow
     and screen warp. Three of the settings say what they cost, in a line
     under the control:
     - **Frame rate cap** above 60 (a number, or "Display rate" on a 90, 120 or 144 Hz screen) says
@@ -111,32 +108,12 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Anti-aliasing** says when the GPU gave fewer samples than asked (most phones give 4x for
       8x), and that it costs GPU time in every frame otherwise.
     - **Render size** says that a bigger picture costs more GPU time in every frame.
-  - **Xbox extras:** the features of the Xbox release that the GameCube release cut, each a choice
-    between the two (`[extras]`; `docs/EXTRAS.md`). **All Xbox** and **All GameCube** set every
-    one. **Glow** (the Xbox's wide glow, stronger in some levels, or the GameCube's)
-    applies at once and is greyed out while Display's Glow is off. **Spotlights** (the moving
-    spotlights of No Cheese!, Bubble Blowing Baby Hunt and Turn the Tables on Plankton on, every
-    spotlight lighting what it shines on and with a lamp flare; or those lights off and every
-    spotlight a cone only), **Fish crowds** (the crowds of No Cheese! and Sandwich Driving 101
-    move, or stand still) and **Water** (the Xbox water of SC02's tanks and B301's sea, with
-    reflections, refraction and ripples, or the GameCube's; its note says the two extra pictures
-    it draws per water area) apply when the next level loads and are tagged **next level** until
-    then; **Sonic Wave Guitar** (the screen swirls while you steer the wave, or no swirl) applies
-    at once; **30 fps levels** (the six levels the GameCube holds at 30) applies at once, and says
-    that the Patty Wagon drives as at 60 either way. A row says why when the level in play cannot
-    give the Xbox version (GameCube files, Direct3D 9's fixed path, and for the water and the
-    guitar's swirl also their own reasons, such as Vulkan: `docs/RENDERING.md`, "Water";
-    `docs/EXTRAS.md`, "guitar_distortion"), and what `config.ini` has
-    when its value is neither xbox nor gamecube (the default is used). The Switch version has
-    these rows from 0.9.5 (docs/SWITCH.md); its Sonic Wave Guitar row says the swirl is not on
-    the Switch yet. The 3DS shows none of them (its defaults are the GameCube versions until each
-    is timed on the console).
   - **Audio:** master, music, effects and movie volumes, all live. Music is the game's music,
     Sound effects its effects and speech, Movies the movies and the cutscenes, whose tracks are one
     mix of speech, music and effects. Master scales all of them. The game's own music and effects
     volumes, in its options menu, stay separate from these and apply on top; its effects volume
     covers the movies and cutscenes as well, as on the console.
-  - **Game:** intro movies, the save folder, and the **save screen text**: what the save, load and
+  - **Game:** the save folder and the **save screen text**: what the save, load and
     New Game screens ask you not to do while the game saves (`[game] save_text`). It applies at
     once, to a screen already showing too.
 
@@ -157,9 +134,36 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     line, with the controller's name written in where the PS2 program fills it in itself; the
     slot reads "slot A" with the GameCube disc's files (`src/SB/Core/pc/iSaveTextTable.cpp` keeps
     it in one place).
-  - **Game files:** the folder, with a folder picker and a check of what is in it.
+  - **Game files:** the folder, with a folder picker and a check of what is in it. The check
+    names the release it found: Xbox, GameCube or PlayStation 2.
+    - **Differences with PlayStation 2 files:** the sound is mixed as the PS2 mixes it, so music,
+      speech, menu sounds and cutscenes, which play in the centre, are about 3 dB quieter than a
+      sound panned fully to one side, and sounds in the world fade out with distance.
   - **This window:** overlay size, the key that opens it, the controller shortcut, when the launcher
     shows, and where `config.ini` is.
+- **Enhancements** in the launcher and in-game settings contains these options.
+  - **Window and taskbar icon** on Windows lets you choose a PNG or restore the built-in picture.
+  - **Startup** can skip the copyright screen and logo movies, or the logo movies alone. Both boxes are clear by default. Story movies play as usual.
+  - **HUD** sets its position and edge margin, and whether a HUD at the screen's edges stays there while the game is paused (off by default).
+  - **Xbox extras:** the features of the Xbox release that the GameCube release cut, each a choice
+    between the two (`[extras]`; `docs/EXTRAS.md`). **All Xbox** and **All GameCube** set every
+    one. **Glow** (the Xbox's wide glow, stronger in some levels, or the GameCube's)
+    applies at once and is greyed out while Display's Glow is off. **Spotlights** (the moving
+    spotlights of No Cheese!, Bubble Blowing Baby Hunt and Turn the Tables on Plankton on, every
+    spotlight lighting what it shines on and with a lamp flare; or those lights off and every
+    spotlight a cone only), **Fish crowds** (the crowds of No Cheese! and Sandwich Driving 101
+    move, or stand still) and **Water** (the Xbox water of SC02's tanks and B301's sea, with
+    reflections, refraction and ripples; the PS2's there instead, a rolling wave surface; or the
+    GameCube's; its note says the two extra pictures it draws per water area) apply when the next level loads and are tagged **next level** until
+    then; **Sonic Wave Guitar** (the screen swirls while you steer the wave, or no swirl) applies
+    at once; **30 fps levels** (the six levels the GameCube holds at 30) applies at once, and says
+    that the Patty Wagon drives as at 60 either way. A row says why when the level in play cannot
+    give the Xbox version (GameCube files, Direct3D 9's fixed path, and for the water and the
+    guitar's swirl also their own reasons, such as Vulkan: `docs/RENDERING.md`, "Water";
+    `docs/EXTRAS.md`, "guitar_distortion"), and what `config.ini` has
+    when its value is neither xbox nor gamecube (the default is used). The Switch version has
+    these rows (docs/SWITCH.md), the swirl included; the Android version has them too. The 3DS shows none of them (its defaults are the GameCube versions until each
+    is timed on the console).
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
@@ -200,12 +204,13 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     GCI folder** a new `gci-YYYYMMDD-HHMMSS/` folder. Nothing is written over: a second export of
     the same name gets `-2`, `-3`. The status line says where each file went, and the tab says where
     the two folders are.
-- **Mods:** the mods folder, with **Open**, **Rescan** and the **Use mods** switch, then the mods in
+- **Mods:** the mods folder, with **Open**, **Rescan**, **Disable all** and the **Use mods** switch, then the mods in
   load order: each switched on or off, moved with the arrows or by dragging its name, with what it
   replaces and how many conflicts it has; a click shows its description and counts. Then the
   conflicts (what, which mod is used, over which) and the mod log, with a filter, **Copy** and
   **Open mods.log**. Every change is written to `mods/mods.ini` at once. The single mod folder of
-  `[assets] mod` is kept at the bottom. `docs/MODDING.md` is the modder's guide.
+  `[assets] mod` is kept at the bottom; **Use mods** off turns it off too, from the next start. `docs/MODDING.md` is the modder's guide.
+  **Disable all** clears each listed mod's checkbox and saves the order. Players can then turn individual mods back on. `docs/MODDING.md` is the modder's guide.
 - **Cheats:** the game's own cheats and the port's (`docs/CHEATS.md`).
   - **The game's own cheats:** the original's nine button codes, each with its code, what it does and
     how long it lasts, as a switch or an **Enter** button (pressed twice for a code that cannot be
@@ -214,9 +219,10 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     selecting the icon does, in the game's own code, so they are saved and forgotten as on the
     console. They work while a level is running; at the title screen and in the launcher they are
     listed and greyed.
-  - **Port cheats:** *No damage*, *Flight* and *Extras without treasure chests* (`[cheats]` in
+  - **Port cheats:** *No damage*, *Flight*, *Extras without treasure chests* and *Enemy health* (`[cheats]` in
     config.ini, each off by default, never in a save, applied at once), **Turn all port cheats off**
     and **Refill health**. Flight says what it can do to a level.
+- **Game files:** the differences between the Xbox, GameCube and PlayStation 2 files, including button pictures, movies, sound and water.
 - **About:** the version, the renderer and library versions in use, and the full license text of
   every third-party component.
 
@@ -256,8 +262,7 @@ that ask do not know which one answered.
 The launcher shows on its own when the game's files are not where `config.ini` says. On a first run,
 that turns the "files not found" error into a folder picker.
 
-It has every tab of the overlay: **Settings** (every section: Game files first, then Display, Xbox
-extras, Audio, Game and This window), **Controls**, **Saves**, **Mods**, **Cheats** and **About**.
+The launcher has **Settings**, **Enhancements**, **Controls**, **Saves**, **Mods**, **Cheats**, **Game files** and **About**. The folder picker appears first in Settings.
 Everything there works before the game starts (in the Cheats tab: the port's cheats; the game's own
 are listed greyed until a level is running):
 
@@ -300,7 +305,8 @@ saves then, so they are changed there.
 | `[gui] pad_combo` | `on` | whether Back+Start opens the overlay |
 | `[gui] scale` | `auto` | the overlay's size: `auto`, or a factor from 0.5 to 4 |
 | `[gui] file_picker` | `auto` | `auto`, `system` or `builtin`: which file and folder picker Import, Export and Browse use; see "The built-in file browser" |
-| `[video] ui`, `ui_margin` | `pillarbox`, `0` | where the HUD goes on a screen wider than 4:3 (on a taller one it is always at the top and bottom edges), from the Settings tab's Display section: `pillarbox` (the 4:3 area, as the original) or `native` (the screen's edges), and the margin in percent (`docs/WIDESCREEN.md`) |
+| `[video] ui`, `ui_margin` | `pillarbox`, `0` | HUD placement in the Enhancements tab. On wide screens choose the original 4:3 area (`pillarbox`) or the edges (`native`), and set a margin in percent. On taller screens the HUD stays at the top and bottom edges (`docs/WIDESCREEN.md`). |
+| `[video] ui_edges_paused` | `off` | **HUD when paused** in the Enhancements tab: `on` keeps a HUD at the screen's edges there while the game is paused. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 
@@ -519,8 +525,9 @@ handed to the frame under a mutex.
 The folder check is `iGui::CheckAssetFolder`:
 
 - `boot.HIP` and `font.HIP` must be present, in any letter case.
-- The `PLAT` id in `boot.HIP` must be the Xbox's (`BX`) or the GameCube's (`GC`); the PS2's is
-  refused with the reason.
+- The `PLAT` id in `boot.HIP` must be the Xbox's (`BX`), the GameCube's (`GC`) or the PS2's
+  (`PS2`); any other is refused with the reason. The check's line names the release ("Found
+  boot.HIP and font.HIP from the PlayStation 2 release.").
 - A GameCube disc extracted with Dolphin (`files\` and `sys\`) is accepted at either level: the
   game reads the `files\` folder of it (`iFileAssetRoot`).
 - The folder above the game's files, and disc images, are recognised and explained.
@@ -552,7 +559,7 @@ All of these are environment variables.
 | Variable | What it does |
 |---|---|
 | `TSSM_GUI_OPEN=1` | open the overlay at the first frame |
-| `TSSM_GUI_TAB=<settings\|controls\|saves\|mods\|cheats\|about\|all>` | bring that tab to the front. `all` steps through every tab, one capture each; a list (`saves,mods`) steps through those. With `TSSM_GUI_CAPTURE`, the launcher does the same with its tabs first, as `launcher_<tab>`. |
+| `TSSM_GUI_TAB=<settings\|enhancements\|controls\|saves\|mods\|cheats\|files\|about\|all>` | bring that tab to the front. `all` steps through every tab, one capture each; a list (`saves,mods`) steps through those. With `TSSM_GUI_CAPTURE`, the launcher does the same with its tabs first, as `launcher_<tab>`. |
 | `TSSM_GUI_OPEN_AT=<n>` | open the overlay at the n-th present instead of at startup, so a capture shows it over the game (with `TSSM_INPUT` to get there) |
 | `TSSM_GUI_IMPORT=<file>` | open the Saves tab's import dialog for that file the first time the tab is drawn, as if it had been picked |
 | `TSSM_GUI_SAVES_SCROLL=<0..1>` | keep the Saves tab scrolled that far down (1 is the bottom), so a capture shows the sections below the first screenful |

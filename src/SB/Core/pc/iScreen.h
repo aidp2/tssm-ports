@@ -148,6 +148,11 @@ iScreenUIMode iScreenUIModeFromName(const char* name);
 void iScreenSetUISafeMargin(F32 share);
 F32 iScreenGetUISafeMargin();
 
+// config.ini's video.ui_edges_paused: TRUE keeps the anchored HUD at the edges
+// while the game is paused, instead of moving it in around the pause screen.
+void iScreenSetUIPauseEdges(S32 keep);
+S32 iScreenUIPauseEdges();
+
 // The anchor is a TRANSLATION of everything drawn while it is set: -1 carries
 // it to the left (top) edge, +1 to the right (bottom) edge, 0 leaves that axis
 // alone, and a value between goes part of the way. A whole group gets one

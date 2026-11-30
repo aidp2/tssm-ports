@@ -1,0 +1,579 @@
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index e035206..64f2d14 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -21,6 +21,7 @@ add_library(librw
+     plg.cpp
+     png.cpp
+     prim.cpp
++    ps2hiworld.cpp
+     raster.cpp
+     render.cpp
+     rwanim.h
+diff --git a/src/geoplg.cpp b/src/geoplg.cpp
+index b488b5c..1ce1ef2 100644
+--- a/src/geoplg.cpp
++++ b/src/geoplg.cpp
+@@ -25,6 +25,8 @@ namespace rw {
+ 
+ static uint16 nextSerialNum = 1;
+ 
++bool32 readNativeDataPS2HIWorld(Stream *stream, int32 len, void *object);	// ps2hiworld.cpp
++
+ // Mesh
+ 
+ // Allocate a mesh header, meshes and optionally indices.
+@@ -270,9 +272,13 @@ readNativeData(Stream *stream, int32 len, void *object, int32 o, int32 s)
+ 	   libraryIDPack(header.version, header.build) == libid){
+ 		platform = stream->readU32();
+ 		stream->seek(-16);
+-		if(platform == PLATFORM_PS2)
+-			return ps2::readNativeData(stream, len, object, o, s);
+-		else if(platform == PLATFORM_XBOX)
++		// No backend here draws PS2 native data; TSSM's is de-instanced.
++		if(platform == PLATFORM_PS2){
++			stream->seek(12);
++			if(!readNativeDataPS2HIWorld(stream, len, object))
++				stream->seek(len - 12);
++			return stream;
++		}else if(platform == PLATFORM_XBOX)
+ 			return xbox::readNativeData(stream, len, object, o, s);
+ 		else if(platform == PLATFORM_D3D8)
+ 			return d3d8::readNativeData(stream, len, object, o, s);
+@@ -284,6 +290,8 @@ readNativeData(Stream *stream, int32 len, void *object, int32 o, int32 s)
+ 			fprintf(stderr, "unknown platform %d\n", platform);
+ 			stream->seek(len);
+ 		}
++	}else if(readNativeDataPS2HIWorld(stream, len, object)){
++		// TSSM's PS2 world, whose STRUCT has another library id
+ 	}else{
+ 		stream->seek(-12);
+ 		wdgl::readNativeData(stream, len, object, o, s);
+diff --git a/src/ps2hiworld.cpp b/src/ps2hiworld.cpp
+new file mode 100644
+index 0000000..60011d6
+--- /dev/null
++++ b/src/ps2hiworld.cpp
+@@ -0,0 +1,522 @@
++// TSSM's PlayStation 2 world geometry, de-instanced into ordinary geometry on read.
++//
++// Every world mesh on TSSM's PS2 disc (6,519 in 99 JSP clumps) is native data
++// for Heavy Iron's own VU1 pipeline (materials 00BEEF88/00BEEF89), which
++// librw has no MatPipeline for. Its NATIVEDATA chunk does not say PS2 the way
++// librw looks for it either: the inner STRUCT carries another library id than
++// the chunk (0x1C02000A inside 0x1C020015) and a size larger than its parent.
++// So geoplg.cpp hands it here when the chunk walks as PS2 meshes:
++//
++//   STRUCT header (12 bytes, as above), u32 platform (4), then per mesh
++//   u32 size, u32 noPointers (1), and `size` bytes: one DMA tag (ret) and the
++//   VIF codes and data it sends, then per-batch data the PS2's CPU reads,
++//   which is not needed here.
++//
++// The VIF codes are batches of at most 76 strip vertices, each
++//
++//   STMOD 0, STCYCL 3,1, UNPACK V4-32 @0 (x y z, and a word whose bit 0x8000
++//   is the "no kick" flag: no triangle ends on that vertex), STMOD 0,
++//   STCYCL 3,1, UNPACK V2-32 @1 (u v), STMOD 0, STCYCL 3,1,
++//   UNPACK V4-8 unsigned @2 (rgba, 0x80 is 1.0), ITOP, MSCAL
++//
++// and each batch is a strip of its own, its first triangle even. Checked
++// against the Xbox disc, whose world is the same geometry as ordinary data:
++// every position and 99.99% of the texcoords are the Xbox's, the strip
++// triangles less the flagged and degenerate ones are exactly the Xbox's with
++// the same winding, and the colours are half the Xbox prelight. The meshes
++// have no normals, even where the geometry's flags say so; those are computed
++// from the triangles.
++//
++// The result is a triangle list per mesh over the welded vertices, so nothing
++// downstream knows where it came from. Nothing here trusts the stream: a mesh
++// outside the layout above is refused with a line to RWERROR, and the
++// geometry is left native without data, which alwaysNativeData turns into
++// one that draws nothing.
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <math.h>
++
++#include "rwbase.h"
++#include "rwerror.h"
++#include "rwplg.h"
++#include "rwpipeline.h"
++#include "rwobjects.h"
++#include "rwengine.h"
++
++#define PLUGIN_ID ID_NATIVEDATA
++
++namespace rw {
++
++enum
++{
++	VIF_NOP = 0x00,
++	VIF_STCYCL = 0x01,
++	VIF_ITOP = 0x04,
++	VIF_STMOD = 0x05,
++	VIF_MARK = 0x07,
++	VIF_FLUSHE = 0x10,
++	VIF_FLUSH = 0x11,
++	VIF_FLUSHA = 0x13,
++	VIF_MSCAL = 0x14,
++	VIF_MSCALF = 0x15,
++	VIF_MSCNT = 0x17,
++
++	UNPACK_V2_32 = 0x4,
++	UNPACK_V4_32 = 0xC,
++	UNPACK_V4_8 = 0xE,
++
++	DMA_CNT = 1,
++	DMA_RET = 6,
++	DMA_END = 7,
++
++	ADC_FLAG = 0x8000,
++
++	// The largest world mesh on the disc is under 1 MB and 30,000 strip
++	// vertices; these only stop a damaged stream from asking for the moon.
++	PS2_MAX_NATIVE = 32<<20,
++	PS2_MAX_STRIPVERTS = 1<<20,
++	PS2_MAX_VERTICES = 0x10000,
++
++	// slots of a vertex key: x y z u v rgba
++	KEY_X = 0, KEY_Y, KEY_Z, KEY_U, KEY_V, KEY_RGBA,
++	NUMKEYS
++};
++
++struct HIWKey
++{
++	uint32 k[NUMKEYS];
++	uint32 seq;
++};
++
++static void
++hiwError(Geometry *geo, const char *msg)
++{
++	char buf[320];
++	snprintf(buf, sizeof(buf), "PS2 world geometry with %d vertices: %s",
++	         geo->numVertices, msg);
++	RWERROR((ERR_GENERAL, buf));
++}
++
++static uint32
++le32(const uint8 *p)
++{
++	return (uint32)p[3]<<24 | (uint32)p[2]<<16 | (uint32)p[1]<<8 | p[0];
++}
++
++static float32
++lef(uint32 u)
++{
++	float32 f;
++	memcpy(&f, &u, 4);
++	return f;
++}
++
++static int
++cmpKey(const void *a, const void *b)
++{
++	const HIWKey *ka = (const HIWKey*)a;
++	const HIWKey *kb = (const HIWKey*)b;
++	for(int32 i = 0; i < NUMKEYS; i++)
++		if(ka->k[i] != kb->k[i])
++			return ka->k[i] < kb->k[i] ? -1 : 1;
++	return ka->seq < kb->seq ? -1 : ka->seq > kb->seq;
++}
++
++static int
++cmpPos(const void *a, const void *b)
++{
++	const HIWKey *ka = (const HIWKey*)a;
++	const HIWKey *kb = (const HIWKey*)b;
++	for(int32 i = KEY_X; i <= KEY_Z; i++)
++		if(ka->k[i] != kb->k[i])
++			return ka->k[i] < kb->k[i] ? -1 : 1;
++	return ka->seq < kb->seq ? -1 : ka->seq > kb->seq;
++}
++
++static uint32
++doubled(uint8 c)
++{
++	return c >= 0x80 ? 255 : c*2;
++}
++
++// Walks one mesh's VIF codes. With keys nil it only counts strip vertices
++// and triangles; otherwise it fills keys (seq = strip vertex number) and
++// tris (three strip vertex numbers each) from *numKeys and *numTris on.
++static bool32
++walkMesh(Geometry *geo, const uint8 *m, uint32 size,
++         HIWKey *keys, uint32 *numKeys, uint32 *tris, uint32 *numTris)
++{
++	if(size < 16){
++		hiwError(geo, "mesh shorter than its DMA tag");
++		return 0;
++	}
++	uint32 tag = le32(m);
++	uint32 qwc = tag & 0xFFFF;
++	uint32 id = (tag>>28) & 7;
++	if(id != DMA_RET && id != DMA_CNT && id != DMA_END){
++		hiwError(geo, "mesh does not start with a cnt, ret or end DMA tag");
++		return 0;
++	}
++	if(qwc > (size-16)/16){
++		hiwError(geo, "DMA packet runs past the mesh");
++		return 0;
++	}
++
++	// The tag's upper half is VIF codes too, and the packet follows it.
++	uint32 o = 8;
++	uint32 end = 16 + qwc*16;
++	uint32 posOff = 0, uvOff = 0, colOff = 0;
++	uint32 posN = 0, uvN = 0, colN = 0;
++	while(end - o >= 4){
++		uint32 c = le32(m + o);
++		o += 4;
++		uint32 cmd = (c>>24) & 0x7F;
++		uint32 num = (c>>16) & 0xFF;
++		uint32 imm = c & 0xFFFF;
++		if((cmd & 0x60) == 0x60){
++			uint32 vn = (cmd>>2) & 3;
++			uint32 vl = cmd & 3;
++			uint32 n = num ? num : 256;
++			uint32 bytes = (n*(32>>vl)*(vn+1) + 31)/32*4;
++			if(bytes > end - o){
++				hiwError(geo, "UNPACK runs past the DMA packet");
++				return 0;
++			}
++			uint32 fmt = cmd & 0xF;
++			uint32 addr = imm & 0x3FF;
++			bool32 usn = (imm & 0x4000) != 0;
++			if(cmd & 0x10){
++				hiwError(geo, "masked UNPACK");
++				return 0;
++			}
++			if(fmt == UNPACK_V4_32 && addr == 0){
++				posOff = o; posN = n;
++			}else if(fmt == UNPACK_V2_32 && addr == 1){
++				uvOff = o; uvN = n;
++			}else if(fmt == UNPACK_V4_8 && addr == 2 && usn){
++				colOff = o; colN = n;
++			}else{
++				char msg[96];
++				snprintf(msg, sizeof(msg), "unsupported UNPACK %X at %u", fmt, addr);
++				hiwError(geo, msg);
++				return 0;
++			}
++			o += bytes;
++			continue;
++		}
++		switch(cmd){
++		case VIF_NOP:
++		case VIF_MARK:
++		case VIF_FLUSHE:
++		case VIF_FLUSH:
++		case VIF_FLUSHA:
++		case VIF_ITOP:
++			break;
++		case VIF_STCYCL:
++			if((imm & 0xFF) != 3 || (imm>>8) != 1){
++				hiwError(geo, "STCYCL other than 3,1");
++				return 0;
++			}
++			break;
++		case VIF_STMOD:
++			if(imm & 3){
++				hiwError(geo, "STMOD other than 0");
++				return 0;
++			}
++			break;
++		case VIF_MSCAL:
++		case VIF_MSCALF:
++		case VIF_MSCNT:
++			if(posN == 0 || posN != uvN || posN != colN){
++				hiwError(geo, "batch without positions, texcoords and colours of one count");
++				return 0;
++			}
++			if(posN > PS2_MAX_STRIPVERTS - *numKeys){
++				hiwError(geo, "too many strip vertices");
++				return 0;
++			}
++			for(uint32 i = 0; i < posN; i++){
++				const uint8 *p = m + posOff + 16*i;
++				uint32 seq = *numKeys + i;
++				if(keys){
++					const uint8 *t = m + uvOff + 8*i;
++					const uint8 *col = m + colOff + 4*i;
++					HIWKey *k = &keys[seq];
++					k->k[KEY_X] = le32(p);
++					k->k[KEY_Y] = le32(p+4);
++					k->k[KEY_Z] = le32(p+8);
++					k->k[KEY_U] = le32(t);
++					k->k[KEY_V] = le32(t+4);
++					k->k[KEY_RGBA] = doubled(col[0]) | doubled(col[1])<<8 |
++					                 doubled(col[2])<<16 | doubled(col[3])<<24;
++					k->seq = seq;
++				}
++				if(i < 2 || (le32(p+12) & ADC_FLAG))
++					continue;
++				if(tris){
++					uint32 *t = &tris[*numTris*3];
++					t[0] = i%2 ? seq-1 : seq-2;
++					t[1] = i%2 ? seq-2 : seq-1;
++					t[2] = seq;
++				}
++				(*numTris)++;
++			}
++			*numKeys += posN;
++			posN = uvN = colN = 0;
++			break;
++		default:{
++			char msg[64];
++			snprintf(msg, sizeof(msg), "unsupported VIF code %02X", cmd);
++			hiwError(geo, msg);
++			return 0;
++		}
++		}
++	}
++	if(posN || uvN || colN){
++		hiwError(geo, "vertices after the last batch");
++		return 0;
++	}
++	return 1;
++}
++
++// Everything deinstance allocates for itself, freed on every way out.
++struct HIWWork
++{
++	uint32 *meshOff;
++	uint32 *meshTris;
++	HIWKey *keys;
++	HIWKey *sorted;
++	uint32 *tris;
++	uint16 *vertexOf;
++	V3d *normals;
++
++	HIWWork(void) { memset(this, 0, sizeof(*this)); }
++	~HIWWork(void) {
++		rwFree(meshOff);
++		rwFree(meshTris);
++		rwFree(keys);
++		rwFree(sorted);
++		rwFree(tris);
++		rwFree(vertexOf);
++		rwFree(normals);
++	}
++};
++
++static bool32
++samePos(const HIWKey *a, const HIWKey *b)
++{
++	return a->k[KEY_X] == b->k[KEY_X] && a->k[KEY_Y] == b->k[KEY_Y] && a->k[KEY_Z] == b->k[KEY_Z];
++}
++
++// body: the meshes, as walked by readNativeDataPS2HIWorld.
++static bool32
++deinstance(Geometry *geo, const uint8 *body, uint32 numMeshes)
++{
++	MeshHeader *mh = geo->meshHeader;
++	if(mh == nil){
++		hiwError(geo, "no mesh header before the native data");
++		return 0;
++	}
++	if(mh->numMeshes != numMeshes){
++		hiwError(geo, "native data has another mesh count than the BinMesh");
++		return 0;
++	}
++	if(geo->numMorphTargets != 1){
++		hiwError(geo, "more than one morph target");
++		return 0;
++	}
++	if(numMeshes == 0 || numMeshes > 0xFFFF){
++		hiwError(geo, "no meshes");
++		return 0;
++	}
++
++	HIWWork w;
++	w.meshOff = rwNewT(uint32, numMeshes+1, MEMDUR_FUNCTION | ID_GEOMETRY);
++	w.meshTris = rwNewT(uint32, numMeshes+1, MEMDUR_FUNCTION | ID_GEOMETRY);
++	uint32 p = 0;
++	for(uint32 m = 0; m < numMeshes; m++){
++		w.meshOff[m] = p + 8;
++		p += 8 + le32(body + p);	// walked already
++	}
++
++	uint32 numKeys = 0, numTris = 0;
++	for(uint32 m = 0; m < numMeshes; m++){
++		uint32 off = w.meshOff[m];
++		if(!walkMesh(geo, body + off, le32(body + off - 8), nil, &numKeys, nil, &numTris))
++			return 0;
++	}
++	if(numKeys == 0 || numTris == 0){
++		hiwError(geo, "no triangles");
++		return 0;
++	}
++	w.keys = rwNewT(HIWKey, numKeys, MEMDUR_FUNCTION | ID_GEOMETRY);
++	w.tris = rwNewT(uint32, numTris*3, MEMDUR_FUNCTION | ID_GEOMETRY);
++	numKeys = numTris = 0;
++	for(uint32 m = 0; m < numMeshes; m++){
++		uint32 off = w.meshOff[m];
++		if(!walkMesh(geo, body + off, le32(body + off - 8), w.keys, &numKeys, w.tris, &numTris))
++			return 0;
++		w.meshTris[m] = numTris;
++	}
++
++	// One vertex per distinct key, in key order.
++	w.sorted = rwNewT(HIWKey, numKeys, MEMDUR_FUNCTION | ID_GEOMETRY);
++	w.vertexOf = rwNewT(uint16, numKeys, MEMDUR_FUNCTION | ID_GEOMETRY);
++	memcpy(w.sorted, w.keys, numKeys*sizeof(HIWKey));
++	qsort(w.sorted, numKeys, sizeof(HIWKey), cmpKey);
++	uint32 numVerts = 0;
++	for(uint32 i = 0; i < numKeys; i++){
++		if(numVerts == 0 || memcmp(w.sorted[i].k, w.sorted[numVerts-1].k, sizeof(w.sorted[i].k)) != 0){
++			if(numVerts == PS2_MAX_VERTICES){
++				hiwError(geo, "more than 65536 vertices");
++				return 0;
++			}
++			w.sorted[numVerts++] = w.sorted[i];
++		}
++		w.vertexOf[w.sorted[i].seq] = numVerts-1;
++	}
++
++	// Triangles with no area are dropped, as the Xbox's exporter did.
++	Mesh *meshes = mh->getMeshes();
++	uint32 kept = 0, first = 0;
++	for(uint32 m = 0; m < numMeshes; m++){
++		uint32 n = 0;
++		for(uint32 t = first; t < w.meshTris[m]; t++){
++			uint32 a = w.vertexOf[w.tris[t*3]];
++			uint32 b = w.vertexOf[w.tris[t*3+1]];
++			uint32 c = w.vertexOf[w.tris[t*3+2]];
++			if(samePos(&w.sorted[a], &w.sorted[b]) || samePos(&w.sorted[b], &w.sorted[c]) ||
++			   samePos(&w.sorted[a], &w.sorted[c]))
++				continue;
++			w.tris[kept*3] = a;
++			w.tris[kept*3+1] = b;
++			w.tris[kept*3+2] = c;
++			kept++;
++			n++;
++		}
++		first = w.meshTris[m];
++		meshes[m].numIndices = 3*n;
++	}
++	if(kept == 0){
++		hiwError(geo, "no triangles with area");
++		return 0;
++	}
++	geo->allocateMeshes(numMeshes, kept*3, 0);
++	mh = geo->meshHeader;
++	mh->flags = 0;	// triangle list
++	meshes = mh->getMeshes();
++	uint32 t = 0;
++	for(uint32 m = 0; m < numMeshes; m++){
++		for(uint32 i = 0; i < meshes[m].numIndices; i++)
++			meshes[m].indices[i] = (uint16)w.tris[t*3 + i];
++		t += meshes[m].numIndices/3;
++	}
++
++	// Now the geometry itself.
++	geo->flags &= ~(Geometry::NATIVE | Geometry::TRISTRIP | Geometry::TEXTURED2);
++	geo->flags |= Geometry::POSITIONS | Geometry::PRELIT | Geometry::TEXTURED;
++	geo->numTexCoordSets = 1;
++	geo->numVertices = numVerts;
++	geo->numTriangles = kept;
++	geo->allocateData();
++	MorphTarget *mt = &geo->morphTargets[0];
++	for(uint32 v = 0; v < numVerts; v++){
++		const uint32 *k = w.sorted[v].k;
++		mt->vertices[v].x = lef(k[KEY_X]);
++		mt->vertices[v].y = lef(k[KEY_Y]);
++		mt->vertices[v].z = lef(k[KEY_Z]);
++		geo->texCoords[0][v].u = lef(k[KEY_U]);
++		geo->texCoords[0][v].v = lef(k[KEY_V]);
++		geo->colors[v].red = k[KEY_RGBA] & 0xFF;
++		geo->colors[v].green = k[KEY_RGBA]>>8 & 0xFF;
++		geo->colors[v].blue = k[KEY_RGBA]>>16 & 0xFF;
++		geo->colors[v].alpha = k[KEY_RGBA]>>24;
++	}
++	geo->generateTriangles();
++	geo->calculateBoundingSphere();
++
++	// Normals, smooth across vertices that share a position.
++	if(geo->flags & Geometry::NORMALS){
++		w.normals = rwNewT(V3d, numVerts, MEMDUR_FUNCTION | ID_GEOMETRY);
++		memset(w.normals, 0, numVerts*sizeof(V3d));
++		for(int32 i = 0; i < geo->numTriangles; i++){
++			const Triangle *tri = &geo->triangles[i];
++			V3d a = mt->vertices[tri->v[0]];
++			V3d b = mt->vertices[tri->v[1]];
++			V3d c = mt->vertices[tri->v[2]];
++			V3d n = cross(sub(b, a), sub(c, a));
++			for(int32 j = 0; j < 3; j++)
++				w.normals[tri->v[j]] = add(w.normals[tri->v[j]], n);
++		}
++		for(uint32 v = 0; v < numVerts; v++)
++			w.sorted[v].seq = v;
++		qsort(w.sorted, numVerts, sizeof(HIWKey), cmpPos);
++		for(uint32 i = 0; i < numVerts;){
++			uint32 j = i;
++			V3d sum = { 0.0f, 0.0f, 0.0f };
++			while(j < numVerts && samePos(&w.sorted[i], &w.sorted[j]))
++				sum = add(sum, w.normals[w.sorted[j++].seq]);
++			float32 len = length(sum);
++			V3d n = { 0.0f, 1.0f, 0.0f };
++			if(len > 0.0f)
++				n = scale(sum, 1.0f/len);
++			for(; i < j; i++)
++				mt->normals[w.sorted[i].seq] = n;
++		}
++	}
++	return 1;
++}
++
++// Called by geoplg.cpp's readNativeData for a NATIVEDATA chunk, with the
++// stream just past its STRUCT's header (12 bytes into the chunk, `len` long).
++// A chunk for the PS2 (platform 4) is taken, and the stream left at its end:
++// de-instanced when it is TSSM's meshes, refused with a line otherwise, as no
++// backend here draws PS2 native data. Any other chunk is left where it was,
++// and the result is 0.
++bool32
++readNativeDataPS2HIWorld(Stream *stream, int32 len, void *object)
++{
++	Geometry *geo = (Geometry*)object;
++	if(len < 12+4)
++		return 0;
++	uint8 plat[4];
++	if(stream->read8(plat, 4) != 4)
++		return 0;
++	if(le32(plat) != PLATFORM_PS2){
++		stream->seek(-4);
++		return 0;
++	}
++	uint32 length = (uint32)len - 16;
++	if(length > PS2_MAX_NATIVE){
++		hiwError(geo, "native data too long");
++		stream->seek(length);
++		return 1;
++	}
++	uint8 *body = (uint8*)rwMalloc(length ? length : 1, MEMDUR_FUNCTION | ID_GEOMETRY);
++	bool32 ours = stream->read8(body, length) == length;
++	uint32 numMeshes = 0;
++	uint32 p = 0;
++	while(ours && p < length){
++		if(length - p < 8 || le32(body + p) > length - p - 8)
++			ours = 0;
++		else{
++			p += 8 + le32(body + p);
++			numMeshes++;
++		}
++	}
++
++	// A second native chunk, or one on a geometry that already has its
++	// vertices, is skipped: the geometry stays what the first said it is.
++	if(!ours)
++		hiwError(geo, "meshes do not fill the native data chunk");
++	else if(geo->instData || !(geo->flags & Geometry::NATIVE))
++		hiwError(geo, geo->instData ? "geometry has two native data chunks" :
++		                              "native data on a geometry that is not native");
++	else
++		deinstance(geo, body, numMeshes);
++	rwFree(body);
++	return 1;
++}
++}

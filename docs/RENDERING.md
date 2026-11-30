@@ -116,6 +116,7 @@ no water renderer: its levels draw water as plain models, some of them goo that 
 `[extras] water` (one of the Xbox extras, `docs/EXTRAS.md`) picks how their water bodies look:
 
 - `xbox` (the default): the Xbox look, the Xbox release's own water (`iXboxWater.h`).
+- `ps2`: the PS2 release's water on the same bodies ("The PS2 water", below; `iPs2Water.h`).
 - `gamecube`: the GameCube look, the water of the GameCube files (`iWaterBody.h`). It is also what
   a level gets whenever the Xbox water cannot run there (below).
 
@@ -369,6 +370,14 @@ body or for those left out beside the Xbox water:
 
     tssm: water: GameCube water in SC02 -- no usable water body (...); the GameCube look from SceneBegin, pipe settings and surfaces as in the files
     tssm: water: Xbox water in SC02: 1 body (left out, the GameCube look from SceneBegin with the files' pipe settings and surfaces: WATER_BODY_02: ...); targets drawn before the scene
+
+### PlayStation 2 water
+
+In Enhancements, choose PlayStation 2 in the water row to use its wave,
+reflection and refraction effects. The change applies when the next level
+loads. This works with Xbox and PlayStation 2 files on Direct3D 11,
+Direct3D 9 in shader mode, and OpenGL 3. The GameCube files and unsupported
+renderers use the GameCube water.
 
 ## Lens flares: no flare in the game's data
 

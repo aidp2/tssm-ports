@@ -902,14 +902,21 @@ void iSwitchStartup()
 
     // The game files, laid out as the Android port's assets folder. TSSM_ASSETS
     // wins over config.ini's [assets] path, as on Android; without the folder,
-    // config.ini decides.
+    // config.ini decides. A folder chosen in the Game files tab (Xbox, GameCube or
+    // PlayStation 2 files, anywhere on the SD card) is [assets] path, and is read in
+    // place of the default folder while it exists.
     const char* env = getenv("TSSM_ASSETS");
     if (env == NULL || env[0] == '\0')
     {
         char assets[256];
         snprintf(assets, sizeof(assets), "%s/assets", kSwitchRoot);
         struct stat st;
-        if (stat(assets, &st) == 0 && S_ISDIR(st.st_mode))
+        const char* chosen = iSwitchChosenAssets();
+        if (chosen[0] != '\0' && stat(chosen, &st) == 0 && S_ISDIR(st.st_mode))
+        {
+            printf("tssm: switch: game files: %s (chosen in the settings)\n", chosen);
+        }
+        else if (stat(assets, &st) == 0 && S_ISDIR(st.st_mode))
         {
             setenv("TSSM_ASSETS", assets, 1);
             printf("tssm: switch: game files: %s\n", assets);

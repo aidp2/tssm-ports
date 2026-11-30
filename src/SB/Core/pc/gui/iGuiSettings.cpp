@@ -30,6 +30,8 @@
 #include "iWindow.h"
 
 #include <stdio.h>
+#include <string>
+#include <sys/stat.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -50,6 +52,7 @@ namespace
         { "video.width", "" },          { "video.height", "" },      { "video.msaa", "" },
         { "video.aspect", "" },         { "video.pipeline", "" },    { "video.mode", "" },
         { "input.touch_controls", "" }, { "game.intro_movies", "" },
+        { "game.skip_startup", "" },
     };
 
     const S32 kStartCount = (S32)(sizeof(sStart) / sizeof(sStart[0]));
@@ -385,16 +388,30 @@ void iGui::SettingsGameFiles()
     // The folder the game will actually read: TSSM_ASSETS while it is set, the
     // setting otherwise, the working folder when the setting is empty.
     const char* env = getenv("TSSM_ASSETS");
-    const bool overridden = env != NULL && env[0] != '\0';
+    bool overridden = env != NULL && env[0] != '\0';
 
 #ifdef __SWITCH__
-    // iSwitch.cpp sets TSSM_ASSETS whenever the SD card's assets folder
-    // exists, and no player can change it; browsing would do nothing.
-    ImGui::BeginDisabled(overridden);
-#endif
+    // iSwitch.cpp points TSSM_ASSETS at the SD card's assets folder when no folder
+    // is chosen. A folder chosen here is [assets] path: the launcher reads it at once,
+    // and every later start reads it in place of the default folder.
+    {
+        const std::string before = iConfigGetString("assets.path", "");
+        FolderRow("assets", "assets.path", "(not set: /switch/tssm/assets)",
+                  "Use /switch/tssm/assets");
+        const char* after = iConfigGetString("assets.path", "");
+        if (InLauncher() && before != after)
+        {
+            // The choice, or the default folder again when it is cleared.
+            struct stat st;
+            const char* def = "/switch/tssm/assets";
+            const bool useDefault = after[0] == ' ' && stat(def, &st) == 0 && S_ISDIR(st.st_mode);
+            iHostSetEnv("TSSM_ASSETS", useDefault ? def : NULL);
+            env = getenv("TSSM_ASSETS");
+            overridden = env != NULL && env[0] != ' ';
+        }
+    }
+#else
     FolderRow("assets", "assets.path", "(not set: the folder the game starts in)", NULL);
-#ifdef __SWITCH__
-    ImGui::EndDisabled();
 #endif
     RestartTag("assets.path");
 
@@ -409,8 +426,8 @@ void iGui::SettingsGameFiles()
     if (overridden)
     {
 #ifdef __SWITCH__
-        Note("The game reads %s on the SD card; the folder above is used only when that one is "
-             "missing.",
+        Note("The game reads %s on the SD card until you choose another folder above. A folder "
+             "chosen while the game runs is read from the next start.",
              env);
 #else
         Note("TSSM_ASSETS is set (%s) and is used instead of the folder above for as long as it "
@@ -421,14 +438,16 @@ void iGui::SettingsGameFiles()
 #ifdef __SWITCH__
     // The extracting is done on a computer; the folder is what reaches the
     // SD card.
-    Note("The files of your own Xbox or GameCube disc: both releases work. Extract them on a "
-         "computer and copy the folder to the SD card as /switch/tssm/assets. Xbox: an XISO "
+    Note("The files of your own Xbox, GameCube or PlayStation 2 disc: all three work. Extract them "
+         "on a computer and copy the folder to the SD card as /switch/tssm/assets. Xbox: an XISO "
          "extractor gives the folder that directly holds boot.HIP, font.HIP and FMV. GameCube: "
          "in Dolphin, right-click the game and choose Extract Entire Disc, then copy its files "
-         "folder, or the folder holding files and sys. A disc image (.iso, .rvz) is not read "
+         "folder, or the folder holding files and sys. PlayStation 2: the folder with SYSTEM.CNF "
+         "and BOOT.HIP. A disc image (.iso, .rvz) is not read "
          "directly. No game files come with the port.");
 #else
-    Note("The files of your own Xbox or GameCube disc: both releases work. Xbox: extract the "
+    Note("Choose the extracted files from your own Xbox, GameCube or PlayStation 2 disc. "
+         "For PlayStation 2, choose the folder containing SYSTEM.CNF and BOOT.HIP. Xbox: extract the "
          "files from your Xbox disc image (XISO) with an XISO extractor and choose the folder "
          "that directly holds boot.HIP, font.HIP and FMV. GameCube: in Dolphin, right-click the "
          "game and choose "
@@ -518,75 +537,6 @@ void iGui::SettingsDisplay()
                    "the menus stay in a centred 4:3 area, and the HUD goes where \"HUD position\" "
                    "says. The shape is taken when the game starts: a window resized or switched "
                    "afterwards shows bars until the next start.");
-    }
-
-    // Where the HUD goes on a screen wider than 4:3; on a taller one it is at the
-    // edges either way (iScreen.h, iHudAnchor.h). Read by every frame's draws, so
-    // both switch live.
-    {
-        static const Choice kUi[] = { { "pillarbox", "4:3 area (original)" },
-                                      { "native", "Screen edges" } };
-        Row("HUD position");
-        if (ChoiceCombo("##ui", "video.ui", kUi, 2, "pillarbox") && live)
-        {
-            iScreenSetUIMode(iScreenUIModeFromName(iConfigGetString("video.ui", "pillarbox")));
-        }
-        HelpMarker("On a screen wider than 4:3. Screen edges: the health goes to the top "
-                   "left corner of the screen, the manliness meter to the top right, the treasure "
-                   "chests to the bottom left, the tokens, the nitro and the guitar's countdown to "
-                   "the bottom right, each as far from its corner as on a 4:3 screen. On a screen "
-                   "taller than 4:3 (a phone held upright, a tall window) the HUD is always at the "
-                   "top and bottom edges, whichever is chosen here, and the bosses' health bar "
-                   "goes down with it. Menus, talk boxes and the pause screen stay in the 4:3 "
-                   "area; on a tall screen, what slides out of that area is not seen, as on a 4:3 "
-                   "TV.");
-
-        // The HUD is at the edges of a screen taller than 4:3 whatever is chosen
-        // above: the one drawn now, or in the launcher the size the game will
-        // start at (iSystem.cpp's ApplyConfig: wide takes the display's shape, so
-        // an upright display starts tall).
-        bool tall = live && iScreenUITall();
-        if (!live && aspect != iSCREENASPECT_4_3)
-        {
-            S32 shapeW = 0;
-            S32 shapeH = 0;
-            if (aspect == iSCREENASPECT_WIDE && !iWindowGetDisplaySize(&shapeW, &shapeH))
-            {
-                shapeW = 0;
-                shapeH = 0;
-            }
-            S32 startW = 0;
-            S32 startH = 0;
-            iScreenSizeForAspect(aspect, iConfigGetInt("video.width", 640),
-                                 iConfigGetInt("video.height", 480), shapeW, shapeH, &startW,
-                                 &startH);
-            tall = 4 * startH > 3 * startW;
-        }
-        if (tall)
-        {
-            Note("This screen is taller than 4:3: the HUD is at its top and bottom edges "
-                 "whichever is chosen.");
-        }
-
-        if (tall ||
-            iScreenUIModeFromName(iConfigGetString("video.ui", "pillarbox")) == iSCREENUI_NATIVE)
-        {
-            float margin = 0.0f;
-            Row("HUD edge margin");
-            const bool moved =
-                FloatSlider("##uimargin", "video.ui_margin", 0.0f, 0.0f, 25.0f, "%.0f%%", &margin);
-            if (moved && live)
-            {
-                iScreenSetUISafeMargin(0.01f * margin);
-            }
-            HelpMarker("How far short of the screen's edges the HUD stops, in percent of the "
-                       "screen's width (of its height, on a screen taller than 4:3), for a TV "
-                       "that cuts the edges of the picture off.");
-            if (live && !iScreenUIBoxed())
-            {
-                Note("This picture is 4:3: the HUD is already at its edges.");
-            }
-        }
     }
 
     // Render size for the two shapes: a height, and the width follows from it.
@@ -935,6 +885,9 @@ void iGui::SettingsAudio()
 namespace
 {
     const Choice kLooks[] = { { "xbox", "Xbox" }, { "gamecube", "GameCube" } };
+    const Choice kWaterLooks[] = { { "xbox", "Xbox" },
+                                   { "ps2", "PS2" },
+                                   { "gamecube", "GameCube" } };
 
     // Whether a feature has a row here: this build has its Xbox version, and
     // the platform has been measured with it (the 3DS not yet: docs/EXTRAS.md).
@@ -952,7 +905,7 @@ namespace
     // the current level loaded with; the RestartTag of a per-level feature.
     void NextLevelTag(iExtrasFeature feature)
     {
-        if (iGui::InLauncher() || iExtrasAtLevelLoad(feature) == iExtrasSetting(feature))
+        if (iGui::InLauncher() || !iExtrasNeedsLevelLoad(feature))
         {
             return;
         }
@@ -965,7 +918,7 @@ namespace
         }
     }
 
-    // A row's reason lines: config.ini's value is not one of the two, or the
+    // Explain an unrecognized setting or why the
     // current level cannot give what the setting asks for.
     void ExtrasStatusNote(iExtrasFeature feature)
     {
@@ -973,8 +926,7 @@ namespace
         if (bad != NULL)
         {
             ImGui::TextColored(ImVec4(0.98f, 0.82f, 0.31f, 1.0f),
-                               "config.ini has \"%s\" here, which is not xbox or gamecube: %s is "
-                               "used.",
+                               "Unknown setting \"%s\". Using %s.",
                                bad, iExtrasSetting(feature) == iEXTRAS_XBOX ? "Xbox" : "GameCube");
         }
 
@@ -999,8 +951,7 @@ void iGui::SettingsExtras()
     }
 
     ImGui::SeparatorText("Xbox extras");
-    Note("The Xbox release has a few things the GameCube release cut. Each one switches between "
-         "the two.");
+    Note("Choose the release to use for each effect. Water also has a PlayStation 2 option.");
 
     const bool live = !InLauncher();
     const char* all = NULL;
@@ -1078,13 +1029,15 @@ void iGui::SettingsExtras()
         // Not live: a level hides its GameCube or Xbox water models as it is
         // built (iXboxWater.h).
         Row("Water");
-        ChoiceCombo("##water", "extras.water", kLooks, 2, "xbox");
+        ChoiceCombo("##water", "extras.water", kWaterLooks, 3, "xbox");
         NextLevelTag(iEXTRAS_WATER);
         Note("Xbox: the tanks in Google-Eyes and Smelly Knick Knacks and the sea in Dennis Strikes "
              "Back have the Xbox release's water, with reflections, refraction and moving ripples "
              "(two more pictures drawn each frame for each water area, as large as the render "
-             "size makes them). GameCube: the GameCube release's water. The Xbox water needs the "
-             "Xbox files, and shaders: Direct3D 9's fixed path and Vulkan use the GameCube water.");
+             "size makes them). PS2: the PS2 release's water in the same places, a rolling wave "
+             "surface with reflections and refraction. GameCube: the GameCube release's water. "
+             "The Xbox water needs the Xbox files, the PS2 water the Xbox or PS2 files; both need "
+             "shaders: Direct3D 9's fixed path and Vulkan use the GameCube water.");
         ExtrasStatusNote(iEXTRAS_WATER);
     }
 
@@ -1124,10 +1077,6 @@ void iGui::SettingsGame()
     {
         return;
     }
-
-    Row("Intro movies");
-    BoolSetting("Play the logo movies at startup##intro", "game.intro_movies", true);
-    RestartTag("game.intro_movies");
 
     // The camera, sticks, triggers, mouse and touch settings belong to the
     // input layer, which applies them live (iPadControlsSetSetting): they are
@@ -1322,6 +1271,163 @@ void iGui::SettingsInterface()
 #endif
 }
 
+void iGui::DrawEnhancements()
+{
+#ifdef _WIN32
+    ImGui::SeparatorText("Window and taskbar icon");
+    static char iconError[256];
+    char picked[1024];
+    if (PollFolder("window-icon", picked, sizeof(picked)))
+    {
+        if (iWindowSetPngIcon(Window(), picked))
+        {
+            Commit("gui.window_icon", picked);
+            iconError[0] = '\0';
+        }
+        else
+        {
+            snprintf(iconError, sizeof(iconError), "%s", SDL_GetError());
+        }
+    }
+    ImGui::BeginDisabled(PickingFolder());
+    if (ImGui::Button("Choose a PNG..."))
+    {
+        static const FileFilter png[] = { { "PNG image", "png" } };
+        PickOpenFile("window-icon", NULL, png, 1);
+    }
+    ImGui::EndDisabled();
+    if (iConfigGetString("gui.window_icon", "")[0])
+    {
+        ImGui::SameLine();
+        if (ImGui::Button("Use built-in icon"))
+        {
+            Commit("gui.window_icon", "");
+            iWindowSetIcon(Window());
+            iconError[0] = '\0';
+        }
+    }
+    if (iconError[0]) ImGui::TextWrapped("%s", iconError);
+#endif
+    ImGui::SeparatorText("Startup");
+    if (BeginRows("startup"))
+    {
+        Row("Startup screens");
+#ifdef __3DS__
+        BoolSetting("Skip all##startup", "game.skip_startup", false);
+        RestartTag("game.skip_startup");
+        HelpMarker("Skips the copyright screen and the logo movies when the game starts.");
+#else
+        BoolSetting("Skip the copyright screen and logo movies", "game.skip_startup", false);
+        RestartTag("game.skip_startup");
+#endif
+        // The setting says "play" and the box says "skip", so that both boxes here
+        // are clear by default. Skipping all the startup screens skips these too.
+        const bool all = iConfigGetBool("game.skip_startup", FALSE) != 0;
+        bool skip = all || iConfigGetBool("game.intro_movies", TRUE) == 0;
+        Row("Logo movies");
+        ImGui::BeginDisabled(all);
+#ifdef __3DS__
+        if (ImGui::Checkbox("Skip##intro", &skip))
+#else
+        if (ImGui::Checkbox("Skip the logo movies##intro", &skip))
+#endif
+        {
+            iGui::Commit("game.intro_movies", skip ? "off" : "on");
+        }
+        RestartTag("game.intro_movies");
+        ImGui::EndDisabled();
+        ImGui::EndTable();
+    }
+    ImGui::SeparatorText("HUD");
+    if (BeginRows("hud"))
+    {
+        const bool live = !InLauncher();
+        const iScreenAspect aspect = iScreenAspectFromName(iConfigGetString("video.aspect", "wide"));
+        static const Choice kUi[] = { { "pillarbox", "4:3 area (original)" },
+                                      { "native", "Screen edges" } };
+        Row("HUD position");
+        if (ChoiceCombo("##ui", "video.ui", kUi, 2, "pillarbox") && live)
+        {
+            iScreenSetUIMode(iScreenUIModeFromName(iConfigGetString("video.ui", "pillarbox")));
+        }
+        HelpMarker("On a screen wider than 4:3. Screen edges: the health goes to the top "
+                   "left corner of the screen, the manliness meter to the top right, the treasure "
+                   "chests to the bottom left, the tokens, the nitro and the guitar's countdown to "
+                   "the bottom right, each as far from its corner as on a 4:3 screen. On a screen "
+                   "taller than 4:3 (a phone held upright, a tall window) the HUD is always at the "
+                   "top and bottom edges, whichever is chosen here, and the bosses' health bar "
+                   "goes down with it. Menus, talk boxes and the pause screen stay in the 4:3 "
+                   "area; on a tall screen, what slides out of that area is not seen, as on a 4:3 "
+                   "TV.");
+
+        // The HUD is at the edges of a screen taller than 4:3 whatever is chosen
+        // above: the one drawn now, or in the launcher the size the game will
+        // start at (iSystem.cpp's ApplyConfig: wide takes the display's shape, so
+        // an upright display starts tall).
+        bool tall = live && iScreenUITall();
+        if (!live && aspect != iSCREENASPECT_4_3)
+        {
+            S32 shapeW = 0;
+            S32 shapeH = 0;
+            if (aspect == iSCREENASPECT_WIDE && !iWindowGetDisplaySize(&shapeW, &shapeH))
+            {
+                shapeW = 0;
+                shapeH = 0;
+            }
+            S32 startW = 0;
+            S32 startH = 0;
+            iScreenSizeForAspect(aspect, iConfigGetInt("video.width", 640),
+                                 iConfigGetInt("video.height", 480), shapeW, shapeH, &startW,
+                                 &startH);
+            tall = 4 * startH > 3 * startW;
+        }
+        if (tall)
+        {
+            Note("This screen is taller than 4:3: the HUD is at its top and bottom edges "
+                 "whichever is chosen.");
+        }
+
+        if (tall ||
+            iScreenUIModeFromName(iConfigGetString("video.ui", "pillarbox")) == iSCREENUI_NATIVE)
+        {
+            float margin = 0.0f;
+            Row("HUD edge margin");
+            const bool moved =
+                FloatSlider("##uimargin", "video.ui_margin", 0.0f, 0.0f, 25.0f, "%.0f%%", &margin);
+            if (moved && live)
+            {
+                iScreenSetUISafeMargin(0.01f * margin);
+            }
+            HelpMarker("How far short of the screen's edges the HUD stops, in percent of the "
+                       "screen's width (of its height, on a screen taller than 4:3), for a TV "
+                       "that cuts the edges of the picture off.");
+            Row("HUD when paused");
+            bool keep = iConfigGetBool("video.ui_edges_paused", FALSE) != 0;
+#ifdef __3DS__
+            if (ImGui::Checkbox("Stay at edges##uipause", &keep))
+#else
+            if (ImGui::Checkbox("Stay at the screen's edges##uipause", &keep))
+#endif
+            {
+                iGui::Commit("video.ui_edges_paused", keep ? "on" : "off");
+                if (live)
+                {
+                    iScreenSetUIPauseEdges(keep);
+                }
+            }
+            HelpMarker("Off: while the game is paused the HUD moves in around the pause "
+                       "screen, as the original draws it. On: it stays at the screen's edges.");
+            if (live && !iScreenUIBoxed())
+            {
+                Note("This picture is 4:3: the HUD is already at its edges.");
+            }
+        }
+        ImGui::EndTable();
+    }
+    ImGui::Spacing();
+    SettingsExtras();
+}
+
 void iGui::DrawSettings()
 {
     // In the launcher the game's files come first: without them there is no
@@ -1332,8 +1438,6 @@ void iGui::DrawSettings()
         ImGui::Spacing();
     }
     SettingsDisplay();
-    ImGui::Spacing();
-    SettingsExtras();
     ImGui::Spacing();
     SettingsAudio();
     ImGui::Spacing();

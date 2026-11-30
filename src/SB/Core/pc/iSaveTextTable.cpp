@@ -18,7 +18,7 @@ namespace
         KIND_PLAYING
     };
 
-    // Every line of the two US discs that tells the player what not to do
+    // Every line of the three US discs that tells the player what not to do
     // while the game reads or writes a save, found by searching both discs'
     // TEXT assets. Each is the disc's string exactly, cut in three: what comes
     // before the warning, the warning, and what comes after. Only a string that
@@ -31,7 +31,7 @@ namespace
     struct Line
     {
         const char* asset;   // the TEXT asset's name, for the reader
-        iSaveTextChoice disc; // whose disc has it: ISAVETEXT_XBOX or ISAVETEXT_GAMECUBE
+        iSaveTextChoice disc; // whose disc has it: ISAVETEXT_XBOX, _GAMECUBE or _PS2
         Kind kind;
         const char* before;
         const char* warning;
@@ -66,6 +66,23 @@ namespace
         { "text_mem_card_deleting_file (font_US.hip)", ISAVETEXT_GAMECUBE, KIND_NOTE,
           "{font=0}{w*1.5}{h*1.5}Deleting file(s)....{n}",
           "Do not touch the Memory Card or POWER Button.", "" },
+
+        // The PS2 disc (SLUS-209.04). {i:PS2_PAD} is "{var:ps2PadName}", which
+        // zVar.cpp fills in with PS2 files as the PS2 program does.
+        { "SV MC DONTREMOVE TXT (MN/MNUC_US.HIP)", ISAVETEXT_PS2, KIND_NOTE,
+          "WARNING: {var:MCAccessType}...{n}",
+          "Do not remove {i:PS2_MEMCARD} in {var:MCSelectedCard}, or the {i:PS2_PAD}, or "
+          "reset/switch off the console.",
+          "" },
+        { "LD MC DONTREMOVE TXT (MN/MNUS_US.HIP)", ISAVETEXT_PS2, KIND_NOTE,
+          "WARNING: {var:MCAccessType}...{n}",
+          "Do not remove {i:PS2_MEMCARD} in {var:MCSelectedCard}, or the {i:PS2_PAD}, or "
+          "reset/power off the console.",
+          "" },
+        { "CREATE NEW GAME TXT (MN/MNUS_US.HIP)", ISAVETEXT_PS2, KIND_PLAYING,
+          "The game uses an autosave feature. While playing, ",
+          "Do not remove {i:PS2_MEMCARD}, the {i:PS2_PAD}, or reset/switch off the console.",
+          "{n}{n}Would you like to create a game save to save your progress?" },
     };
 
     const S32 kLineCount = (S32)(sizeof(kLines) / sizeof(kLines[0]));
@@ -261,6 +278,53 @@ S32 iSaveTextRewrite(const char* text, iSaveTextChoice choice, char* out, size_t
         return FALSE;
     }
     return TRUE;
+}
+
+// Text the game asks for by name that a disc lacks, in the port's words.
+//
+// The PS2 disc has no text_mem_card_no_space_overwrite (xTRC.cpp and
+// zMain.cpp insert it when a memory card is too full), which the Xbox and
+// GameCube discs have; without it the screen would show the raw
+// {i:...} token. This is the GameCube disc's line, which the GameCube code
+// behind the screen goes with, in the PS2 disc's words for the card and the
+// space ({i:ps2_save_size} is on all three discs).
+namespace
+{
+    struct Fallback
+    {
+        const char* name;
+        const char* text;
+    };
+
+    const Fallback kFallbacks[] = {
+        { "text_mem_card_no_space_overwrite",
+          "{font=0}{w*1.2}{h*1.2}There is insufficient free space on the {i:PS2_MEMCARD} in "
+          "MEMORY CARD slot {var:BadCard}. {i:ps2_save_size}. Existing game files may be loaded "
+          "and overwritten.{n}{n}{n}{i:ui_accept}Continue Without Saving New Files{n}"
+          "{i:ui_cancel}Retry" },
+    };
+} // namespace
+
+const char* iSaveTextFallback(const char* name)
+{
+    for (size_t i = 0; name != NULL && i < sizeof(kFallbacks) / sizeof(kFallbacks[0]); i++)
+    {
+        if (strcmp(name, kFallbacks[i].name) == 0)
+        {
+            return kFallbacks[i].text;
+        }
+    }
+    return NULL;
+}
+
+S32 iSaveTextFallbackCount()
+{
+    return (S32)(sizeof(kFallbacks) / sizeof(kFallbacks[0]));
+}
+
+const char* iSaveTextFallbackName(S32 index)
+{
+    return index >= 0 && index < iSaveTextFallbackCount() ? kFallbacks[index].name : NULL;
 }
 
 S32 iSaveTextLineCount()

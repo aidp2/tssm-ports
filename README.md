@@ -14,9 +14,9 @@ through OpenGL on the console's Mesa driver.
 Two ways to play
 ----------------
 
-- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.5
-  for the Switch: `TSSM-Dehydrated-0.9.5-Switch.nro`. It is this branch, built under that
-  neutral name with the port's own icon, and has no game data. Copy it as
+- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.7
+  for the Switch: `TSSM-Dehydrated-0.9.7-Switch.nro`. It is this branch, built under that
+  neutral name with the port's own icon (a dried sponge and a sea star), and has no game data. Copy it as
   `/switch/tssm/tssm.nro` (below). 0.9.2 and later update themselves when you ask:
   settings window (hold -, press +), Settings tab, *Updates*, *Check for updates* (it needs
   Wi-Fi and system version 10.1.0 or newer). Coming from 0.9.2: if its check cannot
@@ -53,8 +53,8 @@ You need your own copy of the game
 ----------------------------------
 
 This repository contains **no game data**, and neither does `tssm.nro`. It reads the files
-of the **Xbox** or the **GameCube** release of *The SpongeBob SquarePants Movie*, so you
-need your own copy of one of those discs and its files copied off it (about 1 GB). Never
+of the **Xbox**, **GameCube** or **PlayStation 2** release of *The SpongeBob SquarePants
+Movie*, so you need your own copy of one of those discs and its files copied off it (about 1 GB). Never
 put those files in the repository.
 
 Building
@@ -95,7 +95,9 @@ Playing
 1. Copy `tssm.nro` to `/switch/tssm/tssm.nro` on the SD card, and your game files to
    `/switch/tssm/assets/`: from an Xbox disc, the folder with `boot.HIP`, `FMV/` and the
    level folders; from a GameCube disc extracted with Dolphin, its `files` folder (or the
-   folder holding `files` and `sys`).
+   folder holding `files` and `sys`); from a US PlayStation 2 disc, the folder with
+   `SYSTEM.CNF` and `BOOT.HIP`. To switch between releases, choose another folder in the
+   settings window's *Game files* tab.
 2. Start the Homebrew Menu **with full memory**: hold R while you start any game from the
    HOME menu, then pick the game (*TSSM Dehydrated*, or *The SpongeBob SquarePants Movie
    Video Game* for a build of your own). (From the Album it gets too little memory, and says so.)

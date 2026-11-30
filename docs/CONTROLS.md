@@ -522,6 +522,13 @@ The prompts show what to press on the device in hand (`src/SB/Core/pc/iPadPrompt
   never touched.
 - **The six move prompts follow the layout.** Their TEXT assets are rewritten in place in memory.
 - **"Pull" becomes "Press"** for a key or a GameCube R.
+- **With PlayStation 2 files** the disc's pictures are the DualShock's (cross, square, triangle,
+  circle, L1, R1, L2, R2, START, SELECT and the sticks). A PlayStation pad uses them, each picked by
+  where the button is that the binding names (the right trigger is R2); an Xbox, Switch or
+  GameCube pad and the keyboard get the port's drawn glyphs, as with the other discs' files. The
+  PS2 disc numbers its move prompts' pictures by its own slots; they are given the Xbox disc's
+  numbers while the port picks the pictures. With `button_icons = off` every prompt is the PS2
+  disc's own, word and picture, "Press" included.
 - **The Switch build** plays the Xbox layout by position and labels every button by the letter
   printed on the Switch (the bottom button, printed B, is the Xbox's A): docs/SWITCH.md, Controls.
 

@@ -40,6 +40,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <dwmapi.h>
+#include "iConfig.h"
 #endif
 
 #include <stdio.h>
@@ -97,10 +99,10 @@ static void SetResourceIcons(HWND hwnd)
 
     HICON big =
         (HICON)LoadImageA(instance, MAKEINTRESOURCEA(1), IMAGE_ICON, GetSystemMetrics(SM_CXICON),
-                          GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+                            GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR | LR_SHARED);
     HICON small_icon =
         (HICON)LoadImageA(instance, MAKEINTRESOURCEA(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
-                          GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR);
+                            GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR | LR_SHARED);
 
     if (big != NULL)
     {
@@ -111,6 +113,41 @@ static void SetResourceIcons(HWND hwnd)
     {
         SendMessageA(hwnd, WM_SETICON, ICON_SMALL, (LPARAM)small_icon);
     }
+}
+bool iWindowSetPngIcon(SDL_Window* window, const char* path)
+{
+    SDL_IOStream* file = SDL_IOFromFile(path, "rb");
+    if (file == NULL) return false;
+    const Sint64 length = SDL_GetIOSize(file);
+    if (length <= 0 || length > 16 * 1024 * 1024)
+    {
+        SDL_CloseIO(file);
+        return SDL_SetError("Choose a PNG smaller than 16 MB.");
+    }
+    size_t n = 0;
+    unsigned char* bytes = (unsigned char*)SDL_LoadFile_IO(file, &n, true);
+    if (bytes == NULL) return false;
+    LodePNGState state;
+    lodepng_state_init(&state);
+    unsigned w = 0, h = 0;
+    unsigned error = lodepng_inspect(&w, &h, &state, bytes, n);
+    lodepng_state_cleanup(&state);
+    unsigned char* pixels = NULL;
+    if (!error && w && h && w <= 4096 && h <= 4096)
+    {
+        error = lodepng_decode32(&pixels, &w, &h, bytes, n);
+    }
+    SDL_free(bytes);
+    if (error || pixels == NULL)
+    {
+        free(pixels);
+        return SDL_SetError("Choose a valid PNG up to 4096 pixels on each side.");
+    }
+    SDL_Surface* icon = SDL_CreateSurfaceFrom((int)w, (int)h, SDL_PIXELFORMAT_RGBA32, pixels, (int)w * 4);
+    const bool ok = icon != NULL && SDL_SetWindowIcon(window, icon);
+    SDL_DestroySurface(icon);
+    free(pixels);
+    return ok;
 }
 #endif
 
@@ -126,6 +163,13 @@ void iWindowSetIcon(SDL_Window* window)
         return;
     }
 
+#ifdef _WIN32
+    const char* path = iConfigGetString("gui.window_icon", "");
+    if (path[0] && iWindowSetPngIcon(window, path))
+    {
+        return;
+    }
+#endif
     // Decoded once; SDL_SetWindowIcon takes a copy for each window.
     static unsigned char* sPixels;
     static unsigned sW;
@@ -915,6 +959,123 @@ static void SleepUntil(Uint64 deadline, Uint64 now)
 }
 #endif
 
+// **OpenGL on Windows: where vsync holds the cap, the frames are started on
+// the display's refreshes.**
+//
+// Direct3D's Present waits for the display, so its frames keep step with the
+// refresh. OpenGL's swap on Windows does not wait while the cap holds the rate
+// (the driver queues the frame and returns at once), so there the pacer's own
+// clock is the only one: a period of exactly 1/120 s against a display that
+// really runs at 119.998 Hz (DWM's figure on the test PC). Their phase drifts
+// a fifth of a microsecond a frame, a whole refresh every six minutes. Where
+// the swap falls just after a refresh, DWM takes two frames in one refresh and
+// none in the next, measured at 17 of each a second, and in exclusive
+// fullscreen the frames queued ahead (none to three) depend on where the phase
+// started. So here each frame starts an eighth of a refresh after one, from
+// DWM's own vblank time and period: no drift, the swap well clear of the
+// refresh, no frames queued. A cap under the display's rate, the GameCube's
+// hold, and a display DWM gives no sane timing for (its period more than 3%
+// from SDL's rate) keep the sleep below. TSSM_GL_VBLANK_PACE=0 turns it off.
+#if defined(_WIN32)
+static S32 sVBlankPaceSwitch = -1;
+static Uint64 sVBlankLast = 0; // the last frame's start, in QPC
+
+static bool VBlankPace(S32 rate, Uint64 now)
+{
+    if (sVBlankPaceSwitch < 0)
+    {
+        const char* e = getenv("TSSM_GL_VBLANK_PACE");
+        sVBlankPaceSwitch = (e == NULL || *e == '\0' || atoi(e) != 0) ? 1 : 0;
+    }
+    if (!sVBlankPaceSwitch || !sVSync || !iBackendIsGL3() || HoldPaces())
+    {
+        sVBlankLast = 0;
+        return false;
+    }
+    if (sRefreshAskedAt == 0 || now - sRefreshAskedAt >= 500000000ULL)
+    {
+        sRefreshRate = iWindowGetDisplayRefreshRate();
+        sRefreshAskedAt = now;
+    }
+    if (sRefreshRate <= 0 || rate < sRefreshRate)
+    {
+        sVBlankLast = 0;
+        return false;
+    }
+
+    typedef HRESULT(WINAPI * TimingFn)(HWND, void*);
+    static TimingFn timing = NULL;
+    static bool looked = false;
+    if (!looked)
+    {
+        looked = true;
+        HMODULE dwm = LoadLibraryA("dwmapi.dll");
+        if (dwm != NULL)
+        {
+            timing = (TimingFn)(void*)GetProcAddress(dwm, "DwmGetCompositionTimingInfo");
+        }
+    }
+    DWM_TIMING_INFO t;
+    memset(&t, 0, sizeof(t));
+    t.cbSize = sizeof(t);
+    if (timing == NULL || timing(NULL, &t) != 0 || t.qpcRefreshPeriod == 0)
+    {
+        sVBlankLast = 0;
+        return false;
+    }
+    const Uint64 freq = SDL_GetPerformanceFrequency();
+    const double hz = (double)freq / (double)t.qpcRefreshPeriod;
+    if (hz < sRefreshHz * 0.97 || hz > sRefreshHz * 1.03)
+    {
+        sVBlankLast = 0;
+        return false;
+    }
+
+    const Uint64 period = t.qpcRefreshPeriod;
+    const Uint64 offset = period / 8;
+    const Uint64 qnow = SDL_GetPerformanceCounter();
+    const Uint64 ticksAtQnow = SDL_GetTicksNS();
+    // The start points: offset after each refresh. The next one after the last
+    // frame's start, nearest a period on from it, so a frame that ran a little
+    // long still starts in its own refresh and one per refresh is kept.
+    Uint64 phase0 = t.qpcVBlank + offset;
+    Uint64 target;
+    if (sVBlankLast == 0 || qnow > sVBlankLast + period + period / 2)
+    {
+        // Starting, or this frame's start point is more than half a refresh
+        // gone: the next one, so a late frame is not followed by a burst.
+        const Uint64 k = qnow > phase0 ? (qnow - phase0) / period + 1 : 0;
+        target = phase0 + k * period;
+    }
+    else
+    {
+        const Uint64 want = sVBlankLast + period;
+        const S64 d = (S64)(want - phase0);
+        const S64 k = d >= 0 ? (d + (S64)period / 2) / (S64)period
+                             : -((-d + (S64)period / 2) / (S64)period);
+        target = phase0 + (Uint64)(k * (S64)period);
+        if (target <= sVBlankLast + period / 2)
+        {
+            target += period;
+        }
+    }
+    sVBlankLast = target;
+    sPacerStarted = false;
+    sPacedPeriodNs = (Uint64)(period * 1000000000.0 / (double)freq);
+
+    if (target <= qnow)
+    {
+        iPerfPace(0, (S64)((qnow - target) * 1000000000.0 / (double)freq));
+        return true;
+    }
+    const Uint64 waitNs = (Uint64)((target - qnow) * 1000000000.0 / (double)freq);
+    const Uint64 deadline = ticksAtQnow + waitNs;
+    SleepUntil(deadline, ticksAtQnow);
+    iPerfPace(waitNs, (S64)(SDL_GetTicksNS() - deadline));
+    return true;
+}
+#endif
+
 static void PaceSleep()
 {
     const S32 rate = PacedRate();
@@ -928,6 +1089,12 @@ static void PaceSleep()
     Uint64 now = SDL_GetTicksNS();
 
     const bool backstop = VSyncHoldsRate(rate, now);
+#if defined(_WIN32)
+    if (!backstop && VBlankPace(rate, now))
+    {
+        return;
+    }
+#endif
     const S32 paceRate = backstop ? rate + rate / 4 : rate;
     Uint64 framePeriodNs = 1000000000ULL / (Uint64)paceRate;
     if (HoldPaces())
