@@ -376,6 +376,56 @@ const iConfigSetting kConfigSettings[] = {
 
 const S32 kConfigSettingCount = (S32)(sizeof(kConfigSettings) / sizeof(kConfigSettings[0]));
 
+namespace
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+    // A Steam Deck: Steam sets SteamDeck=1 for what it launches, and the board
+    // names itself Jupiter (LCD) or Galileo (OLED) to the firmware.
+    bool onSteamDeck()
+    {
+        static int sDeck = -1;
+        if (sDeck < 0)
+        {
+            sDeck = 0;
+            const char* env = getenv("SteamDeck");
+            if (env != NULL && env[0] == '1')
+            {
+                sDeck = 1;
+            }
+            else
+            {
+                FILE* f = fopen("/sys/devices/virtual/dmi/id/product_name", "r");
+                if (f != NULL)
+                {
+                    char name[64] = "";
+                    if (fgets(name, sizeof(name), f) != NULL &&
+                        (strncmp(name, "Jupiter", 7) == 0 || strncmp(name, "Galileo", 7) == 0))
+                    {
+                        sDeck = 1;
+                    }
+                    fclose(f);
+                }
+            }
+        }
+        return sDeck == 1;
+    }
+#endif
+}
+
+// What a setting starts as when the file has none: its table value, except on a
+// Steam Deck, whose screen is 1280x800. A value the player has saved is never
+// replaced (the file wins; iConfig.cpp only asks for settings it lacks).
+const char* iConfigTableStartValue(const iConfigSetting* s)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+    if (onSteamDeck() && strcmp(s->section, "video") == 0 && strcmp(s->name, "height") == 0)
+    {
+        return "800";
+    }
+#endif
+    return s->value;
+}
+
 const iConfigSetting* iConfigTableFind(const char* key)
 {
     for (S32 i = 0; i < kConfigSettingCount; i++)
@@ -571,7 +621,7 @@ void iConfigTableWriteDefaults(FILE* f)
         }
 
         fprintf(f, "\n; %s\n", kConfigSettings[i].comment);
-        fprintf(f, "%s = %s\n", kConfigSettings[i].name, kConfigSettings[i].value);
+        fprintf(f, "%s = %s\n", kConfigSettings[i].name, iConfigTableStartValue(&kConfigSettings[i]));
     }
 }
 

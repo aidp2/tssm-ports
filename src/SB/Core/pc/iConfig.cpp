@@ -277,7 +277,7 @@ namespace
         const iConfigSetting* s = iConfigTableFind(key);
         if (s != NULL)
         {
-            return s->value;
+            return iConfigTableStartValue(s);
         }
 
         return bindingDefault(key);
@@ -460,7 +460,7 @@ namespace
                 }
             }
         }
-        return s.value;
+        return iConfigTableStartValue(&s);
     }
 
     void appendMissingSettings(const char* path)

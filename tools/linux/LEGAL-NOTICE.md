@@ -1,0 +1,10 @@
+## Legal notice
+
+**TSSM Dehydrated is an unofficial, non-commercial fan project.** It is not affiliated with, endorsed by, or sponsored by THQ Nordic, Nickelodeon, Paramount, Heavy Iron Studios, Nintendo, Google, Microsoft or Sony.
+
+- **No game data is included.** These files contain no graphics, models, sounds, music, video, dialogue or level data from the game, and no files copied from the game disc. The program is compiled from the source code in this repository and from free third-party libraries. That source was reconstructed by decompiling the game's program (see the decomp repository), so the program carries the short strings that code itself uses, such as file names and debug messages. The icon, banner and chime were made for this project.
+- **You need your own copy of the game.** To play, you must own a legally obtained copy of *The SpongeBob SquarePants Movie* and extract its files yourself. Do not ask for, share or link game files, disc images or ROMs here; issues or comments that do will be removed.
+- **Trademarks.** "SpongeBob SquarePants" and *The SpongeBob SquarePants Movie* and their names and characters belong to their respective owners and are used only to describe what this software works with. Nintendo GameCube, Nintendo 3DS and Nintendo Switch are trademarks of Nintendo. Android is a trademark of Google LLC. Windows and Xbox are trademarks of Microsoft. PlayStation is a trademark of Sony Interactive Entertainment Inc.
+- **No warranty.** The files are provided "as is", without warranty of any kind. Running homebrew on a console needs custom firmware and is at your own risk. You are responsible for following the laws where you live and the terms of your devices and services.
+- **Rights holders:** if you have a concern about this project, please open an issue on this repository and it will be addressed promptly.
+- **Third-party software** inside these files is listed, with its licence and source, in `THIRD-PARTY-NOTICES.txt` (attached to this release). The source of the FFmpeg they are built with is attached as well (`FFmpeg-n9.0.2.tar.gz`).

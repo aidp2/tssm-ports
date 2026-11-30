@@ -215,11 +215,21 @@ namespace
                               ImGui::GetStyle().ItemSpacing.x;
 
         char shown[1024];
-        snprintf(shown, sizeof(shown), "%s", value[0] != '\0' ? value : emptyText);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - buttons);
+#if defined(__linux__) && !defined(__ANDROID__)
+        snprintf(shown, sizeof(shown), "%s", value);
+        if (ImGui::InputTextWithHint("##path", emptyText, shown, sizeof(shown),
+                                     ImGuiInputTextFlags_EnterReturnsTrue))
+        {
+            iGui::Commit(key, shown);
+            value = iConfigGetString(key, "");
+        }
+#else
+        snprintf(shown, sizeof(shown), "%s", value[0] != '\0' ? value : emptyText);
         ImGui::BeginDisabled(value[0] == '\0');
         ImGui::InputText("##path", shown, sizeof(shown), ImGuiInputTextFlags_ReadOnly);
         ImGui::EndDisabled();
+#endif
         if (value[0] != '\0' && ImGui::BeginItemTooltip())
         {
             ImGui::TextUnformatted(value);
@@ -385,6 +395,9 @@ void iGui::SettingsGameFiles()
     ImGui::SeparatorText("Game files");
 
     FolderRow("assets", "assets.path", "(not set: the folder the game starts in)", NULL);
+#if defined(__linux__) && !defined(__ANDROID__)
+    Note("Type the folder path and press Enter, or use Browse.");
+#endif
     RestartTag("assets.path");
 
     // The folder the game will actually read: TSSM_ASSETS while it is set, the

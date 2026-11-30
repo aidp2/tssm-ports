@@ -175,6 +175,9 @@ void iGui::DrawAbout()
 #endif
     ImGui::Text("Built %s from %s, %s, %d-bit", iBuildTime, iBuildCommit, config,
                 (int)(sizeof(void*) * 8));
+#if defined(__linux__) && !defined(__ANDROID__)
+    ImGui::TextWrapped("To update on Linux, download a new archive from the releases page.");
+#endif
 
     ImGui::Spacing();
     if (ImGui::BeginTable("about", 2, ImGuiTableFlags_SizingFixedFit))

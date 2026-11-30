@@ -7,8 +7,7 @@ game's own decompiled code runs unchanged in behaviour; a new platform layer
 (`src/SB/Core/pc`) replaces the GameCube one, draws through librw (Direct3D 9, Direct3D
 11 or OpenGL 3), and uses SDL 3 for the window, controllers and sound.
 
-- Windows, 64-bit (x64) and 32-bit (x86). The code also has Linux and macOS paths, but
-  they are not tested.
+- Windows, 64-bit (x64) and 32-bit (x86). For Linux x86-64 and the Steam Deck, see the [Linux guide](docs/LINUX.md).
 - Widescreen, any resolution, high frame rates, MSAA, a settings window (F1, or Back +
   Start on a controller), controller and keyboard bindings, mods (Xbox or GameCube
   packages), and save import and export with Dolphin and the GameCube.

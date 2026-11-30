@@ -26,6 +26,10 @@
 #include "xParMgr.h"
 #include "xShadowSimple.h"
 #include "xString.h"
+
+#if defined(PLATFORM_PC) && defined(__linux__) && !defined(__ANDROID__)
+#include <extras.h>
+#endif
 #include "xTRC.h"
 #include "xsavegame.h"
 #include "xserializer.h"
