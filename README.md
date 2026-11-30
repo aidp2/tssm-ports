@@ -15,16 +15,15 @@ game files.
 Two ways to play
 ----------------
 
-- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.5
-  for Android: `TSSM-Dehydrated-0.9.5-Android.apk` for 64-bit phones and
-  `TSSM-Dehydrated-0.9.5-Android-32bit.apk` for older 32-bit-only ones, with no game data.
+- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.7
+  for Android: `TSSM-Dehydrated-0.9.7-Android.apk` for 64-bit phones and
+  `TSSM-Dehydrated-0.9.7-Android-32bit.apk` for older 32-bit-only ones, with no game data.
   0.9.2 and later update themselves when you ask: settings window (three fingers on the
   screen), Settings tab, *Updates*, *Check for updates*. A first install, or one over 0.9,
   is by hand (it installs over 0.9; saves stay). The APKs are this branch's release build
   (`docs/ANDROID.md`, "Release APKs") with `-Ptssm.releaseDebugKey=true`,
-  `"-Ptssm.label=TSSM Dehydrated"`, `-Ptssm.update=true`, FFmpeg for the movies and the
-  port's own icon (`tools/make_icons.ps1 -Background '#1E6FB0'` on the `switch` branch's
-  `dist/switch/default_icon.jpg`, passed as `-Ptssm.icon`).
+  `"-Ptssm.label=TSSM Dehydrated"`, `-Ptssm.update=true` and FFmpeg for the movies; the
+  icon, a dried sponge and a sea star, is the repository's own.
 - **Build it yourself** from this source, as below. A build of your own is called *The
   SpongeBob SquarePants Movie Video Game*, and can have a launcher icon made from a picture
   of your choice (`docs/ICON.md`). It has no updater unless you turn one on.
@@ -55,10 +54,12 @@ You need your own copy of the game
 ----------------------------------
 
 This repository contains **no game data**, and neither does the app. It reads the files of
-the **Xbox** or the **GameCube** release of *The SpongeBob SquarePants Movie*, so you need
-your own copy of one of those discs and its files copied off it (about 1 GB): from an Xbox
-disc, the folder that holds `boot.HIP`, `font.HIP` and `FMV`; from a GameCube disc
-extracted with Dolphin (*Extract Entire Disc*), its `files` folder or the folder above it.
+the **Xbox**, **GameCube** or **PlayStation 2** release of *The SpongeBob SquarePants
+Movie*, so you need your own copy of one of those discs and its files copied off it (about
+1 GB): from an Xbox disc, the folder that holds `boot.HIP`, `font.HIP` and `FMV`; from a
+GameCube disc extracted with Dolphin (*Extract Entire Disc*), its `files` folder or the
+folder above it; from a US PlayStation 2 disc, the folder that holds `BOOT.HIP` and
+`SYSTEM.CNF`.
 Never put those files in the repository.
 
 Building the APKs

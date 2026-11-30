@@ -74,6 +74,15 @@
 
         <!-- Copies the game's files in from a folder the player picks, or
              remembers that folder to use where it is. -->
+        <!-- Ends the game's process and opens the app again, after Change game
+             files or a new folder. In a process of its own. -->
+        <activity
+            android:name=".RestartActivity"
+            android:exported="false"
+            android:process=":restart"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity
             android:name=".ImportActivity"
             android:label="@string/app_name"

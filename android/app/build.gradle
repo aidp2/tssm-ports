@@ -121,8 +121,8 @@ android {
         minSdk = 24
         targetSdk = 35
 
-        versionCode = 19
-        versionName = '0.9.5'
+        versionCode = 22
+        versionName = '0.9.7'
 
         // A test build's own version (tssm.versionCode, tssm.versionName).
         if (tssmVersionCode != null) {
@@ -140,6 +140,9 @@ android {
         externalNativeBuild {
             cmake {
                 arguments(*cmakeArgs)
+
+                // The log's version line is the app's own version.
+                arguments '-DTSSM_PC_VERSION=' + android.defaultConfig.versionName
 
                 // The updater (CMakeLists.txt, TSSM_UPDATE) compares this
                 // app's versionName with the releases'.

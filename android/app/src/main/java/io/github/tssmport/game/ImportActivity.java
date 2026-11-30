@@ -23,6 +23,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
@@ -40,7 +41,7 @@ import java.util.Locale;
  *
  * <p>The folder is chosen through the system picker, so it can be anywhere the
  * device can see without a storage permission. What is copied is what the
- * game reads, from an extracted Xbox or GameCube disc of The SpongeBob
+ * game reads, from an extracted Xbox, GameCube or PS2 disc of The SpongeBob
  * SquarePants Movie (the two are laid out alike; a Dolphin extraction keeps
  * them in its files/ folder, which is found when the folder above is picked):
  * the .HIP and .HOP archives at the top (boot, font, plat and their _US
@@ -69,6 +70,7 @@ public class ImportActivity extends Activity {
     static final String KEY_ASSETS_PATH = "assets_path";
 
     private boolean mAwaitingPermission;
+    private Button mKeep;
     private Button mLink;
 
     private TextView mStatus;
@@ -136,14 +138,29 @@ public class ImportActivity extends Activity {
         layout.setGravity(Gravity.CENTER);
         layout.setPadding(pad, pad, pad, pad);
 
+        final boolean have = assetsPresent(this);
+        final String linked = linkedPath(this);
+
         TextView title = new TextView(this);
-        title.setText(R.string.import_title);
+        title.setText(have ? R.string.import_title_change : R.string.import_title);
         title.setTextSize(24);
         title.setGravity(Gravity.CENTER);
         layout.addView(title);
 
+        // With files already set: which are in use.
+        if (have) {
+            TextView current = new TextView(this);
+            current.setText(linked != null ? getString(R.string.import_current_folder, linked)
+                    : getString(R.string.import_current_copy));
+            current.setTextSize(16);
+            current.setGravity(Gravity.CENTER);
+            current.setPadding(0, pad / 2, 0, 0);
+            layout.addView(current);
+        }
+
         mStatus = new TextView(this);
-        mStatus.setText(R.string.import_explain);
+        mStatus.setText(have && linked == null ? R.string.import_explain_replace
+                : R.string.import_explain);
         mStatus.setTextSize(16);
         mStatus.setGravity(Gravity.CENTER);
         mStatus.setPadding(0, pad, 0, pad);
@@ -166,7 +183,22 @@ public class ImportActivity extends Activity {
         mLink.setOnClickListener(v -> startLink());
         layout.addView(mLink);
 
-        setContentView(layout);
+        if (have) {
+            mKeep = new Button(this);
+            mKeep.setText(R.string.import_keep);
+            mKeep.setOnClickListener(v -> {
+                startActivity(new Intent(this, LauncherActivity.class));
+                finish();
+            });
+            layout.addView(mKeep);
+        }
+
+        // A phone held sideways is shorter than the text and the buttons.
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setFitsSystemWindows(true);
+        scroll.addView(layout);
+        setContentView(scroll);
 
         if (sCopy != null) {
             showBusy(getString(R.string.import_copying));
@@ -235,18 +267,33 @@ public class ImportActivity extends Activity {
             return;
         }
 
+        // commit, not apply: the game may be restarted in a new process at once.
         getSharedPreferences(LauncherActivity.PREFS, MODE_PRIVATE).edit()
-                .putString(KEY_ASSETS_PATH, root.getPath()).apply();
+                .putString(KEY_ASSETS_PATH, root.getPath()).commit();
 
         // A copy made earlier is no longer read, and is most of the space the
-        // app takes up.
+        // app takes up. It goes before the game starts, which may end this
+        // process.
         File external = getExternalFilesDir(null);
-        if (external != null) {
-            final File copied = new File(external, "assets");
-            new Thread(() -> deleteTree(copied)).start();
+        final File copied = external != null ? new File(external, "assets") : null;
+        if (copied == null || (root.getPath() + "/").startsWith(copied.getPath() + "/")) {
+            startGame();
+            return;
         }
+        showBusy(getString(R.string.link_removing));
+        new Thread(() -> {
+            deleteTree(copied);
+            runOnUiThread(this::startGame);
+        }).start();
+    }
 
-        startActivity(new Intent(this, LauncherActivity.class));
+    /** Starts the game on the files now set; one already running is restarted. */
+    private void startGame() {
+        if (GameActivity.running()) {
+            RestartActivity.restart(this, false);
+        } else {
+            startActivity(new Intent(this, LauncherActivity.class));
+        }
         finish();
     }
 
@@ -291,6 +338,9 @@ public class ImportActivity extends Activity {
     private void showBusy(String status) {
         mChoose.setEnabled(false);
         mLink.setEnabled(false);
+        if (mKeep != null) {
+            mKeep.setEnabled(false);
+        }
         mProgress.setVisibility(View.VISIBLE);
         mStatus.setText(status);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -299,6 +349,9 @@ public class ImportActivity extends Activity {
     private void showIdle(String status) {
         mChoose.setEnabled(true);
         mLink.setEnabled(true);
+        if (mKeep != null) {
+            mKeep.setEnabled(true);
+        }
         mProgress.setVisibility(View.GONE);
         mStatus.setText(status);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -388,9 +441,8 @@ public class ImportActivity extends Activity {
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                     // The copy is what the game reads from now on.
                     getSharedPreferences(LauncherActivity.PREFS, MODE_PRIVATE).edit()
-                            .remove(KEY_ASSETS_PATH).apply();
-                    startActivity(new Intent(this, LauncherActivity.class));
-                    finish();
+                            .remove(KEY_ASSETS_PATH).commit();
+                    startGame();
                 });
             } catch (IOException | RuntimeException e) {
                 Log.e(TAG, "import failed", e);
@@ -472,7 +524,7 @@ public class ImportActivity extends Activity {
         return boot && font;
     }
 
-    /** The files the game reads, by the disc's layout (the Xbox's and the GameCube's alike). */
+    /** The files the game reads, by the disc's layout (the same for all three releases). */
     private static void collect(ContentResolver resolver, Uri tree, String docId, String prefix,
             boolean top, List<Entry> out) {
         for (Child ch : children(resolver, tree, docId)) {
@@ -488,7 +540,9 @@ public class ImportActivity extends Activity {
             boolean inFmv = prefix.equalsIgnoreCase("fmv/");
             boolean wanted = (!inFmv && (lower.endsWith(".hip") || lower.endsWith(".hop")))
                     || (inFmv && lower.endsWith(".bik"))
-                    || (top && lower.endsWith(".ini"));
+                    || (top && lower.endsWith(".ini"))
+                    // A PlayStation 2 disc names its release here (iSystem.cpp).
+                    || (top && lower.equals("system.cnf"));
             if (wanted) {
                 out.add(new Entry(ch.id, prefix + ch.name, ch.size));
             }

@@ -21,6 +21,9 @@
 #include "iFile.h"
 #include "iHost.h"
 #include "iMod.h"
+#ifdef __ANDROID__
+#include "android/iAndroidDocument.h"
+#endif
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -107,6 +110,14 @@ namespace
 
     void DrawFolder()
     {
+#ifdef __ANDROID__
+        if (iAndroidTakeImportedMod())
+        {
+            sSelected = -1;
+            iModRescan();
+            Say(false, "Mod imported.");
+        }
+#endif
         const char* folder = iModFolder();
         if (folder[0] != '\0')
         {
@@ -114,10 +125,32 @@ namespace
         }
         else
         {
+#ifdef __ANDROID__
+            ImGui::TextUnformatted("Choose a mod ZIP from your phone to add it here.");
+#else
             ImGui::TextWrapped("There is no mods folder yet. Open it to make one at %s.",
                                iModDefaultFolder());
+#endif
         }
 
+#ifdef __ANDROID__
+        char picked[2048];
+        if (iGui::PollFolder("mod-zip", picked, sizeof(picked)))
+        {
+            char why[256] = {};
+            if (!iAndroidImportModZip(picked, folder[0] ? folder : iModDefaultFolder(), why, sizeof(why)))
+            {
+                Say(true, "Could not import the mod. %s", why);
+            }
+        }
+        ImGui::BeginDisabled(iGui::PickingFolder());
+        if (ImGui::Button("Import mod ZIP..."))
+        {
+            static const iGui::FileFilter zip[] = { { "Mod ZIP", "zip" } };
+            iGui::PickOpenFile("mod-zip", NULL, zip, 1);
+        }
+        ImGui::EndDisabled();
+#else
         if (ImGui::Button("Open the mods folder"))
         {
             const char* dir = folder[0] != '\0' ? folder : iModDefaultFolder();
@@ -128,6 +161,7 @@ namespace
             }
             iGui::OpenFolder(dir);
         }
+#endif
         ImGui::SameLine();
         if (ImGui::Button("Rescan"))
         {
@@ -213,12 +247,14 @@ namespace
 
             ImGui::TableSetColumnIndex(1);
             bool on = m->enabled != 0;
+            ImGui::BeginDisabled(m->needsPreparation != 0);
             if (ImGui::Checkbox("##on", &on))
             {
                 iModSetEnabled(i, on ? 1 : 0);
                 SaveList();
                 Say(false, "%s %s.", m->name, on ? "switched on" : "switched off");
             }
+            ImGui::EndDisabled();
 
             ImGui::TableSetColumnIndex(2);
             char label[200];
@@ -468,6 +504,8 @@ namespace
 
         const char* folder = iConfigGetString("assets.mod", "");
         ImGui::TextWrapped("[assets] mod: %s", folder[0] != '\0' ? folder : "(none)");
+#ifndef __ANDROID__
+        // SDL has no folder picker on Android; mods come in through Import mod ZIP.
         ImGui::BeginDisabled(iGui::PickingFolder());
         if (ImGui::Button("Choose a folder..."))
         {
@@ -475,6 +513,7 @@ namespace
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
+#endif
         ImGui::BeginDisabled(folder[0] == '\0');
         if (ImGui::Button("None"))
         {
@@ -499,15 +538,22 @@ namespace
                 name = c + 1;
             }
         }
-        if (SDL_strcasecmp(name, using_) != 0)
+        // Use mods off turns this folder off as well (iFileModRoot).
+        const bool on = iModsSwitchOn() != 0;
+        if (SDL_strcasecmp(on ? name : "", using_) != 0)
         {
             ImGui::SameLine();
             ImGui::TextColored(kYellow, "restart");
         }
+        if (!on && folder[0] != '\0')
+        {
+            ImGui::TextColored(kYellow, "Not used: Use mods is off.");
+        }
 
         iGui::Note("A folder with the same layout as the game's; every file in it replaces the "
                    "game's file at the same place, over every mod above. Saves made with it are "
-                   "kept apart from the game's. TSSM_MOD overrides this setting.");
+                   "kept apart from the game's. Use mods off turns it off too. TSSM_MOD "
+                   "overrides this setting.");
     }
 } // namespace
 
@@ -524,6 +570,18 @@ void iGui::DrawMods()
     }
 
     ImGui::SeparatorText("Load order");
+    if (iModCount() > 0 && ImGui::Button("Disable all"))
+    {
+        iModDisableAll();
+        if (iModSaveList())
+        {
+            Say(false, "All listed mods are turned off.");
+        }
+        else
+        {
+            Say(true, "The mods are off for this session. Could not save the list to mods.ini.");
+        }
+    }
     Note("Further down wins where two mods replace the same thing. Drag a name, or use the "
          "arrows, to move a mod.");
     DrawList();

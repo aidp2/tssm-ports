@@ -21,6 +21,18 @@ replace the same thing, and every such clash is reported.
 The code is in `src/SB/Core/pc/iMod*.{h,cpp}`; `iMod.h` is the overview and holds the API the
 in-game mod manager (the overlay's Mods tab, `docs/GUI.md`) uses.
 
+## Heavy Mod Manager downloads
+
+A GameCube mod with a `MergeFiles` list in `mod.json` contains parts of disc packages. The Mods tab shows it as awaiting preparation. On Windows, extract the mod ZIP, then run the helper with your extracted GameCube disc files, an unpacked copy of [Heavy Mod Manager](https://github.com/igorseabra4/HeavyModManager/releases/tag/v2026.02.24) and its .NET 10 Desktop Runtime. Choose a new destination inside the port’s mods folder.
+
+```powershell
+.\tools\prepare_hmm_mod.ps1 -ModFolder 'D:\Downloads\Sandwich Driving' -GameFiles 'D:\Movie GC\files' -ManagerFolder 'D:\Tools\HeavyModManager' -Destination 'D:\TSSM\mods\Sandwich Driving (prepared)'
+```
+
+The helper merges copies using Heavy Mod Manager, copies whole-file replacements, and puts the mod’s game settings in an INI overlay. Rescan the Mods tab, then start the game with the prepared folder enabled. The prepared Sandwich Driving mod works on Windows with GameCube or Xbox game files. Keep the prepared folder on your computer because it contains assets from your disc.
+
+Preparation supports file overrides, package merges and INI replacements. The port reads its usual disc for files a disc builder would remove. Mods needing console executable patches require separate porting work.
+
 ## Where mods go
 
     <game folder>/
@@ -47,7 +59,7 @@ reachable from a computer over USB), followed by the app's internal `files/mods`
 `files/tssm/mods`. docs/ANDROID.md.
 
 `[assets] mods = off` in `config.ini` (or the environment variable `TSSM_MODS=0`) switches all mods
-off without uninstalling any of them.
+off without uninstalling any of them, the single mod folder of `[assets] mod` (below) included.
 
 A subfolder of `mods/` counts as a mod if it has a `mod.ini`, or at least one of the content folders
 below. Anything else in there is ignored.
@@ -124,14 +136,18 @@ example:
 - `files/FMV/LogoHI.bik`
 - `files/MN/mnus.HOP`
 
-A replacement package can come from the Xbox release or the GameCube one, and the two can be mixed:
-each package's PLAT chunk says which console wrote it. A GameCube package is converted to the Xbox
+A replacement package can come from the Xbox, GameCube or PS2 release, and they can be mixed: each
+package's PLAT chunk says which console wrote it. A GameCube package is converted to the Xbox
 layout when it is opened. Its textures and models are read in the GameCube's own formats, and its
 texture names, which the GameCube disc leaves out, are taken from the asset names. The log says
 `tssm: GameCube package <name>: N asset(s) converted, ...`. A GameCube package that cannot be
 converted (a table of contents that does not hold together, an asset of a kind the port has no rule
-for, or one that does not fit its own sizes) is refused with a log line saying why, and so is a
-package from the PS2 release; the original is used then.
+for, or one that does not fit its own sizes) is refused with a log line saying why; the original is
+used then. A PS2 package's data is in the Xbox layout already; its textures and world meshes are
+read in the PS2's own formats, and its texture names, which the PS2 disc leaves out too, are taken
+from the asset names in the same way (`tssm: PS2 package <name>: N texture name(s) restored`), so
+texture mods find PS2 textures by the same names as Xbox ones. A package of any other release is
+refused.
 
 Every replacement package, Xbox or GameCube, is checked before the game reads it: a file that is
 not a package at all (empty, or damaged at the start), or one whose table of contents does not hold
@@ -159,7 +175,8 @@ Only the packages a mod ships are read this way. Code patches (Action Replay or 
 changed `main.dol`) cannot be applied: the port runs its own build of the game code.
 
 The older single-folder setting, `[assets] mod` (or `TSSM_MOD`), still works. That folder copies
-the asset folder's layout, and its files win over every mod's.
+the asset folder's layout, and its files win over every mod's. `[assets] mods = off` turns it off
+too, and the log says `tssm: mod folder not used, [assets] mods is off: <folder>`.
 
 ### assets/ — single assets of any package
 
@@ -340,6 +357,22 @@ The log shows each change, with the old value:
 
     tssm: mod: sb04.ini <- Sample Mod: ini/sb04.ini
     tssm: mod:   G.InitialShinyCount = 1234 (was 0)
+
+### sb04.ini: what the game takes from it
+
+The game reads `sb04.ini` as the GameCube and Xbox releases do. Some things that surprise:
+
+- **A whole file replaces all of it.** A `files/sb04.ini`, or one in the single mod folder, is read
+  instead of the game's, so an edit to the game's own `sb04.ini` does nothing while that mod is on.
+  To change only a few keys, ship `ini/sb04.ini` instead.
+- **The task menu.** `Menu01` to `Menu19` list each world's tasks. The pause menu's task page shows
+  one token icon (or question mark) per task, and warps there. A world with no line has no tasks,
+  so its page has no icons. A mod for a single new level that keeps only `Menu01` leaves every
+  other world's page empty.
+- **Power-ups.** `G.KarateSpin` to `G.HealthPat` are the levels a new game, or a boot (`BOOT=`, or
+  `[game] boot` in `config.ini`), starts with. A loaded save's own levels replace them.
+- **Booting into PT01** needs `G.InitialSpatulaCount = 40` or more. With fewer, Mindy's token check
+  fails at once, and she opens the warp page on another world.
 
 ## Tools
 

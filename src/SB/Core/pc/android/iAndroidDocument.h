@@ -40,5 +40,12 @@ bool iAndroidWriteDocument(const char* uri, const void* data, size_t n, char* wh
 // The whole document, in memory from SDL_malloc (free it with SDL_free), its
 // size in `*n`. NULL, with the reason in `why`, when it could not be read.
 void* iAndroidReadDocument(const char* uri, size_t* n, char* why, size_t whySize);
+bool iAndroidImportModZip(const char* uri, const char* folder, char* why, size_t whySize);
+bool iAndroidTakeImportedMod();
+
+// Ends the game and opens the app's import screen (GameActivity.changeGameFiles),
+// where the game files' folder is chosen. The app's process is ended. FALSE,
+// with the reason in `why`, when it could not be asked.
+bool iAndroidChangeGameFiles(char* why, size_t whySize);
 
 #endif

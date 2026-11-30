@@ -37,16 +37,21 @@ DEFAULTS = {
     "assets/objdiff.png": "080e335ba0921822df1a5425753bd26670f9cdea",
     # The Android app's default launcher icon: a plain sponge
     # block drawn for the port.
-    "android/app/src/main/res/mipmap-mdpi/ic_launcher.png": "6f2ea1ec9ea3261254d9ed14159092ab7654bc56",
-    "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": "1b9b1e9c9768fa58ef08df142a67ad8dcf5fd241",
-    "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png": "1fd12d2a74307e6e9a20ecc6fe7616003366d96b",
-    "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png": "5bc215089d6afeef73bfb195a9a210db47132cac",
-    "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": "8a555867776a1fe38a7a30127ff99cc5a7793bb9",
+    "android/app/src/main/res/mipmap-mdpi/ic_launcher.png": "46a161dd6c7428b842110345967789d0158342e2",
+    "android/app/src/main/res/mipmap-mdpi/ic_launcher_art.png": "eba67a9090dd528717f32bfbc0c599662336e7df",
+    "android/app/src/main/res/mipmap-hdpi/ic_launcher.png": "76aa800f3359f44c605e5eb2d8c6034b3e916583",
+    "android/app/src/main/res/mipmap-hdpi/ic_launcher_art.png": "d8078ee4755cb388839e1c9954373cd0ee2bd73e",
+    "android/app/src/main/res/mipmap-xhdpi/ic_launcher.png": "6a3ee82c0af91c1c12a92cd8d2df05343ee58b6e",
+    "android/app/src/main/res/mipmap-xhdpi/ic_launcher_art.png": "fa7ae19c225253c14cb118d858128a550a258d88",
+    "android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png": "99db9af150975744301debea7a4b4799b5c8a2f6",
+    "android/app/src/main/res/mipmap-xxhdpi/ic_launcher_art.png": "ce6d2b8ad4e2ffccb222db4180f6ae10de938992",
+    "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png": "106bce386b4b76cd30fe6859bd1a85c02211e973",
+    "android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_art.png": "8a773c75e9a787de0353d96466f0d0bd1f4247c0",
     # The PC build's default icon: the same sponge block, made by
     # tools/make_icons.ps1 from dist/switch/default_icon.jpg (the switch branch);
     # byte for byte what the releases' tssm.exe carries.
-    "dist/pc/default_icon.ico": "2675ce9b25f41895f063b98328c64e14bb727a9a",
-    "dist/pc/default_icon-64.png": "8172b8c9f987fa8511f608e1c40f1cadfc09aa41",
+    "dist/pc/default_icon.ico": "b1c9d1432fd902e60e156e8a7a15b2de2b1c4d54",
+    "dist/pc/default_icon-64.png": "774eba751b12a20da49ac04d55a56e8ff7c3f30a",
 }
 
 IMAGE_EXTENSIONS = {

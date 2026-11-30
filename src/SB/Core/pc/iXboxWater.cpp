@@ -8,6 +8,7 @@
 #include "iDraw.h"
 #include "iExtras.h"
 #include "iGpuOpt.h"
+#include "iPs2Water.h"
 #include "iScreen.h"
 #include "iWaterBody.h"
 #include "iXboxWaterDraw.h"
@@ -18,6 +19,7 @@
 #include "xGroup.h"
 #include "xLightKit.h"
 #include "xModel.h"
+#include "xSkyDome.h"
 #include "xString.h"
 #include "xstransvc.h"
 #include "xutil.h"
@@ -28,6 +30,7 @@
 #include "zRenderState.h"
 #include "zScene.h"
 
+#include <rpskin.h>
 #include <rpworld.h>
 
 #include <math.h>
@@ -92,6 +95,11 @@ namespace
         xEnt** refract;
         xEnt** reflect;
 
+        // The PS2 water: per reflection entry, whether it is baked and its
+        // matrix (Ps2Baked; malloc'd by AddBody, freed with the body).
+        iXboxWaterBaked* baked;
+        bool bakedLogged;
+
         // A tile neither masked nor culled: set with the cull every update.
         // Without one the body's passes go to the stand-in pair.
         bool inView;
@@ -108,6 +116,7 @@ namespace
     S32 sFileBodies;
     S32 sAssetBodies;
     const char* sWhyNot;
+    bool sPs2Wanted; // xWaterScenePrepare: iPs2WaterWanted
     char sWhyBuf[256];
     bool sWillRun;
 
@@ -463,6 +472,91 @@ namespace
         return ents;
     }
 
+    // xWaterSetBodyVisibility for the body's slot, once setup has made it.
+    void PutVisibility(zWaterBody* owner)
+    {
+        for (S32 i = 0; i < sBodyCount && iPs2WaterOn(); i++)
+        {
+            if (sBodies[i].owner == owner)
+            {
+                iPs2WaterSetVisible(i, owner->visible);
+            }
+        }
+    }
+
+    // A list of the models these names' IDs give, in this order (B301's PS2
+    // lists).
+    xEnt** LoadEntIds(S32& size, const char* const* names, S32 count)
+    {
+        size = 0;
+        xEnt** ents = (xEnt**)malloc((size_t)count * sizeof(xEnt*));
+
+        for (S32 i = 0; ents != NULL && i < count; i++)
+        {
+            xEnt* ent = AsModelEnt(zSceneFindObject(xStrHash(names[i])));
+
+            if (ent != NULL)
+            {
+                ents[size++] = ent;
+            }
+        }
+
+        return ents;
+    }
+
+    // B301 with Xbox files and water = ps2: the PS2 files' WATER_BODY_PS2_01
+    // is WATER_BODY_XBOX_02 (same flags, motion and body) with the PS2
+    // refraction model and the PS2 reflection group, whose members the Xbox
+    // files all have; and WATER_PS2_DISP is WATER_XBOX_DISP with the PS2 sky
+    // in place of the Xbox's.
+    const char* const kB301Reflect[] = { "REFLECTION_ISLAND_SIMP", "REFLECTION_SKY_PS2_SIMP",
+                                         "REFLECTION_SUN_SIMP",    "BOAT_GREEN_MECH_02",
+                                         "BOAT_RED_MECH_02",       "BUOY_MECH_02",
+                                         "BUOY_MECH_04" };
+    xLinkAsset* sSkyLinks[4];
+    S32 sSkyLinkCount;
+
+    bool B301Ps2()
+    {
+        return iPs2WaterOn() && globals.sceneCur != NULL && globals.sceneCur->sceneID == 'B301';
+    }
+
+    void SkyLinksToPs2()
+    {
+        sSkyLinkCount = 0;
+        xBase* disp = zSceneFindObject(xStrHash("WATER_XBOX_DISP"));
+        const U32 from = xStrHash("REFLECTION_SKY_XBOX_SIMP");
+        const U32 to = xStrHash("REFLECTION_SKY_PS2_SIMP");
+
+        if (disp == NULL || disp->link == NULL || zSceneFindObject(to) == NULL)
+        {
+            return;
+        }
+
+        for (S32 i = 0; i < disp->linkCount && sSkyLinkCount < 4; i++)
+        {
+            if (disp->link[i].dstAssetID == from)
+            {
+                disp->link[i].dstAssetID = to;
+                sSkyLinks[sSkyLinkCount++] = &disp->link[i];
+            }
+        }
+
+        printf("tssm: ps2 water: B301: WATER_XBOX_DISP's %d sky links go to the PS2 sky\n",
+               (int)sSkyLinkCount);
+    }
+
+    // At scene exit, before the files go: as they were.
+    void SkyLinksBack()
+    {
+        for (S32 i = 0; i < sSkyLinkCount; i++)
+        {
+            sSkyLinks[i]->dstAssetID = xStrHash("REFLECTION_SKY_XBOX_SIMP");
+        }
+
+        sSkyLinkCount = 0;
+    }
+
     // stay_hidden_dammit (0x29E00): every time the entity's visibility is
     // updated, it is hidden again, and so is its simple-object slot.
     void StayHidden(xEnt* ent)
@@ -503,6 +597,7 @@ namespace
             free(b.tiles);
             free(b.refract);
             free(b.reflect);
+            free(b.baked);
 
             if (sceneAlive && b.owner != NULL)
             {
@@ -535,6 +630,10 @@ namespace
         b.atomic = atomic;
         b.refract = owner->refract_ents;
         b.reflect = owner->reflect_ents;
+        b.baked = owner->reflect_ents_size > 0 ?
+                      (iXboxWaterBaked*)calloc((size_t)owner->reflect_ents_size,
+                                               sizeof(iXboxWaterBaked)) :
+                      NULL;
 
         RpGeometry* geom = RpAtomicGetGeometry(atomic);
         U32 n = (U32)geom->numVertices;
@@ -599,6 +698,8 @@ namespace
 
         // Until the first cull.
         b.inView = b.drawable > 0;
+        iPs2WaterAddBody(sBodyCount - 1, world, n, geom->triangles, (U32)geom->numTriangles,
+                         owner->asset->motion_type, owner->asset->flags);
         free(world);
     }
 
@@ -945,6 +1046,107 @@ namespace
         return Early() ? i : 0;
     }
 
+    // The PS2 water: whether setup_water_entity (demo 0x48D330) bakes the
+    // facade -- a static model (pipe flags & 0xC0 == 0x40, no animation, no
+    // skin) that is not a sky dome. It also bakes a refraction dome without
+    // locks; left out here, as only a model shared with another facade draws
+    // differently baked.
+    bool Ps2Bakes(const xEnt* ent)
+    {
+        const xModelInstance* m = ent != NULL ? ent->model : NULL;
+
+        return m != NULL && m->Data != NULL && (m->Pipe.Flags & 0xC0) == 0x40 &&
+               m->Anim == NULL && RpSkinGeometryGetSkin(RpAtomicGetGeometry(m->Data)) == NULL &&
+               ent->render != xSkyDome_EmptyRender;
+    }
+
+    // The matrix the PS2 draws a baked facade of `atomic` with. At setup,
+    // for every body in turn (refraction list, then reflection list), each
+    // baked facade moves its atomic's geometry by its matrix -- times the
+    // mirror about that body's plane for a reflection -- and gets the
+    // identity. Facades that share an atomic move the one geometry once
+    // each: SC02's two reflection facades share a model, so both tanks draw
+    // it mirrored about the first plane and then the second (moved up by
+    // twice the difference, not mirrored). An entity met again has the
+    // identity by then. Returns how many facades moved the geometry.
+    S32 Ps2Baked(const RpAtomic* atomic, xMat4x3* out)
+    {
+        const S32 kMaxSeen = 32;
+        const xEnt* seen[kMaxSeen];
+        S32 seenCount = 0;
+        S32 steps = 0;
+
+        xMat4x3Identity(out);
+
+        for (S32 j = 0; j < sBodyCount; j++)
+        {
+            const Body& b = sBodies[j];
+
+            if (b.owner == NULL || b.tileCount == 0)
+            {
+                continue;
+            }
+
+            for (S32 list = 0; list < 2; list++)
+            {
+                xEnt** ents = list == 0 ? b.owner->refract_ents : b.owner->reflect_ents;
+                S32 count = list == 0 ? b.owner->refract_ents_size : b.owner->reflect_ents_size;
+
+                for (S32 k = 0; k < count; k++)
+                {
+                    if (!Ps2Bakes(ents[k]) || ents[k]->model->Data != atomic)
+                    {
+                        continue;
+                    }
+
+                    bool again = false;
+
+                    for (S32 n = 0; n < seenCount && !again; n++)
+                    {
+                        again = seen[n] == ents[k];
+                    }
+
+                    xMat4x3 step;
+
+                    if (again)
+                    {
+                        xMat4x3Identity(&step);
+                    }
+                    else
+                    {
+                        step = *(const xMat4x3*)ents[k]->model->Mat;
+
+                        if (seenCount < kMaxSeen)
+                        {
+                            seen[seenCount++] = ents[k];
+                        }
+                    }
+
+                    steps++;
+
+                    if (list == 1)
+                    {
+                        xMat4x3 flip;
+                        xMat4x3 mirrored;
+                        memset(&flip, 0, sizeof(flip));
+                        flip.right.x = 1.0f;
+                        flip.up.y = -1.0f;
+                        flip.at.z = 1.0f;
+                        flip.pos.y = 2.0f * b.tiles[0].y;
+                        xMat4x3Mul(&mirrored, &step, &flip);
+                        step = mirrored;
+                    }
+
+                    xMat4x3 sum;
+                    xMat4x3Mul(&sum, out, &step);
+                    *out = sum;
+                }
+            }
+        }
+
+        return steps;
+    }
+
     // What body i's passes draw. False for a body with no tiles, which has no
     // height either (the Xbox reads tile 0's).
     bool FacadesFor(S32 i, iXboxWaterFacades* f)
@@ -961,6 +1163,42 @@ namespace
         f->reflect = b.owner->reflect_ents;
         f->reflectCount = b.owner->reflect_ents_size;
         f->height = b.tiles[0].y;
+        f->player = true;
+        f->windowScale[0] = 1.0f;
+        f->windowScale[1] = 1.0f;
+        f->refractNear = 0.0f;
+        f->reflectBaked = NULL;
+
+        if (iPs2WaterOn())
+        {
+            // The PS2 draws the player into the refraction only near the
+            // body: inside its bound and below its plane + 1.
+            xEnt* player = (xEnt*)xglobals->___player_ent_dont_use_directly;
+            f->player = player != NULL && player->model != NULL &&
+                        iPs2WaterPlayerInRefraction(i, (const F32*)&player->model->Mat->pos);
+            iPs2WaterTargetCamera(f->windowScale, &f->refractNear);
+
+            if (b.baked != NULL)
+            {
+                for (S32 k = 0; k < f->reflectCount; k++)
+                {
+                    b.baked[k].on = Ps2Bakes(f->reflect[k]);
+
+                    if (b.baked[k].on &&
+                        Ps2Baked(f->reflect[k]->model->Data, &b.baked[k].mat) > 1 &&
+                        !b.bakedLogged)
+                    {
+                        printf("tssm: ps2 water: %s: reflection facade %s shares its model with "
+                               "other baked facades: drawn as the PS2 bakes it\n",
+                               SceneName(), NameOf(f->reflect[k]));
+                    }
+                }
+
+                f->reflectBaked = b.baked;
+                sBodies[i].bakedLogged = true;
+            }
+        }
+
         return true;
     }
 
@@ -1063,6 +1301,12 @@ namespace
             s.tint[3] = 0.0f;
         }
 
+        if (iPs2WaterOn())
+        {
+            iPs2WaterDrawSurface(body, cam, s.refraction, s.reflection);
+            return;
+        }
+
         if (!iXboxWaterDrawBegin(s))
         {
             return;
@@ -1114,14 +1358,15 @@ namespace
     // of its tiles is in view (the same calls, no pixels anyone reads).
     bool UseStandIn(S32 i)
     {
-        return !sBodies[i].inView && StandIn() && iXboxWaterHasStandIn();
+        return !iPs2WaterOn() && !sBodies[i].inView && StandIn() && iXboxWaterHasStandIn();
     }
 
     void DrawTargets(S32 body, S32 pair, RwCamera* cam)
     {
         iXboxWaterFacades f;
 
-        if (!FacadesFor(body, &f))
+        // The PS2 draws a body's targets only when it draws its surface.
+        if ((iPs2WaterOn() && !iPs2WaterBodyDrawn(body)) || !FacadesFor(body, &f))
         {
             return;
         }
@@ -1372,6 +1617,15 @@ namespace
         {
             iWaterBodySceneBegin(*(zWaterBody*)to);
         }
+
+        // The PS2's handler: Visible and Invisible show and hide the body,
+        // which before setup (SceneBegin's come first) only sets its flag
+        // (the Xbox's does nothing).
+        if (toEvent == eEventVisible || toEvent == eEventInvisible)
+        {
+            ((zWaterBody*)to)->visible = toEvent == eEventVisible;
+            PutVisibility((zWaterBody*)to);
+        }
     }
 } // namespace
 
@@ -1389,6 +1643,7 @@ void zWaterBody::load(xBase& data, xDynAsset& asset, size_t size)
     if (size >= sizeof(asset_type))
     {
         b.asset = (const asset_type*)&asset;
+        b.visible = (b.asset->flags & 1) != 0;
     }
 
     if (b.linkCount && size >= sizeof(asset_type) + b.linkCount * sizeof(xLinkAsset))
@@ -1412,14 +1667,25 @@ void zWaterBody::setup()
 
     body_ent = (xEnt*)zSceneFindObject(asset->body);
     body_ent->chkby |= XENT_COLLTYPE_TRIG;
-    refract_ents = LoadEnts(refract_ents_size, asset->facade_refract);
-    reflect_ents = LoadEnts(reflect_ents_size, asset->facade_reflect);
+    if (B301Ps2() && asset->facade_refract == 0)
+    {
+        const char* const refract[] = { "REFRACTION_PS2_SIMP" };
+        refract_ents = LoadEntIds(refract_ents_size, refract, 1);
+        reflect_ents = LoadEntIds(reflect_ents_size, kB301Reflect,
+                                  (S32)(sizeof(kB301Reflect) / sizeof(kB301Reflect[0])));
+    }
+    else
+    {
+        refract_ents = LoadEnts(refract_ents_size, asset->facade_refract);
+        reflect_ents = LoadEnts(reflect_ents_size, asset->facade_reflect);
+    }
 
     HideEnts(&body_ent, 1);
     HideEnts(refract_ents, refract_ents_size);
     HideEnts(reflect_ents, reflect_ents_size);
 
     AddBody(this, body_ent->model->Data, *body_ent->model->Mat);
+    PutVisibility(this);
 }
 
 void zWaterBody::setup_all()
@@ -1431,6 +1697,7 @@ void zWaterBody::setup_all()
     }
 
     FreeBodies(true);
+    iPs2WaterClearBodies();
 
     S32 count;
     zWaterBody* bodies = BodyObjects(&count);
@@ -1528,6 +1795,8 @@ void zWaterBody::reset_all()
         HideEnts(&b.body_ent, 1);
         HideEnts(b.refract_ents, b.refract_ents_size);
         HideEnts(b.reflect_ents, b.reflect_ents_size);
+        b.visible = (b.asset->flags & 1) != 0;
+        PutVisibility(&b);
     }
 }
 
@@ -1539,6 +1808,7 @@ void xWaterScenePrepare()
     sAssetBodies = 0;
     sWhyNot = NULL;
     sWillRun = false;
+    sPs2Wanted = false;
 
     const U32 type = xStrHash("effect:water_body");
     const S32 dynas = xSTAssetCountByType('DYNA');
@@ -1591,6 +1861,14 @@ void xWaterScenePrepare()
         snprintf(sWhyBuf, sizeof(sWhyBuf), "extras: \"%s\"", why);
         sWhyNot = sWhyBuf;
     }
+    else if ((sPs2Wanted = iPs2WaterWanted(globals.sceneCur->sceneID)) == true)
+    {
+        // The PS2 surface reads no bump frame (the PS2 files have none).
+        if ((sWhyNot = RendererMissing()) == NULL)
+        {
+            sWhyNot = iXboxWaterDrawOpen();
+        }
+    }
     else if ((sWhyNot = BumpsMissing()) == NULL && (sWhyNot = RendererMissing()) == NULL &&
              (sWhyNot = MakeBumps()) == NULL)
     {
@@ -1631,6 +1909,8 @@ void xWaterSceneInit()
 {
     // 0x1AD160 (the bodies are forgotten), then the port's decision.
     FreeBodies(false);
+    sSkyLinkCount = 0;
+    iPs2WaterSceneExit();
     sActive = false;
     sTargetsLost = false;
     sLtmLogged = false;
@@ -1703,9 +1983,30 @@ void xWaterSceneInit()
         return;
     }
 
+    iPs2WaterSceneInit(globals.sceneCur->sceneID, globals.sceneCur->parameters != NULL ?
+                                                      globals.sceneCur->parameters->waterTileWidth :
+                                                      0.0f);
+
+    if (sPs2Wanted && !iPs2WaterOn())
+    {
+        // Prepared for the PS2 surface, so without the bump frames the Xbox
+        // surface needs: nothing to draw with.
+        iXboxWaterTargetsFree();
+        printf("tssm: water: GameCube water in %s -- the PS2 water did not start\n", SceneName());
+        snprintf(sStatus, sizeof(sStatus), "Now: GameCube water in %s -- the PS2 water did not "
+                 "start.", SceneName());
+        iXboxWaterSetStatus(sStatus);
+        return;
+    }
+
     sActive = true;
-    snprintf(sStatus, sizeof(sStatus), "Now: Xbox water in %s (%d water area%s).", SceneName(),
-             (int)usable, usable == 1 ? "" : "s");
+
+    if (B301Ps2())
+    {
+        SkyLinksToPs2();
+    }
+    snprintf(sStatus, sizeof(sStatus), "Now: %s water in %s (%d water area%s).",
+             iPs2WaterOn() ? "PS2" : "Xbox", SceneName(), (int)usable, usable == 1 ? "" : "s");
     iXboxWaterSetStatus(sStatus);
     printf("tssm: water: Xbox water in %s: %d bod%s%s%s%s; targets drawn %s\n", SceneName(),
            (int)usable, usable == 1 ? "y" : "ies",
@@ -1733,6 +2034,7 @@ void xWaterUpdate(F32 dt)
     }
 
     sFrame = iXboxWaterClockStep(&sClock, sPreset->speed, dt);
+    iPs2WaterUpdate(dt);
 
     const xVec3& eye = zCamGetMatrix().pos;
     RwCamera* cam = globals.screen != NULL ? globals.screen->icam : NULL;
@@ -1824,6 +2126,7 @@ void xWaterPreRender(RwCamera* cam)
     xLightKit* kit = xLightKit_GetCurrent(world);
 
     PutState(sMet, true);
+    iPs2WaterGather(cam);
 
     for (S32 i = 0; i < sBodyCount; i++)
     {
@@ -1861,6 +2164,7 @@ void xWaterRender(RwCamera* cam)
     // The state the passes meet here, for the next frame's early pass.
     SceneState met;
     TakeState(&met);
+    iPs2WaterGather(cam);
 
     bool early = sEarlyPending;
     sEarlyPending = false;
@@ -1971,6 +2275,8 @@ void xWaterSceneExit()
     sEarlyFrames = 0;
     sLateFrames = 0;
     sStandInDraws = 0;
+    SkyLinksBack();
+    iPs2WaterSceneExit();
     FreeBodies(true);
     iXboxWaterTargetsFree();
     sActive = false;

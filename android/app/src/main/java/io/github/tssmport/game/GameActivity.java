@@ -257,4 +257,49 @@ public class GameActivity extends SDLActivity {
         }
         return activity.getContentResolver();
     }
+
+    /** True while the game's activity lives in this process. */
+    static boolean running() {
+        return mSingleton != null;
+    }
+
+    /**
+     * The settings window's Change game files: the game's process is ended and
+     * the import screen opens in a new one. Called from the game's thread.
+     */
+    public static void changeGameFiles() {
+        final Activity activity = mSingleton;
+        if (activity == null) throw new IllegalStateException("The game is closed.");
+        activity.runOnUiThread(() -> RestartActivity.restart(activity, true));
+    }
+
+    private static native void nativeModImported();
+
+    public static void importModZip(String uriText, String folder) {
+        final Activity activity = mSingleton;
+        if (activity == null) throw new IllegalStateException("The game is closed.");
+        new Thread(() -> {
+            Uri uri = Uri.parse(uriText);
+            String message;
+            try {
+                ContentResolver cr = activity.getContentResolver();
+                String name = "Imported mod.zip";
+                String column = android.provider.OpenableColumns.DISPLAY_NAME;
+                try (android.database.Cursor c = cr.query(uri, new String[]{column}, null, null, null)) {
+                    if (c != null && c.moveToFirst() && !c.isNull(0)) name = c.getString(0);
+                }
+                try (InputStream in = cr.openInputStream(uri)) {
+                    if (in == null) throw new IOException("The file picker returned no data.");
+                    name = ModZip.install(in, new File(folder), name);
+                }
+                nativeModImported();
+                message = "Imported " + name;
+            } catch (IOException | RuntimeException e) {
+                message = "Mod import failed. " + e.getMessage();
+            }
+            final String result = message;
+            activity.runOnUiThread(() -> android.widget.Toast.makeText(activity, result,
+                    android.widget.Toast.LENGTH_LONG).show());
+        }, "mod-import").start();
+    }
 }

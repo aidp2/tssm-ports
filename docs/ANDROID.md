@@ -7,8 +7,8 @@ Android layer (the BfBB PC port, CC0), adapted to TSSM.
   build another; the prebuilt APKs on the Releases page are *TSSM Dehydrated*)
 - Package (application id): `io.github.tssmport.game`
 - No game data in the APK. The player supplies the files from their own copy
-  of the Xbox or the GameCube release of The SpongeBob SquarePants Movie
-  (about 1 GB).
+  of the Xbox, GameCube or PlayStation 2 release of The SpongeBob
+  SquarePants Movie (about 1 GB).
 
 ## Status
 
@@ -19,9 +19,10 @@ Android layer (the BfBB PC port, CC0), adapted to TSSM.
   GameCube files, the save-screen text, the drag camera, taps in the menus;
   the loading screen, the Cheats tab, the HUD at the screen's edges, the
   Xbox, PlayStation 2 and PlayStation 3 saves, the steady frame time) was
-  checked in the PC build of this branch, which shares the code; it has not
-  run on a phone yet. The phone had no 0.9.4 release: 0.9.5 is its first
-  update from 0.9.2.
+  checked in the PC build of this branch, which shares the code, and the
+  release was then played on one phone. The phone had no 0.9.4 release: 0.9.5
+  was its first update from 0.9.2. What 0.9.7 adds ("New in 0.9.7 on the
+  phone") has run in the Android 15 emulator only.
 - **arm64-v8a is the one for 64-bit phones** (Pixel 7 and later, and most
   phones sold since, run only 64-bit apps). It loads the game as the Windows
   x64 build does: the asset data that keeps pointers in 4-byte slots is
@@ -100,12 +101,12 @@ after `zipalign`). They differ from the debug APKs only in that the app is
 not debuggable (no `run-as`, no debugger, no test launches through `adb`).
 The native code is compiled the same way, as `RelWithDebInfo`.
 
-The TSSM Dehydrated release is built this way with its name, its icon and the
-updater:
+The TSSM Dehydrated release is built this way with its name and the updater
+(the icon is the repository's own):
 
 ```
 gradle assembleRelease -Ptssm.releaseDebugKey=true "-Ptssm.label=TSSM Dehydrated" \
-    -Ptssm.icon=<icon folder> -Ptssm.ffmpeg=<folder> -Ptssm.update=true
+    -Ptssm.ffmpeg=<folder> -Ptssm.update=true
 ```
 
 The label is also the name in the game's own windows (the settings window's
@@ -219,13 +220,13 @@ screen again (to re-import, or to switch between a copy and a linked folder).
 
 `ImportActivity` explains what is needed and offers two choices. Both use the
 system folder picker. The player picks the folder holding `boot.HIP` and
-`font.HIP` (the root of the extracted Xbox disc, or the `files` folder of a
-GameCube disc extracted with Dolphin), or the folder directly above it.
+`font.HIP` (the root of the extracted Xbox or PlayStation 2 disc, or the
+`files` folder of a GameCube disc extracted with Dolphin), or the folder
+directly above it.
 
 **Copy into the app.** Needs no permission. Copies into
 `Android/data/io.github.tssmport.game/files/assets`. Only the files the game
-reads are copied, by the disc's layout, which the Xbox and the GameCube
-releases share:
+reads are copied, by the disc's layout, which the three releases share:
 
 - `.HIP` and `.HOP` files at the top level (`boot.HIP`, `font.HIP`,
   `plat.HIP` and the `_US` halves) and in the two-letter level folders
@@ -234,6 +235,7 @@ releases share:
 - the movies, `FMV/*.bik`
 - the game's `.ini` files at the top level (`sb04.ini`, `explode.ini`,
   `water.ini`)
+- `SYSTEM.CNF` at the top level (PlayStation 2 files)
 
 `DEFAULT.XBE`, the GameCube's banner and program and anything else stay
 behind. The copy goes to
@@ -250,21 +252,34 @@ directory is deleted.
 A linked folder that no longer holds `boot.HIP` and `font.HIP`, or that the
 app can no longer read, sends the next launch back to the import screen.
 
+### Changing the files later
+
+The settings window's **Game files** tab (and its Settings tab) shows the
+folder in use and which disc it is from. **Change game files...** closes the
+game, after asking, and opens the import screen in a new process
+(`RestartActivity`): the game reads its folder once, as it starts. The screen
+says what is in use and has **Keep these files**. Holding the app's icon and
+tapping *Import game files* opens the same screen; a game still running behind
+it is restarted when new files are chosen.
+
+SDL has no folder picker on Android, so the PC's *Browse...* buttons are not
+shown (up to 0.9.5 they were, and did nothing).
+
 ### Where the game looks
 
 `GameActivity` sets `TSSM_ASSETS` for a linked folder. Otherwise
 `iAndroidStartup` sets it to `<external files>/assets` when that folder
 exists. If neither applies, `[assets] path` in `config.ini` decides, as on
 every other host. The game then checks for `boot.HIP` and `font.HIP` and for
-the Xbox or GameCube platform id in `boot.HIP`; a failure shows an error box
+the Xbox, GameCube or PlayStation 2 platform id in `boot.HIP`; a failure shows an error box
 and the log says where it looked. GameCube files are converted as each
 package is opened (src/SB/Core/pc/PORTING.md), on both ABIs; the Settings
 tab's Game files note has the phone's own steps (extract on a computer, copy
-the folder over, Import game files).
+the folder over, Change game files).
 
 The ImGui launcher (`gui.launcher`) does not open on Android unless
 `gui.launcher = always`: the import screen has already found the files, and
-SDL's folder picker returns a `content://` URI the game cannot open. When it
+SDL has no folder picker there. When it
 is asked for it has the overlay's own tabs (Settings, Controls, Saves, Mods,
 Cheats, About), as on the PC.
 
@@ -350,11 +365,10 @@ Cheats, About), as on the PC.
   picked document through the app's own Java, not SDL's
   ([Saves and the file picker](#saves-and-the-file-picker)). There is no
   "GCI folder" export on Android: SDL has no folder picker there.
-- **Mods** (docs/MODDING.md) go in the app's external files folder,
-  `Android/data/io.github.tssmport.game/files/mods`, beside the imported
-  game files and the log, where a computer can copy them over USB. The
-  Mods tab's **Open the mods folder** creates it. The internal
-  `files/mods` and `files/tssm/mods` are still searched after it.
+- **Mods** can be added from the phone. In **Mods**, tap **Import mod ZIP** and choose
+  the ZIP in Downloads or another folder. The game installs it in the active mods folder
+  and refreshes the list. An existing mod with the same name is kept. The default folder
+  is `Android/data/io.github.tssmport.game/files/mods`.
 - **Controllers** work through SDL (`iPadHostSDL.cpp`). The touch controls
   hide while a controller on port 0 is in use and return when the screen is
   touched.
@@ -412,10 +426,25 @@ size, and the spotlights' in TT01's disco (docs/EXTRAS.md, "What the extras
 cost"). `extras.water = gamecube` and `extras.spotlights = gamecube` are the
 switches if either is too slow.
 
-The Sonic Wave Guitar's screen swirl (`extras.guitar_distortion`) has its row
-too, but stays off on the phone: its pass is written for OpenGL ES 3 and has
-not run on one, so `iExtrasResolve` gives `gamecube` and the row says "Not on
-Android or the Switch yet." until it has been seen on a device.
+From 0.9.7 the Sonic Wave Guitar's screen swirl
+(`extras.guitar_distortion`, `xbox` by default) is drawn too, with Xbox files:
+the same OpenGL pass as the PC's, compared with it in the Android 15 emulator
+(2026-11-30; arm64 APK, the emulator's OpenGL ES on a PC graphics card). It has
+not been looked at or timed on a phone. GameCube and PlayStation 2 files have
+no swirl map, so none is drawn with them.
+
+### New in 0.9.7 on the phone
+
+- **PlayStation 2 files** (the US disc, SLUS-209.04) can be imported or used
+  in place, and **PlayStation 2 water** (`extras.water = ps2`) works with them
+  and with Xbox files. Both were run in the emulator only.
+- **The guitar's screen swirl** ("Xbox extras", above).
+- **Enemy health** (Cheats tab), **Disable all** (Mods tab), **Import mod
+  ZIP** through the system's file picker, skipping the startup screens, and
+  **HUD when paused** (Enhancements tab).
+- **Change game files** in the settings window ("Changing the files later").
+- Saves from Xbox, PlayStation 2 and PlayStation 3 stay import-only.
+- The new app icon: the dried sponge and sea star.
 
 ### New in 0.9.5 on the phone
 
@@ -776,7 +805,7 @@ adb shell am start -n io.github.tssmport.game/.LauncherActivity \
   library is loaded and before `SDL_main` reads any of them.
 - Only these keys are taken: `TSSM_MOD`, `TSSM_MODS_DIR`, `TSSM_SAVE_DIR`,
   `TSSM_CONFIG`, `TSSM_LOG`, `TSSM_INPUT`, `TSSM_TEST_PLACE`, `TSSM_TEST_HOLD`,
-  `TSSM_EXIT_AFTER`, `TSSM_CAPTURE_FRAMES`, `TSSM_CAPTURE_DIR`, `TSSM_PERF`,
+  `TSSM_EXIT_AFTER`, `TSSM_TEST_DISTORT`, `TSSM_CAPTURE_FRAMES`, `TSSM_CAPTURE_DIR`, `TSSM_PERF`,
   `TSSM_PERF_CSV`, `TSSM_PERF_PROFILE` and `TSSM_PERF_PROFILE_OUT`
   (`src/SB/Core/pc/iPerf.h`), and the comparison switches `TSSM_GL_VAO`,
   `TSSM_GL_STREAM`, `TSSM_GL_SWAP_CACHE`, `TSSM_VSYNC_PACE`, `TSSM_PERF_HINT`
@@ -1091,9 +1120,10 @@ The core's own test is `tssm_updatetest`, in a PC build.
 
 - Played on one phone so far, a 64-bit Galaxy S25 Ultra (`arm64-v8a`). The
   32-bit APK (`armeabi-v7a`) is build-checked only: it has not run on a device.
-- The overlay's folder choosers (the Settings tab's folders, the Mods tab's
-  single mod folder) do nothing on Android: SDL has no folder picker there.
-  File pickers (save import and export) work.
+- SDL has no folder picker on Android, so the settings window has no folder
+  choosers there: the game files are chosen on the import screen ("Changing
+  the files later"), the save folder and the single mod folder stay as they
+  are set. File pickers (save import and export, mod ZIPs) work.
 - 32-bit ARM faults on some unaligned multi-word loads (`LDRD`, `VLDR`) that
   x86 forgives, and 64-bit kernels do not fix them up for 32-bit apps. If the
   armeabi-v7a build dies with `SIGBUS`, that is the likely cause; the log's

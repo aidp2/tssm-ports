@@ -28,7 +28,7 @@ execute_process(COMMAND "${GIT}" rev-parse --short=10 HEAD
                 OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 if(_rc EQUAL 0 AND _head MATCHES "^[0-9a-f]+$")
   set(_commit "${_head}")
-  execute_process(COMMAND "${GIT}" status --porcelain --untracked-files=no --ignore-submodules=dirty
+  execute_process(COMMAND "${GIT}" --no-optional-locks status --porcelain --untracked-files=no --ignore-submodules=dirty
                   WORKING_DIRECTORY "${SRC}"
                   RESULT_VARIABLE _rc OUTPUT_VARIABLE _changes
                   OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)

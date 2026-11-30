@@ -5,6 +5,8 @@
 
 #include <rwcore.h>
 
+#include "xMath3.h"
+
 // PC only, compiled with the game units: the Xbox water's (iXboxWater.h)
 // refraction and reflection targets, and the two passes that draw them -- the
 // first half of the Xbox's per-body draw (0x1AD570). The surface that reads
@@ -32,6 +34,14 @@
 
 struct xEnt;
 
+// A reflection entry the PS2 water bakes at setup (iXboxWaterFacades): drawn
+// with `mat` in place of its own matrix mirrored about the plane.
+struct iXboxWaterBaked
+{
+    bool on;
+    xMat4x3 mat;
+};
+
 // What one body's two passes draw.
 struct iXboxWaterFacades
 {
@@ -42,6 +52,21 @@ struct iXboxWaterFacades
 
     // The mirror's plane: the water's height, the y of the body's tile 0.
     F32 height;
+
+    // NULL, or one per reflection entry: those `on` are drawn with their
+    // matrix whatever the body (the PS2 water's baked facades, iXboxWater.cpp
+    // Ps2Baked); the others mirrored about `height`.
+    const iXboxWaterBaked* reflectBaked;
+
+    // Whether the player (and the partner) is drawn into the refraction:
+    // always for the Xbox water; near the body for the PS2's.
+    bool player;
+
+    // The PS2 water's targets (iPs2Water.h): the scene camera's view window
+    // times these, and the refraction's near plane when above 0. The Xbox
+    // water's are 1, 1 and 0 (the scene camera's).
+    F32 windowScale[2];
+    F32 refractNear;
 };
 
 // Make `pairs` pairs of targets at the size for the render size, or keep the

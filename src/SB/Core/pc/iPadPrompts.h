@@ -88,7 +88,26 @@ extern const S32 kPadPromptMoveCount;
 
 // Rewrites one move prompt's text for `layout`. `text` is the asset's string
 // (after the length word), `size` the bytes it may use. TRUE if it changed.
-S32 iPadPromptsPatchMove(const iPadPromptMove& move, char* text, U32 size, iPadLayoutKind layout);
+// `ps2Disc`: in the PS2 disc's numbering of the pictures (below) rather than
+// the Xbox's.
+S32 iPadPromptsPatchMove(const iPadPromptMove& move, char* text, U32 size, iPadLayoutKind layout,
+                         bool ps2Disc = false);
+
+// The PS2 release's font.HIP has the PS2's pictures in the same slots:
+// cross, square, triangle and circle in pad_button1-4, then L1, R1, L2, R2,
+// START, SELECT and the two sticks, each in the slot of its own name. Its move
+// prompts number them so: a move the Xbox disc shows with picture 2 (Y) the
+// PS2's shows with 3 (triangle), 3 (B) with 4 (circle) and 4 (X) with 2
+// (square) -- the same button by position. While the port draws or picks the
+// pictures (any input.button_icons but off) the PS2 prompts are given the
+// Xbox's numbers, so every prompt reads one slot per binding row as on the
+// other discs; with off they keep the PS2 disc's own. These are the moves that
+// differ: kPadPromptMoves and these three, which no layout changes.
+extern const iPadPromptMove kPadPromptPS2Moves[];
+extern const S32 kPadPromptPS2MoveCount;
+
+// The PS2 disc's picture number for the Xbox disc's ('2'-'4'), and back.
+char iPadPromptsPS2Digit(char xbox);
 
 // "Pull" <-> "Press" (and lower case) in push_trigger_text, in place when it
 // fits `capacity` (the bytes after the length word), updating the length.
@@ -109,5 +128,9 @@ const char* iPadPromptsLabelFor(const char* set, const char* row);
 // the input test. On the GameCube font the gamecube set is the one that keeps
 // the disc's pictures, and the xbox set draws its own.
 void iPadPromptsSetGameCubeFont(bool gamecube);
+
+// The same for the PS2 release's font.HIP: the playstation set keeps its
+// pictures and the others are drawn.
+void iPadPromptsSetPS2Font(bool ps2);
 
 #endif

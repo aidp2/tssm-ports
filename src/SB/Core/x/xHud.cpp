@@ -13,6 +13,7 @@
 #include "xstransvc.h"
 #ifdef PLATFORM_PC
 #include "iHudAnchor.h"
+#include "iScreen.h"
 #endif
 
 xhud::block_allocator xhud::widget::motive_allocator;
@@ -370,6 +371,18 @@ inline void xhud::widget::render_all()
     zHud::HudCamera->zBuffer = camera->zBuffer;
     RwCameraEndUpdate(camera);
 
+#ifdef PLATFORM_PC
+    // HUD models sit about one unit from this orthographic camera and are
+    // flattened in render_model. Across the world-sized range, Direct3D rounds
+    // the front and back of the treasure chest to the same depth.
+    const iScreenBackend backend = iScreenGetBackend();
+    const bool narrowDepth = backend == iSCREENBACKEND_D3D9 || backend == iSCREENBACKEND_D3D11;
+    const F32 oldFar = RwCameraGetFarClipPlane(zHud::HudCamera);
+    if (narrowDepth)
+    {
+        RwCameraSetFarClipPlane(zHud::HudCamera, 16.0f);
+    }
+#endif
     RpWorldAddCamera(xglobals->currWorld, zHud::HudCamera);
     RwCameraBeginUpdateWrapper(zHud::HudCamera);
     xLightKit_Enable(zHud::HudLightKit, xglobals->currWorld);
@@ -384,6 +397,12 @@ inline void xhud::widget::render_all()
     zHud::HudCamera->frameBuffer = NULL;
     zHud::HudCamera->zBuffer = NULL;
     RpWorldRemoveCamera(xglobals->currWorld, zHud::HudCamera);
+#ifdef PLATFORM_PC
+    if (narrowDepth)
+    {
+        RwCameraSetFarClipPlane(zHud::HudCamera, oldFar);
+    }
+#endif
     RwCameraBeginUpdateWrapper(camera);
 }
 

@@ -196,3 +196,9 @@ const char* iWindowBackendName()
 void iWindowSetIcon(SDL_Window*)
 {
 }
+#ifdef _WIN32
+bool iWindowSetPngIcon(SDL_Window*, const char*)
+{
+    return false;
+}
+#endif

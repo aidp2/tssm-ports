@@ -35,6 +35,10 @@
 
 //bool menu_fmv_played;
 S32 sFirstBoot = 1;
+#ifdef PLATFORM_PC
+// True while zMenuSetup sends the scene's begin events.
+static bool sInSceneBegin;
+#endif
 //S32 logoTmr;
 F32 time_elapsed = 0.01f;
 F32 time_last;
@@ -105,8 +109,14 @@ void zMenuSetup()
     zEntEvent(xglobals->___player_ent_dont_use_directly, eEventInvisible, 0.0f, 0.0f, 0.0f, 0.0f);
     zEnvStartingCamera(gCurEnv);
     xSkyDome_Setup();
+#ifdef PLATFORM_PC
+    sInSceneBegin = true;
+#endif
     zEntEventAll(NULL, 0, eEventSceneBegin, NULL);
     zEntEventAll(NULL, 0, eEventRoomBegin, NULL);
+#ifdef PLATFORM_PC
+    sInSceneBegin = false;
+#endif
     if (globals.updateMgr)
     {
         xUpdateCull_Update(globals.updateMgr, 100);
@@ -514,6 +524,13 @@ void zMenuPause(bool bPause)
         sTimeLast = iTimeGet();
     }
 }
+
+#ifdef PLATFORM_PC
+bool zMenuInSceneBegin()
+{
+    return sInSceneBegin;
+}
+#endif
 
 void zMenuAllowAtract(bool allowAttract)
 {

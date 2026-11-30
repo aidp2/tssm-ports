@@ -8,7 +8,7 @@ can show either release's version of each, with one setting per feature in `conf
 glow = xbox          ; or gamecube
 spotlights = xbox
 crowds = xbox
-water = xbox
+water = xbox         ; or ps2, or gamecube
 frame_lock = xbox
 guitar_distortion = xbox
 ```
@@ -28,7 +28,7 @@ overlay's row says what `config.ini` has and which look is used (`iExtrasSetting
 | `crowds` | the fish crowds of No Cheese! (BB02) and Sandwich Driving 101 (BB01) move | they stand still | yes |
 | `glow` | the Xbox's wide, soft glow, stronger in some levels | the GameCube's tighter, fainter glow | yes |
 | `spotlights` | the moving spotlights of No Cheese!, Bubble Blowing Baby Hunt and Turn the Tables on Plankton are on, and every spotlight lights what it shines on and has a lamp flare | those lights are off, and a spotlight is its cone only | yes |
-| `water` | the Xbox water of SC02's tanks and B301's sea (reflections, refraction, ripples; `docs/RENDERING.md`, "Water") | the GameCube's water | yes |
+| `water` | the Xbox water of SC02's tanks and B301's sea (reflections, refraction, ripples; `docs/RENDERING.md`, "Water"); `ps2`: the PS2 release's water there instead (a rolling wave surface; below) | the GameCube's water | yes |
 | `guitar_distortion` | the screen swirls while the Sonic Wave Guitar's wave is steered | no swirl | yes |
 
 `video.hdr_glow = off` still turns all glow off, the Xbox's and the menus' included.
@@ -594,6 +594,33 @@ The Xbox water (`iXboxWater.h`, `docs/RENDERING.md`, "Water") was built with its
   because the setting says so; and the level's extras line agrees. Their frames are not compared:
   how the water looks was checked with fixed-step runs, against the build before it and the Xbox.
 
+### water = ps2: the PS2 release's water
+
+`ps2` is a third value for the water only (`iExtrasWaterPs2`; `docs/RENDERING.md`, "The PS2
+water"). The PS2 game has water bodies in the same two levels, SC02 and B301 (every level of the
+PS2 disc was searched), and nowhere else; a modded level with a water body gets the Xbox water (with the
+Xbox files; with the PS2 files, which lack its bump frames, the GameCube water).
+
+- The extras decide it as `xbox` (`iExtrasSetting`): the same files, renderer and fallback rules,
+  except the 17 bump frames, which the PS2 water does not read (`xWaterScenePrepare` asks
+  `iPs2WaterWanted` first). So it runs with the Xbox files and with the PS2 files (whose
+  `plat.HIP` has no bump frames, and where the Xbox water falls back to the GameCube water).
+- The GameCube files have no water body: the GameCube water, with "This level's files are
+  GameCube files: they have no PS2 water." in the overlay and `[asked for ps2: ...]` in the
+  level's line. Direct3D 9's fixed path and Vulkan: the GameCube water, as for `xbox`.
+- Logs: `tssm: ps2 water: on in B301, 64-unit tiles`, a line per body (tiles, quadtree, visible
+  or hidden), `tssm: water: Xbox water in B301: 1 body; ...` (the bodies, targets and fallback
+  are the Xbox water's), and `water ps2` in the level's extras line. The overlay's status:
+  "Now: PS2 water in B301 (1 water area)."
+- Visible and Invisible events show and hide a body as on the PS2; B301's sea starts hidden and
+  its dispatcher shows it at SceneBegin, again after a death's reset.
+- **Cost** (x64 Release, Direct3D 11, 1920x1080, 4x anti-aliasing, the player held on B301's
+  island looking at the sea, frames 1700-2400, uncapped): 1.67 ms a frame against 0.80 with
+  `xbox` and 0.78 with `gamecube`; the surface's vertices are made on the CPU (about 0.5 ms for
+  10,000 vertices) and drawn through Im3D (about 0.27 ms). SC02's tanks: 0.56 ms (`xbox` 0.57).
+  Capped at 120 with vsync, both `ps2` and `xbox` held 8.33 ms with one missed frame in 1000.
+  OpenGL 3's GPU time on B301: 0.66 ms (`xbox` 0.36, `gamecube` 0.30). 2026-11-28.
+
 ## guitar_distortion: the Sonic Wave Guitar's swirl
 
 On the Xbox the screen swirls while the camera flies to the Sonic Wave Guitar's wave and rides it.
@@ -647,7 +674,7 @@ from `xScrFxRender`.
 | The game's files are the GameCube's (no swirl map) | "The game's files are GameCube files: they have no swirl map, so none is drawn." |
 | Direct3D 9's fixed path (no pixel shader) | "Direct3D 9's fixed path has no pixel shader for the swirl: none is drawn." |
 | The 3DS | "Not on the 3DS yet." |
-| Android and the Switch (the pass is built for their OpenGL and has never been run there) | "Not on Android or the Switch yet." |
+| The Switch (the pass is built for its OpenGL and has never been run there) | "Not on Android or the Switch yet." |
 | Vulkan (no SPIR-V build of the shader: that needs a `dxc.exe` with SPIR-V output, `rw/shaders/make_shaders.cmd`) | "The Vulkan renderer has no shader for the swirl yet: none is drawn." |
 | Xbox files whose `plat.HIP` has no map after all (a mod's) | "The game's files have no swirl map (BXCruiseBubbleDistort in plat.HIP): none is drawn." |
 | The shader or the frame's copy failed (said once in the log) | "The swirl could not be drawn (the log says why): none is drawn." |
@@ -689,13 +716,13 @@ executable.
 | `glow` | xbox | xbox | xbox | gamecube, row hidden |
 | `spotlights` | xbox | xbox; no light volumes with `TSSM_GPU_MSRTT` (no stencil buffer; off by default), said once in the log | xbox | gamecube, row hidden |
 | `crowds` | xbox | xbox | xbox | gamecube, row hidden |
-| `water` | xbox (D3D9's shader path, D3D11, OpenGL 3; Vulkan and D3D9's fixed path use the GameCube water) | xbox | xbox | gamecube, row hidden |
+| `water` | xbox (D3D9's shader path, D3D11, OpenGL 3; Vulkan and D3D9's fixed path use the GameCube water); `ps2` the same | xbox; `ps2` seen in the emulator (B301) | xbox; `ps2` not run there yet | gamecube, row hidden |
 | `frame_lock` | xbox | xbox | xbox | gamecube, row hidden (the 3DS's cap is 30) |
-| `guitar_distortion` | xbox (D3D9's shader path, D3D11, OpenGL 3; Vulkan and D3D9's fixed path draw none) | not yet: built for GLES 3, never run there, so none is drawn ("Other platform branches") | not yet, as Android | gamecube, row hidden |
+| `guitar_distortion` | xbox (D3D9's shader path, D3D11, OpenGL 3; Vulkan and D3D9's fixed path draw none) | xbox (seen in the Android 15 emulator, not yet on a phone) | not yet: never run there, so none is drawn | gamecube, row hidden |
 
 Android and the Switch get the PC's rows and defaults, the guitar's included: its key defaults to
-`xbox` there too, and `iExtrasResolve` answers `gamecube` ("Not on Android or the Switch yet.")
-until the pass has been run on them. Their water keeps one depth buffer for all its targets
+`xbox` there too. On the Switch `iExtrasResolve` still answers `gamecube` ("Not on Android or the
+Switch yet.") until the pass has been run there. Their water keeps one depth buffer for all its targets
 (`iXboxWaterPass.cpp`, `ShareDepth`; `TSSM_WATER_DEPTH=shared` or `own` on any platform), since
 each target needs one only while it is drawn. The 3DS defaults every key to `gamecube`
 (`#ifdef __3DS__` in `iConfigTable.cpp`) and shows no rows (`ExtrasRowShown`) until each feature has

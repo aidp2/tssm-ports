@@ -246,6 +246,7 @@ static void ApplyConfig()
         const char* ui = iConfigGetString("video.ui", "pillarbox");
         iScreenSetUIMode(iScreenUIModeFromName(ui));
         iScreenSetUISafeMargin(0.01f * iConfigGetFloat("video.ui_margin", 0.0f));
+        iScreenSetUIPauseEdges(iConfigGetBool("video.ui_edges_paused", FALSE));
         if (iScreenUIModeInForce() == iSCREENUI_NATIVE)
         {
             printf("tssm: HUD at the screen's edges (%s, margin %.1f%%)\n",
@@ -297,7 +298,8 @@ static void ApplyConfig()
     }
 
     iBootSetScene(iConfigGetString("game.boot", ""));
-    iBootSetIntroMovies(iConfigGetBool("game.intro_movies", TRUE));
+    iBootSetIntroMovies(iConfigGetBool("game.intro_movies", TRUE) &&
+                        !iConfigGetBool("game.skip_startup", FALSE));
 
     // Where saves go, before xSaveGameInit resolves the root; empty is the
     // per-user data folder (isavegame.cpp).
@@ -379,12 +381,14 @@ static void CheckAssets()
         char message[1536];
         snprintf(message, sizeof(message),
                  "The game's files were not found.\n\nLooked for:\n%s\n\n%s\n\n"
-                 "The Xbox and the GameCube release both work. It has to name one of these "
-                 "folders, not a disc image:\n\n"
+                 "The Xbox, GameCube and PlayStation 2 releases all work. It has to name one of "
+                 "these folders, not a disc image:\n\n"
                  "Xbox: the folder that directly contains boot.HIP, font.HIP and FMV\\, "
                  "extracted from your Xbox disc image (XISO) with an XISO extractor.\n\n"
                  "GameCube: after Dolphin's Extract Entire Disc (right-click the game), its "
                  "files\\ folder, or the folder holding files\\ and sys\\.\n\n"
+                 "PlayStation 2: the disc's files copied out of its ISO (7-Zip opens it), the "
+                 "folder holding BOOT.HIP and SYSTEM.CNF.\n\n"
                  "No assets ship with the port; they come from your own copy of the game.",
                  missing, where);
 
@@ -399,9 +403,11 @@ static void CheckAssets()
 
     // TSSM's packs name their platform in the PLAT chunk: "BX" on the Xbox,
     // "GC" and "PS2" elsewhere (heavyironmodding.org). The port reads the Xbox
-    // release, and the GameCube one through the conversion each GameCube
-    // package gets when it is opened (iMod.h). A PS2 set opens and then fails
-    // far from the cause, so it is stopped here with the reason.
+    // release, the GameCube one through the conversion each GameCube package
+    // gets when it is opened (iMod.h), and the PS2 one, whose data is in the
+    // Xbox layout already (librw reads its textures and world meshes). Any
+    // other set opens and then fails far from the cause, so it is stopped here
+    // with the reason.
     //
     // TSSM's PLAT (HIP revision 3) has no long platform name after the id --
     // the second string is the region -- so the name is spelled out here.
@@ -409,18 +415,19 @@ static void CheckAssets()
     const char* plat = iFileAssetPlatform(&region);
     const bool xbox = plat != NULL && (strcmp(plat, "BX") == 0 || strcmp(plat, "XB") == 0);
     const bool gamecube = plat != NULL && strcmp(plat, "GC") == 0;
-    if (plat != NULL && !xbox && !gamecube)
+    const bool ps2 = plat != NULL && strcmp(plat, "PS2") == 0;
+    if (plat != NULL && !xbox && !gamecube && !ps2)
     {
-        const char* who = strcmp(plat, "PS2") == 0 ? "PlayStation 2" : plat;
         char message[1024];
         snprintf(message, sizeof(message),
-                 "These are %s assets, and the port reads the Xbox and GameCube releases'.\n\n"
-                 "Extract the Xbox or GameCube disc instead, and point [assets] path at the "
+                 "These are %s assets, and the port reads the Xbox, GameCube and PlayStation 2 "
+                 "releases'.\n\n"
+                 "Extract one of those discs instead, and point [assets] path at the "
                  "folder holding boot.HIP.",
-                 who);
-        printf("tssm: FATAL -- these are %s assets; the port reads the Xbox and GameCube "
-               "releases'.\n",
-               who);
+                 plat);
+        printf("tssm: FATAL -- these are %s assets; the port reads the Xbox, GameCube and "
+               "PlayStation 2 releases'.\n",
+               plat);
         fflush(stdout);
         iHostErrorBox(TSSM_GAME_TITLE, message);
         exit(1);
@@ -428,10 +435,11 @@ static void CheckAssets()
 
     // Which release the game files are, for the log. A GameCube set's disc
     // header, when it is a Dolphin extraction (sys/ next to files/), names the
-    // disc: GGVE78 is the USA release the port was measured on.
+    // disc: GGVE78 is the USA release the port was measured on. A PS2 disc's
+    // SYSTEM.CNF names its program: SLUS_209.04 is the USA release.
     if (plat != NULL)
     {
-        char disc[16] = "";
+        char disc[24] = "";
         if (gamecube)
         {
             char path[600];
@@ -447,17 +455,47 @@ static void CheckAssets()
                 fclose(fp);
             }
         }
-        printf("tssm: game files: the %s release%s%s%s%s\n", gamecube ? "GameCube" : "Xbox",
+        if (ps2)
+        {
+            char path[600];
+            snprintf(path, sizeof(path), "%s/SYSTEM.CNF", iFileAssetRoot());
+            FILE* fp = fopen(path, "rb");
+            if (fp == NULL)
+            {
+                snprintf(path, sizeof(path), "%s/system.cnf", iFileAssetRoot());
+                fp = fopen(path, "rb");
+            }
+            if (fp != NULL)
+            {
+                // BOOT2 = cdrom0:\SLUS_209.04;1
+                char text[256];
+                size_t got = fread(text, 1, sizeof(text) - 1, fp);
+                fclose(fp);
+                text[got] = '\0';
+                const char* boot = strstr(text, "BOOT2");
+                const char* name = boot != NULL ? strchr(boot, '\\') : NULL;
+                if (name != NULL)
+                {
+                    size_t n = strcspn(name + 1, ";\r\n");
+                    snprintf(disc, sizeof(disc), ", disc %.*s", (int)(n < 12 ? n : 12), name + 1);
+                }
+            }
+        }
+        printf("tssm: game files: the %s release%s%s%s%s\n",
+               gamecube ? "GameCube" : ps2 ? "PlayStation 2" : "Xbox",
                region != NULL ? " (" : "", region != NULL ? region : "", region != NULL ? ")" : "",
                disc);
-        if (disc[0] != '\0' && strstr(disc, "GGVE78") == NULL)
+        if (gamecube && disc[0] != '\0' && strstr(disc, "GGVE78") == NULL)
         {
             printf("tssm:   (only the USA disc, GGVE78, has been tested)\n");
+        }
+        if (ps2 && strstr(disc, "SLUS_209.04") == NULL)
+        {
+            printf("tssm:   (untested release: only the USA disc, SLUS_209.04, has been tested)\n");
         }
         fflush(stdout);
     }
 }
-
 // --- RenderWare --------------------------------------------------------------
 
 static RwVideoMode sVideoMode;

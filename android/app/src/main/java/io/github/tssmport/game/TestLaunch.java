@@ -55,6 +55,9 @@ final class TestLaunch {
             "TSSM_INPUT", "TSSM_TEST_PLACE", "TSSM_TEST_HOLD", "TSSM_EXIT_AFTER",
             "TSSM_CAPTURE_FRAMES", "TSSM_CAPTURE_DIR",
             "TSSM_PERF", "TSSM_PERF_CSV", "TSSM_PERF_PROFILE", "TSSM_PERF_PROFILE_OUT",
+            // The guitar distortion held at one amount and time, for comparing
+            // captures with a desktop run (iXboxDistort.h).
+            "TSSM_TEST_DISTORT",
             // Switches that put back the paths before the CPU work of 0.9, for
             // comparing runs of one build (docs/ANDROID.md, "Heat, battery and
             // frame drops").

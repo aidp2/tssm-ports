@@ -4,6 +4,7 @@
 #include "iAndroidDocument.h"
 
 #include <jni.h>
+#include <atomic>
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -195,6 +196,54 @@ Java_io_github_tssmport_game_GameActivity_nativeSaveDocumentPicked(JNIEnv* env, 
     {
         env->ReleaseStringUTFChars(uri, utf);
     }
+}
+
+static std::atomic<bool> sModImported(false);
+
+extern "C" JNIEXPORT void JNICALL
+Java_io_github_tssmport_game_GameActivity_nativeModImported(JNIEnv*, jclass)
+{
+    sModImported.store(true);
+}
+
+bool iAndroidTakeImportedMod()
+{
+    return sModImported.exchange(false);
+}
+
+bool iAndroidChangeGameFiles(char* why, size_t whySize)
+{
+    JavaCall java;
+    if (!java.Begin("changeGameFiles", "()V", why, whySize))
+    {
+        return false;
+    }
+    printf("tssm: closing the game to choose its files\n");
+    fflush(stdout);
+    java.env->CallStaticVoidMethod(java.cls, java.method);
+    return !TakeException(java.env, why, whySize);
+}
+
+bool iAndroidImportModZip(const char* uri, const char* folder, char* why, size_t whySize)
+{
+    JavaCall java;
+    if (!java.Begin("importModZip", "(Ljava/lang/String;Ljava/lang/String;)V", why, whySize))
+    {
+        return false;
+    }
+    JNIEnv* env = java.env;
+    jstring source = env->NewStringUTF(uri);
+    jstring dest = source != NULL ? env->NewStringUTF(folder) : NULL;
+    if (dest != NULL)
+    {
+        env->CallStaticVoidMethod(java.cls, java.method, source, dest);
+        env->DeleteLocalRef(dest);
+    }
+    if (source != NULL)
+    {
+        env->DeleteLocalRef(source);
+    }
+    return !TakeException(env, why, whySize) && dest != NULL;
 }
 
 bool iAndroidWriteDocument(const char* uri, const void* data, size_t n, char* why, size_t whySize)

@@ -79,7 +79,8 @@ namespace
         *sideY = SideOf((w.a->loc.y + 0.5f * w.a->size.y) / 480.0f);
     }
 
-    // 1 in play, 0 while the game is paused, and a fifth of a second between.
+    // 1 in play, 0 while the game is paused (unless video.ui_edges_paused keeps the
+    // HUD at the edges), and a fifth of a second between.
     // Moved once a frame, so every piece of a frame's HUD gets the same share.
     F32 sPlayShare = 1.0f;
     iTime sShareTime;
@@ -101,7 +102,7 @@ namespace
             }
 
             const F32 step = 5.0f * dt;
-            if (zGameIsPaused())
+            if (zGameIsPaused() && !iScreenUIPauseEdges())
             {
                 sPlayShare = sPlayShare > step ? sPlayShare - step : 0.0f;
             }

@@ -27,7 +27,8 @@ enum iGCPlatform
     IGCPLAT_NONE, // a package with no PLAT in the bytes given, or no bytes to judge
     IGCPLAT_XBOX, // "BX" or "XB"
     IGCPLAT_GAMECUBE, // "GC"
-    IGCPLAT_OTHER, // anything else: "PS2", ...
+    IGCPLAT_PS2, // "PS2": the Xbox's data layout, with PS2 textures, world meshes and sound
+    IGCPLAT_OTHER, // anything else
     IGCPLAT_NOTPACKAGE // fewer than 16 bytes, or not starting with HIPA
 };
 
@@ -49,6 +50,17 @@ iGCPlatform iGCPackagePlatform(const void* head, U32 n, char* id, U32 idsize, ch
 // checked against `size`; nothing outside it is touched. Returns how many
 // names it wrote.
 U32 iGCPackageRestoreTextureNames(void* data, U32 size, const char* assetName);
+
+// RWTX and TEXS from the PS2 release: none of its 2,991 textures is named
+// either; the name is its own STRING chunk, 4 bytes of zeros. This copies the
+// dictionary at `data` into `out` with each PS2 texture's empty name replaced
+// by the same name iGCPackageRestoreTextureNames writes; the STRING chunk, its
+// texture and the dictionary grow by the name's length, to a multiple of 4.
+// With `out` NULL it only says the size `outSize` needs. Returns how many
+// names it wrote (or would), 0 for none, a dictionary that does not hold
+// together, or an `outCap` too small; nothing outside `size` is read.
+U32 iPS2PackageRestoreTextureNames(const void* data, U32 size, const char* assetName, void* out,
+                                   U32 outCap, U32* outSize);
 
 // MODL: the game reads a model with RwStreamFindChunk(rwID_CLUMP) and
 // RpClumpStreamRead, and retail reads on through whatever that returns. The

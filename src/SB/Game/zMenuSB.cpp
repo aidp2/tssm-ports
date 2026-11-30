@@ -1679,6 +1679,18 @@ U8 zUICustomDialogPlayer::HandleEvent(xBase* from, U32 toEvent, const F32* toPar
             return 1;
         }
 
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: the PS2 disc's press start timer (PAUSE_TIMER20) links its Run event to
+        // this chatter, where the GameCube and Xbox discs link its Expired event. The scene's
+        // begin events start that timer, so with the PS2 files Mr. Krabs spoke over the
+        // start-up logos (the PS2 game is silent there). A signal during the scene's begin
+        // events is dropped; the timer's later Run (each 9 s lap) still plays the chatter.
+        if (zMenuInSceneBegin())
+        {
+            return 1;
+        }
+#endif
+
         if (sCurrentChatter != NULL && xSndMgrIsPlaying(sCurrentChatter->sndHandle))
         {
             return 1;
