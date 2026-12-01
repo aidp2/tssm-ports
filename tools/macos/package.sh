@@ -1,0 +1,137 @@
+#!/bin/sh
+# Make the Mac app, a zip and a disk image of it:
+#
+#   package.sh BUILD-DIR FFMPEG-LIB-DIR NAME [ICON.png]
+#
+# BUILD-DIR holds the tssm executable, FFMPEG-LIB-DIR the dylibs
+# tools/macos/build_ffmpeg.sh installed (same architectures as tssm). ICON.png is
+# a square picture, 1024 px ideally; without it the icon is the 256 px picture in
+# dist/pc/default_icon.ico. The app is signed ad hoc (no Apple developer ID), so
+# macOS asks the player to confirm the first time it is opened (docs/MAC.md).
+# Writes BUILD-DIR/NAME/TSSM Dehydrated.app, BUILD-DIR/NAME.zip and NAME.dmg.
+set -eu
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then
+    echo "Usage: $0 build-folder ffmpeg-lib-folder name [icon.png]" >&2
+    exit 2
+fi
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+root=$(CDPATH= cd -- "$here/../.." && pwd -P)
+build=$(CDPATH= cd -- "$1" && pwd -P)
+ffl=$(CDPATH= cd -- "$2" && pwd -P)
+name=$3
+icon=${4:-}
+version=${TSSM_VERSION:-0.9.6}
+title="TSSM Dehydrated"
+out="$build/$name"
+app="$out/$title.app"
+
+rm -rf -- "$out" "$build/$name.zip" "$build/$name.dmg"
+mkdir -p -- "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources/licenses"
+
+# --- the program and FFmpeg ---------------------------------------------------------
+install -m 755 "$build/tssm" "$app/Contents/MacOS/tssm"
+strip -x "$app/Contents/MacOS/tssm"
+for l in libavcodec.63 libavformat.63 libavutil.61 libswresample.7 libswscale.10; do
+    cp -L "$ffl/$l.dylib" "$app/Contents/Frameworks/$l.dylib"
+    chmod 755 "$app/Contents/Frameworks/$l.dylib"
+    strip -x "$app/Contents/Frameworks/$l.dylib"
+done
+# The executable finds them through its rpath; check it is there.
+otool -l "$app/Contents/MacOS/tssm" | grep -q '@executable_path/../Frameworks' || {
+    echo "tssm has no @executable_path/../Frameworks rpath (configure with -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON)" >&2
+    exit 1
+}
+
+# --- the icon --------------------------------------------------------------------
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+if [ -z "$icon" ]; then
+    icon="$work/default-256.png"
+    /usr/bin/python3 - "$root/dist/pc/default_icon.ico" "$icon" <<'EOF'
+import struct, sys
+d = open(sys.argv[1], 'rb').read()
+best = None
+for i in range(struct.unpack('<HHH', d[:6])[2]):
+    w, _, _, _, _, _, size, off = struct.unpack('<BBBBHHII', d[6 + 16 * i:22 + 16 * i])
+    blob = d[off:off + size]
+    if blob[:4] == b'\x89PNG' and (best is None or (w or 256) > best[0]):
+        best = (w or 256, blob)
+open(sys.argv[2], 'wb').write(best[1])
+EOF
+fi
+set=$work/tssm.iconset
+mkdir -p "$set"
+for s in 16 32 128 256 512; do
+    sips -z $s $s "$icon" --out "$set/icon_${s}x${s}.png" >/dev/null
+    d=$((s * 2))
+    sips -z $d $d "$icon" --out "$set/icon_${s}x${s}@2x.png" >/dev/null
+done
+iconutil -c icns "$set" -o "$app/Contents/Resources/tssm.icns"
+
+# --- Info.plist ------------------------------------------------------------------
+cat > "$app/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>$title</string>
+	<key>CFBundleName</key>
+	<string>$title</string>
+	<key>CFBundleExecutable</key>
+	<string>tssm</string>
+	<key>CFBundleIconFile</key>
+	<string>tssm</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.aidp2.tssm-dehydrated</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$version</string>
+	<key>CFBundleVersion</key>
+	<string>$version</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.action-games</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>Unofficial, non-commercial fan project. Needs your own copy of the game.</string>
+</dict>
+</plist>
+EOF
+printf 'APPL????' > "$app/Contents/PkgInfo"
+plutil -lint "$app/Contents/Info.plist" >/dev/null
+
+# --- notices ---------------------------------------------------------------------
+install -m 644 "$root/tools/linux/LEGAL-NOTICE.md" "$app/Contents/Resources/"
+install -m 644 "$here/THIRD-PARTY-NOTICES.txt" "$app/Contents/Resources/"
+for f in "$root"/tools/linux/licenses/*; do
+    case "$(basename "$f")" in GCC-runtime-*) continue ;; esac
+    install -m 644 "$f" "$app/Contents/Resources/licenses/"
+done
+
+# --- ad-hoc signature: the libraries first, then the app around them ---------------
+for l in "$app"/Contents/Frameworks/*.dylib; do
+    codesign --force --sign - --timestamp=none "$l"
+done
+codesign --force --sign - --timestamp=none "$app"
+codesign --verify --strict --deep "$app"
+
+# --- the zip and the disk image ---------------------------------------------------
+install -m 644 "$root/docs/MAC.md" "$out/README.txt"
+install -m 644 "$root/tools/linux/LEGAL-NOTICE.md" "$here/THIRD-PARTY-NOTICES.txt" "$out/"
+(cd "$build" && ditto -c -k --sequesterRsrc --keepParent "$name" "$name.zip")
+ln -s /Applications "$out/Applications"
+hdiutil create -quiet -volname "$title $version" -srcfolder "$out" -fs HFS+ -format UDZO -ov \
+    "$build/$name.dmg"
+rm -f "$out/Applications"
+echo "$build/$name.zip"
+echo "$build/$name.dmg"
