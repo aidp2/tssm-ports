@@ -188,7 +188,7 @@ namespace iGui
     // --- the game's files -------------------------------------------------------
 
     // Whether `dir` holds the game's files: boot.HIP and FONT.HIP, in any case,
-    // from the Xbox or GameCube release, directly or (a GameCube disc extracted
+    // from the Xbox, GameCube or PlayStation 2 release, directly or (a GameCube disc extracted
     // with Dolphin) in its files folder. `why` gets a sentence either way.
     bool CheckAssetFolder(const char* dir, char* why, size_t whySize);
 

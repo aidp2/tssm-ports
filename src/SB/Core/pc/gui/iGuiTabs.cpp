@@ -73,7 +73,7 @@ namespace
     }
 
 #ifndef __3DS__
-    // The 3DS reads no PlayStation 2 files; its About tab has its own notes on the two it reads.
+    // The 3DS has no Game files tab; its About tab has its own notes on the three releases.
     void GameFilesTab()
     {
         ImGui::SeparatorText("Xbox");
@@ -305,9 +305,9 @@ void iGui::DrawAbout()
         "All three play the same game. The Release row above says which files were found.",
         "GameCube files are converted as each level loads, so loading takes longer and "
         "uses more memory than with Xbox files.",
-        "PlayStation 2 files are partly converted as each level loads: loading takes a "
-        "little longer and uses a little more memory than with Xbox files, less than with "
-        "GameCube files.",
+        "PlayStation 2 files are partly converted as each level loads: loading takes about "
+        "a third to a half longer and uses a little more memory than with Xbox files, less "
+        "than with GameCube files.",
         "With GameCube files the title screen keeps the GameCube disc's own wording and "
         "background.",
         "With PlayStation 2 files distant objects switch to simpler models closer to the "

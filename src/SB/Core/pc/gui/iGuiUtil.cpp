@@ -744,7 +744,7 @@ bool CheckAssetFolderNow(const char* dir, char* why, size_t whySize)
 
         snprintf(why, whySize,
                  "No %s here. Choose the folder that directly contains boot.HIP, font.HIP "
-                 "and FMV, extracted from your own Xbox or GameCube disc.",
+                 "and FMV, extracted from your own Xbox, GameCube or PlayStation 2 disc.",
                  !haveBoot && !haveFont ? "boot.HIP or font.HIP" :
                  !haveBoot              ? "boot.HIP" :
                                           "font.HIP");

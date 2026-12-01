@@ -951,7 +951,7 @@ void iFileMissingPackage(U32 sid, S32 options, const char* filename)
     {
         printf("tssm: FATAL -- a game file could not be read: %s\n", want);
         printf("tssm:   it is there, but the game could not load it (damaged, cut short, or "
-               "not from the Xbox or GameCube release).\n");
+               "not from the Xbox, GameCube or PlayStation 2 release).\n");
     }
     else
     {
