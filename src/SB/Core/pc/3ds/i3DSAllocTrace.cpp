@@ -25,6 +25,7 @@ extern "C"
     void __malloc_lock(struct _reent*);
     void __malloc_unlock(struct _reent*);
     void* linearAlloc(size_t);
+    void linearFree(void*);
 }
 
 namespace
@@ -44,6 +45,8 @@ namespace
     unsigned sLost; // not recorded: the table was full or not there
     unsigned sEpoch;
     bool sTried;
+    unsigned sInUse; // bytes in the recorded blocks
+    unsigned sPeak;  // the most sInUse has been since the last dump
 
     unsigned Slot(void* p)
     {
@@ -91,6 +94,12 @@ namespace
         {
             sCount++;
         }
+        else
+        {
+            sInUse -= sTable[i].size;
+        }
+        sInUse += (unsigned)size;
+        sPeak = sInUse > sPeak ? sInUse : sPeak;
         sTable[i].ptr = p;
         sTable[i].size = (unsigned)size;
         sTable[i].caller = caller;
@@ -117,6 +126,7 @@ namespace
             return;
         }
         sCount--;
+        sInUse -= sTable[i].size;
         unsigned j = i;
         for (;;)
         {
@@ -155,6 +165,207 @@ namespace
     const unsigned kGroups = 8192;
     Group sGroups[kGroups];
     Group* sSorted[kGroups];
+
+    int ByAddress(const void* a, const void* b)
+    {
+        const size_t x = (size_t)((const Entry*)a)->ptr;
+        const size_t y = (size_t)((const Entry*)b)->ptr;
+        return x < y ? -1 : x > y ? 1 : 0;
+    }
+
+    // Where the heap's room went: the recorded blocks by address (what is
+    // between two of them is free, or the C library's own), the biggest gaps,
+    // the big blocks and the ones at the top (they keep the heap from
+    // shrinking), and by quarter of the heap the callers holding the most.
+    // `label` NULL: an allocation failed, and all of it is logged; otherwise a
+    // level's start, and a summary.
+    void Map(const char* label, size_t want, void* caller)
+    {
+        static bool sInside;
+        if (sInside || sTable == NULL)
+        {
+            return;
+        }
+        sInside = true;
+        const bool full = label == NULL;
+        const struct mallinfo mi = mallinfo();
+        Lock();
+        Entry* list = (Entry*)linearAlloc(sizeof(Entry) * (sCount + 1));
+        unsigned n = 0;
+        for (unsigned i = 0; list != NULL && i < kCap; i++)
+        {
+            if (sTable[i].ptr != NULL)
+            {
+                list[n++] = sTable[i];
+            }
+        }
+        const unsigned inUse = sInUse;
+        const unsigned peak = sPeak;
+        const unsigned epoch = sEpoch;
+        Unlock();
+
+        if (full)
+        {
+            printf("tssm: alloctrace: out of memory: %u bytes asked for by %p in epoch %u; "
+                   "recorded %u KB in use (%u KB at most since the last level's start); malloc: "
+                   "%u KB in use, %u KB obtained, %u KB of it free\n",
+                   (unsigned)want, caller, epoch, inUse >> 10, peak >> 10,
+                   (unsigned)mi.uordblks >> 10, (unsigned)mi.arena >> 10,
+                   (unsigned)mi.fordblks >> 10);
+        }
+        else
+        {
+            printf("tssm: alloctrace: %s: map: malloc %u KB in use, %u KB obtained, %u KB of it "
+                   "free\n",
+                   label, (unsigned)mi.uordblks >> 10, (unsigned)mi.arena >> 10,
+                   (unsigned)mi.fordblks >> 10);
+        }
+        if (list == NULL || n == 0)
+        {
+            printf("tssm: alloctrace: no room for the map\n");
+            fflush(stdout);
+            if (list != NULL)
+            {
+                linearFree(list);
+            }
+            sInside = false;
+            return;
+        }
+        qsort(list, n, sizeof(Entry), ByAddress);
+        printf("tssm: alloctrace: map: %u blocks from %p to %p\n", n, list[0].ptr,
+               (void*)((char*)list[n - 1].ptr + list[n - 1].size));
+
+        // The biggest gaps between recorded blocks.
+        enum
+        {
+            kGaps = 12
+        };
+        unsigned gapAt[kGaps];
+        unsigned gapLen[kGaps];
+        memset(gapLen, 0, sizeof(gapLen));
+        memset(gapAt, 0, sizeof(gapAt));
+        unsigned gapsOver64k = 0;
+        unsigned gapBytesOver64k = 0;
+        for (unsigned i = 0; i + 1 < n; i++)
+        {
+            const size_t end = (size_t)list[i].ptr + list[i].size;
+            const size_t next = (size_t)list[i + 1].ptr;
+            const unsigned len = next > end ? (unsigned)(next - end) : 0;
+            if (len >= 65536)
+            {
+                gapsOver64k++;
+                gapBytesOver64k += len;
+            }
+            unsigned least = 0;
+            for (unsigned k = 1; k < kGaps; k++)
+            {
+                least = gapLen[k] < gapLen[least] ? k : least;
+            }
+            if (len > gapLen[least])
+            {
+                gapLen[least] = len;
+                gapAt[least] = (unsigned)end;
+            }
+        }
+        printf("tssm: alloctrace: map: %u gaps of 64 KB or more, %u KB in all; the biggest:\n",
+               gapsOver64k, gapBytesOver64k >> 10);
+        // Biggest first.
+        for (unsigned k = 1; k < kGaps; k++)
+        {
+            for (unsigned j = k; j > 0 && gapLen[j] > gapLen[j - 1]; j--)
+            {
+                const unsigned len = gapLen[j];
+                const unsigned at = gapAt[j];
+                gapLen[j] = gapLen[j - 1];
+                gapAt[j] = gapAt[j - 1];
+                gapLen[j - 1] = len;
+                gapAt[j - 1] = at;
+            }
+        }
+        for (unsigned k = 0; k < kGaps; k++)
+        {
+            if (gapLen[k] != 0)
+            {
+                printf("tssm: alloctrace:   gap at 0x%08x: %u KB\n", gapAt[k], gapLen[k] >> 10);
+            }
+        }
+
+        printf("tssm: alloctrace: map: blocks of %s or more, by address:\n",
+               full ? "128 KB" : "1 MB");
+        for (unsigned i = 0; i < n; i++)
+        {
+            if (list[i].size >= (full ? 131072u : 1048576u))
+            {
+                printf("tssm: alloctrace:   %p %u KB by %p (epoch %u)\n", list[i].ptr,
+                       list[i].size >> 10, list[i].caller, list[i].epoch);
+            }
+        }
+        const unsigned topBlocks = full ? 24 : 8;
+        printf("tssm: alloctrace: map: the %u blocks at the top:\n", topBlocks);
+        for (unsigned i = n > topBlocks ? n - topBlocks : 0; i < n; i++)
+        {
+            printf("tssm: alloctrace:   %p %u bytes by %p (epoch %u)\n", list[i].ptr,
+                   list[i].size, list[i].caller, list[i].epoch);
+        }
+
+        const size_t lo = (size_t)list[0].ptr;
+        const size_t hi = (size_t)list[n - 1].ptr + list[n - 1].size;
+        for (unsigned q = full ? 0 : 2; q < 4; q++)
+        {
+            const size_t from = lo + (hi - lo) / 4 * q;
+            const size_t to = q == 3 ? hi : lo + (hi - lo) / 4 * (q + 1);
+            memset(sGroups, 0, sizeof(sGroups));
+            unsigned groups = 0;
+            unsigned total = 0;
+            for (unsigned i = 0; i < n; i++)
+            {
+                const size_t a = (size_t)list[i].ptr;
+                if (a < from || a >= to)
+                {
+                    continue;
+                }
+                total += list[i].size;
+                unsigned h = ((unsigned)(size_t)list[i].caller * 2654435761u) >> 19;
+                unsigned probes = 0;
+                while (sGroups[h].caller != NULL && sGroups[h].caller != list[i].caller &&
+                       probes < kGroups)
+                {
+                    h = (h + 1) & (kGroups - 1);
+                    probes++;
+                }
+                if (probes >= kGroups)
+                {
+                    continue;
+                }
+                if (sGroups[h].caller == NULL)
+                {
+                    sGroups[h].caller = list[i].caller;
+                    sSorted[groups++] = &sGroups[h];
+                }
+                sGroups[h].bytesNow += list[i].size;
+                sGroups[h].countOld++;
+            }
+            printf("tssm: alloctrace: map: quarter %u (0x%08x-0x%08x): %u KB in blocks; the "
+                   "callers holding the most:\n",
+                   q, (unsigned)from, (unsigned)to, total >> 10);
+            for (unsigned m = 0; m < (full ? 12u : 6u) && m < groups; m++)
+            {
+                unsigned best = m;
+                for (unsigned k = m + 1; k < groups; k++)
+                {
+                    best = sSorted[k]->bytesNow > sSorted[best]->bytesNow ? k : best;
+                }
+                Group* t = sSorted[m];
+                sSorted[m] = sSorted[best];
+                sSorted[best] = t;
+                printf("tssm: alloctrace:   %p %u KB in %u\n", sSorted[m]->caller,
+                       sSorted[m]->bytesNow >> 10, sSorted[m]->countOld);
+            }
+        }
+        linearFree(list);
+        fflush(stdout);
+        sInside = false;
+    }
 } // namespace
 
 extern "C"
@@ -162,6 +373,10 @@ extern "C"
     void* __wrap_malloc(size_t n)
     {
         void* p = __real_malloc(n);
+        if (p == NULL && n != 0)
+        {
+            Map(NULL, n, __builtin_return_address(0));
+        }
         Add(p, n, __builtin_return_address(0));
         return p;
     }
@@ -176,6 +391,10 @@ extern "C"
     void* __wrap_memalign(size_t align, size_t n)
     {
         void* p = __real_memalign(align, n);
+        if (p == NULL && n != 0)
+        {
+            Map(NULL, n, __builtin_return_address(0));
+        }
         Add(p, n, __builtin_return_address(0));
         return p;
     }
@@ -203,6 +422,10 @@ extern "C"
     {
         void* caller = __builtin_return_address(0);
         void* p = __real_realloc(old, n);
+        if (p == NULL && n != 0)
+        {
+            Map(NULL, n, caller);
+        }
         if (p != NULL || n == 0)
         {
             Remove(old);
@@ -231,6 +454,7 @@ extern "C"
         void* p = __real_malloc(n != 0 ? n : 1);
         if (p == NULL)
         {
+            Map(NULL, n, __builtin_return_address(0));
             abort();
         }
         Add(p, n, __builtin_return_address(0));
@@ -242,6 +466,7 @@ extern "C"
         void* p = __real_malloc(n != 0 ? n : 1);
         if (p == NULL)
         {
+            Map(NULL, n, __builtin_return_address(0));
             abort();
         }
         Add(p, n, __builtin_return_address(0));
@@ -332,7 +557,14 @@ void iAllocTraceDump(const char* label, unsigned top)
     const unsigned count = sCount;
     const unsigned lost = sLost;
     const unsigned epoch = sEpoch;
+    const unsigned inUse = sInUse;
+    const unsigned peak = sPeak;
+    sPeak = sInUse;
     Unlock();
+
+    printf("tssm: alloctrace: %s: %u KB in the recorded blocks, %u KB at most since the last "
+           "level's start\n",
+           label, inUse >> 10, peak >> 10);
 
     printf("tssm: alloctrace: %s: epoch %u, %u blocks recorded, %u not recorded, %u caller(s)%s\n",
            label, epoch, count, lost, groups, overflow ? " (some callers left out)" : "");
@@ -365,4 +597,6 @@ void iAllocTraceDump(const char* label, unsigned top)
                g.bytesNow >> 10);
     }
     fflush(stdout);
+    // After the callers above: the map reuses their tables.
+    Map(label, 0, NULL);
 }
