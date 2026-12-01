@@ -1694,6 +1694,11 @@ void iGui::DrawEnhancements()
         ImGui::EndTable();
         Note("Changed during a fight, it is in force by the time you retry the fight.");
     }
+#ifdef __3DS__
+    // The 3D mode and depth sit with the other things the console adds.
+    ImGui::Spacing();
+    Settings3D();
+#endif
     ImGui::Spacing();
     SettingsExtras();
     ImGui::Spacing();
@@ -1711,11 +1716,6 @@ void iGui::DrawSettings()
     }
     SettingsDisplay();
     ImGui::Spacing();
-#ifdef __3DS__
-    Settings3D();
-    ImGui::Spacing();
-#endif
-
     SettingsAudio();
     ImGui::Spacing();
     SettingsGame();

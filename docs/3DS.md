@@ -267,7 +267,7 @@ the screen and the world goes in behind him; through a fly-through or a cutscene
 where it was. The title screen, the pause menu, the options and the galleries are flat. A
 New 2DS XL has no slider and is always 2D.
 
-The settings menu's Settings tab has a **3D** group:
+The settings menu's Enhancements tab has a **3D** group:
 
 - **3D:** **Auto** (the default) turns 3D off by itself for a while where the game would
   stutter. **Always** keeps 3D on even where it runs slowly. **Off** is always 2D. With
