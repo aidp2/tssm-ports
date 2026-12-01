@@ -82,7 +82,8 @@ namespace
         if (at != NULL)
         {
             *at = '\0';
-            sChainFrames = atoi(at + 1) > 60 ? atoi(at + 1) : 60;
+            // The frame rate is timed after the first 60 played frames: at least 60 more.
+            sChainFrames = atoi(at + 1) > 120 ? atoi(at + 1) : 120;
         }
         for (char* id = strtok(buf, ","); id != NULL && sChainCount < kMaxChain;
              id = strtok(NULL, ","))
@@ -120,10 +121,15 @@ namespace
 
     void ChainFrame(S32 frame)
     {
-        U32 inUse;
-        U32 obtained;
-        ChainHeap(&inUse, &obtained);
-        sChainHeapPeak = inUse > sChainHeapPeak ? inUse : sChainHeapPeak;
+        // mallinfo walks the free lists: while a level is timed it is asked every 30th
+        // played frame and at the last one only, so the frame rate keeps its cost out.
+        static U32 inUse;
+        static U32 obtained;
+        if (sChainStage != CHAIN_PLAY || sChainPlayed % 30 == 0 || sChainPlayed + 1 >= sChainFrames)
+        {
+            ChainHeap(&inUse, &obtained);
+            sChainHeapPeak = inUse > sChainHeapPeak ? inUse : sChainHeapPeak;
+        }
         const U64 now = iHostMonotonicNs();
         const U32 scene = globals.sceneCur != NULL ? globals.sceneCur->sceneID : 0;
         const bool inGame = gGameMode == eGameMode_Game && !iLoadFrameDrawing();
