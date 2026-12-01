@@ -120,7 +120,7 @@ no water renderer: its levels draw water as plain models, some of them goo that 
 - `gamecube`: the GameCube look, the water of the GameCube files (`iWaterBody.h`). It is also what
   a level gets whenever the Xbox water cannot run there (below).
 
-Both looks make one object for each water body, `zWaterBody` (a dynamic type of `zScene.cpp`, after
+Each look makes one object for each water body, `zWaterBody` (a dynamic type of `zScene.cpp`, after
 `sInitTable`'s types, so it gets SceneBegin after the dispatchers). Collision and gameplay are those
 of the files in use. A level whose files have no water body (every GameCube file, and every other
 Xbox level) is unchanged and logs nothing.
