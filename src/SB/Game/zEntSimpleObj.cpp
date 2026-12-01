@@ -17,6 +17,7 @@
 #include "zMain.h"
 
 #ifdef PLATFORM_PC
+#include "iDrawDist.h"
 #include "iExtras.h"
 #endif
 
@@ -335,6 +336,12 @@ void zEntSimpleObj_MgrUpdateRender(RpWorld* world, F32 dt)
     F32 camZ = globals.cam->mat.pos.z;
     zSimpleMgr* smgr = sMgrList;
 
+#ifdef PLATFORM_PC
+    // video.draw_distance (iDrawDist.h): the distances below are compared scaled by this.
+    const F32 drawScale = iDrawDistScale();
+    const F32 drawScale2 = drawScale * drawScale;
+#endif
+
     for (i = sMgrCount; i != 0; i--, smgr++)
     {
         U32 smgrFlags = smgr->flags;
@@ -352,6 +359,21 @@ void zEntSimpleObj_MgrUpdateRender(RpWorld* world, F32 dt)
                        (camY - smgr->worldBound.center.y) * (camY - smgr->worldBound.center.y) +
                        (camZ - smgr->worldBound.center.z) * (camZ - smgr->worldBound.center.z);
 
+#ifdef PLATFORM_PC
+        // Past what the console draws, a reactive object is let go and no bubbles rise from it,
+        // as there; it is drawn as far as the scaled distance.
+        const bool pastOriginal =
+            camdist2 > smgr->noRenderDist || iCameraPastGameFarClip(&smgr->worldBound);
+        if (pastOriginal && (smgr->ent->sflags & 0x200))
+        {
+            zReactiveDeactivate(*smgr->ent, true);
+        }
+        const F32 drawdist2 = camdist2 / drawScale2;
+        if (drawdist2 > smgr->noRenderDist)
+        {
+            continue;
+        }
+#else
         if (camdist2 > smgr->noRenderDist)
         {
             if (smgr->ent->sflags & 0x200)
@@ -360,6 +382,7 @@ void zEntSimpleObj_MgrUpdateRender(RpWorld* world, F32 dt)
             }
             continue;
         }
+#endif
 
         if (xModelSphereCull(&smgr->worldBound))
         {
@@ -372,7 +395,11 @@ void zEntSimpleObj_MgrUpdateRender(RpWorld* world, F32 dt)
 
         zEntSimpleObj* ent = smgr->ent;
 
+#ifdef PLATFORM_PC
+        if (!pastOriginal && (ent->sflags & 0x200) && zReactiveSelectLOD(*ent, camdist2))
+#else
         if ((ent->sflags & 0x200) && zReactiveSelectLOD(*ent, camdist2))
+#endif
         {
             continue;
         }
@@ -409,9 +436,15 @@ void zEntSimpleObj_MgrUpdateRender(RpWorld* world, F32 dt)
             }
         }
 
+#ifdef PLATFORM_PC
+        S32 picklod = drawdist2 > smgr->lodDist0;
+
+        if ((smgrFlags & 0x2) || drawdist2 >= smgr->fadeDist)
+#else
         S32 picklod = camdist2 > smgr->lodDist0;
 
         if ((smgrFlags & 0x2) || camdist2 >= smgr->fadeDist)
+#endif
         {
             xModelInstance* minst = smgr->model;
             minst->Bucket = smgr->lodBucket[picklod];
@@ -443,7 +476,13 @@ void zEntSimpleObj_MgrUpdateRender(RpWorld* world, F32 dt)
             }
         }
 
+#ifdef PLATFORM_PC
+        // The console's distances decide, so the game's random numbers are drawn as often.
+        if (!pastOriginal && !(camdist2 > smgr->lodDist0) &&
+            (xrand_RandomInt32() & 0xFFFF) < 0x55)
+#else
         if (picklod == 0 && (xrand_RandomInt32() & 0xFFFF) < 0x55)
+#endif
         {
             xVec3 pos;
             xVec3Copy(&pos, (xVec3*)&ent->model->Mat->pos);

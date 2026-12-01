@@ -36,6 +36,7 @@
 #include "xstransvc.h"
 
 #ifdef PLATFORM_PC
+#include "iDrawDist.h"
 #include "iGameplay.h"
 #endif
 
@@ -1504,6 +1505,76 @@ void zEntPickup_Drop(zEntPickup* ent)
     ent->timer = 1.2f;
 }
 
+#ifdef PLATFORM_PC
+// PC: video.draw_distance (iDrawDist.h). The pickups past the console's range and inside the
+// scaled one, drawn after the loop below has drawn the others as the console does, so they take
+// only the auras it left. No shadow: the console draws one only well inside its range.
+static void zEntPickup_RenderFar(zEntPickup* plist, U32 pcount)
+{
+    const F32 scale = iDrawDistScale();
+    if (scale == 1.0f)
+    {
+        return;
+    }
+
+    const xVec3* campos = &globals.cam->mat.pos;
+    for (U32 i = 0; i < pcount; i++, plist++)
+    {
+        if (!xEntIsVisible(plist) || plist->p->pickupIndex == 2)
+        {
+            continue;
+        }
+
+        // The console's test first, as zEntPickup_RenderList writes it: those it drew are done.
+        RwMatrix* mat = plist->model->Mat;
+        const F32 dist2 = SQR(mat->pos.x - campos->x) + SQR(mat->pos.z - campos->z);
+        if (campos->y <= 70.0f + mat->pos.y && campos->y >= mat->pos.y - 70.0f &&
+            dist2 < PickupRenderMaxDistanceSqr)
+        {
+            continue;
+        }
+        if (campos->y > 70.0f * scale + mat->pos.y || campos->y < mat->pos.y - 70.0f * scale ||
+            dist2 >= PickupRenderMaxDistanceSqr * scale * scale)
+        {
+            continue;
+        }
+
+        zPickupAuraInfo* aura =
+            &(plist->p->pickupType == 0 ? zPickupAuraTable :
+                                          zManlinessAuraTable)[plist->p->pickupIndex];
+        xSphere bound = *iModelWorldBoundSphere(plist->model->Data, mat, NULL);
+        const F32 auraRadius = 0.375f * aura->size;
+        bound.r = plist->fx_scale * ((bound.r > auraRadius) ? bound.r : auraRadius);
+        if (xModelSphereCull(&bound))
+        {
+            continue;
+        }
+
+        xFXAuraAdd(&bound.center, &aura->color, aura->size * plist->fx_scale, false);
+
+        if (!plist->anim && plist->reward_timer <= 0.0f)
+        {
+            *(xMat3x3*)mat = *(xMat3x3*)&sPickupOrientation;
+        }
+
+        xModelInstance* minst = plist->model;
+        if (plist->p->pickupType == 0 && plist->p->pickupIndex == 3)
+        {
+            const bool full = globals.player.s->Health == globals.player.s->MaxHealth;
+            minst->Alpha = full ? 0.51f : 1.0f;
+            minst->Pipe.Flags = (minst->Pipe.Flags & ~0x30000) | (full ? 0x10000 : 0);
+        }
+
+        for (; minst != NULL; minst = minst->Next)
+        {
+            minst->Scale.x = minst->Scale.y = minst->Scale.z =
+                (plist->fx_scale != 1.0f) ? plist->fx_scale : 0.0f;
+            xModelBucket_Add(minst);
+        }
+    }
+}
+#endif
+
 // mat, aura and inYRange are not in the PS2 DWARF, but retail keeps Mat and the aura entry in
 // saved registers and materializes the y-range test as a bool.
 void zEntPickup_RenderList(zEntPickup* plist, U32 pcount)
@@ -1674,6 +1745,10 @@ void zEntPickup_RenderList(zEntPickup* plist, U32 pcount)
             }
         }
     }
+
+#ifdef PLATFORM_PC
+    zEntPickup_RenderFar(plist - pcount, pcount);
+#endif
 
     xLightKit_Enable(NULL, globals.currWorld);
 }
