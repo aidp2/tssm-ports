@@ -1170,9 +1170,9 @@ namespace rw
                 }
             }
 
-            // The level to keep, as for the Xbox files: the file's own level 1
-            // when it has one, else the top level halved; the top level for a
-            // font or a texture of 8 x 8 or less.
+            // The level to keep: the file's own level 1 when it has one, else the
+            // top level halved; the top level for a font atlas or a texture of 8 x 8
+            // or less. Unlike the Xbox files' paletted art, the PS2's is halved too.
             int32 w = 0;
             int32 h = 0;
             uint8* rgba = nil;
