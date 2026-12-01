@@ -1706,6 +1706,19 @@ if(TSSM_3DS)
     -Wl,--wrap=DSP_FlushDataCache -Wl,--wrap=DSP_InvalidateDataCache
     -Wl,--wrap=GSPGPU_FlushDataCache -Wl,--wrap=GSPGPU_InvalidateDataCache)
 
+  # A diagnostic build, never a release: every heap block the game asks for is
+  # recorded with its caller and level, and TSSM_TEST_CHAIN logs what earlier
+  # levels still hold (src/SB/Core/pc/3ds/i3DSAllocTrace.h).
+  option(TSSM_3DS_ALLOCTRACE "3DS: record heap blocks by caller and level (diagnostic)" OFF)
+  if(TSSM_3DS_ALLOCTRACE)
+    target_sources(tssm PRIVATE ${PC_DIR}/3ds/i3DSAllocTrace.cpp)
+    target_compile_definitions(tssm_platform PUBLIC TSSM_3DS_ALLOCTRACE=1)
+    target_link_options(tssm PRIVATE -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=realloc
+      -Wl,--wrap=calloc -Wl,--wrap=memalign -Wl,--wrap=aligned_alloc -Wl,--wrap=posix_memalign
+      -Wl,--wrap=_Znwj -Wl,--wrap=_Znaj -Wl,--wrap=_ZnwjRKSt9nothrow_t
+      -Wl,--wrap=_ZnajRKSt9nothrow_t)
+  endif()
+
   # The RomFS: only the port's own files, assembled in the build directory
   # (the license texts of what is linked in).
   set(TSSM_3DS_ROMFS ${CMAKE_CURRENT_BINARY_DIR}/romfs)

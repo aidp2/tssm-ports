@@ -17,6 +17,11 @@
 #include <time.h>
 #include <unistd.h>
 
+#if defined(__GLIBC__) || defined(__ANDROID__)
+// mallinfo, for iHostHeapStats.
+#include <malloc.h>
+#endif
+
 #ifdef __APPLE__
 // _NSGetExecutablePath, which is macOS's answer to /proc/self/exe.
 #include <mach-o/dyld.h>
@@ -287,6 +292,25 @@ void iHostRelease(void* p, U32 size)
     {
         munmap(p, size);
     }
+}
+
+bool iHostHeapStats(U64* inUse, U64* obtained)
+{
+#if defined(__GLIBC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 33))
+    const struct mallinfo2 mi = mallinfo2();
+    *inUse = (U64)mi.uordblks;
+    *obtained = (U64)mi.arena;
+    return true;
+#elif defined(__ANDROID__)
+    const struct mallinfo mi = mallinfo();
+    *inUse = (U64)mi.uordblks;
+    *obtained = (U64)mi.arena;
+    return true;
+#else
+    *inUse = 0;
+    *obtained = 0;
+    return false;
+#endif
 }
 
 // ---------------------------------------------------------------------------

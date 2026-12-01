@@ -148,6 +148,35 @@ void iHostRelease(void* p, U32 size)
     }
 }
 
+bool iHostHeapStats(U64* inUse, U64* obtained)
+{
+    // The C runtime's malloc is the process heap's. HeapSummary is looked up,
+    // not linked: older Windows has none, and MinGW's headers lack its struct.
+    struct Summary
+    {
+        DWORD cb;
+        SIZE_T cbAllocated;
+        SIZE_T cbCommitted;
+        SIZE_T cbReserved;
+        SIZE_T cbMaxReserve;
+    };
+    typedef BOOL(WINAPI * SummaryFn)(HANDLE, DWORD, Summary*);
+    static SummaryFn fn =
+        (SummaryFn)(void*)GetProcAddress(GetModuleHandleA("kernel32.dll"), "HeapSummary");
+    Summary s;
+    memset(&s, 0, sizeof(s));
+    s.cb = sizeof(s);
+    if (fn == NULL || !fn(GetProcessHeap(), 0, &s))
+    {
+        *inUse = 0;
+        *obtained = 0;
+        return false;
+    }
+    *inUse = (U64)s.cbAllocated;
+    *obtained = (U64)s.cbCommitted;
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // Filesystem
 

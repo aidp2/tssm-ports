@@ -40,14 +40,17 @@ extern F32 gRealTimeElapsed;
 #include <string.h>
 
 #ifdef __3DS__
-#include <malloc.h>
+#include "3ds/i3DSAllocTrace.h"
+#else
+static inline void iAllocTraceSetEpoch(unsigned) {}
+static inline void iAllocTraceDump(const char*, unsigned) {}
 #endif
 
 namespace
 {
     // TSSM_TEST_CHAIN: the levels to go through, how long each is played, and
     // where the run is.
-    const S32 kMaxChain = 16;
+    const S32 kMaxChain = 40;
     char sChain[kMaxChain][5];
     S32 sChainCount;
     S32 sChainFrames = 450;
@@ -76,7 +79,7 @@ namespace
 
     void ParseChain(const char* list)
     {
-        char buf[256];
+        char buf[512];
         snprintf(buf, sizeof(buf), "%s", list);
         char* at = strchr(buf, '@');
         if (at != NULL)
@@ -109,14 +112,12 @@ namespace
     // system so far. Zero where the C library does not say.
     void ChainHeap(U32* inUse, U32* obtained)
     {
-#ifdef __3DS__
-        const struct mallinfo mi = mallinfo();
-        *inUse = (U32)mi.uordblks;
-        *obtained = (U32)mi.arena;
-#else
-        *inUse = 0;
-        *obtained = 0;
-#endif
+        // In KB from here on: a 64-bit host's heap can pass 4 GB.
+        U64 used = 0;
+        U64 held = 0;
+        iHostHeapStats(&used, &held);
+        *inUse = (U32)(used >> 10);
+        *obtained = (U32)(held >> 10);
     }
 
     void ChainFrame(S32 frame)
@@ -132,21 +133,25 @@ namespace
         }
         const U64 now = iHostMonotonicNs();
         const U32 scene = globals.sceneCur != NULL ? globals.sceneCur->sceneID : 0;
-        const bool inGame = gGameMode == eGameMode_Game && !iLoadFrameDrawing();
         const char* id = sChain[sChainCur];
+        // MNUS, the title screen, is reached as the game's own quit to it, and
+        // left by a portal, as the title's menu leaves for a level.
+        const bool title = ChainId(id) == 'MNUS';
+        const bool inGame = (title ? gGameMode == eGameMode_Title : gGameMode == eGameMode_Game) &&
+                            !iLoadFrameDrawing();
 
         switch (sChainStage)
         {
         case CHAIN_WAIT:
             if (inGame && scene == ChainId(id))
             {
+                iAllocTraceDump(id, 40);
                 printf("tssm: test: chain %d/%d: %s up at frame %d, %.2f s after %s; C heap %u KB "
                        "in use, %u KB obtained, %u KB in use at most since the switch\n",
                        (int)sChainCur + 1, (int)sChainCount, id, (int)frame,
                        (double)(now - sChainSwitchNs) / 1e9,
-                       sChainCur == 0 ? "the first frame" : "the switch",
-                       (unsigned)(inUse >> 10), (unsigned)(obtained >> 10),
-                       (unsigned)(sChainHeapPeak >> 10));
+                       sChainCur == 0 ? "the first frame" : "the switch", (unsigned)inUse,
+                       (unsigned)obtained, (unsigned)sChainHeapPeak);
                 fflush(stdout);
                 sChainStage = CHAIN_PLAY;
                 sChainPlayed = 0;
@@ -158,7 +163,8 @@ namespace
         {
             // Play is counted from the end of any cutscene, which X (the
             // Xbox's Y) skips.
-            if ((globals.cmgr != NULL || gGameState != eGameState_Play) && ++sChainOther < 60 * 30)
+            if (!title && (globals.cmgr != NULL || gGameState != eGameState_Play) &&
+                ++sChainOther < 60 * 30)
             {
                 const iPadBindButton* y = iPadBindFind("y");
                 iCaptureScriptOverride(TRUE, (y != NULL && frame % 20 < 3) ? y->mask : 0);
@@ -177,8 +183,7 @@ namespace
                        "since the switch\n",
                        (int)sChainCur + 1, (int)sChainCount, id, (int)sChainPlayed,
                        (double)(sChainPlayed - 60) / ((double)(now - sChainFpsNs) / 1e9),
-                       (unsigned)(inUse >> 10), (unsigned)(obtained >> 10),
-                       (unsigned)(sChainHeapPeak >> 10));
+                       (unsigned)inUse, (unsigned)obtained, (unsigned)sChainHeapPeak);
                 fflush(stdout);
                 sChainStage = CHAIN_LEAVE;
                 sChainLeaveFrames = 0;
@@ -198,16 +203,36 @@ namespace
             // a menu first, by tapping B and Y in turn, then a portal to the
             // next scene.
             sChainLeaveFrames++;
-            if (gGameMode == eGameMode_Game && gGameState == eGameState_Play &&
+            const bool toTitle = ChainId(sChain[sChainCur + 1]) == 'MNUS';
+            if (toTitle && gGameMode == eGameMode_Game && gGameState == eGameState_Play &&
                 globals.cmgr == NULL && globals.sceneCur != NULL)
+            {
+                iCaptureScriptOverride(TRUE, 0);
+                zGameStateSwitchEvent(eEventDispatcher_SetGameState_Exit);
+                sChainCur++;
+                iAllocTraceSetEpoch((unsigned)sChainCur);
+                sChainStage = CHAIN_WAIT;
+                sChainSwitchNs = now;
+                sChainHeapPeak = inUse;
+                break;
+            }
+            if (!toTitle &&
+                (title ? gGameMode == eGameMode_Title
+                       : gGameMode == eGameMode_Game && gGameState == eGameState_Play &&
+                             globals.cmgr == NULL) &&
+                globals.sceneCur != NULL)
             {
                 iCaptureScriptOverride(TRUE, 0);
                 memset(&sChainPortalAsset, 0, sizeof(sChainPortalAsset));
                 sChainPortalAsset.sceneID = ChainId(sChain[sChainCur + 1]);
                 sChainPortal.passet = &sChainPortalAsset;
                 globals.sceneCur->pendingPortal = &sChainPortal;
-                gGameState = eGameState_SceneSwitch;
+                if (!title)
+                {
+                    gGameState = eGameState_SceneSwitch;
+                }
                 sChainCur++;
+                iAllocTraceSetEpoch((unsigned)sChainCur);
                 sChainStage = CHAIN_WAIT;
                 sChainSwitchNs = now;
                 sChainHeapPeak = inUse;

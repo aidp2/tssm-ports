@@ -126,6 +126,14 @@ void iHostRelease(void* p, U32)
     free(p);
 }
 
+bool iHostHeapStats(U64* inUse, U64* obtained)
+{
+    const struct mallinfo mi = mallinfo();
+    *inUse = (U64)(U32)mi.uordblks;
+    *obtained = (U64)(U32)mi.arena;
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // Filesystem
 

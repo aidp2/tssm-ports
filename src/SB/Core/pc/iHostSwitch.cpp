@@ -29,6 +29,8 @@
 #include "iTime.h"
 #include "switch/iSwitch.h"
 
+#include <malloc.h>
+
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -113,6 +115,14 @@ void* iHostReserveLow(U32 size)
 void iHostRelease(void* p, U32)
 {
     iSwitchReleaseLow(p);
+}
+
+bool iHostHeapStats(U64* inUse, U64* obtained)
+{
+    const struct mallinfo mi = mallinfo();
+    *inUse = (U64)(size_t)mi.uordblks;
+    *obtained = (U64)(size_t)mi.arena;
+    return true;
 }
 
 // ---------------------------------------------------------------------------

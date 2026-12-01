@@ -70,6 +70,12 @@ void iHostLocalTime(iHostCalendar* out);
 void* iHostReserveLow(U32 size);
 void iHostRelease(void* p, U32 size);
 
+// The C heap: the bytes malloc has handed out and not had back (`inUse`), and
+// what it holds from the system (`obtained`). False, both 0, where the host
+// does not say. For TSSM_TEST_CHAIN's figures (iTestEvents.h); it walks the
+// heap on some hosts, so it is not for every frame of a timed run.
+bool iHostHeapStats(U64* inUse, U64* obtained);
+
 // ---------------------------------------------------------------------------
 // Filesystem
 //

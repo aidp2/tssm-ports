@@ -165,7 +165,11 @@
 //                           frame 900, 9.81 s after the switch; C heap ...")
 //                           and play (frames a second; the C heap in use, the
 //                           most malloc has taken, and the most in use since
-//                           the switch, sampled each frame; on the 3DS only).
+//                           the switch, where the host says: iHostHeapStats).
+//                           MNUS in the list is the title screen: reached as
+//                           the game's own quit to it, played as a level is,
+//                           and left by a portal to the next, as its menu
+//                           leaves. Up to 40 entries.
 // A level load is one frame to all of the above, however many frames of the
 // loading screen are shown in it, so the load has hooks of its own, read by
 // iAsync.cpp:
