@@ -1429,7 +1429,7 @@ void zSceneExit(S32 beginReload)
     zPlayerUnloadHIP();
 
     xSndMgrSceneExit();
-#ifdef __3DS__
+#if defined(PLATFORM_PC) && defined(__3DS__)
     iModSceneExit();
 #endif
     xUtil_idtag2string(globals.sceneCur->sceneID, 0);
