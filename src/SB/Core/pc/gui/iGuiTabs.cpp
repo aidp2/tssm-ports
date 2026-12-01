@@ -72,6 +72,8 @@ namespace
         PanelOr(IGUI_PANEL_MODS, iGui::DrawMods);
     }
 
+#ifndef __3DS__
+    // The 3DS reads no PlayStation 2 files; its About tab has its own notes on the two it reads.
     void GameFilesTab()
     {
         ImGui::SeparatorText("Xbox");
@@ -91,6 +93,7 @@ namespace
         ImGui::TextWrapped("As on the PS2, a centred sound is about 3 dB quieter than the same "
                            "sound panned fully to one side. Sounds in the world also fade as you move away.");
     }
+#endif
 
     // Saves are files, and work before the game -- but not while another copy
     // of the game is playing on the same folder, which owns them then
@@ -130,7 +133,9 @@ namespace
         // Works before the game too: the port's cheats are settings, and the game's
         // own are listed there and greyed (gui/iGuiCheats.cpp).
         { "cheats", "Cheats", iGui::DrawCheats, NULL },
+#ifndef __3DS__
         { "files", "Game files", GameFilesTab, NULL },
+#endif
         { "about", "About", iGui::DrawAbout, NULL },
     };
 } // namespace
@@ -287,10 +292,16 @@ void iGui::DrawAbout()
     }
 
     ImGui::Spacing();
+#ifdef __3DS__
+    ImGui::TextWrapped("This port contains no game data. It reads the files of your own copy of "
+                       "the Xbox or GameCube release. The SpongeBob SquarePants Movie and its characters "
+                       "belong to their owners; this project is not affiliated with them.");
+#else
     ImGui::TextWrapped("This port contains no game data. It reads the files of your own copy of "
                        "the Xbox, GameCube or PlayStation 2 release. The SpongeBob SquarePants Movie and its "
                        "characters "
                        "belong to their owners; this project is not affiliated with them.");
+#endif
 
 #ifdef __3DS__
     // What differs with each disc's files (docs/3DS.md, GameCube files).
