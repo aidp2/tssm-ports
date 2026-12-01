@@ -286,7 +286,8 @@ enum iUpdateState
     IUPDATE_VERIFYING,
     IUPDATE_INSTALLING,
     IUPDATE_DONE_RESTART,
-    IUPDATE_ERROR
+    IUPDATE_ERROR,
+    IUPDATE_FETCHED // a fetch (iUpdateFetchAsset) saved its file
 };
 
 const char* iUpdateStateName(iUpdateState s);
@@ -334,6 +335,25 @@ void iUpdateGetStatus(iUpdateStatus* out);
 // After IUPDATE_DONE_RESTART, when canRestart: true when the platform has
 // arranged for the new version to start once the game quits.
 bool iUpdatePrepareRestart();
+
+// One named file of the latest release, saved at `destPath` (not an update: nothing is installed,
+// and the update status above is not touched). The 3DS banner maker's use: the game's own .cia, which
+// a program cannot read from itself. The same checks as a download: HTTPS to the same hosts, a
+// SHA256SUMS line of the same release that the file's SHA-256 matches (and GitHub's digest, when
+// there is one), at most kUpdateMaxBytes, a temporary file beside `destPath` (".download") that is
+// removed on any failure, and `destPath` replaced only by a file that passed. States: CHECKING,
+// DOWNLOADING, VERIFYING, then FETCHED, ERROR, or IDLE after a cancel (iUpdateCancel).
+struct iUpdateFetchStatus
+{
+    iUpdateState state;
+    char message[384]; // plain words
+    uint64_t done;     // bytes downloaded, or checked while verifying
+    uint64_t total;    // the file's size, once the release listed it
+    iUpdateNet net;    // when the state is ERROR for a failed connection: why (else IUPDATE_NET_OK)
+};
+bool iUpdateCanFetch(); // ready, and no check or download is running
+void iUpdateFetchAsset(const char* assetName, const char* destPath);
+void iUpdateGetFetchStatus(iUpdateFetchStatus* out);
 
 // Waits for the worker thread to finish its job.
 void iUpdateWait();

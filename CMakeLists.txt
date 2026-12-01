@@ -2144,9 +2144,28 @@ if(TSSM_UPDATE)
   target_sources(tssm_platform PRIVATE
     ${PC_DIR}/iUpdate.cpp
     ${PC_DIR}/gui/iGuiUpdates.cpp
+    ${PC_DIR}/gui/iGuiBanner.cpp
     ${PC_DIR}/3ds/i3DSPackage.cpp
     ${PC_DIR}/3ds/i3DSUpdate.cpp
-    ${PC_DIR}/3ds/i3DSUpdateSys.cpp)
+    ${PC_DIR}/3ds/i3DSUpdateSys.cpp
+    ${PC_DIR}/3ds/i3DSBanner.cpp
+    ${PC_DIR}/3ds/i3DSBannerSys.cpp
+    ${PC_DIR}/3ds/banner/bmHip.cpp ${PC_DIR}/3ds/banner/bmRw.cpp ${PC_DIR}/3ds/banner/bmModel.cpp
+    ${PC_DIR}/3ds/banner/bmCgfx.cpp ${PC_DIR}/3ds/banner/bmFiles.cpp ${PC_DIR}/3ds/banner/bmMaker.cpp
+    ${PC_DIR}/3ds/banner/bmCia.cpp ${PC_DIR}/3ds/banner/bmRsa.cpp ${PC_DIR}/3ds/banner/bmRun.cpp)
+  # The HOME Menu banner maker (src/SB/Core/pc/3ds/i3DSBanner.h): its libctru side is compiled as
+  # the updater's is; its plain C++ core (3ds/banner/) is the same code tssm_makertest runs on a PC,
+  # and the model steps match the Python script's doubles to the last bit.
+  set_source_files_properties(${PC_DIR}/3ds/i3DSBannerSys.cpp PROPERTIES COMPILE_OPTIONS "-fshort-enums")
+  set_source_files_properties(${PC_DIR}/3ds/banner/bmModel.cpp ${PC_DIR}/3ds/banner/bmCgfx.cpp
+    ${PC_DIR}/3ds/banner/bmMaker.cpp ${PC_DIR}/3ds/banner/bmFiles.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+  if(TSSM_3DS_TITLE)
+    set(_banner_name "${TSSM_3DS_TITLE}")
+  else()
+    set(_banner_name "TSSM Dehydrated")
+  endif()
+  set_source_files_properties(${PC_DIR}/3ds/i3DSBanner.cpp PROPERTIES
+    COMPILE_DEFINITIONS "TSSM_BANNER_VERSION=\"${TSSM_3DS_VERSION}\";TSSM_BANNER_NAME=\"${_banner_name}\";TSSM_UPDATE_REPO=\"${TSSM_UPDATE_REPO}\"")
   # libctru's side, compiled as libctru and devkitPro's mbedtls are (short
   # enums); mbedtls's headers for it alone.
   set_source_files_properties(${PC_DIR}/3ds/i3DSUpdateSys.cpp PROPERTIES
@@ -2358,6 +2377,41 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   target_include_directories(tssm_ps2watertest PRIVATE ${PC_DIR}/compat ${PC_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
   add_test(NAME tssm_ps2watertest COMMAND tssm_ps2watertest)
+endif()
+
+# --- tssm_bannermake ----------------------------------------------------------------------
+# The 3DS banner maker's host test tool (src/SB/Core/pc/3ds/banner/): plain C++ that reads the
+# player's own Xbox files and writes the HOME Menu banner (.bnr) and icon (.icn) the way
+# tools/3ds/banner_from_game_files.py does. Off by default (the 3DS build has the same core).
+#   build-*/tssm_bannermake GAME_FILES OUT_DIR [--anim NAME] [--no-fit] [--preview]
+# The files it writes hold the game's model, textures and voice: keep them out of the repository.
+option(TSSM_BANNERMAKE "Build tssm_bannermake, the host test tool of the 3DS banner maker" OFF)
+if(TSSM_BANNERMAKE AND TSSM_HOST_TOOLS)
+  set(BANNER_DIR ${PC_DIR}/3ds/banner)
+  add_executable(tssm_bannermake ${BANNER_DIR}/bmHip.cpp ${BANNER_DIR}/bmRw.cpp ${BANNER_DIR}/bmModel.cpp
+    ${BANNER_DIR}/bmCgfx.cpp ${BANNER_DIR}/bmFiles.cpp ${BANNER_DIR}/bmMaker.cpp
+    ${BANNER_DIR}/tssm_bannermake.cpp)
+  target_include_directories(tssm_bannermake PRIVATE ${BANNER_DIR})
+  # The CIA rebuild's host test (bmCia.cpp is what the 3DS runs): tools/3ds/banner_cia_test.sh.
+  add_executable(tssm_ciatest ${BANNER_DIR}/bmCia.cpp ${BANNER_DIR}/bmRsa.cpp ${BANNER_DIR}/tssm_ciatest.cpp)
+  target_include_directories(tssm_ciatest PRIVATE ${BANNER_DIR})
+  # The whole "Make my banner" / "Put back the standard look" run of the console (bmRun.cpp), with a
+  # file for the installer.
+  add_executable(tssm_makertest ${BANNER_DIR}/bmHip.cpp ${BANNER_DIR}/bmRw.cpp ${BANNER_DIR}/bmModel.cpp
+    ${BANNER_DIR}/bmCgfx.cpp ${BANNER_DIR}/bmFiles.cpp ${BANNER_DIR}/bmMaker.cpp ${BANNER_DIR}/bmCia.cpp
+    ${BANNER_DIR}/bmRsa.cpp ${BANNER_DIR}/bmRun.cpp ${BANNER_DIR}/tssm_makertest.cpp)
+  target_include_directories(tssm_makertest PRIVATE ${BANNER_DIR})
+  target_compile_options(tssm_makertest PRIVATE
+    $<$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:GNU>>:-ffp-contract=off>)
+  if(WIN32)
+    target_link_libraries(tssm_makertest PRIVATE psapi)
+  endif()
+  # The model steps match the script's doubles to the last bit: no fused multiply-add.
+  target_compile_options(tssm_bannermake PRIVATE
+    $<$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:GNU>>:-ffp-contract=off>)
+  if(WIN32)
+    target_link_libraries(tssm_bannermake PRIVATE psapi)
+  endif()
 endif()
 
 # --- tssm_steadyframetest ---------------------------------------------------------

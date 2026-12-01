@@ -1729,5 +1729,9 @@ void iGui::DrawSettings()
 #ifdef TSSM_UPDATE
     ImGui::Spacing();
     SettingsUpdates();
+#ifdef __3DS__
+    ImGui::Spacing();
+    SettingsBanner();
+#endif
 #endif
 }

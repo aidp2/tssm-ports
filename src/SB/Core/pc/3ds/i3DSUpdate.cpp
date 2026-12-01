@@ -20,6 +20,7 @@
 // each request used.
 
 #include "3ds/i3DS.h"
+#include "3ds/i3DSBanner.h"
 #include "3ds/i3DSPackage.h"
 #include "3ds/i3DSUpdate.h"
 
@@ -345,8 +346,11 @@ namespace
         Art OwnCiaArt(char* note, size_t noteSize)
         {
             static const char* const kParts[] = { "icon", "banner" };
-            for (const char* part : kParts)
+            char hexes[2][65] = { "", "" };
+            Art result = ART_SAME;
+            for (int i = 0; i < 2; i++)
             {
+                const char* part = kParts[i];
                 uint8_t* data = NULL;
                 size_t n = 0;
                 if (!i3DSUpdateReadOwnExefs(part, &data, &n))
@@ -354,14 +358,33 @@ namespace
                     Say(note, noteSize, "this title's %s could not be read", part);
                     return ART_UNKNOWN;
                 }
+                uint8_t sum[32];
+                if (HashBytes(data, n, sum))
+                {
+                    iUpdateHex(sum, 32, hexes[i], sizeof(hexes[i]));
+                }
                 const Art art = SameAsPacked(part, data, n, note, noteSize);
                 free(data);
-                if (art != ART_SAME)
+                if (art == ART_UNKNOWN)
                 {
                     return art;
                 }
+                if (art == ART_DIFFERENT)
+                {
+                    result = ART_DIFFERENT;
+                }
             }
-            return ART_SAME;
+            if (result == ART_DIFFERENT && hexes[0][0] != '\0' && hexes[1][0] != '\0' &&
+                i3DSBannerArtIsMakers(hexes[0], hexes[1]))
+            {
+                // A title the banner maker made (3ds/i3DSBanner.h): its settings file recorded
+                // the hashes of the icon and banner it installed, and these are they. The
+                // maker runs again after the update.
+                printf("tssm: update: 3ds: the icon and banner are the banner maker's: the update is "
+                       "allowed\n");
+                return ART_SAME;
+            }
+            return result;
         }
 
         // The .3dsx's own SMDH (its name and icon).
@@ -447,10 +470,28 @@ namespace
                 return false;
             }
             uint16_t now = 0;
-            if (!i3DSUpdateInstallCia(path, mTitleId, cia.version, &now, why, whySize))
+            // The banner maker counts the installed version up on every run (the HOME Menu
+            // refreshes a title's icon and name only on a version change), and AM refuses an
+            // older version than the installed one: then the release goes in one above it.
+            const uint16_t installed = i3DSMakerInstalledVersion(mTitleId);
+            if (installed >= cia.version)
+            {
+                printf("tssm: update: 3ds: the installed version (%u) is a made one at or above the "
+                       "download's (%u)\n",
+                       (unsigned)installed, (unsigned)cia.version);
+                if (installed == 0xFFFF ||
+                    !i3DSBannerInstallCiaAs(path, (uint16_t)(installed + 1), why, whySize))
+                {
+                    return false;
+                }
+            }
+            else if (!i3DSUpdateInstallCia(path, mTitleId, cia.version, &now, why, whySize))
             {
                 return false;
             }
+            // Where the banner maker is in use, the new version's .cia stays for it: it makes
+            // the banner again from this file at the next start.
+            i3DSBannerKeepUpdate(path);
             return true;
         }
 

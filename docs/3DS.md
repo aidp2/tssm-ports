@@ -258,6 +258,69 @@ What it does and does not do:
 - The console's date must be about right: the server's certificate is checked for its
   dates, and a clock years off reads as a refused certificate (the message says so).
 
+### HOME Menu banner (the .cia only)
+
+Settings, HOME Menu banner: **Make my banner** gives this console's HOME Menu a 3D Patty Wagon
+banner (the car driving, with the Macho Sound Pack's first clip) and an icon, made from your own
+Xbox or GameCube files. Nothing of the game is in the program or the release; the banner is made
+on the console, for this console only, and is not to be shared. Choices: the name on the HOME
+Menu (TSSM Dehydrated, the whole game name, or your own text through the system keyboard) and
+the icon picture (automatic: the Xbox's life ring, the GameCube disc's save icon `SBGCIcon.tpl`,
+or its banner picture `opening.bnr`); a name too long for one line is broken between words near
+its middle. **Put back the standard look** installs the usual icon, banner and name again. A
+.3dsx has no HOME Menu title, so there the section only says so.
+
+- **What it needs once: the game's own .cia, which the game fetches itself.** The system lets a
+  program read its own icon, banner and RomFS but not its code, so the new title is rebuilt from
+  the release .cia of this version; it is only read. When `3ds/tssm/game.cia` is not on the SD card
+  (any .cia of this title and version in `3ds/tssm`, `cias` or the SD card's top also works; a
+  player who installed by the release's QR code has none), **Make my banner** and **Put back the
+  standard look** download it as the first step of the run, with a progress bar and B to cancel on
+  the maker's own screens: the player never handles a file. The fetch is this version's
+  `TSSM-Dehydrated-<version>-3DS.cia` from the newest release the updater uses (the same HTTPS hosts
+  and checks: its SHA-256 must match its line in the release's `SHA256SUMS`, and it must be this title
+  at this version before it is saved; `iUpdateFetchAsset`, tested in `tssm_updatetest`; the SOC
+  service is closed again before the maker takes its memory). The updater replaces it with each new
+  version's .cia while it is there, and if it is missing at the automatic re-run after an update
+  it is fetched the same way. HOME and sleep are held during the fetch (as for the rest of the
+  run); a connection that still breaks off leaves no partial file and ends in the failure screen.
+  The section shows only "Install file: ready" or "will be downloaded when needed"; when the kept
+  file is there it also has **Delete the install file** (with a (?) note and a one-line confirm)
+  to free the 5 MB: the next run fetches it again. The confirmation says it needs the internet
+  when a download is due. Off the network, or when the newest release no longer has this version's
+  file, the run stops with a short failure screen (connect to the internet and try again;
+  copying the .cia to `3ds/tssm/game.cia` by hand is the second hint).
+- **The run.** The button saves the choices (`3ds/tssm/banner-maker.ini`), leaves a flag file and
+  restarts the game. The start-up sees the flag before the game's memory is taken (the car, its
+  skin and 60 posed frames need about 26 MB), shows the work on both screens, streams the new
+  title straight into the system's installer (AM; no .cia is written to the SD card; the title
+  ID, the saves and the settings stay) and restarts the game. `3ds/tssm/banner-maker.log` has the
+  steps. A failed run leaves the installed title as it was.
+- **How the title is rebuilt.** `3ds/banner/bmCia.cpp`: the ExeFS `icon` and `banner` are
+  swapped (and the icon in the .cia's meta section); the ExeFS header and its hashes, the NCCH
+  header (sizes, the ExeFS hash, the RomFS offset; signed again with makerom's public test key, as
+  makerom signs the release's: the key is built into the open-source makerom, the NCCH header's
+  signature in the release verifies with it, it is used only when the .cia's own access descriptor
+  names its modulus, and no Nintendo or console key is involved), the TMD's content size, hash and content-info hash and the CIA
+  header's size are rewritten; `.code`, `logo` and the RomFS are copied. Three passes over the
+  .cia (check it against its own TMD, hash the new content, stream it). `tssm_ciatest` and
+  `tssm_makertest` (CMake `-DTSSM_BANNERMAKE=ON`, host tools) run this code on a PC:
+  `tools/3ds/banner_cia_test.sh` checks that rebuilding the release with its own art gives the
+  same file, that the ExeFS equals makerom's for the same icon and banner, and ctrtool's hash
+  checks.
+- **Updates keep it.** The updater replaces a title with art of its own only when the icon and
+  banner are the ones the maker recorded in the settings file (their SHA-256). After the update
+  the new game sees the file at its first start and makes the banner again by itself (a few
+  seconds' notice, B skips it; a run tried for a version is not tried again at every start).
+- **Versions only count up.** The system refuses a title older than the one installed, and the
+  HOME Menu takes a new icon and name only when the version changes, so every run installs the
+  title one version above the installed one (what the system and FBI show as its version). The
+  game knows its own version from the build, not from the installed title: when the installed
+  number is at or above a new release's, the updater installs the release one version above it.
+  A release .cia keeps its own number (0.9.8 is 152), so a fresh install shows the real version.
+- **The restart.** When a run is done the console restarts by itself after 3 seconds (A restarts
+  at once). The HOME Menu keeps the old icon and name until that restart.
+
 ### 3D (the slider)
 
 The 3D slider turns stereoscopic 3D on and sets how deep it is; all the way down is 2D.

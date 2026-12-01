@@ -93,6 +93,12 @@ namespace iGui
     void SettingsUpdates();
     void UpdatesNotice();
     void UpdatesStartup();
+#if defined(__3DS__) && defined(TSSM_UPDATE)
+    // The HOME Menu banner section (gui/iGuiBanner.cpp), and each frame's call that opens the
+    // name keyboard outside the drawing.
+    void SettingsBanner();
+    void BannerFrame();
+#endif
 #ifdef __3DS__
     // Each of the game's frames: starts the check at start-up once the
     // start-up loads are done.

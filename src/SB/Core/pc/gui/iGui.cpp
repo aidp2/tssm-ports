@@ -1151,6 +1151,7 @@ namespace
         sPresents++;
 #if defined(__3DS__) && defined(TSSM_UPDATE)
         iGui::UpdatesFrame();
+        iGui::BannerFrame();
 #endif
         if (sOpenAt > 0 && sPresents == sOpenAt)
         {

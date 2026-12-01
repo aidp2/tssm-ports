@@ -5049,6 +5049,13 @@ int i3DSNetStart()
     return up ? 1 : 0;
 }
 
+void i3DSNetStop()
+{
+    LightLock_Lock(&sNetLock);
+    CloseSockets();
+    LightLock_Unlock(&sNetLock);
+}
+
 #ifdef TSSM_UPDATE
 int i3DSUpdateInstalled(uint64_t* titleId)
 {

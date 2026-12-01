@@ -77,6 +77,9 @@ namespace rw
 
 #ifdef __3DS__
 #include "3ds/i3DS.h"
+#ifdef TSSM_UPDATE
+#include "3ds/i3DSBanner.h"
+#endif
 #endif
 
 // PC iSystem: the boot sequence of gc/iSystem.cpp on a host.
@@ -928,6 +931,12 @@ void iSystemInit(U32 options)
     // The launcher, when [gui] launcher asks for it or the game's files are not
     // where the settings say: before anything takes a setting it can change.
     iGuiLauncherRun();
+
+#if defined(__3DS__) && defined(TSSM_UPDATE)
+    // The HOME Menu banner maker's run, when one was asked for: before the game's memory and any
+    // window, and it ends in a restart (3ds/i3DSBanner.h).
+    i3DSBannerStartup();
+#endif
 
     ApplyConfig();
 

@@ -57,6 +57,11 @@ const char* i3DSAddress();
 // connections: nonzero once it is. Starts no log server. Any thread.
 int i3DSNetStart();
 
+// The SOC service closed again and its memory block given back, once nothing uses the sockets:
+// the banner maker's own run, which fetches one file before it takes its memory. Call it with no
+// request under way (the updater's worker joined).
+void i3DSNetStop();
+
 // A non-blocking connect() is asked again with a second connect() on the
 // same socket once poll counts it writable; SO_ERROR cannot tell on the
 // console: libctru hands the SOC service's own number back unmapped, and it

@@ -1706,6 +1706,8 @@ const char* iUpdateStateName(iUpdateState s)
         return "installing";
     case IUPDATE_DONE_RESTART:
         return "done";
+    case IUPDATE_FETCHED:
+        return "fetched";
     default:
         return "error";
     }
@@ -1722,6 +1724,10 @@ namespace
     std::atomic<bool> sBusy{ false };
     std::atomic<bool> sCancel{ false };
     std::atomic<uint64_t> sDone{ 0 };
+    // A fetch of one named file (iUpdateFetchAsset) keeps its own status; while one runs (or ran
+    // last), Set writes there and not to the update status.
+    bool sFetchMode;
+    iUpdateFetchStatus sFetch;
 
     // What the check found, for the download.
     iUpdateAsset sAsset;
@@ -1753,8 +1759,16 @@ namespace
         }
         {
             std::lock_guard<std::mutex> lock(sLock);
-            sStatus.state = state;
-            snprintf(sStatus.message, sizeof(sStatus.message), "%s", text);
+            if (sFetchMode)
+            {
+                sFetch.state = state;
+                snprintf(sFetch.message, sizeof(sFetch.message), "%s", text);
+            }
+            else
+            {
+                sStatus.state = state;
+                snprintf(sStatus.message, sizeof(sStatus.message), "%s", text);
+            }
         }
         Log("%s%s%s", iUpdateStateName(state), text[0] != '\0' ? ": " : "", text);
     }
@@ -2028,6 +2042,10 @@ namespace
         }
         else if (fr == FETCH_NET)
         {
+            {
+                std::lock_guard<std::mutex> lock(sLock);
+                sFetch.net = net; // the fetch's caller words the offline case itself
+            }
             Set(IUPDATE_ERROR, "%s", NetMessage(net));
         }
         else if (status == 404 && notFoundIsNoInfo)
@@ -2049,7 +2067,8 @@ namespace
 
     // --- the jobs ---------------------------------------------------------------------------
 
-    void CheckJob()
+    // The latest release, parsed. NULL, with the state set, when it cannot be had.
+    iUpdateRelease* LoadLatest()
     {
         sDone = 0;
         char url[256];
@@ -2065,12 +2084,12 @@ namespace
         {
             Set(IUPDATE_ERROR, "The update information could not be read.");
             Log("the release's JSON is larger than %d bytes", IUPDATE_JSON_MAX);
-            return;
+            return NULL;
         }
         if (fr != FETCH_OK || status != 200)
         {
             FailFetch(fr, net, status, IUPDATE_IDLE, "Cancelled.", true);
-            return;
+            return NULL;
         }
 
         iUpdateRelease* release = new iUpdateRelease;
@@ -2081,7 +2100,7 @@ namespace
             delete release;
             Set(IUPDATE_ERROR, "The update information could not be read.");
             Log("the release's JSON: %s", why);
-            return;
+            return NULL;
         }
         Log("latest release %s: %d files%s%s", release->tag, release->assetCount,
             release->draft ? ", draft" : "", release->prerelease ? ", pre-release" : "");
@@ -2089,6 +2108,16 @@ namespace
         {
             delete release;
             Set(IUPDATE_ERROR, "No update information found.");
+            return NULL;
+        }
+        return release;
+    }
+
+    void CheckJob()
+    {
+        iUpdateRelease* release = LoadLatest();
+        if (release == NULL)
+        {
             return;
         }
 
@@ -2206,28 +2235,14 @@ namespace
         return ok;
     }
 
-    void DownloadJob()
+    // The file of `asset`, saved at `path` and checked: its line in the SHA256SUMS at `sumsUrl` (and
+    // GitHub's own digest of it, when there is one) must match the SHA-256 of what was saved. True
+    // when it is there and matches; otherwise the state is set, the file is gone and nothing else
+    // was touched. `what` names it in the first message; a cancel goes to `cancelTo`.
+    bool DownloadChecked(const iUpdateAsset& asset, const char* sumsUrl, const char* path,
+                         const char* what, iUpdateState cancelTo)
     {
-        iUpdateAsset asset;
-        iUpdateVersion version;
-        {
-            std::lock_guard<std::mutex> lock(sLock);
-            asset = sAsset;
-            version = sAssetVersion;
-        }
-        char latest[32];
-        iUpdateFormatVersion(version, latest, sizeof(latest));
         const char* cancelled = "Download cancelled. Nothing was changed.";
-
-        char path[1024];
-        char why[512];
-        why[0] = '\0';
-        if (!sPlatform->DownloadPath(path, sizeof(path), why, sizeof(why)))
-        {
-            Set(IUPDATE_ERROR, "%s", why);
-            return;
-        }
-
         // Room for the whole file before anything is written.
         {
             char dir[1024];
@@ -2246,7 +2261,7 @@ namespace
                 Set(IUPDATE_ERROR, "Not enough free space for the download (it needs %s). "
                                    "Nothing was changed.",
                     need);
-                return;
+                return false;
             }
         }
 
@@ -2254,14 +2269,14 @@ namespace
         MemorySink sums(IUPDATE_SUMS_MAX);
         int status = 0;
         iUpdateNet net = IUPDATE_NET_OK;
-        FetchResult fr = Fetch(sSumsUrl, "application/octet-stream", &sums, &status, &net);
+        FetchResult fr = Fetch(sumsUrl, "application/octet-stream", &sums, &status, &net);
         // Too big is "no usable line", whether the transfer was stopped for it
         // or not (as for the release's JSON above).
         const bool sumsTooBig = sums.mTooBig && net != IUPDATE_NET_CANCELLED;
         if (!sumsTooBig && (fr != FETCH_OK || status != 200))
         {
-            FailFetch(fr, net, status, IUPDATE_AVAILABLE, cancelled, false);
-            return;
+            FailFetch(fr, net, status, cancelTo, cancelled, false);
+            return false;
         }
         uint8_t expected[32];
         const iUpdateSumResult sr = sumsTooBig ? IUPDATE_SUM_MISSING :
@@ -2276,7 +2291,7 @@ namespace
             Set(IUPDATE_ERROR, "The release's checksum file has no usable line for %s, so "
                                "nothing was downloaded. Nothing was changed.",
                 asset.name);
-            return;
+            return false;
         }
         char hex[65];
         iUpdateHex(expected, 32, hex, sizeof(hex));
@@ -2285,11 +2300,11 @@ namespace
         {
             Set(IUPDATE_ERROR, "The release's checksums disagree, so nothing was downloaded. "
                                "Nothing was changed.");
-            return;
+            return false;
         }
 
         sDone = 0;
-        Set(IUPDATE_DOWNLOADING, "Downloading version %s...", latest);
+        Set(IUPDATE_DOWNLOADING, "Downloading %s...", what);
         {
             FileSink file(path, asset.size);
             fr = Fetch(asset.url, "application/octet-stream", &file, &status, &net);
@@ -2317,9 +2332,9 @@ namespace
                 }
                 else
                 {
-                    FailFetch(fr, net, status, IUPDATE_AVAILABLE, cancelled, false);
+                    FailFetch(fr, net, status, cancelTo, cancelled, false);
                 }
-                return;
+                return false;
             }
             Log("downloaded %llu bytes to %s", (unsigned long long)file.mWritten, path);
         }
@@ -2334,14 +2349,14 @@ namespace
             iHostRemoveFile(path);
             if (wasCancelled)
             {
-                Set(IUPDATE_AVAILABLE, "%s", cancelled);
+                Set(cancelTo, "%s", cancelled);
             }
             else
             {
                 Set(IUPDATE_ERROR, "Could not read the download back to check it, so it was "
                                    "deleted. Nothing was changed.");
             }
-            return;
+            return false;
         }
         iUpdateHex(actual, 32, hex, sizeof(hex));
         Log("the download is %s", hex);
@@ -2350,12 +2365,41 @@ namespace
             iHostRemoveFile(path);
             Set(IUPDATE_ERROR, "The downloaded file did not match its checksum and was deleted. "
                                "Nothing was changed.");
-            return;
+            return false;
         }
         if (sCancel.load())
         {
             iHostRemoveFile(path);
-            Set(IUPDATE_AVAILABLE, "%s", cancelled);
+            Set(cancelTo, "%s", cancelled);
+            return false;
+        }
+        return true;
+    }
+
+    void DownloadJob()
+    {
+        iUpdateAsset asset;
+        iUpdateVersion version;
+        {
+            std::lock_guard<std::mutex> lock(sLock);
+            asset = sAsset;
+            version = sAssetVersion;
+        }
+        char latest[32];
+        iUpdateFormatVersion(version, latest, sizeof(latest));
+        char path[1024];
+        char why[512];
+        why[0] = '\0';
+        if (!sPlatform->DownloadPath(path, sizeof(path), why, sizeof(why)))
+        {
+            Set(IUPDATE_ERROR, "%s", why);
+            return;
+        }
+
+        char what[64];
+        snprintf(what, sizeof(what), "version %s", latest);
+        if (!DownloadChecked(asset, sSumsUrl, path, what, IUPDATE_AVAILABLE))
+        {
             return;
         }
 
@@ -2379,6 +2423,85 @@ namespace
             sStatus.canRestart = restart;
         }
         Set(IUPDATE_DONE_RESTART, "Version %s is installed. Restart the game to use it.", latest);
+    }
+
+    // A named file of the latest release, saved at sFetchDest (iUpdateFetchAsset).
+    char sFetchName[IUPDATE_NAME_MAX];
+    char sFetchDest[1024];
+
+    void FetchJob()
+    {
+        char name[IUPDATE_NAME_MAX];
+        char dest[1024];
+        {
+            std::lock_guard<std::mutex> lock(sLock);
+            snprintf(name, sizeof(name), "%s", sFetchName);
+            snprintf(dest, sizeof(dest), "%s", sFetchDest);
+        }
+        iUpdateRelease* release = LoadLatest();
+        if (release == NULL)
+        {
+            return;
+        }
+        const int index = iUpdateFindAssetNamed(*release, name);
+        if (index < 0)
+        {
+            Log("no %s in %s", name, release->tag);
+            delete release;
+            Set(IUPDATE_ERROR, "The newest release on GitHub has no file named %s.", name);
+            return;
+        }
+        const iUpdateAsset asset = release->assets[index];
+        char prefix[256];
+        snprintf(prefix, sizeof(prefix), "https://github.com/%s/releases/download/", sRepo);
+        const int sums = iUpdateFindAssetNamed(*release, kUpdateSumsName);
+        const bool assetUrlOk = strncmp(asset.url, prefix, strlen(prefix)) == 0;
+        const bool sumsUrlOk =
+            sums >= 0 && strncmp(release->assets[sums].url, prefix, strlen(prefix)) == 0;
+        char sumsUrl[IUPDATE_URL_MAX];
+        sumsUrl[0] = '\0';
+        if (sumsUrlOk)
+        {
+            snprintf(sumsUrl, sizeof(sumsUrl), "%s", release->assets[sums].url);
+        }
+        delete release;
+        if (!assetUrlOk)
+        {
+            Set(IUPDATE_ERROR, "The update information could not be read.");
+            Log("%s is not under %s", asset.name, prefix);
+            return;
+        }
+        if (asset.size == 0 || asset.size > kUpdateMaxBytes)
+        {
+            Set(IUPDATE_ERROR, "The file on GitHub is larger than this updater takes. Nothing was "
+                               "changed.");
+            return;
+        }
+        if (!sumsUrlOk)
+        {
+            Set(IUPDATE_ERROR, "The release has no checksum file, so its file cannot be used "
+                               "safely. Nothing was changed.");
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(sLock);
+            sFetch.total = asset.size;
+        }
+        char temp[1100];
+        snprintf(temp, sizeof(temp), "%s.download", dest);
+        if (!DownloadChecked(asset, sumsUrl, temp, "the file", IUPDATE_IDLE))
+        {
+            return;
+        }
+        char why[256];
+        why[0] = '\0';
+        if (!iUpdateReplaceFile(temp, dest, why, sizeof(why)))
+        {
+            iHostRemoveFile(temp);
+            Set(IUPDATE_ERROR, "%s", why);
+            return;
+        }
+        Set(IUPDATE_FETCHED, "Saved %s.", dest);
     }
 
     void Start(void (*job)())
@@ -2431,6 +2554,8 @@ bool iUpdateInit(iUpdatePlatform* platform, const iUpdateSettings& settings)
     snprintf(sRepo, sizeof(sRepo), "%s", repo);
     sCurrent = current;
     memset(&sStatus, 0, sizeof(sStatus));
+    memset(&sFetch, 0, sizeof(sFetch));
+    sFetchMode = false;
     sStatus.state = IUPDATE_IDLE;
     iUpdateFormatVersion(current, sStatus.currentVersion, sizeof(sStatus.currentVersion));
     sPlatform = platform;
@@ -2461,6 +2586,10 @@ void iUpdateCheck()
     {
         return;
     }
+    {
+        std::lock_guard<std::mutex> lock(sLock);
+        sFetchMode = false;
+    }
     Set(IUPDATE_CHECKING, "Checking for updates...");
     Start(CheckJob);
 }
@@ -2482,8 +2611,43 @@ void iUpdateDownload()
         return;
     }
     sDone = 0;
+    {
+        std::lock_guard<std::mutex> lock(sLock);
+        sFetchMode = false;
+    }
     Set(IUPDATE_DOWNLOADING, "Starting the download...");
     Start(DownloadJob);
+}
+
+bool iUpdateCanFetch()
+{
+    return sPlatform != NULL && !sBusy.load();
+}
+
+void iUpdateFetchAsset(const char* assetName, const char* destPath)
+{
+    if (!iUpdateCanFetch() || assetName == NULL || destPath == NULL ||
+        strlen(assetName) >= sizeof(sFetchName) || strlen(destPath) + 16 >= sizeof(sFetchDest))
+    {
+        return;
+    }
+    sDone = 0;
+    {
+        std::lock_guard<std::mutex> lock(sLock);
+        sFetchMode = true;
+        memset(&sFetch, 0, sizeof(sFetch));
+        snprintf(sFetchName, sizeof(sFetchName), "%s", assetName);
+        snprintf(sFetchDest, sizeof(sFetchDest), "%s", destPath);
+    }
+    Set(IUPDATE_CHECKING, "Asking GitHub for the file...");
+    Start(FetchJob);
+}
+
+void iUpdateGetFetchStatus(iUpdateFetchStatus* out)
+{
+    std::lock_guard<std::mutex> lock(sLock);
+    *out = sFetch;
+    out->done = sDone.load();
 }
 
 bool iUpdateCanCancel()
@@ -2492,7 +2656,11 @@ bool iUpdateCanCancel()
     {
         return false;
     }
-    const iUpdateState s = State();
+    iUpdateState s;
+    {
+        std::lock_guard<std::mutex> lock(sLock);
+        s = sFetchMode ? sFetch.state : sStatus.state;
+    }
     return s == IUPDATE_CHECKING || s == IUPDATE_DOWNLOADING || s == IUPDATE_VERIFYING;
 }
 

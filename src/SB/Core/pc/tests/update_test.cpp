@@ -1395,6 +1395,135 @@ static void CheckFlows()
     }
 }
 
+// --- 10. one named file of the release (the 3DS banner maker's game.cia) ---------------------------
+
+static iUpdateFetchStatus FetchRun(const char* name, const std::string& dest)
+{
+    iUpdateFetchAsset(name, dest.c_str());
+    iUpdateWait();
+    iUpdateFetchStatus st;
+    iUpdateGetFetchStatus(&st);
+    return st;
+}
+
+static void CheckFetch()
+{
+    const std::string name = "TSSM-Dehydrated-0.9.8-3DS.cia";
+    const std::string dest = sScratch + "/game.cia";
+    const std::string tag = "dehydrated-0.9.5";
+
+    // A good file: saved, checked, and the update status left alone.
+    {
+        FakePlatform* p = Fresh("0.9.8");
+        const std::string body = Body(400000);
+        const std::string sums = SumsFor(name, body);
+        std::vector<FakeAsset> assets = {
+            { "SHA256SUMS", sums.size(), "https://github.com" + Download(tag.c_str(), "SHA256SUMS"), Sha(sums) },
+            { name, body.size(), "https://github.com" + Download(tag.c_str(), name), Sha(body) },
+        };
+        p->routes.push_back({ kApi, kLatest, Ok(MakeRelease(tag.c_str(), assets), true) });
+        p->routes.push_back({ "github.com", Download(tag.c_str(), "SHA256SUMS"),
+                              Redirect("https://release-assets.githubusercontent.com/s?sig=1") });
+        p->routes.push_back({ kAssets, "/s?sig=1", Ok(sums) });
+        p->routes.push_back({ "github.com", Download(tag.c_str(), name),
+                              Redirect("https://release-assets.githubusercontent.com/n?sig=2") });
+        p->routes.push_back({ kAssets, "/n?sig=2", Ok(body) });
+        p->piece = 5000;
+        iHostRemoveFile(dest.c_str());
+        CHECK(iUpdateCanFetch(), "can fetch when idle");
+        iUpdateFetchStatus st = FetchRun(name.c_str(), dest);
+        std::string now;
+        CHECK(st.state == IUPDATE_FETCHED && st.total == body.size() && Has(st.message, "Saved"),
+              "fetch: %s: %s", iUpdateStateName(st.state), st.message);
+        CHECK(ReadFile(dest, &now) && now == body && !iHostPathExists((dest + ".download").c_str()),
+              "the file is there whole, no temporary file");
+        CHECK(p->installs == 0 && Untouched(), "nothing installed");
+        iUpdateStatus us;
+        iUpdateGetStatus(&us);
+        CHECK(us.state == IUPDATE_IDLE && us.message[0] == '\0', "the update status is untouched: %s", us.message);
+        CHECK(p->requests.size() == 5 && p->requests[0] == std::string(kApi) + kLatest,
+              "five requests, the API first: %zu", p->requests.size());
+
+        // The kept file deleted (the banner section's button): the next fetch makes it again, whole.
+        CHECK(iHostRemoveFile(dest.c_str()) && !iHostPathExists(dest.c_str()), "the file is deleted");
+        st = FetchRun(name.c_str(), dest);
+        CHECK(st.state == IUPDATE_FETCHED && ReadFile(dest, &now) && now == body &&
+                  !iHostPathExists((dest + ".download").c_str()),
+              "fetched again after the delete: %s: %s", iUpdateStateName(st.state), st.message);
+
+        // The same again over the saved file, now with a body that does not match its line: the saved
+        // file stays, nothing is left over.
+        Fresh("0.9.8");
+        FakePlatform* q = sFake;
+        const std::string bad = Body(400000) + "x";
+        std::vector<FakeAsset> assets2 = {
+            { "SHA256SUMS", sums.size(), "https://github.com" + Download(tag.c_str(), "SHA256SUMS"), Sha(sums) },
+            { name, bad.size(), "https://github.com" + Download(tag.c_str(), name), "" },
+        };
+        q->routes.push_back({ kApi, kLatest, Ok(MakeRelease(tag.c_str(), assets2), true) });
+        q->routes.push_back({ "github.com", Download(tag.c_str(), "SHA256SUMS"),
+                              Redirect("https://release-assets.githubusercontent.com/s?sig=1") });
+        q->routes.push_back({ kAssets, "/s?sig=1", Ok(sums) });
+        q->routes.push_back({ "github.com", Download(tag.c_str(), name),
+                              Redirect("https://release-assets.githubusercontent.com/n?sig=2") });
+        q->routes.push_back({ kAssets, "/n?sig=2", Ok(bad) });
+        st = FetchRun(name.c_str(), dest);
+        CHECK(st.state == IUPDATE_ERROR && Has(st.message, "did not match its checksum"),
+              "a body that is not the release's: %s: %s", iUpdateStateName(st.state), st.message);
+        CHECK(ReadFile(dest, &now) && now == body && !iHostPathExists((dest + ".download").c_str()),
+              "the earlier file is kept, no temporary file");
+
+        // Cancelled partway: nothing replaced, idle.
+        q->routes.clear();
+        q->routes.push_back({ kApi, kLatest, Ok(MakeRelease(tag.c_str(), assets), true) });
+        q->routes.push_back({ "github.com", Download(tag.c_str(), "SHA256SUMS"),
+                              Redirect("https://release-assets.githubusercontent.com/s?sig=1") });
+        q->routes.push_back({ kAssets, "/s?sig=1", Ok(sums) });
+        q->routes.push_back({ "github.com", Download(tag.c_str(), name),
+                              Redirect("https://release-assets.githubusercontent.com/n?sig=2") });
+        q->routes.push_back({ kAssets, "/n?sig=2", Ok(body) });
+        q->piece = 4096;
+        q->cancelAt = 100000;
+        st = FetchRun(name.c_str(), dest);
+        q->cancelAt = 0;
+        CHECK(st.state == IUPDATE_IDLE && Has(st.message, "cancelled"), "cancel: %s: %s",
+              iUpdateStateName(st.state), st.message);
+        CHECK(ReadFile(dest, &now) && now == body && !iHostPathExists((dest + ".download").c_str()),
+              "cancel leaves the earlier file and no temporary one");
+
+        // This version is not on the newest release.
+        q->routes.clear();
+        q->routes.push_back({ kApi, kLatest, Ok(MakeRelease(tag.c_str(), assets), true) });
+        st = FetchRun("TSSM-Dehydrated-0.9.7-3DS.cia", dest);
+        CHECK(st.state == IUPDATE_ERROR && Has(st.message, "has no file named TSSM-Dehydrated-0.9.7-3DS.cia"),
+              "no such file: %s", st.message);
+
+        // Off the network.
+        q->routes.clear();
+        q->fail = IUPDATE_NET_OFFLINE;
+        st = FetchRun(name.c_str(), dest);
+        q->fail = IUPDATE_NET_OK;
+        CHECK(st.state == IUPDATE_ERROR && Has(st.message, "Not connected to the internet"), "offline: %s",
+              st.message);
+        CHECK(st.net == IUPDATE_NET_OFFLINE, "the failure says why: %d", (int)st.net);
+        CHECK(!iHostPathExists((dest + ".download").c_str()), "no temporary file");
+
+        // No checksum file in the release: nothing is fetched.
+        q->routes.clear();
+        std::vector<FakeAsset> noSums = { { name, body.size(), "https://github.com" + Download(tag.c_str(), name), Sha(body) } };
+        q->routes.push_back({ kApi, kLatest, Ok(MakeRelease(tag.c_str(), noSums), true) });
+        st = FetchRun(name.c_str(), dest);
+        CHECK(st.state == IUPDATE_ERROR && Has(st.message, "no checksum file") && q->requests.back() == std::string(kApi) + kLatest,
+              "no SHA256SUMS: %s", st.message);
+
+        // A path that does not fit is refused outright.
+        iUpdateFetchAsset(name.c_str(), std::string(2000, 'a').c_str());
+        iUpdateWait();
+        iUpdateGetFetchStatus(&st);
+        CHECK(st.state == IUPDATE_ERROR, "state kept after a refused call");
+    }
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -1427,6 +1556,7 @@ int main(int argc, char** argv)
     TestUrls();
     TestHttp();
     CheckFlows();
+    CheckFetch();
     iUpdateShutdown();
     delete sFake;
 
