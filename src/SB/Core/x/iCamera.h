@@ -56,4 +56,10 @@ void iCameraSetFog(bool enable);
 void iCameraGetNearFarClip(F32& nearPlane, F32& farPlane);
 void iCameraClear(RwCamera* camera, xColor_tag color);
 
+#ifdef PLATFORM_PC
+// Whether a sphere is past the far plane the game set for the main camera, while the draw
+// distance (iDrawDist.h) has that plane farther out. FALSE when it has not.
+S32 iCameraPastGameFarClip(const xSphere* sphere);
+#endif
+
 #endif

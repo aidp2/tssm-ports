@@ -1,4 +1,5 @@
 #include "iCamera.h"
+#include "iDrawDist.h"
 #include "iMemMgr.h"
 #include "iSystem.h"
 #include "iScreen.h"
@@ -10,6 +11,25 @@ static RwCamera* sMainGameCamera;
 
 F32 sCameraNearClip = 0.1f;
 F32 sCameraFarClip = 400.0f;
+
+// The far plane the game set for the main camera while the draw distance has it farther out,
+// else 0.
+static F32 sGameFarClip = 0.0f;
+
+S32 iCameraPastGameFarClip(const xSphere* sphere)
+{
+    if (sGameFarClip == 0.0f || sMainGameCamera == NULL)
+    {
+        return FALSE;
+    }
+
+    // The far plane is the camera's at axis, as librw builds it (to within rounding).
+    const RwMatrix* ltm = RwFrameGetLTM(RwCameraGetFrame(sMainGameCamera));
+    const F32 depth = ltm->at.x * (sphere->center.x - ltm->pos.x) +
+                      ltm->at.y * (sphere->center.y - ltm->pos.y) +
+                      ltm->at.z * (sphere->center.z - ltm->pos.z);
+    return depth - sGameFarClip > sphere->r;
+}
 
 // RenderWare world plugin data attached to every camera (baworobj.c, rpWorldCameraExt).
 struct RpWorldCameraExt
@@ -384,16 +404,33 @@ void iCameraSetFogRenderStates()
     {
         RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
 
-        RwCameraSetFarClipPlane(pCamera, sCameraFarClip);
+        // PC: video.draw_distance moves the main camera's far plane out with the distances it
+        // scales (iDrawDist.h). With fog the plane is where the fog ends, and stays there.
+        F32 farClip = sCameraFarClip;
+        if (pCamera == sMainGameCamera)
+        {
+            farClip = iDrawDistFarClip(sCameraFarClip);
+            sGameFarClip = farClip != sCameraFarClip ? sCameraFarClip : 0.0f;
+        }
+        RwCameraSetFarClipPlane(pCamera, farClip);
     }
     else if (pFogParams->start >= pFogParams->stop)
     {
         RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
 
         RwCameraSetFarClipPlane(pCamera, pFogParams->stop);
+        if (pCamera == sMainGameCamera)
+        {
+            sGameFarClip = 0.0f;
+        }
     }
     else
     {
+        if (pCamera == sMainGameCamera)
+        {
+            sGameFarClip = 0.0f;
+        }
+
         bite_me = (pFogParams->fogcolor.alpha << 24) | (pFogParams->fogcolor.red << 16) |
                   (pFogParams->fogcolor.green << 8) | pFogParams->fogcolor.blue;
 
