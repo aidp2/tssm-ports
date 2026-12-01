@@ -283,8 +283,8 @@ the folder over, Change game files).
 The ImGui launcher (`gui.launcher`) does not open on Android unless
 `gui.launcher = always`: the import screen has already found the files, and
 SDL has no folder picker there. When it
-is asked for it has the overlay's own tabs (Settings, Controls, Saves, Mods,
-Cheats, About), as on the PC.
+is asked for it has the overlay's own tabs (Settings, Enhancements, Controls,
+Saves, Mods, Cheats, Game files, About), as on the PC.
 
 ## Playing
 
@@ -348,8 +348,9 @@ Cheats, About), as on the PC.
   own pictures back.
 - **Settings overlay** (docs/GUI.md): three fingers down within a quarter of
   a second open or close it, wherever they land (on the controls too);
-  Back+Start on a controller. Its tabs are
-  Settings, Controls, Saves, Mods, Cheats and About, and it is used by tapping.
+  Back+Start on a controller. Its tabs are Settings, Enhancements,
+  Controls, Saves, Mods, Cheats, Game files and About, and it is used by
+  tapping.
   SDL's Java half sends touch, key and mouse events from Android's UI
   thread; the overlay queues them and handles them on the game's thread at
   the next frame (`gui/iGui.cpp`). While it is closed it queues only the

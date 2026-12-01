@@ -167,8 +167,8 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     give the Xbox version (GameCube files, Direct3D 9's fixed path, and for the water and the
     guitar's swirl also their own reasons, such as Vulkan: `docs/RENDERING.md`, "Water";
     `docs/EXTRAS.md`, "guitar_distortion"), and what `config.ini` has
-    when its value is unrecognized (the default is used). The Android and Switch
-    versions do not have these rows yet; they come with a later update. The 3DS shows none of
+    when its value is unrecognized (the default is used). The Switch version does
+    not have these rows yet; they come with a later update. The 3DS shows none of
     them either (its defaults are the GameCube versions until each is timed on the console).
   - **Gameplay changes**, at the end of the tab: settings that change how the game plays, each off
     by default (off, the game plays as the original):
