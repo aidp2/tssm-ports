@@ -21,8 +21,8 @@ Android layer (the BfBB PC port, CC0), adapted to TSSM.
   Xbox, PlayStation 2 and PlayStation 3 saves, the steady frame time) was
   checked in the PC build of this branch, which shares the code, and the
   release was then played on one phone. The phone had no 0.9.4 release: 0.9.5
-  was its first update from 0.9.2. What 0.9.7 adds ("New in 0.9.7 on the
-  phone") has run in the Android 15 emulator only.
+  was its first update from 0.9.2. What 0.9.7 and 0.9.8 add ("New in 0.9.7 on
+  the phone", "New in 0.9.8 on the phone") has run in the Android 15 emulator only.
 - **arm64-v8a is the one for 64-bit phones** (Pixel 7 and later, and most
   phones sold since, run only 64-bit apps). It loads the game as the Windows
   x64 build does: the asset data that keeps pointers in 4-byte slots is
@@ -432,6 +432,22 @@ the same OpenGL pass as the PC's, compared with it in the Android 15 emulator
 (2026-11-30; arm64 APK, the emulator's OpenGL ES on a PC graphics card). It has
 not been looked at or timed on a phone. GameCube and PlayStation 2 files have
 no swirl map, so none is drawn with them.
+
+### New in 0.9.8 on the phone
+
+The PC's 0.9.8 settings, all off by default, in the same settings window (three
+fingers on the screen); each row is a checkbox or a slider, large enough for a finger:
+
+- **Enhancements tab, Display**: *Race timer*, in 60ths of a second.
+- **Enhancements tab, Camera**: *Keep my camera* for the Frogfish, the two Dennis
+  fights and King Neptune (no boss camera).
+- **Enhancements tab, Gameplay changes**: Manliness Points to the max (no sound
+  for every point), full health on sliding and driving levels, Patrick's spin in
+  midair, and the springboard bounce slider (off, then 5% to 50% higher).
+- **Controls tab**: *Turn off D-pad movement* (`input.dpad_move_off`). The
+  D-pad of a controller no longer moves you in play; the stick does, and the
+  menus keep the D-pad. The touch controls have no D-pad, so the row matters
+  with a controller only.
 
 ### New in 0.9.7 on the phone
 
