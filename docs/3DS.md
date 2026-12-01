@@ -134,12 +134,12 @@ takes no input from the buttons.
   chooses, **A** goes back (and closes a box), **L** and **R** change the tab. In the file
   browser **X** goes up a folder and L and R move a page.
 - **Touch:** tap anything; drag a scroll bar (a stylus helps: the text is small).
-- **Tabs:** Settings, Controls, Saves, Mods, Cheats, About. **Resume** closes the menu; **Quit
+- **Tabs:** Settings, Enhancements, Controls, Saves, Mods, Cheats, About. **Resume** closes the menu; **Quit
   game** asks, then returns to the HOME Menu (the .cia) or the Homebrew Launcher (the
   .3dsx), the same way HOME's Close does (progress since the last save is lost).
 - **Settings:** the frame rate (30, or 60 for light scenes), field of view, the glow and
-  the screen warp, 3D (Auto, Always or Off) and 3D depth (*3D*, below), the four volumes,
-  the logo movies, the save screens' text, the save folder and the menu's text size. What
+  the screen warp, the four volumes, the save screens' text, the save folder, the menu's
+  text size, *Updates* and the *HOME Menu banner* (below). What
   does nothing on the 3DS (the renderer, window and render size, anti-aliasing, vertical
   sync, rumble, touch controls, the keyboard and mouse settings, the Xbox extras) is left
   out.
@@ -158,9 +158,23 @@ takes no input from the buttons.
   The 3DS's renderer has no Xbox glow, light beams or Xbox water, so those stay `gamecube`
   whatever `config.ini` says. The Sonic Wave Guitar's swirl (0.9.5 on the other ports) is
   not on the 3DS either.
+- **Enhancements:** the start-up screens and the logo movies, the HUD, the race timer, the
+  boss cameras, 3D (Auto, Always or Off) and 3D depth (*3D*, below; on this tab since
+  0.9.8) and the gameplay changes. `docs/GUI.md` describes each row.
+- **Race timer** (since 0.9.8): Enhancements, HUD, *Race timer: In 60ths* shows the timer
+  of the races and timed challenges as minutes:seconds:60ths (`[video] race_timer_60ths`,
+  off by default).
+- **Boss cameras** (since 0.9.8): Enhancements, Camera, *Own camera* for the Frogfish,
+  Dennis (first and second) and King Neptune keeps your own camera in that fight
+  (`[camera]`, each off by default).
+- **Gameplay changes** (since 0.9.8, each off by default): *Manliness Points: To the max*,
+  *Slide/drive health: Full health*, *Patrick air spin: On* and *Springboards* (5% to 50%
+  higher while jump is held).
+- **No D-pad moving** (since 0.9.8): Controls, Settings: the D-pad no longer moves you
+  (`[input] dpad_move_off`, off by default); the Circle Pad still does.
 - **HUD when paused** (since 0.9.7): *Stay at the edges* keeps the HUD at the screen's
   edges while the game is paused (`[video] ui_edges_paused`, off by default).
-- **HUD position** (since 0.9.6): Settings, *HUD position*, *Screen edges* puts the HUD at
+- **HUD position** (since 0.9.6): Enhancements, *HUD position*, *Screen edges* puts the HUD at
   the top screen's real edges (the health top left, the manliness meter top right, the
   chests bottom left, the tokens and the nitro bottom right); *4:3 area* is the original
   place. It switches at once (`[video] ui` in `config.ini`).
@@ -529,8 +543,8 @@ At run time only where closing goes differs: libctru's exit returns an installed
 the HOME Menu and a .3dsx to the Homebrew Launcher. The log's start says which it is, and
 the settings menu's Quit names that menu.
 
-The title version follows `TSSM_3DS_VERSION`: 0.9.7 is the TMD's and the ticket's 0.9.7
-(`0 << 10 | 9 << 4 | 7`, 151; 0.9.6 was 150), which the system compares when one build is
+The title version follows `TSSM_3DS_VERSION`: 0.9.8 is the TMD's and the ticket's 0.9.8
+(`0 << 10 | 9 << 4 | 8`, 152; 0.9.7 was 151), which the system compares when one build is
 installed over another. makerom v0.19.0 loses the minor number, so CMake gives makerom the
 major and the micro and `tools/3ds/cia_version.py` then writes the whole version into the
 TMD and the ticket (no hash covers the field). Without Python the version stays `major.0.micro` (a
@@ -542,7 +556,7 @@ The prebuilt `tssm.3dsx` and `tssm.cia` on this repository's Releases page, *TSS
 Dehydrated*, are this build with six settings: the name "TSSM Dehydrated"
 (`TSSM_3DS_TITLE`: the SMDH's short and long title in the Homebrew Launcher and the HOME
 Menu, the About tab's heading and the game-files screen), the release's version
-(`TSSM_3DS_VERSION`, 0.9.7 for TSSM Dehydrated 0.9.7), author "aidp2", the updater
+(`TSSM_3DS_VERSION`, 0.9.8 for TSSM Dehydrated 0.9.8), author "aidp2", the updater
 (`TSSM_UPDATE`), the port's own icon for both files (`dist/3ds/cia_icon.png`) and the
 banner picture
 `dist/3ds/cia_banner_dehydrated.png` with the port's chime (`TSSM_3DS_BANNER` takes a
@@ -567,7 +581,7 @@ bannertool on the `PATH` and FFmpeg n9.0.2's source extracted into the work fold
     sh tools/3ds/build_ffmpeg.sh $R/FFmpeg-n9.0.2 $R/ffmpeg $R/prefix
     CFLAGS="$MAP" CXXFLAGS="$MAP" sh tools/3ds/build_port.sh $R/build $R/prefix \
       -DTSSM_PYTHON=/c/Python314/python.exe \
-      "-DTSSM_3DS_TITLE=TSSM Dehydrated" -DTSSM_3DS_VERSION=0.9.7 -DTSSM_3DS_AUTHOR=aidp2 \
+      "-DTSSM_3DS_TITLE=TSSM Dehydrated" -DTSSM_3DS_VERSION=0.9.8 -DTSSM_3DS_AUTHOR=aidp2 \
       -DTSSM_3DS_ICON=$S/dist/3ds/cia_icon.png \
       -DTSSM_3DS_BANNER=$S/dist/3ds/cia_banner_dehydrated.png \
       -DTSSM_UPDATE=ON
@@ -1027,6 +1041,13 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
 
 ## Known gaps
 
+- **0.9.8** brings the 0.9.8 settings of the other ports (the race timer in 60ths, D-pad
+  movement off, the boss cameras, Manliness Points to the max, full sliding and driving
+  health, Patrick's midair spin, the springboard bounce), the HOME Menu banner maker, the
+  3D rows on the Enhancements tab, and the hashes of the standard icon (the sponge and
+  sea star), so a release build updates itself again. A test copy of the banner maker was
+  played on a New 3DS (making a banner, the restart, a long name, putting the standard
+  look back). 0.9.7 cannot update itself to it: install 0.9.8 by hand once.
 - **0.9.7** adds the GameCube files (with Mindy's shell drawn right and the converted
   level packages dropped when a level is left), the start-up update check's fix, the
   *Startup* options (skip the copyright screen and logo movies), *HUD when paused*, the

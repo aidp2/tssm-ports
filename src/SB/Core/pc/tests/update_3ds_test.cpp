@@ -249,6 +249,7 @@ namespace
         Check(i3DSCiaVersionIs(149, "0.9.5"), "149 is 0.9.5");
         Check(i3DSCiaVersionIs(150, "0.9.6"), "150 is 0.9.6");
         Check(i3DSCiaVersionIs(151, "0.9.7"), "151 is 0.9.7");
+        Check(i3DSCiaVersionIs(152, "0.9.8"), "152 is 0.9.8");
         Check(i3DSCiaVersionIs(144, "0.9"), "144 is 0.9");
         Check(i3DSCiaVersionIs(129, "0.8.1"), "129 is 0.8.1");
         Check(!i3DSCiaVersionIs(1, "0.9.1"), "makerom's 0.0.1 is not 0.9.1");
