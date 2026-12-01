@@ -120,7 +120,7 @@ no water renderer: its levels draw water as plain models, some of them goo that 
 - `gamecube`: the GameCube look, the water of the GameCube files (`iWaterBody.h`). It is also what
   a level gets whenever the Xbox water cannot run there (below).
 
-Both looks make one object for each water body, `zWaterBody` (a dynamic type of `zScene.cpp`, after
+Each look makes one object for each water body, `zWaterBody` (a dynamic type of `zScene.cpp`, after
 `sInitTable`'s types, so it gets SceneBegin after the dispatchers). Collision and gameplay are those
 of the files in use. A level whose files have no water body (every GameCube file, and every other
 Xbox level) is unchanged and logs nothing.
@@ -371,13 +371,63 @@ body or for those left out beside the Xbox water:
     tssm: water: GameCube water in SC02 -- no usable water body (...); the GameCube look from SceneBegin, pipe settings and surfaces as in the files
     tssm: water: Xbox water in SC02: 1 body (left out, the GameCube look from SceneBegin with the files' pipe settings and surfaces: WATER_BODY_02: ...); targets drawn before the scene
 
-### PlayStation 2 water
+### The PS2 water
 
-In Enhancements, choose PlayStation 2 in the water row to use its wave,
+In Enhancements, choose PS2 in the water row (`[extras] water = ps2`) to use its wave,
 reflection and refraction effects. The change applies when the next level
 loads. This works with Xbox and PlayStation 2 files on Direct3D 11,
 Direct3D 9 in shader mode, and OpenGL 3. The GameCube files and unsupported
 renderers use the GameCube water.
+
+The PS2 release draws the same water bodies (SC02's two tanks, B301's sea) with a surface of its
+own (`iPs2Water.h`, `iPs2WaterGrid.h`); the bodies, their lists of models, the two targets and the
+fallback are the Xbox water's, which keeps running underneath.
+
+- **Waves.** Each `water.ini` section (the same file in all three releases) gives 12 sine waves
+  from an ocean spectrum, drawn with the game's own random generator and seed. Their sum is
+  sampled every frame into one height field a tile wide (the scene's `waterTileWidth`: 16 units
+  in SC02, 64 in B301), with its normals.
+- **Tiles and detail.** A body's tiles are the ones its mesh covers; a quadtree over them is cut
+  every frame into regions with a level of detail by distance (32 cells a tile side down to 1),
+  each drawn as instances of up to 16x16 cells, and each vertex blends into the next coarser
+  level with distance. B301's sea lets far, coarse regions cover tiles past its mesh.
+- **Shading.** Per vertex, as the PS2's vector unit does it: a light term, a Fresnel weight, and
+  two texture coordinates, one into the refraction target (a point below the surface, bent by
+  the normal) and one into the reflection target (the reflected ray's point). The refraction is
+  drawn opaque, tinted by `water.ini`'s colour, light and (1 - Fresnel); the reflection is added
+  on top, times Fresnel and `reflect_intensity` (1.99 in SC02, so a third pass adds the part over
+  1 there).
+- **Targets.** Both are drawn from the scene's camera with its view window widened by 1.05 and
+  1.2, the refraction with a near plane of 0.2, as on the PS2. B301 with the Xbox files: the PS2
+  files' body is rebuilt from the Xbox one (the PS2 refraction model, the PS2 reflection group's
+  members, the PS2 sky), which the Xbox files all have.
+- **Glow.** The surface leaves the frame's alpha as the scene has it. A GS dump of the PS2 game in
+  B301 shows why that matches: the refraction target is 16-bit with its alpha bit clear where the
+  water is (its models are drawn with alpha writes masked), so the refraction pass writes 0, and
+  the reflection writes its target's alpha times the Fresnel weight, a few 128ths at most.
+- **Visibility.** Visible and Invisible events show and hide a body; a hidden body, or one with no
+  tile in view, draws neither its targets nor its surface.
+- **Files.** The Xbox files and the PS2 files (the PS2 `plat.HIP` has none of the bump frames the
+  Xbox water needs; the PS2 surface reads none). The GameCube files have no water body.
+- **Renderers.** Direct3D 11, Direct3D 9's shader path and OpenGL 3 (the vertices are made on the
+  CPU and drawn through Im3D); Direct3D 9's fixed path and Vulkan get the GameCube water, as with
+  `xbox`.
+- **Compared with the PS2.** Against PCSX2 pictures of the retail disc (software renderer, the same
+  camera placements): B301's sea (colour, wave bands, reflections of the islands and sun) looks
+  alike. SC02's tanks have the PS2's green tint and bright, broken window glints.
+- **Facades the PS2 bakes.** At setup the PS2 moves a still facade model's geometry into place
+  (mirrored about the plane for a reflection) once per body that lists it. SC02's two reflection
+  facades share one model, so its geometry is mirrored about the first tank's plane and then the
+  second's: both tanks draw that wall, upright and moved by twice the difference of the planes
+  (GS dumps show both tanks' reflection draws vertex for vertex the same). The port draws such
+  facades with the matrix that gives; a facade with a model of its own is mirrored as before.
+  A GS dump of SC02 showed that the PS2 looks the reflection up at the reflected ray's point as it
+  is, not mirrored (its coordinates land above the vertex's own), which the port does too.
+- **From a camera far above B301's sea** (a test camera, not reachable in play) part of the far
+  water is black: the refraction model and the mirrored sky do not reach that far. The Xbox water
+  shows the same from there.
+
+Environment, for tests: `TSSM_PS2WATER_DEBUG=flat|refract|reflect|lod|time` (`iPs2Water.h`).
 
 ## Lens flares: no flare in the game's data
 
