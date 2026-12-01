@@ -32,8 +32,10 @@ extern "C" {
 // license file (CMakeLists.txt, "the GUI").
 #include "iGuiNotices.inc"
 
-#ifndef TSSM_GUI_VERSION
-#define TSSM_GUI_VERSION "unknown"
+// The About tab's version line (CMakeLists.txt): TSSM_GUI_VERSION in a
+// release build, else the branch and the commit this build was made from.
+#ifndef TSSM_GUI_BRANCH
+#define TSSM_GUI_BRANCH ""
 #endif
 
 // --- the tabs ------------------------------------------------------------------------
@@ -170,7 +172,11 @@ void iGui::DrawAbout()
 #else
     ImGui::SeparatorText(TSSM_GAME_TITLE ": PC port");
 #endif
+#ifdef TSSM_GUI_VERSION
     ImGui::Text("Version %s", TSSM_GUI_VERSION);
+#else
+    ImGui::Text("Version %s%s%s", TSSM_GUI_BRANCH, TSSM_GUI_BRANCH[0] ? " " : "", iBuildCommit);
+#endif
 #ifdef NDEBUG
     const char* config = "release";
 #else

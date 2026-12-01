@@ -422,6 +422,9 @@ void iGui::SettingsGameFiles()
     }
 #else
     FolderRow("assets", "assets.path", "(not set: the folder the game starts in)", NULL);
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
+    Note("Type the folder path and press Enter, or use Browse.");
+#endif
 #endif
     RestartTag("assets.path");
 

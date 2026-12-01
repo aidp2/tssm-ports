@@ -665,7 +665,7 @@ set(TSSM_PC_TITLE "The SpongeBob SquarePants Movie Video Game" CACHE STRING
 set(TSSM_PC_VERSION "0.9.6" CACHE STRING
   "The version in tssm.exe's version information: up to four numbers, such as 0.9.1")
 set(TSSM_VERSION_LINE "" CACHE STRING
-  "The About tab's version line; empty: the branch and git describe")
+  "The About tab's version line; empty: the branch and the build's commit")
 if(TSSM_PC_TITLE STREQUAL "" OR TSSM_PC_TITLE MATCHES "[\"\\\\%]")
   message(FATAL_ERROR "TSSM_PC_TITLE is \"${TSSM_PC_TITLE}\": give a name without double quotes, "
     "backslashes or percent signs.")
@@ -764,27 +764,21 @@ if(TSSM_GUI)
   )
 
   # The About tab's version line: TSSM_VERSION_LINE when given (a release
-  # build's version), else the branch and `git describe` at configure time
-  # (re-run CMake for a newer one).
+  # build's version), else the branch at configure time and the build stamp's
+  # commit (iBuildCommit), so it matches the "Built ... from" line under it.
   if(TSSM_VERSION_LINE)
-    set(TSSM_GUI_VERSION "${TSSM_VERSION_LINE}")
+    set_source_files_properties(${PC_DIR}/gui/iGuiTabs.cpp PROPERTIES
+      COMPILE_DEFINITIONS "TSSM_GUI_VERSION=\"${TSSM_VERSION_LINE}\"")
   else()
-    execute_process(COMMAND git describe --always --dirty --abbrev=10
-                    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-                    OUTPUT_VARIABLE _tssm_describe OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     execute_process(COMMAND git rev-parse --abbrev-ref HEAD
                     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
                     OUTPUT_VARIABLE _tssm_branch OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    if(NOT _tssm_describe)
-      set(_tssm_describe "unknown")
+    if(_tssm_branch MATCHES "[\"\\\\]")
+      set(_tssm_branch "")
     endif()
-    set(TSSM_GUI_VERSION "${_tssm_describe}")
-    if(_tssm_branch)
-      set(TSSM_GUI_VERSION "${_tssm_branch} ${_tssm_describe}")
-    endif()
+    set_source_files_properties(${PC_DIR}/gui/iGuiTabs.cpp PROPERTIES
+      COMPILE_DEFINITIONS "TSSM_GUI_BRANCH=\"${_tssm_branch}\"")
   endif()
-  set_source_files_properties(${PC_DIR}/gui/iGuiTabs.cpp PROPERTIES
-    COMPILE_DEFINITIONS "TSSM_GUI_VERSION=\"${TSSM_GUI_VERSION}\"")
 
   # The About tab's third-party notices, each component's own license file
   # embedded as written, so what the game shows cannot drift from what ships.

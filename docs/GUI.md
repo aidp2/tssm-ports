@@ -171,7 +171,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     give the Xbox version (GameCube files, Direct3D 9's fixed path, and for the water and the
     guitar's swirl also their own reasons, such as Vulkan: `docs/RENDERING.md`, "Water";
     `docs/EXTRAS.md`, "guitar_distortion"), and what `config.ini` has
-    when its value is neither xbox nor gamecube (the default is used). The Switch version has
+    when its value is unrecognized (the default is used). The Switch version has
     these rows (docs/SWITCH.md), the swirl included; the Android version has them too. The 3DS shows none of them (its defaults are the GameCube versions until each
     is timed on the console).
   - **Gameplay changes**, at the end of the tab: settings that change how the game plays, each off
@@ -239,7 +239,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   replaces and how many conflicts it has; a click shows its description and counts. Then the
   conflicts (what, which mod is used, over which) and the mod log, with a filter, **Copy** and
   **Open mods.log**. Every change is written to `mods/mods.ini` at once. The single mod folder of
-  `[assets] mod` is kept at the bottom; **Use mods** off turns it off too, from the next start. `docs/MODDING.md` is the modder's guide.
+  `[assets] mod` is kept at the bottom; **Use mods** off turns it off too, from the next start.
   **Disable all** clears each listed mod's checkbox and saves the order. Players can then turn individual mods back on. `docs/MODDING.md` is the modder's guide.
 - **Cheats:** the game's own cheats and the port's (`docs/CHEATS.md`).
   - **The game's own cheats:** the original's nine button codes, each with its code, what it does and
@@ -581,7 +581,7 @@ the variable for that run.
   - `dx11` for `D3D11` (links `d3dcompiler`)
   - `opengl3` for `GL3`
 - The vendored SDL is built with `SDL_RENDER` and `SDL_DIALOG` on. An installed SDL3 normally has both.
-- The About tab's version line is the branch and `git describe` at configure time, or `TSSM_VERSION_LINE` when
+- The About tab's version line is the branch at configure time and the build's own commit (`iBuildCommit`), or `TSSM_VERSION_LINE` when
   given (a release build's version). Its heading, the overlay's title, the launcher's heading and both windows'
   titles are `TSSM_PC_TITLE` (src/SB/Core/pc/README.md).
 - The About tab's notices are generated at configure time into `gui/iGuiNotices.inc` in the build directory, from each

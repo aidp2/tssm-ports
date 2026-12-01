@@ -58,7 +58,7 @@ By hand:
 | `TSSM_SOURCE_CHECK` | ON | stop the build when a git checkout is only partly updated: submodules left at another commit, a git command cut off (`tools/check_source.cmake`, "Updating your build" below) |
 | `TSSM_PC_TITLE` | `The SpongeBob SquarePants Movie Video Game` | the program's name: the launcher's and the game's window titles, the launcher's heading, the settings window's title and About tab, message boxes, the first line of `config.ini`, and the name in `tssm.exe`'s version information (Explorer's Properties, Task Manager). No double quotes, backslashes or `%` |
 | `TSSM_PC_VERSION` | `0.9.6` | the version in `tssm.exe`'s version information: up to four numbers |
-| `TSSM_VERSION_LINE` | empty | the About tab's version line; empty: the branch and `git describe` |
+| `TSSM_VERSION_LINE` | empty | the About tab's version line; empty: the branch and the build's commit |
 | `TSSM_ICON_DIR` | empty | a folder made by `tools/make_icons.ps1`: the icon of `tssm.exe` and of its windows (`docs/ICON.md`); empty: the port's sponge block, `dist/pc` |
 
 CMake caches these, so a build directory keeps what it was configured with until
