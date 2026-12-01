@@ -1432,7 +1432,7 @@ if(TSSM_SWITCH)
   set(TSSM_SWITCH_NAME "The SpongeBob SquarePants Movie Video Game" CACHE STRING
     "The name the Switch's NACP shows")
   set(TSSM_SWITCH_AUTHOR "TSSM port" CACHE STRING "The author the Switch's NACP shows")
-  set(TSSM_SWITCH_VERSION "0.9.7" CACHE STRING "The version the Switch's NACP shows")
+  set(TSSM_SWITCH_VERSION "0.9.8" CACHE STRING "The version the Switch's NACP shows")
   message(STATUS "Switch: NACP \"${TSSM_SWITCH_NAME}\", \"${TSSM_SWITCH_AUTHOR}\", ${TSSM_SWITCH_VERSION}")
   nx_generate_nacp(tssm.nacp NAME "${TSSM_SWITCH_NAME}" AUTHOR "${TSSM_SWITCH_AUTHOR}"
                    VERSION "${TSSM_SWITCH_VERSION}")

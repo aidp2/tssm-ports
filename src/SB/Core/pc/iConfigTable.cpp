@@ -422,7 +422,11 @@ const iConfigSetting kConfigSettings[] = {
 #endif
       ICONFIG_ENUM, "auto|on|off", kNone, kNone },
     { "input", "dpad_move_off", "off",
+#ifdef __SWITCH__
+      "The D-pad no longer moves you in\n"
+#else
       "The D-pad (and the arrow keys, which are bound to it) no longer moves you in\n"
+#endif
       "; play; the stick still does, and the menus still use the D-pad. Off: the\n"
       "; D-pad moves you, as in the original.",
       ICONFIG_BOOL, NULL, kNone, kNone },

@@ -14,8 +14,8 @@ through OpenGL on the console's Mesa driver.
 Two ways to play
 ----------------
 
-- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.7
-  for the Switch: `TSSM-Dehydrated-0.9.7-Switch.nro`. It is this branch, built under that
+- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.8
+  for the Switch: `TSSM-Dehydrated-0.9.8-Switch.nro`. It is this branch, built under that
   neutral name with the port's own icon (a dried sponge and a sea star), and has no game data. Copy it as
   `/switch/tssm/tssm.nro` (below). 0.9.2 and later update themselves when you ask:
   settings window (hold -, press +), Settings tab, *Updates*, *Check for updates* (it needs

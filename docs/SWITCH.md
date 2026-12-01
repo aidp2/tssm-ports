@@ -72,6 +72,17 @@ game, as for any title.
   spotlights, moving crowds, water and 60 fps levels, each with the GameCube's
   version one choice away (docs/EXTRAS.md). They are the Xbox's by default, as
   on PC.
+- **Gameplay settings** (0.9.8; Enhancements, and one in Controls), each off by
+  default so the game plays as the original: **Race timer** in 60ths of a
+  second, **Camera** (keep your own camera in the Frogfish, first Dennis,
+  second Dennis and King Neptune fights), **Gameplay changes** (Manliness
+  Points to the max, full health on sliding and driving levels, Patrick's
+  midair spin, the springboard bounce slider from 5% to 50%) and, in
+  Controls, **Turn off D-pad movement**: the D-pad stops moving you in play
+  but keeps working in every menu, the pause menu and the settings window
+  (the stick moves you). docs/GUI.md describes each. The springboard slider
+  is moved with the d-pad or the stick like the others and never opens a
+  keyboard. Not yet played on a console.
 - **Save screen text** (Settings, Game): Automatic uses the Switch's own
   words ("Please don't close the game or turn off the console."); any other platform's line
   can be chosen.
@@ -264,7 +275,7 @@ NACP and a 256x256 icon. These CMake options set what the Homebrew Menu shows:
 |---|---|---|
 | `TSSM_SWITCH_NAME` | `The SpongeBob SquarePants Movie Video Game` | the program's name (the prebuilt release sets `TSSM Dehydrated`, below) |
 | `TSSM_SWITCH_AUTHOR` | `TSSM port` | the author line |
-| `TSSM_SWITCH_VERSION` | `0.9.7` | the version |
+| `TSSM_SWITCH_VERSION` | `0.9.8` | the version |
 | `TSSM_SWITCH_ICON` | empty | a 256x256 JPEG; empty uses `TSSM_ICON_DIR`'s `icon.jpg` when one was made (docs/ICON.md), otherwise `dist/switch/default_icon.jpg` (the dried sponge and sea star, 256x256) |
 
 CMake caches them, so a build directory keeps what it was configured with
@@ -339,9 +350,9 @@ debug information clean as well. In devkitPro's MSYS2 shell:
         "-DTSSM_SWITCH_NAME=TSSM Dehydrated" \
         "-DTSSM_PC_TITLE=TSSM Dehydrated" \
         -DTSSM_SWITCH_AUTHOR=aidp2 \
-        -DTSSM_SWITCH_VERSION=0.9.7 \
+        -DTSSM_SWITCH_VERSION=0.9.8 \
         -DTSSM_SWITCH_ICON=$R/src/tssm/dist/switch/default_icon.jpg \
-        "-DTSSM_VERSION_LINE=0.9.7 (TSSM Dehydrated)" \
+        "-DTSSM_VERSION_LINE=0.9.8 (TSSM Dehydrated)" \
         -DTSSM_UPDATE=ON
 
 `TSSM_VERSION_LINE` is the About tab's version line (docs/GUI.md). The
