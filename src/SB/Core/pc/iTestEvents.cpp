@@ -39,6 +39,11 @@ extern F32 gRealTimeElapsed;
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__3DS__) || defined(__SWITCH__)
+#include <limits.h>
+#include <malloc.h>
+#endif
+
 #ifdef __3DS__
 #include "3ds/i3DSAllocTrace.h"
 #else
@@ -105,11 +110,23 @@ namespace
         }
         printf("tssm: test: chain: %d level(s) from %s, %d frames each\n", (int)sChainCount,
                sChainCount > 0 ? sChain[0] : "-", (int)sChainFrames);
+#if defined(__3DS__) || defined(__SWITCH__)
+        // A load is one frame here, so the figures read between frames never
+        // see what it takes while it runs. newlib's malloc gives the top of its
+        // heap back when that much of it is free, and a load's own peak went
+        // with it; kept, "obtained" is the most it has held at any moment.
+        // Where blocks go is the same either way: only this process's malloc
+        // draws on that heap, and the top is only ever cut off or grown.
+        mallopt(M_TRIM_THRESHOLD, INT_MAX);
+        printf("tssm: test: chain: the C heap keeps its top (M_TRIM_THRESHOLD), so \"obtained\" is "
+               "the most it has held at any moment, loads included\n");
+#endif
         fflush(stdout);
     }
 
-    // The C heap (malloc's): in use now, and the most it has taken from the
-    // system so far. Zero where the C library does not say.
+    // The C heap (malloc's): in use now, and what it holds from the system (on
+    // the 3DS and the Switch the most it has held so far: ParseChain). Zero
+    // where the C library does not say.
     void ChainHeap(U32* inUse, U32* obtained)
     {
         // In KB from here on: a 64-bit host's heap can pass 4 GB.

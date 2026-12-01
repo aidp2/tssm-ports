@@ -163,9 +163,14 @@
 //                           a menu. Logs each
 //                           level's load ("tssm: test: chain 2/8: BB02 up at
 //                           frame 900, 9.81 s after the switch; C heap ...")
-//                           and play (frames a second; the C heap in use, the
-//                           most malloc has taken, and the most in use since
-//                           the switch, where the host says: iHostHeapStats).
+//                           and play (frames a second; the C heap in use, what
+//                           malloc holds from the system, and the most in use
+//                           at the frames read since the switch, where the
+//                           host says: iHostHeapStats). A load is one frame
+//                           to those reads, so on the 3DS and the Switch the
+//                           chain has malloc keep the top of its heap
+//                           (M_TRIM_THRESHOLD): there "obtained" is the most
+//                           it has held at any moment, loads included.
 //                           MNUS in the list is the title screen: reached as
 //                           the game's own quit to it, played as a level is,
 //                           and left by a portal to the next, as its menu

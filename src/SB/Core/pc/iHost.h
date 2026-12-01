@@ -72,8 +72,9 @@ void iHostRelease(void* p, U32 size);
 
 // The C heap: the bytes malloc has handed out and not had back (`inUse`), and
 // what it holds from the system (`obtained`). False, both 0, where the host
-// does not say. For TSSM_TEST_CHAIN's figures (iTestEvents.h); it walks the
-// heap on some hosts, so it is not for every frame of a timed run.
+// does not say. For TSSM_TEST_CHAIN's figures (iTestEvents.h). It walks the
+// heap on some hosts: the chain reads it only every 30th frame while a level
+// is timed (iTestEvents.cpp, ChainFrame).
 bool iHostHeapStats(U64* inUse, U64* obtained);
 
 // ---------------------------------------------------------------------------
