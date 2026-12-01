@@ -814,7 +814,7 @@ as the player set it up, and `config.ini` is never changed by a test. For exampl
 |---|---|
 | `TSSM_BOOT=<level>`, `TSSM_INTRO_MOVIES=on/off` | start in a level, skip the logo movies (`TSSM_BOOT=` empty starts at the menu) |
 | `TSSM_EXIT_AFTER=<frames>`, `TSSM_TEST_CLOSE=<frame>` | quit after that many frames; close at a frame as HOME's Close does |
-| `TSSM_TEST_CHAIN=<level>,<level>,...[@frames]` (with `TSSM_BOOT` the first one and `TSSM_INPUT` set) | play each level for that many frames (450 by default, at least 120), skipping cutscenes, then go on to the next by a portal and quit after the last; each load and each stretch of play is logged with its time, frames a second and the C heap (`src/SB/Core/pc/iTestEvents.h`) |
+| `TSSM_TEST_CHAIN=<level>,<level>,...[@frames]` (with `TSSM_BOOT` the first one and `TSSM_INPUT` set) | play each level for that many frames (450 by default, at least 120), skipping cutscenes, then go on to the next by a portal and quit after the last (up to 40 entries; `MNUS` is the title screen, reached by the game's own quit to it); each load and each stretch of play is logged with its time, frames a second and the C heap (`src/SB/Core/pc/iTestEvents.h`) |
 | `TSSM_INPUT`, `TSSM_CAPTURE_FRAMES`, `TSSM_CAPTURE_DIR`, `TSSM_FIXED_STEP=30` | the PC's scripted input, frame captures (the `captures/` folder must exist) and a fixed time step, so frame N of a 3DS run and a PC run show the same moment |
 | `TSSM_3DS_LOG_SERVER=on` | serve `last_run.log` on TCP port 28772 while the game runs |
 | `TSSM_SND_METER=1` | a line a second with the level of each sound source |
@@ -842,6 +842,17 @@ NO-GO on the top screen and writes `/3ds/tssm/spike-report.txt`, which it also s
 whoever connects to TCP port 28772 while its last screen is up. `/3ds/tssm/spike.ini`
 (optional) changes the run: `levels = BB02,TR01`, `seconds = 60`, `sdmb = 64`,
 `volume = 50`, `movie = Story1.bik`. Timings in an emulator mean nothing.
+
+### The allocation trace (`TSSM_3DS_ALLOCTRACE`)
+
+`-DTSSM_3DS_ALLOCTRACE=ON`, in a build directory of its own, records every block the game
+takes from the C heap (malloc, operator new and the rest, wrapped at link time) with the
+code that asked for it and the level it was asked in, in a table in the linear heap, so
+the C heap's own figures stay the game's. With `TSSM_TEST_CHAIN`, each level's start logs
+the heap by level and the callers still holding blocks from earlier levels
+(`tssm: alloctrace: ...`); `arm-none-eabi-addr2line -f -C -e tssm.elf <address>` names
+them. A level's blocks should be gone once the next level is up: what stays is what a
+level leaves behind (`src/SB/Core/pc/3ds/i3DSAllocTrace.h`). Never a release build.
 
 ### Console probes (`TSSM_3DS_PROBE`)
 
@@ -1096,7 +1107,16 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
   opened, so loads take longer than with the Xbox files, and a level takes more memory
   (BB02 about 60 MB of the 84 MB heap, 46 MB with the Xbox files). The converted level
   packages are dropped when a level is left; the start-up, menu and player packages are
-  kept, so they are not converted again. Until 0.9.7 the font was drawn too widely spaced
+  kept, so they are not converted again. In 0.9.8 and before, a cutscene's file was never closed
+  (the console's game leaves it open: there the handle holds nothing), and with it stayed
+  its converted package: each boss level's intro kept about 12 MB of the heap until the
+  game quit, so a run of eight levels (B101 among them) ran out of memory loading JK01
+  after BB03. Now it is closed with the cutscene. In Azahar a run of 21 loads (four visits
+  to DE01, B101 twice, B301, SC02 and the title screen) holds at most 64 MB with the
+  GameCube files (BB02), 52 MB with the Xbox files and 57 MB with the PS2 files; what
+  still grows from level to level is the sound cache, up to its 6 MB (DE01: 53, 56, 58,
+  59 MB on the four visits with the GameCube files; 40, 43, 46, 46 with the Xbox files).
+  Until 0.9.7 the font was drawn too widely spaced
   with them: the game measures each letter by reading the font's texture back
   (`xFont.cpp`), and librw's GameCube reader turns the disc's paletted fonts into 32-bit
   pixels, which the 3DS halves. Now the three font atlases are kept whole with a copy to
