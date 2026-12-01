@@ -242,6 +242,19 @@ const iConfigSetting kConfigSettings[] = {
       "Show each enemy's health, such as 3/5, over its head. Display only: hits and\n"
       "; damage are unchanged. The bosses keep their own health bars.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: the Enhancements tab's "Gameplay changes" (iGameplay.h). Each off by
+    // default; off, the game plays as the original.
+    { "gameplay", "manliness_max", "off",
+      "Manliness Points to the max: the cap is 4,294,967,295 (the most the game's\n"
+      "; counter holds) instead of 99,999, and new points show at once instead of\n"
+      "; counting up with a sound per point. A save keeps the bigger count; loaded\n"
+      "; with this off, it is cut back to 99,999.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "gameplay", "slide_drive_health", "off",
+      "Full health on sliding and driving levels: their health is the most\n"
+      "; SpongeBob or Patrick has on foot (3 to 6, with health upgrades) instead of\n"
+      "; 3. Applies when a level starts or restarts.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "input", "controller", "auto",
       "Controller to use: auto (the first one found) or 1 to 4 for a specific slot.",
       ICONFIG_INT, "auto", 1.0f, 4.0f },

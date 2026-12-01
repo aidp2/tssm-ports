@@ -67,6 +67,7 @@
 
 #ifdef PLATFORM_PC
 #include "iDecalFilter.h"
+#include "iGameplay.h"
 #endif
 
 struct zNMEHazard;
@@ -1916,10 +1917,17 @@ static inline void InvReset()
     globals.player.InvTreasureChestTotal = 0;
     globals.player.InvTreasureChestOpened = 0;
 
+#ifdef PLATFORM_PC
+    if (globals.player.InvManlinessPoints > iGameplayManlinessCap())
+    {
+        globals.player.InvManlinessPoints = iGameplayManlinessCap();
+    }
+#else
     if (globals.player.InvManlinessPoints > 99999)
     {
         globals.player.InvManlinessPoints = 99999;
     }
+#endif
 
     for (i = 0; i < 20; i++)
     {
@@ -1941,10 +1949,18 @@ static inline void InvReset()
            sizeof(globals.player.g.PowerUp));
     globals.player.sb.MaxHealth += globals.player.g.PowerUp[8];
     globals.player.patrick.MaxHealth += globals.player.g.PowerUp[9];
+#ifdef PLATFORM_PC
+    // "Full health on sliding and driving levels": 3 when off, as set above.
+    iGameplaySyncSlideDriveHealth();
+    globals.player.spongepat.Health = globals.player.spongepat.MaxHealth;
+#endif
 }
 
 static void HealthReset()
 {
+#ifdef PLATFORM_PC
+    iGameplaySyncSlideDriveHealth();
+#endif
     globals.player.s->Health = globals.player.s->MaxHealth;
 }
 
@@ -1952,7 +1968,12 @@ void zEntPlayerHealthResetAll()
 {
     globals.player.sb.Health = globals.player.sb.MaxHealth;
     globals.player.patrick.Health = globals.player.patrick.MaxHealth;
+#ifdef PLATFORM_PC
+    iGameplaySyncSlideDriveHealth();
+    globals.player.spongepat.Health = globals.player.spongepat.MaxHealth;
+#else
     globals.player.spongepat.Health = 3;
+#endif
 }
 
 static U32 RunAnyCheck(xAnimTransition*, xAnimSingle*, void*)
@@ -10737,6 +10758,29 @@ void zEntPlayer_GiveSpatula(S32)
 // No GC symbol: inlined into zEntPlayerEventCB, the out-of-line copy dead-stripped.
 void zEntPlayer_GiveShinyObject(S32 quantity)
 {
+#ifdef PLATFORM_PC
+    // With the cap at the counter's limit, the S32 cast and the U32 sum below could wrap.
+    if (iGameplayManlinessMax())
+    {
+        const S64 total = (S64)globals.player.InvManlinessPoints + quantity;
+        if (total < 0)
+        {
+            globals.player.rewardsMgr->IncManlinessPoints(0, true);
+        }
+        else if (total > (S64)iGameplayManlinessCap())
+        {
+            globals.player.rewardsMgr->IncManlinessPoints(iGameplayManlinessCap(), true);
+        }
+        else
+        {
+            U32 multiplier = globals.player.InvManlinessPointsMultiplier;
+            globals.player.InvManlinessPointsMultiplier = 1;
+            globals.player.rewardsMgr->IncManlinessPoints(quantity, false);
+            globals.player.InvManlinessPointsMultiplier = multiplier;
+        }
+        return;
+    }
+#endif
     if (quantity < 0 && -quantity > (S32)globals.player.InvManlinessPoints)
     {
         globals.player.rewardsMgr->IncManlinessPoints(0, true);

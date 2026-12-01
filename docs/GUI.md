@@ -141,6 +141,18 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   - **Window and taskbar icon** on Windows lets you choose a PNG or restore the built-in picture.
   - **Startup** can skip the copyright screen and logo movies, or the logo movies alone. Both boxes are clear by default. Story movies play as usual.
   - **HUD** sets its position and edge margin, and whether a HUD at the screen's edges stays there while the game is paused (off by default).
+  - **Gameplay changes**, at the end of the tab, each off by default (`[gameplay]`; off, the game
+    plays as the original):
+    - **Manliness Points to the max** raises the cap from 99,999 to 4,294,967,295, the most the
+      game's 32-bit counter holds, and the HUD's number goes straight to the new total with one
+      start sound instead of counting up with a sound per point. It changes the save's point
+      count: a save keeps the bigger number, and loaded with this off it is cut back to 99,999
+      (the game's own cap). Upgrades still stop at the original 14. Applies at once.
+    - **Full health on sliding and driving levels**: on the sliding levels and in the Patty Wagon
+      the health is the most that SpongeBob or Patrick has on foot (3 plus their health upgrades,
+      up to 6, the health cheat included) instead of 3. The Patty Wagon takes that many hits;
+      its three damage models are spread over them. Applies when a level starts or a chance is
+      lost.
   - **Xbox extras:** the features of the Xbox release that the GameCube release cut, each a choice
     between the two (`[extras]`; `docs/EXTRAS.md`). **All Xbox** and **All GameCube** set every
     one. **Glow** (the Xbox's wide glow, stronger in some levels, or the GameCube's)
@@ -264,6 +276,7 @@ saves then, so they are changed there.
 | `[video] ui`, `ui_margin` | `pillarbox`, `0` | HUD placement in the Enhancements tab. On wide screens choose the original 4:3 area (`pillarbox`) or the edges (`native`), and set a margin in percent. On taller screens the HUD stays at the top and bottom edges (`docs/WIDESCREEN.md`). |
 | `[video] ui_edges_paused` | `off` | **HUD when paused** in the Enhancements tab: `on` keeps a HUD at the screen's edges there while the game is paused. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
+| `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 
 `auto` scale takes the display's own scaling (150%, 200%), raises it for a big window so the text can be

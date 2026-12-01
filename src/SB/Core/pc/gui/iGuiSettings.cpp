@@ -1021,6 +1021,42 @@ void iGui::SettingsExtras()
     ImGui::EndTable();
 }
 
+// Settings that change how the game plays ([gameplay], iGameplay.h), each off
+// by default.
+void iGui::SettingsGameplayChanges()
+{
+    ImGui::SeparatorText("Gameplay changes");
+    if (!BeginRows("gameplay"))
+    {
+        return;
+    }
+
+    Row("Manliness Points");
+#ifdef __3DS__
+    BoolSetting("To the max##manlinessmax", "gameplay.manliness_max", false);
+#else
+    BoolSetting("Manliness Points to the max##manlinessmax", "gameplay.manliness_max", false);
+#endif
+    HelpMarker("Raises the Manliness Points cap from 99,999 to 4,294,967,295, the most the "
+               "game's counter can hold, and new points show at once instead of counting up with "
+               "a sound for every point. This changes the save's point count: a save keeps the "
+               "bigger number, and if it is loaded with this off, it goes back down to 99,999.");
+
+    Row("Slide/drive health");
+#ifdef __3DS__
+    BoolSetting("Full health##slidedrivehealth", "gameplay.slide_drive_health", false);
+#else
+    BoolSetting("Full health on sliding and driving levels##slidedrivehealth",
+                "gameplay.slide_drive_health", false);
+#endif
+    HelpMarker("On the sliding levels and in the Patty Wagon you have as much health as "
+               "SpongeBob or Patrick, whichever has more (3 to 6, with health upgrades), instead "
+               "of 3. The Patty Wagon then takes that many hits before it is wrecked. It applies "
+               "when a level starts or restarts.");
+
+    ImGui::EndTable();
+}
+
 void iGui::SettingsGame()
 {
     ImGui::SeparatorText("Game");
@@ -1351,6 +1387,8 @@ void iGui::DrawEnhancements()
     }
     ImGui::Spacing();
     SettingsExtras();
+    ImGui::Spacing();
+    SettingsGameplayChanges();
 }
 
 void iGui::DrawSettings()
