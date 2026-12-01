@@ -216,7 +216,7 @@ namespace
 
         char shown[1024];
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - buttons);
-#if defined(__linux__) && !defined(__ANDROID__)
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
         snprintf(shown, sizeof(shown), "%s", value);
         if (ImGui::InputTextWithHint("##path", emptyText, shown, sizeof(shown),
                                      ImGuiInputTextFlags_EnterReturnsTrue))
@@ -395,7 +395,7 @@ void iGui::SettingsGameFiles()
     ImGui::SeparatorText("Game files");
 
     FolderRow("assets", "assets.path", "(not set: the folder the game starts in)", NULL);
-#if defined(__linux__) && !defined(__ANDROID__)
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
     Note("Type the folder path and press Enter, or use Browse.");
 #endif
     RestartTag("assets.path");

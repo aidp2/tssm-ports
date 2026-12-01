@@ -177,6 +177,10 @@ void iGui::DrawAbout()
                 (int)(sizeof(void*) * 8));
 #if defined(__linux__) && !defined(__ANDROID__)
     ImGui::TextWrapped("To update on Linux, download a new archive from the releases page.");
+#elif defined(__APPLE__)
+    ImGui::TextWrapped("To update on a Mac, download a new copy from the releases page and replace "
+                       "the app. Settings and saves are in ~/Library/Application Support/"
+                       "TSSM Dehydrated and carry over.");
 #endif
 
     ImGui::Spacing();
