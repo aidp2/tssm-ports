@@ -14,8 +14,8 @@
 //   - zEntPickup.cpp: the pickups' own 50 (100) unit render range;
 //   - iCamera.cpp: the main camera's far plane, in a level without fog.
 // What it leaves alone: the update cull (zScene.cpp, the same table's distance
-// is where things stop thinking), enemies and NPCs and pickups in zLOD (game
-// code reads their 0x400 flag), particles and other effects with a cull
+// is where things stop thinking), NPCs, pickups and animated props in zLOD
+// (game code reads their 0x400 flag), particles and other effects with a cull
 // distance of their own, and fog: in a fogged level the far plane is the fog's
 // end and stays there.
 
