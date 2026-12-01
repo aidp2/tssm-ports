@@ -4925,7 +4925,7 @@ void i3DSStartup()
         }
     }
 
-    // The player's own Xbox or GameCube game files, laid out as on every other platform.
+    // The player's own Xbox, GameCube or PS2 game files, laid out as on every other platform.
     // TSSM_ASSETS wins over config.ini's [assets] path, as on Android and the
     // Switch; without the folder, config.ini decides.
     const char* env = getenv("TSSM_ASSETS");
@@ -5127,9 +5127,9 @@ void i3DSGameFilesScreen(const char* folder, const char* file, int unreadable, i
         }
         TopText(fb, format, 18, 2, 0xFFE14D,
                 unreadable ? "Game files can't be read" : "Game files not found");
-        TopText(fb, format, 60, 2, 0xFFFFFF, "Copy the files of your");
-        TopText(fb, format, 80, 2, 0xFFFFFF, "Xbox or GameCube disc");
-        TopText(fb, format, 100, 2, 0xFFFFFF, "to the SD card's folder");
+        TopText(fb, format, 60, 2, 0xFFFFFF, "Copy your Xbox, GameCube");
+        TopText(fb, format, 80, 2, 0xFFFFFF, "or PS2 disc's files to");
+        TopText(fb, format, 100, 2, 0xFFFFFF, "the SD card's folder");
         const int len = (int)strlen(card);
         const int scale = len <= 16 ? 3 : len <= 24 ? 2 : 1;
         TopText(fb, format, 132 + (3 - scale) * 4, scale, 0x7FD8FF, card);
@@ -5163,9 +5163,9 @@ void i3DSGameFilesScreen(const char* folder, const char* file, int unreadable, i
     snprintf(text, sizeof(text),
              "Put the SD card in a PC and copy the files into the SD card's %s folder. Make the "
              "folder if it is not there.\n\n"
-             "What goes in: the files of your Xbox or GameCube disc: boot.HIP, font.HIP, "
-             "plat.HIP, the level folders (B1, BB, JK, MN, ...) and FMV. Xbox: as they are at "
-             "the top of the disc. GameCube: what is in the files folder that Dolphin's "
+             "What goes in: the files of your Xbox, GameCube or PS2 disc: boot.HIP, font.HIP, "
+             "plat.HIP, the level folders (B1, BB, JK, MN, ...) and FMV. Xbox and PS2: as they "
+             "are at the top of the disc. GameCube: what is in the files folder that Dolphin's "
              "Extract Entire Disc makes. Not the folder above them, and not a disc image.",
              card);
     BoxWrap(text);

@@ -757,15 +757,6 @@ bool CheckAssetFolderNow(const char* dir, char* why, size_t whySize)
     const bool known = HipPlatform(path, plat, sizeof(plat));
     const bool gamecube = known && strcmp(plat, "GC") == 0;
     const bool ps2 = known && strcmp(plat, "PS2") == 0;
-#ifdef __3DS__
-    // The 3DS reads the Xbox and GameCube files only (docs/3DS.md).
-    if (ps2)
-    {
-        snprintf(why, whySize, "These are the PlayStation 2 release's files. The 3DS reads the "
-                               "Xbox and GameCube releases'.");
-        return false;
-    }
-#endif
     if (known && !gamecube && !ps2 && strcmp(plat, "BX") != 0 && strcmp(plat, "XB") != 0)
     {
         snprintf(why, whySize, "These are the %s release's files. The port reads the Xbox, "

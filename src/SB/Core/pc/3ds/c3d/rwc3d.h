@@ -82,6 +82,11 @@ namespace rw
         // whose fourth byte is padding, not alpha.
         Raster* convertXboxRaster(Raster* xbox, int paddedRGB);
 
+        // The same for a texture read off the PlayStation 2 files. Their
+        // textures are nearly all palettised, so a palette does not mark a
+        // font atlas here: keepTexturesWhole does. NULL as above.
+        Raster* convertPs2Raster(Raster* ps2);
+
         // While on, every texture made from an Image (the GameCube files')
         // is kept as a font atlas is: full size, no mips, its texels kept for
         // rasterToImage. iAssetHooks.cpp turns it on for the font atlases.

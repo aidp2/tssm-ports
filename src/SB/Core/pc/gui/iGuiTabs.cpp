@@ -183,6 +183,7 @@ namespace
             }
             sRelease = strcmp(id, "GC") == 0                          ? "GameCube" :
                        strcmp(id, "BX") == 0 || strcmp(id, "XB") == 0 ? "Xbox" :
+                       strcmp(id, "PS2") == 0                         ? "PlayStation 2" :
                                                                          id;
         }
         return sRelease;
@@ -292,29 +293,29 @@ void iGui::DrawAbout()
     }
 
     ImGui::Spacing();
-#ifdef __3DS__
-    ImGui::TextWrapped("This port contains no game data. It reads the files of your own copy of "
-                       "the Xbox or GameCube release. The SpongeBob SquarePants Movie and its characters "
-                       "belong to their owners; this project is not affiliated with them.");
-#else
     ImGui::TextWrapped("This port contains no game data. It reads the files of your own copy of "
                        "the Xbox, GameCube or PlayStation 2 release. The SpongeBob SquarePants Movie and its "
                        "characters "
                        "belong to their owners; this project is not affiliated with them.");
-#endif
 
 #ifdef __3DS__
-    // What differs with each disc's files (docs/3DS.md, GameCube files).
-    ImGui::SeparatorText("Xbox or GameCube files");
+    // What differs with each disc's files (docs/3DS.md, "The game's files").
+    ImGui::SeparatorText("Xbox, GameCube or PlayStation 2 files");
     static const char* const kFileNotes[] = {
-        "Both play the same game. The Release row above says which files were found.",
+        "All three play the same game. The Release row above says which files were found.",
         "GameCube files are converted as each level loads, so loading takes longer and "
         "uses more memory than with Xbox files.",
+        "PlayStation 2 files are partly converted as each level loads: loading takes a "
+        "little longer and uses a little more memory than with Xbox files, less than with "
+        "GameCube files.",
         "With GameCube files the title screen keeps the GameCube disc's own wording and "
         "background.",
-        "Water, glow and the other effects look the same with both: the 3DS draws "
-        "them the GameCube way for both.",
-        "PlayStation 2 files do not work on the 3DS.",
+        "With PlayStation 2 files distant objects switch to simpler models closer to the "
+        "camera, the music is mono, and a centred sound is about 3 dB quieter than one "
+        "panned fully to one side, as on the PS2.",
+        "Water, glow and the other effects look the same with all three: the 3DS draws "
+        "them the GameCube way.",
+        "The HOME Menu banner is made from Xbox or GameCube files only.",
     };
     for (size_t i = 0; i < sizeof(kFileNotes) / sizeof(kFileNotes[0]); i++)
     {

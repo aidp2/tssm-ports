@@ -448,10 +448,12 @@ void iGui::SettingsGameFiles()
     }
 #ifdef __3DS__
     // The folder is fixed and filled on a PC (docs/3DS.md).
-    Note("The files of your own Xbox or GameCube disc: both releases work. Xbox: the files at "
-         "the top of the disc: boot.HIP, font.HIP, the level folders and FMV. GameCube: in "
-         "Dolphin, right-click the game and choose Extract Entire Disc, then copy what is in "
-         "its files folder. No game files come with the port.");
+    Note("The files of your own Xbox, GameCube or PlayStation 2 disc: all three releases work. "
+         "Xbox: the files at the top of the disc: boot.HIP, font.HIP, the level folders and "
+         "FMV. GameCube: in Dolphin, right-click the game and choose Extract Entire Disc, then "
+         "copy what is in its files folder. PlayStation 2: the files on the disc (7-Zip opens "
+         "its ISO), as they are at its top, BOOT.HIP and SYSTEM.CNF among them. No game files "
+         "come with the port.");
 #else
     Note("Choose the extracted files from your own Xbox, GameCube or PlayStation 2 disc. "
          "For PlayStation 2, choose the folder containing SYSTEM.CNF and BOOT.HIP. Xbox: extract the "

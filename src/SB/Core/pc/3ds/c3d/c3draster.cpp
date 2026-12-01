@@ -6,6 +6,7 @@
 // kept at half size -- the 400 x 240 screen shows most textures at their
 // second level anyway -- except the palettised font atlases, which keep their
 // size (half-size text is unreadable at 400 x 240) and are LA8 when grey.
+// The GameCube and PS2 files' atlases are named instead (keepTexturesWhole).
 // Mips go down to 8 x 8. The texels are stored as the PICA reads them: 8 x 8
 // tiles in Morton order, the picture's bottom row first (the PICA samples
 // v = 0 at the end of its memory, and RenderWare's v = 0 is the picture's top
@@ -1126,6 +1127,103 @@ namespace rw
                 printf("tssm: c3d: texture %dx%d -> %dx%d fmt %d kind %d levels %d\n", (int)w0,
                        (int)h0, (int)natras->tex.width, (int)natras->tex.height,
                        (int)natras->tex.fmt, (int)kind, (int)natras->tex.maxLevel + 1);
+            }
+            return ras;
+        }
+
+        Raster* convertPs2Raster(Raster* ps2Ras)
+        {
+            if (ps2Ras == nil || ps2Ras->platform != PLATFORM_PS2 || !submitIsOpen())
+            {
+                return nil;
+            }
+            const bool font = sKeepWhole;
+            const int32 numLevels = ps2Ras->getNumLevels();
+            const int32 w0 = ps2Ras->width;
+            const int32 h0 = ps2Ras->height;
+            // A PS2 texture marked for mips may store fewer levels than it
+            // draws with (the PS2 made the rest); it gets them all here.
+            const bool mips = !font && (numLevels > 1 || (ps2Ras->format & Raster::MIPMAP) != 0);
+
+            // The top level, as 32 bits: its alpha decides the format (a
+            // palette's unused entries do not), and its clear edges are kept.
+            Image* top = ps2Ras->toImage();
+            if (top == nil)
+            {
+                return nil;
+            }
+            top->convertTo32();
+            if (top->depth != 32)
+            {
+                top->destroy();
+                return nil;
+            }
+            const int32 kind = !top->hasAlpha()     ? ALPHAOPAQUE :
+                               top->alphaIsBinary() ? ALPHAKEYED :
+                                                      ALPHAGRADED;
+            ClearEdges edges = {};
+            if (!font && kind > ALPHAOPAQUE)
+            {
+                for (int32 side = 0; side < 4; side++)
+                {
+                    takeEdge(&edges, side, top->pixels, top->width, top->height);
+                }
+            }
+
+            // The level to keep, as for the Xbox files: the file's own level 1
+            // when it has one, else the top level halved; the top level for a
+            // font or a texture of 8 x 8 or less.
+            int32 w = 0;
+            int32 h = 0;
+            uint8* rgba = nil;
+            if (!font && (w0 > 8 || h0 > 8) && numLevels >= 2 && w0 >= 16 && h0 >= 16)
+            {
+                rgba = xboxLevelRGBA(ps2Ras, 1, false, &w, &h);
+            }
+            if (rgba == nil)
+            {
+                uint8* full = imageRGBA(top);
+                if (full != nil && !font && (w0 > 8 || h0 > 8))
+                {
+                    rgba = halve(full, w0, h0, &w, &h);
+                    free(full);
+                }
+                else
+                {
+                    rgba = full;
+                    w = w0;
+                    h = h0;
+                }
+            }
+            top->destroy();
+            if (rgba == nil)
+            {
+                edgesFree(&edges);
+                return nil;
+            }
+
+            int32 format = (kind == ALPHAOPAQUE ? Raster::C888 : Raster::C8888) |
+                           (mips ? Raster::MIPMAP : 0);
+            Raster* ras = Raster::create(
+                w0, h0, 32, format | Raster::TEXTURE | Raster::DONTALLOCATE, PLATFORM_C3D);
+            if (ras == nil)
+            {
+                free(rgba);
+                edgesFree(&edges);
+                return nil;
+            }
+            C3dRaster* natras = GETC3DRASTEREXT(ras);
+            if (font && w == w0 && h == h0)
+            {
+                keepCopy(natras, rgba, w, h);
+            }
+            const bool ok = buildTexture(natras, rgba, w, h, kind, font, mips, &edges);
+            free(rgba);
+            edgesFree(&edges);
+            if (!ok)
+            {
+                ras->destroy();
+                return nil;
             }
             return ras;
         }

@@ -256,12 +256,16 @@ static rw::Texture* convertRasterToPlatform(rw::Texture* texture, void* data)
     // raster itself because the half-size texture is the file's own level 1,
     // which an Image of level 0 would not give it. A texture it cannot read
     // stays an Xbox raster, which draws untextured; the padded-RGB fix below
-    // is done inside (it would write the texture again from a lock).
+    // is done inside (it would write the texture again from a lock). The PS2
+    // files' rasters go the same way.
     if (rw::platform == rw::PLATFORM_C3D)
     {
-        if (texture->raster->platform == rw::PLATFORM_XBOX)
+        const rw::int32 from = texture->raster->platform;
+        if (from == rw::PLATFORM_XBOX || from == rw::PLATFORM_PS2)
         {
-            rw::Raster* c3d = rw::c3d::convertXboxRaster(texture->raster, paddedRGB ? 1 : 0);
+            rw::Raster* c3d = from == rw::PLATFORM_PS2 ?
+                                  rw::c3d::convertPs2Raster(texture->raster) :
+                                  rw::c3d::convertXboxRaster(texture->raster, paddedRGB ? 1 : 0);
             if (c3d != NULL)
             {
                 texture->raster->destroy();

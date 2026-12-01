@@ -32,7 +32,8 @@ namespace rw
 // The 3DS halves every texture it reads but the font atlases, which xfont
 // reads back to measure each letter (xFont.cpp reset_font_spacing). The Xbox
 // files' atlases are palettised and found by that; the GameCube files' come
-// decoded to 32 bits, so the three atlases are named here instead.
+// decoded to 32 bits and nearly all of the PS2 files' textures are palettised,
+// so the three atlases are named here instead.
 namespace
 {
     void* (*sGameReadRWTX)(void*, U32, void*, U32, U32*);
