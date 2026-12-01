@@ -458,22 +458,24 @@ The game stops drawing far things in several places, each with its own distance.
 (the default, the console's), `1.5x`, `2x`, `3x`, `4x`, and `far` (a factor of 1000, past any
 distance a level gives, so the far plane or the fog ends the view). It is read where the distances
 are used, so it applies at once. At `original` every comparison is the console's: the distances are
-divided by exactly 1, and the far plane, the alpha list's limit and the pickups are as before.
+divided by exactly 1, and the far plane, the alpha list's limit and the pickups are as before. The
+memory is too, except the alpha list on a PC, phone or Switch, which is allocated at its longer
+length whatever the setting (about 86 KB more on a 64-bit build, unused at `original`).
 
 What it scales:
 
 | Where | What the console does | With the setting |
 |---|---|---|
-| `zLOD.cpp` (LODT assets) | past `(10 + d)` units (`d` the row's `noRenderDist`, times the model's scale) sets the model's flag 0x400 and stops drawing it; the last 4 units before `FadeEnd` fade it (`xModelBucket_Add`); past `lodDist[0..2]` swaps in a lower model (only SC02's 12 knick-knack rows have one) | the camera distance is divided by the scale before the tests, and `FadeEnd`/`FadeStart` are set from the console's values times the scale (also on a destructible's state models) when the scale changes |
+| `zLOD.cpp` (LODT assets) | past `(10 + d)` units (`d` the row's `noRenderDist`, times the model's scale) sets the model's flag 0x400 and stops drawing it; the last 4 units before `FadeEnd` fade it (`xModelBucket_Add`); past `lodDist[0..2]` swaps in a lower model (only SC02's 12 knick-knack rows have one) | the camera distance is divided by the scale before the tests, and `FadeEnd`/`FadeStart` are set from the console's values times the scale, the fade band with them (also on a destructible's state models), when the scale changes |
 | `zEntSimpleObj.cpp` | the static props' own copy of the same distances (`noRenderDist`, `lodDist0`, `fadeDist`); this is where most of the popping is | compared at the scaled distance |
 | `zEntPickup.cpp` | pickups (the shiny objects, the tokens) are drawn only within 50 units across and 70 up or down (100 across in the levels with their own pickup scale) | those past it and inside the scaled range are drawn after the others (`zEntPickup_RenderFar`) |
 | `iCamera.cpp` | the main camera's far plane is 400 in a level without fog | `400 x scale`, up to 1600 |
-| `xModelBucket.cpp` | the alpha model list holds 512; more are dropped, however near | the list is 8 times as long (twice on the 3DS); past 512 only above `original` |
+| `xModelBucket.cpp` | the alpha model list holds 512; more are dropped, however near | the list is 8 times as long; past 512 only above `original`. On the 3DS it is the console's 512 unless the level loads with `1.5x`, and then 1152 (2.25 times, the area 1.5x covers) |
 
 The far plane is the one part that changes more than objects: in a level running without fog at
-the time, scenery past 400 units is drawn too. At PT02's start, for one, the sky's cloud layer,
-which the 400-unit plane cut off, shows over the brown haze; the level's fog asset
-(`CLIPPING_PLANE_WORK`, 200 to 2000) would put the plane at 2000 when it is on.
+the time, scenery past 400 units is drawn too. At PT02's start, for one (once the opening talks
+are over), the sky's cloud layer, which the 400-unit plane cut off, shows over the brown haze; the
+level's fog asset (`CLIPPING_PLANE_WORK`, 200 to 2000) would put the plane at 2000 when it is on.
 
 What it leaves alone, and why:
 
@@ -481,11 +483,16 @@ What it leaves alone, and why:
   (`SQR(10 + sqrt(d))`, `xUpdateCull_DistanceSquaredCB`): a thing stops moving where it stops
   drawing. That stays, so past the console's distance a moving platform or a turning prop is drawn
   still, and starts where the console would have shown it start.
-- **NPCs and pickups in `zLOD.cpp`** (enemies, friends, bosses, and pickups with a LODT row). Game
-  code acts on their flag 0x400: `zNMECommon.cpp`, `zNMEMessenger.cpp`, `xAntenna.cpp`,
-  `zNMETypeStdMervyn.cpp`, `zNMETypeStdZapper.cpp`, `zNMETypeTiki.cpp`, and the pickup's own update
-  (`zEntPickup_Update`'s state machine runs only without it). An NPC also stops thinking at that
-  distance, and drawing it there would show it frozen.
+- **NPCs, pickups and animated simple objects in `zLOD.cpp`** (enemies, friends, bosses, pickups
+  with a LODT row, and props with an animation or a destructible's states). Game code acts on their
+  flag 0x400: `zNMECommon.cpp`, `zNMEMessenger.cpp`, `xAntenna.cpp`, `zNMETypeStdMervyn.cpp`,
+  `zNMETypeStdZapper.cpp`, `zNMETypeTiki.cpp`, the pickup's own update (`zEntPickup_Update`'s state
+  machine runs only without it), and `zEntSimpleObj_Update`, which advances a prop's animation, and
+  the bones an animated collision (`moreFlags` 0x20) is built from, only without it. Their flag is
+  set and cleared where and when the console's is, 5% of the rows a frame. An NPC also stops
+  thinking at that distance, and drawing it there would show it frozen. An animated prop the
+  simple-object manager draws (`zEntSimpleObj.cpp`, which does not read the flag) is still drawn to
+  the scaled distance, still past the console's.
 - **What the game's random numbers decide.** A simple object drawn with its full model sometimes
   sends up a bubble trail (`zFX_SpawnBubbleTrail`), drawing a random number for each one. Past the
   console's distance, or its far plane, no bubbles rise and no number is drawn, so the sequence is
@@ -498,19 +505,32 @@ What it leaves alone, and why:
   picture is all fog colour anyway. Of the 34 scenes, all but B401, B402, BL01 to BL04, FB01 to FB03
   and the menu have a fog asset; there only the object distances grow, up to the fog's end. Where the
   fog ends near (BB02 at 350, TR02 at 200, TT01 at 125) a larger setting adds little.
-- **Other cameras.** Only the main camera's far plane moves (the HUD's, the shadows', the water's
-  reflection keep theirs).
+- **Other cameras.** Only the main camera's far plane moves; the HUD's and the shadows' keep
+  theirs. The Xbox water's passes (`iXboxWaterPass.cpp`, `CopyCamera`) copy the main camera, far
+  plane included, so in a level without fog their reflection and refraction reach as far as the
+  view; the PS2 water's projection (`iPs2Water.cpp`, `ViewFor`) reads the same plane. Neptune's
+  scope view (`zNMETypeBossNeptune.cpp`) copies it too, but `zRenderStateBegin` puts the scope
+  camera's plane back to the game's 400, and `iCameraPastGameFarClip` answers only for the main
+  camera, so the scope's culling, and the random numbers drawn behind it, are the console's.
 
 Depth: the port's projection spends its depth precision near the near plane (0.1); moving the far
 plane from 400 to 1600 leaves the precision at 400 units almost as it was and is coarser only
 beyond.
 
 What it costs, measured on Windows x64 (Direct3D 9, 1920x1080, 4x anti-aliasing, no frame cap,
-no vsync; eight held views a level, two runs each, 2026-12-01): TR01, the busiest level (2048 LOD
-models, the table's limit), 0.94 ms a frame at `original`, 1.12 ms at `4x` and `far`; PT02 1.29,
-1.46 and 1.43 ms; DE01 1.00 ms at all three. That is under 0.2 ms, about 2% of a 120 Hz frame. In
-those views `4x` and `far` drew the same: nothing a level places is more than 4 times its distance
-inside the view.
+no vsync; eight held views a level from above the start, two runs each, 2026-12-01), mean ms a
+frame:
+
+| Level | `original` | `4x` | `far` |
+|---|---|---|---|
+| TR01 (2048 LOD models, the table's limit) | 1.24 | 1.38 (+0.13) | 1.40 (+0.15) |
+| PT02 (no fog at the start; after the opening talks) | 1.26 | 1.35 (+0.09) | 1.36 (+0.10) |
+| GG02 | 2.03 | 2.28 (+0.25) | 2.30 (+0.27) |
+| TT02 | 1.31 | 1.35 (+0.04) | 1.33 (+0.02) |
+| DE01 | 1.27 | 1.28 (+0.01) | 1.26 (-0.02) |
+
+At most about 0.3 ms, under 4% of a 120 Hz frame (8.3 ms). In those views `4x` and `far` drew the
+same: nothing a level places is more than 4 times its distance inside the view.
 
 The 3DS offers `original` and `1.5x` (`iDrawDistMaxLevel`); a file that asks for more gets 1.5x
 there. A phone or the Switch has the whole range: the cost is CPU time walking more models and

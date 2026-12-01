@@ -145,9 +145,9 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     the picture. **Original** (the default) is the game's own distances, where things pop in and
     out. **1.5x**, **2x**, **3x** and **4x** draw them that much farther and keep their full
     model that much longer; **Far** draws them up to where the view or the level's fog ends. Fog
-    stays as each level has it. Only the picture changes: enemies, characters and the pickups the
-    game acts on by distance keep their own, and the game plays as before. It applies at once. The
-    3DS offers Original and 1.5x. What it reaches, and what it costs, is in `docs/RENDERING.md`
+    stays as each level has it. Only the picture changes: enemies, characters, pickups and moving
+    props stop moving where the game stops them, and the game plays as before. It applies at once.
+    The 3DS offers Original and 1.5x. What it reaches, and what it costs, is in `docs/RENDERING.md`
     ("Draw distance").
   - **HUD** sets its position and edge margin, and whether a HUD at the screen's edges stays there while the game is paused (off by default).
     **Race timer: In 60ths of a second** (off by default) shows the timer of the races and timed
