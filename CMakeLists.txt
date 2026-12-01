@@ -1713,7 +1713,8 @@ if(TSSM_3DS)
   if(TSSM_3DS_ALLOCTRACE)
     target_sources(tssm PRIVATE ${PC_DIR}/3ds/i3DSAllocTrace.cpp)
     target_compile_definitions(tssm_platform PUBLIC TSSM_3DS_ALLOCTRACE=1)
-    target_link_options(tssm PRIVATE -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=realloc
+    target_link_options(tssm PRIVATE -Wl,--wrap=malloc -Wl,--wrap=free -Wl,--wrap=_free_r
+      -Wl,--wrap=realloc
       -Wl,--wrap=calloc -Wl,--wrap=memalign -Wl,--wrap=aligned_alloc -Wl,--wrap=posix_memalign
       -Wl,--wrap=_Znwj -Wl,--wrap=_Znaj -Wl,--wrap=_ZnwjRKSt9nothrow_t
       -Wl,--wrap=_ZnajRKSt9nothrow_t)

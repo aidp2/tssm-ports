@@ -3,8 +3,8 @@
 // recorded with the code that asked for it and the level it was asked in, so
 // that what a level leaves behind can be named (i3DSAllocTrace.h). The table
 // lives in the linear heap, so the C heap's figures stay the game's own.
-// Blocks the C library takes for itself (stdio, strdup) are not seen; freeing
-// one is passed on untouched.
+// Blocks the C library takes for itself (strdup, its own stdio buffers) are
+// not seen; freeing one is passed on untouched.
 
 #include "i3DSAllocTrace.h"
 
@@ -215,6 +215,15 @@ extern "C"
     {
         Remove(p);
         __real_free(p);
+    }
+
+    // The C library frees with _free_r what it was given by malloc: fclose
+    // a setvbuf buffer. Seen too, or such a block would stay listed.
+    void __real__free_r(struct _reent*, void*);
+    void __wrap__free_r(struct _reent* r, void* p)
+    {
+        Remove(p);
+        __real__free_r(r, p);
     }
 
     void* __wrap__Znwj(size_t n)
