@@ -339,7 +339,10 @@ void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep)
         if (release == Release::GameCube)
             readGcTexture(rw, tn, im, fmt);
         else if (release == Release::PS2)
-            readPs2Texture(rw, tn, im), fmt = "8-bit paletted";
+        {
+            readPs2Texture(rw, tn, im);
+            fmt = "8-bit paletted";
+        }
         else
             readXboxTexture(rw, tn, im);
         texList += (texList.empty() ? "" : ", ") + name + " " + std::to_string(im.w) + "x" + std::to_string(im.h) +

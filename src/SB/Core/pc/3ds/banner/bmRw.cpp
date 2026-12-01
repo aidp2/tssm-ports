@@ -21,6 +21,9 @@ std::vector<Chunk> chunks(const Bytes& b, size_t o, size_t end)
     {
         uint32_t t = rd32(&b[o]), s = rd32(&b[o + 4]);
         out.push_back({t, o + 12, s});
+        // A size past the file ends the list (o += s could wrap where size_t is 32-bit).
+        if (s > b.size() - (o + 12))
+            break;
         o += 12 + (size_t)s;
     }
     return out;
@@ -349,8 +352,10 @@ void readPs2Texture(const Bytes& b, std::string& name, Image& img)
                 continue;
             std::vector<Chunk> kids = chunks(b, t.body, t.body + t.size);
             // struct (platform, filtering), the name and mask strings, then the raster struct
-            need(kids.size() >= 4 && kids[0].type == 0x01 && kids[0].size >= 4 && kids[1].type == 0x02 &&
-                     kids[3].type == 0x01 && kids[3].body + kids[3].size <= b.size(),
+            // Sizes are checked as size <= b.size() - body: a sum can wrap where size_t is 32-bit (3DS).
+            need(kids.size() >= 4 && kids[0].type == 0x01 && kids[0].size >= 4 &&
+                     kids[0].size <= b.size() - kids[0].body && kids[1].type == 0x02 && kids[3].type == 0x01 &&
+                     kids[3].size <= b.size() - kids[3].body,
                  "no PS2 texture struct");
             uint32_t plat = rd32(&b[kids[0].body]);
             if (plat != 0x00325350)
@@ -360,8 +365,9 @@ void readPs2Texture(const Bytes& b, std::string& name, Image& img)
                 ++n;
             name.assign(reinterpret_cast<const char*>(&b[kids[1].body]), n);
             std::vector<Chunk> ras = chunks(b, kids[3].body, kids[3].body + kids[3].size);
-            need(ras.size() >= 2 && ras[0].type == 0x01 && ras[0].size >= 0x40 && ras[0].body + 0x40 <= b.size() &&
-                     ras[1].type == 0x01 && ras[1].body + ras[1].size <= b.size(),
+            need(ras.size() >= 2 && ras[0].type == 0x01 && ras[0].size >= 0x40 &&
+                     ras[0].size <= b.size() - ras[0].body && ras[1].type == 0x01 &&
+                     ras[1].size <= b.size() - ras[1].body,
                  "no PS2 raster");
             const size_t po = ras[1].body, ps = ras[1].size;
             const uint8_t* e = &b[ras[0].body];
@@ -383,7 +389,8 @@ void readPs2Texture(const Bytes& b, std::string& name, Image& img)
                 fail("texture %s: PS2 format 0x%X (%d-bit, version %d) not handled: %s", name.c_str(), fmt, depth,
                      version, why);
             size_t level0 = (size_t)w * h, pal = 256 * 4;
-            if (pixelSize < kGifHeader + level0 || paletteSize < kGifHeader + pal || ps < pixelSize + paletteSize)
+            if (pixelSize < kGifHeader + level0 || paletteSize < kGifHeader + pal ||
+                (uint64_t)pixelSize + paletteSize > ps)
                 fail("texture %s is cut short", name.c_str());
             // The level's upload (TRXREG) is 32-bit at half the width and height when it is swizzled.
             if (rd32(&b[po + 0x20]) != (uint32_t)w / 2 || rd32(&b[po + 0x24]) != (uint32_t)h / 2)
@@ -964,7 +971,7 @@ void readGcTexture(const Bytes& b, std::string& name, Image& img, std::string& f
                 continue;
             size_t so, ss;
             need(child(b, t.body, t.size, 0x01, so, ss), "no texture struct");
-            need(ss >= 0x6C && so + ss <= b.size() && rdbe32(&b[so]) == 6, "not a GameCube texture");
+            need(ss >= 0x6C && ss <= b.size() - so && rdbe32(&b[so]) == 6, "not a GameCube texture");
             const uint8_t* s = &b[so];
             size_t n = 0;
             while (n < 32 && s[0x18 + n])
