@@ -9,6 +9,9 @@
 //   - every setting through the real config.ini layer: in the table as an
 //     on/off setting that is off, written off into a new file, answered off,
 //     and on once set.
+//   - Patrick's belly flop button (iPlayerMoves.h): game.patrick_flop_button in
+//     the table as attack|r, written as attack, on R only with the midair spin
+//     on and the value r, saved; and the one frame an R press is kept from it.
 //
 // The pad table is a stand-in here (below), as in tssm_cheattest; the config
 // layer is the game's own, over a config.ini in the scratch folder.
@@ -16,6 +19,7 @@
 #include "iConfig.h"
 #include "iConfigTable.h"
 #include "iPadBind.h"
+#include "iPlayerMoves.h"
 #include "iTweaks.h"
 
 #include <stdio.h>
@@ -47,6 +51,9 @@ const char* iPadBindPadDefault(const iPadBindButton* button)
 {
     return button->pad;
 }
+
+// The game loop's frame count (xDebug.cpp), which iPlayerMoves.h reads.
+U32 gFrameCount;
 
 // --- checks ------------------------------------------------------------------------
 
@@ -177,6 +184,70 @@ static void TestConfig(const char* scratch)
     CHECK(iConfigSave());
 }
 
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestFlopButton(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+
+    const iConfigSetting* spin = iConfigTableFind("game.patrick_air_spin");
+    CHECK(spin != NULL && spin->kind == ICONFIG_BOOL && strcmp(spin->value, "off") == 0);
+    const iConfigSetting* row = iConfigTableFind("game.patrick_flop_button");
+    CHECK(row != NULL && row->kind == ICONFIG_ENUM && strcmp(row->value, "attack") == 0 &&
+          row->choices != NULL && strcmp(row->choices, "attack|r") == 0 && row->comment != NULL);
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "patrick_flop_button = attack") != NULL);
+
+    // Defaults: the spin off, the flop on the attack button.
+    CHECK(!iPlayerMovesAirSpin());
+    CHECK(strcmp(iConfigGetString("game.patrick_flop_button", "?"), "attack") == 0);
+    CHECK(!iPlayerMovesFlopOnR());
+
+    // R alone does nothing while the spin is off (the original game).
+    iConfigSet("game.patrick_flop_button", "r");
+    CHECK(!iPlayerMovesFlopOnR());
+
+    // The spin on: attack keeps the flop on the attack button, r moves it to R.
+    iConfigSet("game.patrick_air_spin", "on");
+    iConfigSet("game.patrick_flop_button", "attack");
+    CHECK(iPlayerMovesAirSpin() && !iPlayerMovesFlopOnR());
+    iConfigSet("game.patrick_flop_button", "r");
+    CHECK(iPlayerMovesFlopOnR());
+    iConfigSet("game.patrick_flop_button", "R");
+    CHECK(iPlayerMovesFlopOnR());
+    // A value it does not know is the attack button, the default.
+    iConfigSet("game.patrick_flop_button", "rt");
+    CHECK(!iPlayerMovesFlopOnR());
+    iConfigSet("game.patrick_flop_button", "");
+    CHECK(!iPlayerMovesFlopOnR());
+
+    iConfigSet("game.patrick_flop_button", "r");
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "patrick_flop_button = r") != NULL);
+    CHECK(strstr(text, "patrick_air_spin = on") != NULL);
+
+    // An R press a prompt or Mindy answered is kept from the flop for that frame only.
+    gFrameCount = 0;
+    CHECK(!iPlayerMovesRTaken());
+    gFrameCount = 41;
+    CHECK(!iPlayerMovesRTaken());
+    iPlayerMovesTakeR();
+    CHECK(iPlayerMovesRTaken());
+    gFrameCount = 42;
+    CHECK(!iPlayerMovesRTaken());
+    gFrameCount = 0xFFFFFFFFu; // and at the count's last frame, before it wraps
+    CHECK(!iPlayerMovesRTaken());
+    iPlayerMovesTakeR();
+    CHECK(iPlayerMovesRTaken());
+
+    iConfigSet("game.patrick_air_spin", "off");
+    iConfigSet("game.patrick_flop_button", "attack");
+    CHECK(!iPlayerMovesFlopOnR());
+    CHECK(iConfigSave());
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -193,6 +264,7 @@ int main(int argc, char** argv)
 
     TestFormat();
     TestConfig(argv[1]);
+    TestFlopButton(argv[1]);
 
     if (sFailures != 0)
     {

@@ -9,6 +9,10 @@
 #include "zTaskBox.h"
 #include "zTextBox.h"
 
+#ifdef PLATFORM_PC
+#include "iPlayerMoves.h"
+#endif
+
 char* zNMEMindy::mindyAnims[13] = {
     "Unknown", "Celebration01", "Idle01", "Idle02", "Idle03", "Idle04", "Close01",
     "Open01",  "Opened01",      "Talk01", "Talk02", "Talk03", "Talk04",
@@ -478,6 +482,11 @@ void zNMEMindy::Process(F32 dt)
         {
             if (globals.pad0->pressed & 0x1000)
             {
+#ifdef PLATFORM_PC
+                // PLATFORM_PC: her talk keeps the press from Patrick's belly flop on R
+                // (iPlayerMoves.h), which the player updates after this.
+                iPlayerMovesTakeR();
+#endif
                 if (textBox != NULL)
                 {
                     textBox->deactivate();

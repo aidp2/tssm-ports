@@ -24,6 +24,10 @@
 #include <string.h>
 #include <types.h>
 
+#ifdef PLATFORM_PC
+#include "iPlayerMoves.h"
+#endif
+
 namespace
 {
     enum state_enum
@@ -262,6 +266,17 @@ namespace
         }
         if (pressed & XPAD_BUTTON_R1)
         {
+#ifdef PLATFORM_PC
+            // PLATFORM_PC: a prompt that answers R (a gate, portal, ring or warp) keeps the press
+            // from Patrick's belly flop on R (iPlayerMoves.h), which the player updates after this.
+            for (S32 i = 0; i < shared.active->linkCount; i++)
+            {
+                if (shared.active->link[i].srcEvent == eEventPadPressR1)
+                {
+                    iPlayerMovesTakeR();
+                }
+            }
+#endif
             trigger(eEventPadPressR1);
         }
         if (pressed & XPAD_BUTTON_R2)

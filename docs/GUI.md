@@ -183,9 +183,21 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       on foot (3 plus their health upgrades, up to 6, the health cheat included) instead of 3. The
       Patty Wagon takes that many hits; its three damage models are spread over them. Applies when
       a level starts, a save loads or a chance is lost.
-    - **Patrick spins in midair** (`[game] patrick_air_spin`): once a jump, Patrick's attack
-      button spins in the air; the next press belly flops, during the spin or after it. Applies
-      at once.
+    - **Patrick spins in midair** (`[game] patrick_air_spin`): Patrick's attack button spins in
+      the air. With the belly flop on the attack button (below), once a jump: the next press
+      belly flops, during the spin or after it. Applies at once.
+    - **Belly flop button** (`[game] patrick_flop_button`; on the 3DS **Belly flop**, choices
+      **Attack** and **ZR**), greyed out while the spin is off: which button belly flops in the
+      air (and does the upgraded flop). **Attack, after the spin** (`attack`, the default) is the
+      above. **RT (the mod kit's R)** (`r`; **ZR (the mod kit's R)** on a Switch, **R (the mod
+      kit's R)** on Android) is the mod kit's layout: RT, the game's R (ZR on a Switch or 3DS, R2
+      on a PlayStation pad, R on a GameCube pad, E on the keyboard, R on the touch controls),
+      belly flops, during a spin or without one, and the attack button spins again each time a
+      spin ends (the first spin of a jump stalls the fall, the later ones do not, as SpongeBob's).
+      RT keeps its other jobs: where it talks to Mindy or answers a prompt (a gate, portal or
+      warp), it does that and Patrick does not flop; picking up and throwing, the bus stops and
+      the Sonic Wave are on the ground or SpongeBob's, so they never meet the flop. With the spin
+      off this changes nothing. Applies at once.
     - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
       as you land on a springboard that sends you straight up bounces you that much higher; the
       springboards that throw you toward a ledge keep their aim. Applies at once.
@@ -299,7 +311,8 @@ saves then, so they are changed there.
 | `[video] race_timer_60ths` | `off` | **Race timer** in the Enhancements tab: `on` shows the race and challenge timers as minutes:seconds:60ths. |
 | `[camera] frogfish_cam_off`, `dennis1_cam_off`, `dennis2_cam_off`, `neptune_cam_off` | `off` | **Camera** in the Enhancements tab: `on` keeps your own camera in that boss fight. |
 | `[input] dpad_move_off` | `off` | **Turn off D-pad movement** in the Controls tab: `on` and the D-pad no longer moves you. |
-| `[game] patrick_air_spin` | `off` | **Patrick spins in midair** in Enhancements > Gameplay changes: `on` lets the attack button spin in the air once a jump, then belly flop. |
+| `[game] patrick_air_spin` | `off` | **Patrick spins in midair** in Enhancements > Gameplay changes: `on` lets the attack button spin in the air (once a jump, then belly flop, unless `patrick_flop_button` is `r`). |
+| `[game] patrick_flop_button` | `attack` | **Belly flop button** in Enhancements > Gameplay changes, with the spin on: `attack` (after the spin) or `r` (RT, the mod kit's R, belly flops; the attack button then spins again each time a spin ends). |
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |

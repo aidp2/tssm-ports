@@ -129,10 +129,19 @@ const iConfigSetting kConfigSettings[] = {
       ICONFIG_STRING, NULL, kNone, kNone },
     // TSSM: Enhancements > Gameplay changes (iPlayerMoves.h).
     { "game", "patrick_air_spin", "off",
-      "Patrick can do his spin attack in the air, once a jump: the attack button's\n"
-      "; first press in the air spins, the next does the belly flop. Off: the attack\n"
-      "; button in the air belly flops, as in the original game.",
+      "Patrick can do his spin attack in the air. With patrick_flop_button = attack,\n"
+      "; once a jump: the attack button's first press in the air spins, the next does\n"
+      "; the belly flop. Off: the attack button in the air belly flops, as in the\n"
+      "; original game.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    { "game", "patrick_flop_button", "attack",
+      "With patrick_air_spin on, the button that belly flops in the air. attack: the\n"
+      "; attack button, after the spin. r: the game's R, as in the mod kit (RT; ZR on\n"
+      "; a Switch or 3DS, R2 on a PlayStation pad, R on a GameCube pad, E on the\n"
+      "; keyboard, R on the touch controls) belly flops, during a spin or without\n"
+      "; one, and the attack button spins again each time a spin ends. Where R talks\n"
+      "; to Mindy or answers a prompt, it does that and Patrick does not flop.",
+      ICONFIG_ENUM, "attack|r", kNone, kNone },
     { "game", "springboard_boost", "0",
       "Percent higher (5 to 50) a springboard bounces you while you hold jump as you\n"
       "; land on it. Only springboards that send you straight up. 0: off, the\n"

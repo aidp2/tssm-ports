@@ -22,10 +22,13 @@ done
 install -m 644 "$root/docs/LINUX.md" "$out/README.txt"
 install -m 644 "$here/LEGAL-NOTICE.md" "$here/THIRD-PARTY-NOTICES.txt" "$out/"
 install -m 644 "$here"/licenses/* "$out/licenses/"
-# fixed order, owner and time: the same input makes the same archive
+# fixed order, owner and time: the same input makes the same archive. The file time is
+# SOURCE_DATE_EPOCH if set, else the date of the code's last commit.
+stamp=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct 2>/dev/null || true)}
+if [ -z "$stamp" ]; then echo "$0: no git history here; set SOURCE_DATE_EPOCH" >&2; exit 1; fi
 cd "$build"
 find "$name" -print | LC_ALL=C sort > "$build/$name.list"
-tar --no-recursion --owner=0 --group=0 --numeric-owner --mtime='2026-11-30 00:00:00 UTC' \
+tar --no-recursion --owner=0 --group=0 --numeric-owner --mtime="@$stamp" \
     -T "$build/$name.list" -cf - | gzip -9n > "$build/$name.tar.gz"
 rm -f "$build/$name.list"
 echo "$build/$name.tar.gz"

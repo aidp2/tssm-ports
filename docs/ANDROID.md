@@ -447,7 +447,9 @@ fingers on the screen); each row is a checkbox or a slider, large enough for a f
   fights and King Neptune (no boss camera).
 - **Enhancements tab, Gameplay changes**: Manliness Points to the max (no sound
   for every point), full health on sliding and driving levels, Patrick's spin in
-  midair, and the springboard bounce slider (off, then 5% to 50% higher).
+  midair with *Belly flop button* (the attack button after the spin, or *R (the mod kit's R)*:
+  the touch controls' R button, or RT on a controller; with the spin off it does nothing),
+  and the springboard bounce slider (off, then 5% to 50% higher).
 - **Controls tab**: *Turn off D-pad movement* (`input.dpad_move_off`). The
   D-pad of a controller no longer moves you in play; the stick does, and the
   menus keep the D-pad. The touch controls have no D-pad, so the row matters

@@ -47,7 +47,7 @@ Notes on the table:
 | **X** | Karate Spin (SpongeBob). Star Spin, and Smash in the air (Patrick). | Menus: options and upgrade description. Car: brake and reverse. Screen adjust: reset. |
 | **Y** | Bash. Swing (ice blocks, gaps). | Menus: previous. Talk box yes/no questions: no. Cutscenes: skip. Screen adjust: undo. |
 | **LT** | Camera. A tap swings it behind the player. Holding it for half a second toggles the close-up camera. It also shows the HUD. | |
-| **RT** | Talk and activate (Mindy, challenge pads, switch points). Pick up and throw (Patrick; hold to Macho Throw). Sonic Wave (SpongeBob's guitar; press again to home in). | Car: nitro. Bus stops: call the bus. |
+| **RT** | Talk and activate (Mindy, challenge pads, switch points). Pick up and throw (Patrick; hold to Macho Throw). Sonic Wave (SpongeBob's guitar; press again to home in). Patrick's belly flop in the air, with **Belly flop button** set to RT (Enhancements > Gameplay changes). | Car: nitro. Bus stops: call the bus. |
 | **white** | Not used in normal play. | It sets L2, which only the debug flight reads. |
 | **black** | Not used in normal play. | It sets R2, which only picks the stick that the zCam cameras are handed (no TSSM camera reads it), and Z, which wakes the menus. |
 | **Back** | Upgrade window. | |
