@@ -12796,8 +12796,8 @@ do_bounce:
     // PLATFORM_PC: Enhancements > Gameplay changes > "Springboard bounce" (iPlayerMoves.h): jump
     // held as he lands raises the bounce's peak. Only on a springboard that throws him straight
     // up -- the test the game makes for the double jump after one (zEntPlayerJumpUpdate): one
-    // aimed at a ledge would overshoot it.
-    if (pcSpringboardLanding && 0.0f == jmpdir->x && 0.0f == jmpdir->z &&
+    // aimed at a ledge would overshoot it. Not the bubble bounce's superbounce (jmpbounce).
+    if (pcSpringboardLanding && !superbounce && 0.0f == jmpdir->x && 0.0f == jmpdir->z &&
         (globals.pad0->on & XPAD_BUTTON_X))
     {
         jmph *= iPlayerMovesSpringboardScale();

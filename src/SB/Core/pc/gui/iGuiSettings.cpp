@@ -1066,9 +1066,11 @@ void iGui::SettingsGameplayChanges()
                "attack button spins the first time and belly flops the next time, during "
                "the spin or after it. Off: in the air it belly flops, as in the original.");
 
-    // In steps of 5%: 0 is off. A hand-typed value shows as iPlayerMoves.h reads it.
+    // In steps of 5%: 0 is off. A hand-typed value shows as iPlayerMoves.h reads it (1 to 4
+    // as 5, above 50 as 50, others exactly); the slider sits on the nearest step up.
     const int boost = iConfigGetInt("game.springboard_boost", 0);
-    int steps = boost <= 0 ? 0 : (boost >= 50 ? 10 : (boost + 4) / 5);
+    const int percent = boost <= 0 ? 0 : (boost < 5 ? 5 : (boost > 50 ? 50 : boost));
+    int steps = (percent + 4) / 5;
     char format[32];
     if (steps == 0)
     {
@@ -1076,7 +1078,7 @@ void iGui::SettingsGameplayChanges()
     }
     else
     {
-        snprintf(format, sizeof(format), "%d%%%% higher", 5 * steps);
+        snprintf(format, sizeof(format), "%d%%%% higher", percent);
     }
 #ifdef __3DS__
     Row("Springboards");
