@@ -40,6 +40,24 @@
 #define TSSM_PTR64 1
 #endif
 
+// Native Apple Silicon (macOS arm64): the kernel keeps the whole low 4 GB as
+// __PAGEZERO, so nothing can be placed where the game's 32-bit addresses
+// expect it. Instead iHostReserveLow (iHostPosix.cpp) hands out memory from a
+// 2 GB window that starts on a 4 GB boundary: the low 32 bits of an address
+// in it are its offset from gTssmAddr32Base, so a U32 keeps it exactly, two of
+// them compare in address order, and iPtr32Unpack puts the base back.
+// Offsets start at 64 MB (never 0, never an iPtr32 far handle) and stay under
+// 2 GB (bit 31, which the game uses as a flag in some slots, stays clear).
+#if defined(__APPLE__) && defined(__aarch64__)
+#define TSSM_ADDR32_WINDOW 1
+#define TSSM_ADDR32_WINDOW_SIZE 0x80000000ull
+#ifdef __cplusplus
+extern "C" UPtr gTssmAddr32Base;
+#else
+extern UPtr gTssmAddr32Base;
+#endif
+#endif
+
 #define TSSM_STATIC_ASSERT(cond, msg) static_assert(cond, msg)
 
 #if defined(__MINGW32__)
@@ -73,6 +91,12 @@ void* iPtr32FarGet(U32 handle);
 
 inline U32 iPtr32Pack(const void* p)
 {
+#ifdef TSSM_ADDR32_WINDOW
+    if (p != 0 && (UPtr)p - gTssmAddr32Base < TSSM_ADDR32_WINDOW_SIZE)
+    {
+        return (U32)(UPtr)p;
+    }
+#endif
 #ifdef TSSM_PTR64
     if ((UPtr)p >> 32)
     {
@@ -90,7 +114,25 @@ inline void* iPtr32Unpack(U32 bits)
         return iPtr32FarGet(bits);
     }
 #endif
+#ifdef TSSM_ADDR32_WINDOW
+    if (bits != 0)
+    {
+        return (void*)(gTssmAddr32Base | (UPtr)bits);
+    }
+#endif
     return (void*)(UPtr)bits;
+}
+
+// Whether [p, p + size) can be kept in 32 bits and given back by iPtr32Unpack:
+// below 4 GB, or (native Apple Silicon) inside the window above.
+inline bool iAddr32Covers(const void* p, unsigned long long size)
+{
+#ifdef TSSM_ADDR32_WINDOW
+    return (UPtr)p >= gTssmAddr32Base &&
+           (unsigned long long)((UPtr)p - gTssmAddr32Base) + size <= TSSM_ADDR32_WINDOW_SIZE;
+#else
+    return (unsigned long long)(UPtr)p + size <= 0x100000000ULL;
+#endif
 }
 
 template <class T>

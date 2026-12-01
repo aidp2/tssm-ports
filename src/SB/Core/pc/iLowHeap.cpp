@@ -377,7 +377,7 @@ S32 iLowHeapInit()
     }
 
     const unsigned long long base64 = (unsigned long long)(UPtr)sBase;
-    if (base64 + sReserved > 0x100000000ULL)
+    if (!iAddr32Covers(sBase, sReserved))
     {
         printf("tssm: RenderWare's heap landed at %#llx, outside the low 4 GB; RenderWare "
                "pointers the game keeps in 32 bits would not survive\n",
@@ -407,7 +407,8 @@ S32 iLowHeapInit()
     sPeak = 0;
     Release(first);
 
-    printf("tssm: RenderWare heap: %u MB at %p (below 4 GB)\n", mb, (void*)sHeapStart);
+    printf("tssm: RenderWare heap: %u MB at %p (%s)\n", mb, (void*)sHeapStart,
+           (UPtr)sHeapStart >> 32 ? "in the 32-bit window" : "below 4 GB");
     fflush(stdout);
     return TRUE;
 }

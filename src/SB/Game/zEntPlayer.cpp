@@ -10942,8 +10942,8 @@ static void zEntPlayerJumpLand(xEnt* ent)
 
             zEntPlayer_SNDPlay(ePlayerSnd_Land, false);
 
-            sndInfo = ((xSndGroup*)(UPtr)xSndMgrGetSoundGroup(
-                           sPlayerSnd[gCurrentPlayer][ePlayerSnd_Land]))
+            sndInfo = (XSND_GROUP(xSndMgrGetSoundGroup(
+                           sPlayerSnd[gCurrentPlayer][ePlayerSnd_Land])))
                           ->aSndGroupInfo;
             zEntPlayer_SNDSetVol(ePlayerSnd_Land, vol * sndInfo->fVolume);
 

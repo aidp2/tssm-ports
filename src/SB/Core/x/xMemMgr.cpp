@@ -28,6 +28,16 @@ void xMemDebug_SoakLog(const char*)
 // xMemBlock::addr), as retail does. A 64-bit host has to place the arena below 4 GB; conversions
 // between those fields and pointers go through UPtr. Pool links and scratch rounding are pointer
 // arithmetic at full width (the scratch buffer is static data, not arena memory).
+//
+// XMEM_PTR(T, a): such a field as a pointer. On native Apple Silicon nothing can be placed below
+// 4 GB, so the arena is in a 32-bit window above it (compat/types.h) and iPtr32Unpack adds the
+// window's base. Elsewhere it is the cast through UPtr, written out as before (a parenthesised
+// operand is passed with its parentheses).
+#ifdef PLATFORM_PC
+#define XMEM_PTR(T, a) ((T)iPtr32Unpack((U32)(a)))
+#else
+#define XMEM_PTR(T, a) (T)(UPtr)a
+#endif
 void iMemInit();
 
 void xMemInit()
@@ -150,7 +160,7 @@ static U32 xMemGetBlockInfo(xMemHeap* heap, U32 size, S32 align, xMemBlkInfo* in
     }
     else
     {
-        info->header = (xMemBlock*)(UPtr)(sp->curr + hdr);
+        info->header = XMEM_PTR(xMemBlock*, (sp->curr + hdr));
     }
 
     info->pre = sp->curr + pre;
@@ -188,13 +198,13 @@ void* xMemGrowAlloc(U32 heapID, U32 size)
 
     if (heap->flags & 0x100)
     {
-        memptr = (void*)(UPtr)(hdr->addr - size);
+        memptr = XMEM_PTR(void*, (hdr->addr - size));
         hdr->addr = (U32)(UPtr)memptr;
         sp->curr -= newalignsize - oldalignsize;
     }
     else
     {
-        memptr = (void*)(UPtr)(hdr->addr + hdr->size);
+        memptr = XMEM_PTR(void*, (hdr->addr + hdr->size));
         sp->curr += newalignsize - oldalignsize;
     }
 
@@ -260,7 +270,7 @@ void* xMemAlloc(U32 heapID, U32 size, S32 align)
     hdr->size = size;
     hdr->align = true_align;
 
-    if (iMemMgrCheckCollisionWithMallocHeap((void*)(UPtr)hdr->addr, hdr->size))
+    if (iMemMgrCheckCollisionWithMallocHeap(XMEM_PTR(void*, hdr->addr), hdr->size))
     {
         printf("Out of memory crash, Loc=xMemAlloc Size=%d, heap overlaps malloc pool\n",
                hdr->size);
@@ -271,9 +281,9 @@ void* xMemAlloc(U32 heapID, U32 size, S32 align)
 
     xASSERT(sp->used == (U32)abs((S32)sp->curr - (S32)heap->hard_base));
 
-    memset((void*)(UPtr)hdr->addr, 0, size);
+    memset(XMEM_PTR(void*, hdr->addr), 0, size);
     heap->lastblk = hdr;
-    return (void*)(UPtr)hdr->addr;
+    return XMEM_PTR(void*, hdr->addr);
 }
 
 static inline S32 xMemPushBase(U32 heapID)
