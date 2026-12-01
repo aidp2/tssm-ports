@@ -45,7 +45,32 @@ const iPadPromptMove kPadPromptMoves[] = {
 
 const S32 kPadPromptMoveCount = (S32)(sizeof(kPadPromptMoves) / sizeof(kPadPromptMoves[0]));
 
-S32 iPadPromptsPatchMove(const iPadPromptMove& move, char* text, U32 size, iPadLayoutKind layout)
+const iPadPromptMove kPadPromptPS2Moves[] = {
+    { "button_swing_text", '2' },
+    { "button_bashattack_text", '2' },
+    { "button_bounceattack_text", '3' },
+};
+
+const S32 kPadPromptPS2MoveCount =
+    (S32)(sizeof(kPadPromptPS2Moves) / sizeof(kPadPromptPS2Moves[0]));
+
+char iPadPromptsPS2Digit(char xbox)
+{
+    switch (xbox)
+    {
+    case '2':
+        return '3';
+    case '3':
+        return '4';
+    case '4':
+        return '2';
+    default:
+        return xbox;
+    }
+}
+
+S32 iPadPromptsPatchMove(const iPadPromptMove& move, char* text, U32 size, iPadLayoutKind layout,
+                         bool ps2Disc)
 {
     static const char kPicture[] = "button_picture_0";
 
@@ -64,7 +89,7 @@ S32 iPadPromptsPatchMove(const iPadPromptMove& move, char* text, U32 size, iPadL
         }
 
         char* digit = text + i + n;
-        if (*digit != '3' && *digit != '4')
+        if (*digit != '2' && *digit != '3' && *digit != '4')
         {
             return FALSE;
         }
@@ -72,9 +97,13 @@ S32 iPadPromptsPatchMove(const iPadPromptMove& move, char* text, U32 size, iPadL
         // The gamecube layout reads the other bit, whose picture is the other
         // of the two buttons.
         char want = move.xbox;
-        if (layout == IPAD_LAYOUT_GAMECUBE)
+        if (layout == IPAD_LAYOUT_GAMECUBE && (move.xbox == '3' || move.xbox == '4'))
         {
             want = (move.xbox == '3') ? '4' : '3';
+        }
+        if (ps2Disc)
+        {
+            want = iPadPromptsPS2Digit(want);
         }
 
         if (*digit == want)
@@ -156,12 +185,20 @@ S32 iPadPromptsPatchVerb(U32* len, char* text, U32 capacity, bool press)
 namespace
 {
     // Whose pictures the loaded font.HIP has: the Xbox's unless its package is
-    // the GameCube release's (iFilePackagePlatformOf, asked when a new copy of
-    // the pictures appears; ApplyGlyphs).
-    bool sGameCubeFont;
+    // the GameCube or PS2 release's (iFilePackagePlatformOf, asked when a new
+    // copy of the pictures appears; DetectFont).
+    enum FontKind
+    {
+        FONT_XBOX,
+        FONT_GAMECUBE,
+        FONT_PS2
+    };
+    FontKind sFont = FONT_XBOX;
+    bool sFontSet; // by the input test: not looked up
 
     iPadLayoutKind sAppliedLayout = IPAD_LAYOUT_XBOX;
-    void* sMoveAsset[sizeof(kPadPromptMoves) / sizeof(kPadPromptMoves[0])];
+    bool sAppliedPS2Disc;
+    void* sMoveAsset[sizeof(kPadPromptMoves) / sizeof(kPadPromptMoves[0]) + 3];
 
     // The console's names in the sentences that spell a button out instead of
     // drawing its picture (iPadPrintedSet). Each pair is swapped both ways, so
@@ -235,12 +272,12 @@ namespace
         static const char* const kNames[] = { "push_trigger_text", "push_trigger_text_lower" };
 
         // With the disc's own pictures (set NULL), the disc's own word: "Press"
-        // on the GameCube's, whose font this follows.
+        // on the GameCube's and the PS2's, whose font this follows.
         const char* printed = iPadPrintedSet();
         const bool press = set != NULL ?
                                (strcmp(set, "keyboard") == 0 || strcmp(set, "gamecube") == 0 ||
                                 (printed != NULL && strcmp(set, printed) == 0)) :
-                               sGameCubeFont;
+                               sFont != FONT_XBOX;
 
         for (U32 i = 0; i < sizeof(kNames) / sizeof(kNames[0]); i++)
         {
@@ -256,32 +293,43 @@ namespace
     }
 
     // The TEXT assets that are loaded right now, rewritten for the layout. An
-    // xTextAsset is a U32 length and then the string.
-    void ApplyLayout(bool force)
+    // xTextAsset is a U32 length and then the string. With the PS2's font, in
+    // the PS2 disc's numbering when its own pictures are shown as they are
+    // (`set` NULL), the Xbox's otherwise (iPadPrompts.h).
+    void ApplyLayout(bool force, const char* set)
     {
         const iPadLayoutKind layout = iPadLayoutActive();
+        const bool ps2Disc = sFont == FONT_PS2 && set == NULL;
+        const S32 count = kPadPromptMoveCount + (sFont == FONT_PS2 ? kPadPromptPS2MoveCount : 0);
 
-        for (S32 i = 0; i < kPadPromptMoveCount; i++)
+        for (S32 i = 0; i < count; i++)
         {
+            const bool extra = i >= kPadPromptMoveCount;
+            const iPadPromptMove& move =
+                extra ? kPadPromptPS2Moves[i - kPadPromptMoveCount] : kPadPromptMoves[i];
             U32 size = 0;
-            void* asset = xSTFindAsset(xStrHash(kPadPromptMoves[i].name), &size);
+            void* asset = xSTFindAsset(xStrHash(move.name), &size);
             if (asset == NULL || size <= sizeof(U32))
             {
                 sMoveAsset[i] = NULL;
                 continue;
             }
 
-            if (!force && asset == sMoveAsset[i] && layout == sAppliedLayout)
+            if (!force && asset == sMoveAsset[i] && layout == sAppliedLayout &&
+                ps2Disc == sAppliedPS2Disc)
             {
                 continue;
             }
 
+            // The three PS2-only ones are the same move under either layout.
             char* text = (char*)asset + sizeof(U32);
-            iPadPromptsPatchMove(kPadPromptMoves[i], text, size - (U32)sizeof(U32), layout);
+            iPadPromptsPatchMove(move, text, size - (U32)sizeof(U32),
+                                 extra ? IPAD_LAYOUT_XBOX : layout, ps2Disc);
             sMoveAsset[i] = asset;
         }
 
         sAppliedLayout = layout;
+        sAppliedPS2Disc = ps2Disc;
     }
 } // namespace
 
@@ -336,16 +384,30 @@ namespace
                            sizeof(kSlots) / sizeof(kSlots[0]),
                        "one GameCube input per slot");
 
+    // The same slots in the PS2 release's font.HIP, measured on the disc:
+    // cross, square, triangle and circle, L1, R1, L2, R2, START, SELECT and
+    // the two sticks. The inputs are where a PlayStation pad's buttons are
+    // (iPadTokens.cpp: square west, triangle north, circle east; L1 and R1 the
+    // bumpers, L2 and R2 the triggers).
+    const S32 kPS2Input[] = { PADIN_A,  PADIN_X,  PADIN_Y,     PADIN_B,   PADIN_LB, PADIN_RB,
+                              PADIN_LT, PADIN_RT, PADIN_START, PADIN_BACK, -1,      -2 };
+
+    TSSM_STATIC_ASSERT(sizeof(kPS2Input) / sizeof(kPS2Input[0]) ==
+                           sizeof(kSlots) / sizeof(kSlots[0]),
+                       "one PS2 input per slot");
+
     // The set whose pictures the disc's are.
     const char* NativeSet()
     {
-        return sGameCubeFont ? "gamecube" : "xbox";
+        return sFont == FONT_GAMECUBE ? "gamecube" : sFont == FONT_PS2 ? "playstation" : "xbox";
     }
 
     // What slot i's picture shows on the loaded font.
     S32 SlotInput(S32 i)
     {
-        return sGameCubeFont ? kGameCubeInput[i] : kSlots[i].input;
+        return sFont == FONT_GAMECUBE ? kGameCubeInput[i] :
+               sFont == FONT_PS2      ? kPS2Input[i] :
+                                        kSlots[i].input;
     }
 
     enum Style
@@ -1153,7 +1215,7 @@ const char* iPadPromptsLabelFor(const char* set, const char* row)
         }
         if (retail != -100)
         {
-            static char buf[16];
+            static char buf[32];
             snprintf(buf, sizeof(buf), "%s:%s", NativeSet(), iPadInputLabel(retail, NativeSet()));
             return buf;
         }
@@ -1195,7 +1257,15 @@ const char* iPadPromptsIconsChoice()
 
 void iPadPromptsSetGameCubeFont(bool gamecube)
 {
-    sGameCubeFont = gamecube;
+    sFont = gamecube ? FONT_GAMECUBE : FONT_XBOX;
+    sFontSet = true;
+    sDirty = true;
+}
+
+void iPadPromptsSetPS2Font(bool ps2)
+{
+    sFont = ps2 ? FONT_PS2 : FONT_XBOX;
+    sFontSet = true;
     sDirty = true;
 }
 
@@ -1207,7 +1277,7 @@ const char* iPadPromptsActiveSet()
 void iPadPromptsInvalidate()
 {
     sDirty = true;
-    for (S32 i = 0; i < kPadPromptMoveCount; i++)
+    for (S32 i = 0; i < (S32)(sizeof(sMoveAsset) / sizeof(sMoveAsset[0])); i++)
     {
         sMoveAsset[i] = NULL;
     }
@@ -1245,22 +1315,31 @@ static void ApplyShoulderBox(S32 slot, bool square)
     {
         return;
     }
-    square = square && sGameCubeFont;
+    square = square && sFont == FONT_GAMECUBE;
     iPadPromptsPatchWords((U32*)asset, (char*)asset + sizeof(U32), size - (U32)sizeof(U32),
                           square ? kWide : kSquare, square ? kSquare : kWide);
 }
 
+// Whose pictures they are, asked again whenever a new copy of them comes in:
+// a mod's font.HIP can be any release's. TRUE when that changed.
+static bool DetectFont()
+{
+    RwTexture* first = (RwTexture*)xSTFindAsset(xStrHash(kSlots[0].texture), NULL);
+    if (sFontSet || first == NULL || first == sApplied[0].texture)
+    {
+        return false;
+    }
+    const char* pkg = xST_xAssetID_HIPFullPath(xStrHash(kSlots[0].texture));
+    const iGCPlatform platform = iFilePackagePlatformOf(pkg);
+    const FontKind was = sFont;
+    sFont = platform == IGCPLAT_GAMECUBE ? FONT_GAMECUBE :
+            platform == IGCPLAT_PS2      ? FONT_PS2 :
+                                           FONT_XBOX;
+    return sFont != was;
+}
+
 static void ApplyGlyphs(const char* set)
 {
-    // Whose pictures they are, asked again whenever a new copy of them comes
-    // in: a mod's font.HIP can be either release's.
-    RwTexture* first = (RwTexture*)xSTFindAsset(xStrHash(kSlots[0].texture), NULL);
-    if (first != NULL && first != sApplied[0].texture)
-    {
-        const char* pkg = xST_xAssetID_HIPFullPath(xStrHash(kSlots[0].texture));
-        sGameCubeFont = iFilePackagePlatformOf(pkg) == IGCPLAT_GAMECUBE;
-    }
-
     // First pass: find every slot's texture, and its retail raster.
     RwRaster* retailFor[PADIN_COUNT];
     memset(retailFor, 0, sizeof(retailFor));
@@ -1369,7 +1448,11 @@ void iPadPromptsUpdate(const iPadHostState* host)
         return;
     }
 
-    ApplyLayout(sDirty);
+    if (DetectFont())
+    {
+        sDirty = true;
+    }
+    ApplyLayout(sDirty, set);
     ApplyVerb(set);
     ApplyPrintedWords(set);
     ApplyGlyphs(set);

@@ -125,7 +125,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     | Automatic (the default) | this platform's own words: PC "Please don't close the game." (Android, Switch and 3DS builds have their own) |
     | Xbox (original) | the Xbox disc's line, "Please don't turn off your Xbox console." |
     | GameCube (original) | the GameCube disc's line, "Do not touch the Memory Card or the POWER Button" |
-    | PlayStation 2 | the US PS2 disc's line, "Do not remove memory card (8MB) (for PlayStationÂ®2) in MEMORY CARD slot 1, or the DUALSHOCKÂ®2 analog controller, or reset/switch off the console." |
+    | PlayStation 2 | the US PS2 disc's line, "Do not remove memory card (8MB) (for PlayStation®2) in MEMORY CARD slot 1, or the DUALSHOCK®2 analog controller, or reset/switch off the console." |
     | Any console | "Please don't turn off the power or quit the game." |
     | PC, Android, Switch, 3DS | that platform's words, on any build: "Please don't close the game.", "Please don't close the app.", "Please don't close the game or turn off the console.", "Please don't turn off the power or close the game." |
 
@@ -137,13 +137,27 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     line, with the controller's name written in where the PS2 program fills it in itself; the
     slot reads "slot A" with the GameCube disc's files (`src/SB/Core/pc/iSaveTextTable.cpp` keeps
     it in one place).
-  - **Game files:** the folder, with a folder picker and a check of what is in it.
+  - **Game files:** the folder, with a folder picker and a check of what is in it. The check
+    names the release it found: Xbox, GameCube or PlayStation 2.
+    - **Differences with PlayStation 2 files:** the sound is mixed as the PS2 mixes it, so music,
+      speech, menu sounds and cutscenes, which play in the centre, are about 3 dB quieter than a
+      sound panned fully to one side, and sounds in the world fade out with distance.
   - **This window:** overlay size, the key that opens it, the controller shortcut, when the launcher
     shows, and where `config.ini` is.
 - **Enhancements** in the launcher and in-game settings contains these options.
   - **Window and taskbar icon** on Windows lets you choose a PNG or restore the built-in picture.
   - **Startup** can skip the copyright screen and logo movies, or the logo movies alone. Both boxes are clear by default. Story movies play as usual.
   - **HUD** sets its position and edge margin, and whether a HUD at the screen's edges stays there while the game is paused (off by default).
+    **Race timer: In 60ths of a second** (off by default) shows the timer of the races and timed
+    challenges as minutes:seconds:60ths, such as 1:05:30, instead of minutes and seconds. Only the
+    text changes; it applies at once.
+  - **Camera** (each off by default): **Frogfish**, **Dennis (first)**, **Dennis (second)** and
+    **King Neptune**, each with **Keep my camera (no boss camera)**: that fight keeps your own
+    camera instead of the boss camera that holds the boss in view. The Frogfish's camera swing to
+    the tongue is skipped too; King Neptune's view through his scope, when he aims, stays. A box
+    changed during a fight is in force by the time the fight is retried. Unlike the community codes
+    these come from, the camera stays off after dying and retrying (the respawn put the Frogfish's
+    camera back).
   - **Xbox extras:** the features of the Xbox release that the GameCube release cut, each a choice
     between the two (`[extras]`; `docs/EXTRAS.md`). **All Xbox** and **All GameCube** set every
     one. **Glow** (the Xbox's wide glow, stronger in some levels, or the GameCube's)
@@ -152,17 +166,36 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     spotlight lighting what it shines on and with a lamp flare; or those lights off and every
     spotlight a cone only), **Fish crowds** (the crowds of No Cheese! and Sandwich Driving 101
     move, or stand still) and **Water** (the Xbox water of SC02's tanks and B301's sea, with
-    reflections, refraction and ripples, or the GameCube's; its note says the two extra pictures
-    it draws per water area) apply when the next level loads and are tagged **next level** until
+    reflections, refraction and ripples; the PS2's there instead, a rolling wave surface; or the
+    GameCube's; its note says the two extra pictures it draws per water area) apply when the next level loads and are tagged **next level** until
     then; **Sonic Wave Guitar** (the screen swirls while you steer the wave, or no swirl) applies
     at once; **30 fps levels** (the six levels the GameCube holds at 30) applies at once, and says
     that the Patty Wagon drives as at 60 either way. A row says why when the level in play cannot
     give the Xbox version (GameCube files, Direct3D 9's fixed path, and for the water and the
     guitar's swirl also their own reasons, such as Vulkan: `docs/RENDERING.md`, "Water";
     `docs/EXTRAS.md`, "guitar_distortion"), and what `config.ini` has
-    when its value is neither xbox nor gamecube (the default is used). The Android and Switch
+    when its value is unrecognized (the default is used). The Android and Switch
     versions do not have these rows yet; they come with a later update. The 3DS shows none of
     them either (its defaults are the GameCube versions until each is timed on the console).
+  - **Gameplay changes**, at the end of the tab: settings that change how the game plays, each off
+    by default (off, the game plays as the original):
+    - **Manliness Points to the max** (`[gameplay] manliness_max`) raises the cap from 99,999 to
+      4,294,967,295, the most the game's 32-bit counter holds, and the HUD's number goes straight
+      to the new total with one start sound instead of counting up with a sound per point. It
+      changes the save's point count: a save keeps the bigger number, and with this off it is cut
+      back to 99,999 (the game's own cap) when the save loads, or at the next point change if it
+      is turned off in play. Upgrades still stop at the original 14. Applies at once.
+    - **Full health on sliding and driving levels** (`[gameplay] slide_drive_health`): on the
+      sliding levels and in the Patty Wagon the health is the most that SpongeBob or Patrick has
+      on foot (3 plus their health upgrades, up to 6, the health cheat included) instead of 3. The
+      Patty Wagon takes that many hits; its three damage models are spread over them. Applies when
+      a level starts, a save loads or a chance is lost.
+    - **Patrick spins in midair** (`[game] patrick_air_spin`): once a jump, Patrick's attack
+      button spins in the air; the next press belly flops, during the spin or after it. Applies
+      at once.
+    - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
+      as you land on a springboard that sends you straight up bounces you that much higher; the
+      springboards that throw you toward a ledge keep their aim. Applies at once.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
@@ -174,6 +207,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     button (its tooltip says which).
   - The settings are the input layer's own: controller type, move layout (Karate Spin on X or B),
     button pictures, keyboard alongside a controller, stick response, deadzone, trigger press point,
+    **Turn off D-pad movement** (off by default; see `docs/CONTROLS.md`),
     camera speed and inversion, mouse look (on or off, speed left/right and up/down, inversion of
     each, raw input, smoothing, the key that frees the pointer), the mouse pointer in the game's
     menus, rumble, touch controls and the input test. Each applies at once except touch controls
@@ -208,7 +242,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   replaces and how many conflicts it has; a click shows its description and counts. Then the
   conflicts (what, which mod is used, over which) and the mod log, with a filter, **Copy** and
   **Open mods.log**. Every change is written to `mods/mods.ini` at once. The single mod folder of
-  `[assets] mod` is kept at the bottom. `docs/MODDING.md` is the modder's guide.
+  `[assets] mod` is kept at the bottom; **Use mods** off turns it off too, from the next start.
   **Disable all** clears each listed mod's checkbox and saves the order. Players can then turn individual mods back on. `docs/MODDING.md` is the modder's guide.
 - **Cheats:** the game's own cheats and the port's (`docs/CHEATS.md`).
   - **The game's own cheats:** the original's nine button codes, each with its code, what it does and
@@ -218,9 +252,10 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     selecting the icon does, in the game's own code, so they are saved and forgotten as on the
     console. They work while a level is running; at the title screen and in the launcher they are
     listed and greyed.
-  - **Port cheats:** *No damage*, *Flight* and *Extras without treasure chests* (`[cheats]` in
+  - **Port cheats:** *No damage*, *Flight*, *Extras without treasure chests* and *Enemy health* (`[cheats]` in
     config.ini, each off by default, never in a save, applied at once), **Turn all port cheats off**
     and **Refill health**. Flight says what it can do to a level.
+- **Game files:** the differences between the Xbox, GameCube and PlayStation 2 files, including button pictures, movies, sound and water.
 - **About:** the version, the renderer and library versions in use, and the full license text of
   every third-party component.
 
@@ -262,7 +297,7 @@ that ask do not know which one answered.
 The launcher shows on its own when the game's files are not where `config.ini` says. On a first run,
 that turns the "files not found" error into a folder picker.
 
-The launcher has **Settings**, **Enhancements**, **Controls**, **Saves**, **Mods**, **Cheats** and **About**. Game files appear first in Settings.
+The launcher has **Settings**, **Enhancements**, **Controls**, **Saves**, **Mods**, **Cheats**, **Game files** and **About**. The folder picker appears first in Settings.
 Everything there works before the game starts (in the Cheats tab: the port's cheats; the game's own
 are listed greyed until a level is running):
 
@@ -307,7 +342,13 @@ saves then, so they are changed there.
 | `[gui] file_picker` | `auto` | `auto`, `system` or `builtin`: which file and folder picker Import, Export and Browse use; see "The built-in file browser" |
 | `[video] ui`, `ui_margin` | `pillarbox`, `0` | HUD placement in the Enhancements tab. On wide screens choose the original 4:3 area (`pillarbox`) or the edges (`native`), and set a margin in percent. On taller screens the HUD stays at the top and bottom edges (`docs/WIDESCREEN.md`). |
 | `[video] ui_edges_paused` | `off` | **HUD when paused** in the Enhancements tab: `on` keeps a HUD at the screen's edges there while the game is paused. |
+| `[video] race_timer_60ths` | `off` | **Race timer** in the Enhancements tab: `on` shows the race and challenge timers as minutes:seconds:60ths. |
+| `[camera] frogfish_cam_off`, `dennis1_cam_off`, `dennis2_cam_off`, `neptune_cam_off` | `off` | **Camera** in the Enhancements tab: `on` keeps your own camera in that boss fight. |
+| `[input] dpad_move_off` | `off` | **Turn off D-pad movement** in the Controls tab: `on` and the D-pad no longer moves you. |
+| `[game] patrick_air_spin` | `off` | **Patrick spins in midair** in Enhancements > Gameplay changes: `on` lets the attack button spin in the air once a jump, then belly flop. |
+| `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
+| `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 
 `auto` scale takes the display's own scaling (150%, 200%), raises it for a big window so the text can be
@@ -561,8 +602,9 @@ handed to the frame under a mutex.
 The folder check is `iGui::CheckAssetFolder`:
 
 - `boot.HIP` and `font.HIP` must be present, in any letter case.
-- The `PLAT` id in `boot.HIP` must be the Xbox's (`BX`) or the GameCube's (`GC`); the PS2's is
-  refused with the reason.
+- The `PLAT` id in `boot.HIP` must be the Xbox's (`BX`), the GameCube's (`GC`) or the PS2's
+  (`PS2`); any other is refused with the reason. The check's line names the release ("Found
+  boot.HIP and font.HIP from the PlayStation 2 release.").
 - A GameCube disc extracted with Dolphin (`files\` and `sys\`) is accepted at either level: the
   game reads the `files\` folder of it (`iFileAssetRoot`).
 - The folder above the game's files, and disc images, are recognised and explained.
@@ -594,7 +636,7 @@ All of these are environment variables.
 | Variable | What it does |
 |---|---|
 | `TSSM_GUI_OPEN=1` | open the overlay at the first frame |
-| `TSSM_GUI_TAB=<settings\|controls\|saves\|mods\|cheats\|about\|all>` | bring that tab to the front. `all` steps through every tab, one capture each; a list (`saves,mods`) steps through those. With `TSSM_GUI_CAPTURE`, the launcher does the same with its tabs first, as `launcher_<tab>`. |
+| `TSSM_GUI_TAB=<settings\|enhancements\|controls\|saves\|mods\|cheats\|files\|about\|all>` | bring that tab to the front. `all` steps through every tab, one capture each; a list (`saves,mods`) steps through those. With `TSSM_GUI_CAPTURE`, the launcher does the same with its tabs first, as `launcher_<tab>`. |
 | `TSSM_GUI_OPEN_AT=<n>` | open the overlay at the n-th present instead of at startup, so a capture shows it over the game (with `TSSM_INPUT` to get there) |
 | `TSSM_GUI_IMPORT=<file>` | open the Saves tab's import dialog for that file the first time the tab is drawn, as if it had been picked |
 | `TSSM_GUI_SAVES_SCROLL=<0..1>` | keep the Saves tab scrolled that far down (1 is the bottom), so a capture shows the sections below the first screenful |

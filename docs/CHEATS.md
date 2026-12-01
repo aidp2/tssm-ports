@@ -114,6 +114,7 @@ or off. The tab has the same switches; a click is the Extras screen's own select
 no_damage = off
 fly = off
 unlock_extras = off
+enemy_health = off
 ```
 
 | Key | In the tab | What it does | Applies |
@@ -121,9 +122,10 @@ unlock_extras = off
 | `no_damage` | No damage | Hits knock you about but take no health. It is the developers' own switch (`zGlobalSettings::TakeDamage`, read by `zEntPlayer_Damage`). Falling off the level, and the few things that end a try at once, still do. | at once |
 | `fly` | Flight | The developers' flight (`CheatFlyToggle`). Hold white and press black (LB and RB on an Xbox controller, Z and C on the keyboard by default) to start and stop. While flying you pass through walls, nothing hurts you, Y rises, the Karate Spin button sinks, and holding a trigger flies faster. While it is on, Select and Z in menus are ignored while white is held, as the original does with its flight switch on; turned off outside a level, that lasts until the next level frame. | at once; turned off in mid-air, the buttons keep working until you have landed with them |
 | `unlock_extras` | Extras without treasure chests | The tab switches every Extras item whatever the treasure chest count. The Extras screen itself still asks for the chests, and the count is not changed. | at once; items already on stay on until you switch them off (the tab still can) or go back to the title screen |
+| `enemy_health` | Enemy health | Shows each standard enemy's and barrel turret's health, such as 3/5, over its head. Display only; the bosses keep their own bars. Not shared in co-op: each player chooses. | at once |
 
 - **Refill health** (a button, not a setting): once, the character you are playing gets full health.
-- **Turn all port cheats off** sets the three keys to `off`.
+- **Turn all port cheats off** sets these keys to `off`.
 - None of them is written into a save, so saves stay the original's. What you do with them is still
   your progress: a task finished while flying is saved as finished.
 - **Flight can break a level.** You can fly past what a level expects you to do and into places it
@@ -197,9 +199,16 @@ and the points multiplier (24 bytes on the wire, `iCheatsSharedPack`/`Unpack`).
   `targeting_hand`, `fish_hook_hand`, `cucaracha_horn`, `long_antennas`, `antenna_fountain`,
   `tiny_foggers`, `magnetic_pickup`), `refill`, `port:<key>:on|off`, `port:alloff`, `hit:<n>` (a
   hit of n health units through `zEntPlayer_Damage`), `host:<port>:<word>:<extras low>:<extras
-  high>:<multiplier>` (hexadecimal; a host's state arriving) and `release`.
+  high>:<multiplier>` (hexadecimal; a host's state arriving) and `release`. For the Enhancements
+  tab's Gameplay changes (`tools/gameplay_runs.py`) also: `points:<n>` (the Manliness Points set
+  to n, as a save's are loaded), `give:<n>` (n points added, as a pickup adds them), `shiny:<n>`
+  (the GiveShinyObject event, n signed), `carhit` (a hit on the Patty Wagon), `losechance` (a
+  lost chance) and `gameplay:<key>:on|off` (a `[gameplay]` setting switched, not saved).
 - `TSSM_TEST_CHEATLOG=<n>` logs the state every n frames (`tssm: test: frame 210: cheats word
-  0x00000100 multiplier 1 health 3/6 ...`).
+  0x00000100 multiplier 1 health 3/6 ...`), and on a second line the Manliness Points, the
+  upgrade range, the unspent upgrades, the number the HUD shows and the Patty Wagon's damage model
+  (`tssm: test: frame 210: points 4294967295 range 14 skill 14 hud '4294967295' car -1`; -1 off the
+  car).
 
 ### Other platforms
 

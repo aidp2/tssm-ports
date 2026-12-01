@@ -226,11 +226,21 @@ namespace
                               ImGui::GetStyle().ItemSpacing.x;
 
         char shown[1024];
-        snprintf(shown, sizeof(shown), "%s", value[0] != '\0' ? value : emptyText);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - buttons);
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
+        snprintf(shown, sizeof(shown), "%s", value);
+        if (ImGui::InputTextWithHint("##path", emptyText, shown, sizeof(shown),
+                                     ImGuiInputTextFlags_EnterReturnsTrue))
+        {
+            iGui::Commit(key, shown);
+            value = iConfigGetString(key, "");
+        }
+#else
+        snprintf(shown, sizeof(shown), "%s", value[0] != '\0' ? value : emptyText);
         ImGui::BeginDisabled(value[0] == '\0');
         ImGui::InputText("##path", shown, sizeof(shown), ImGuiInputTextFlags_ReadOnly);
         ImGui::EndDisabled();
+#endif
         if (value[0] != '\0' && ImGui::BeginItemTooltip())
         {
             ImGui::TextUnformatted(value);
@@ -411,6 +421,9 @@ void iGui::SettingsGameFiles()
 #if TSSM_GUI_CONSOLE
     ImGui::EndDisabled();
 #endif
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
+    Note("Type the folder path and press Enter, or use Browse.");
+#endif
     RestartTag("assets.path");
 
     char why[512];
@@ -440,7 +453,8 @@ void iGui::SettingsGameFiles()
          "Dolphin, right-click the game and choose Extract Entire Disc, then copy what is in "
          "its files folder. No game files come with the port.");
 #else
-    Note("The files of your own Xbox or GameCube disc: both releases work. Xbox: extract the "
+    Note("Choose the extracted files from your own Xbox, GameCube or PlayStation 2 disc. "
+         "For PlayStation 2, choose the folder containing SYSTEM.CNF and BOOT.HIP. Xbox: extract the "
          "files from your Xbox disc image (XISO) with an XISO extractor and choose the folder "
          "that directly holds boot.HIP, font.HIP and FMV. GameCube: in Dolphin, right-click the "
          "game and choose "
@@ -954,6 +968,9 @@ void iGui::SettingsAudio()
 namespace
 {
     const Choice kLooks[] = { { "xbox", "Xbox" }, { "gamecube", "GameCube" } };
+    const Choice kWaterLooks[] = { { "xbox", "Xbox" },
+                                   { "ps2", "PS2" },
+                                   { "gamecube", "GameCube" } };
 
     // Whether a feature has a row here: this build has its Xbox version, and
     // the platform has been measured with it (the 3DS not yet: docs/EXTRAS.md).
@@ -971,7 +988,7 @@ namespace
     // the current level loaded with; the RestartTag of a per-level feature.
     void NextLevelTag(iExtrasFeature feature)
     {
-        if (iGui::InLauncher() || iExtrasAtLevelLoad(feature) == iExtrasSetting(feature))
+        if (iGui::InLauncher() || !iExtrasNeedsLevelLoad(feature))
         {
             return;
         }
@@ -984,7 +1001,7 @@ namespace
         }
     }
 
-    // A row's reason lines: config.ini's value is not one of the two, or the
+    // Explain an unrecognized setting or why the
     // current level cannot give what the setting asks for.
     void ExtrasStatusNote(iExtrasFeature feature)
     {
@@ -992,8 +1009,7 @@ namespace
         if (bad != NULL)
         {
             ImGui::TextColored(ImVec4(0.98f, 0.82f, 0.31f, 1.0f),
-                               "config.ini has \"%s\" here, which is not xbox or gamecube: %s is "
-                               "used.",
+                               "Unknown setting \"%s\". Using %s.",
                                bad, iExtrasSetting(feature) == iEXTRAS_XBOX ? "Xbox" : "GameCube");
         }
 
@@ -1018,8 +1034,7 @@ void iGui::SettingsExtras()
     }
 
     ImGui::SeparatorText("Xbox extras");
-    Note("The Xbox release has a few things the GameCube release cut. Each one switches between "
-         "the two.");
+    Note("Choose the release to use for each effect. Water also has a PlayStation 2 option.");
 
     const bool live = !InLauncher();
     const char* all = NULL;
@@ -1097,13 +1112,15 @@ void iGui::SettingsExtras()
         // Not live: a level hides its GameCube or Xbox water models as it is
         // built (iXboxWater.h).
         Row("Water");
-        ChoiceCombo("##water", "extras.water", kLooks, 2, "xbox");
+        ChoiceCombo("##water", "extras.water", kWaterLooks, 3, "xbox");
         NextLevelTag(iEXTRAS_WATER);
         Note("Xbox: the tanks in Google-Eyes and Smelly Knick Knacks and the sea in Dennis Strikes "
              "Back have the Xbox release's water, with reflections, refraction and moving ripples "
              "(two more pictures drawn each frame for each water area, as large as the render "
-             "size makes them). GameCube: the GameCube release's water. The Xbox water needs the "
-             "Xbox files, and shaders: Direct3D 9's fixed path and Vulkan use the GameCube water.");
+             "size makes them). PS2: the PS2 release's water in the same places, a rolling wave "
+             "surface with reflections and refraction. GameCube: the GameCube release's water. "
+             "The Xbox water needs the Xbox files, the PS2 water the Xbox or PS2 files; both need "
+             "shaders: Direct3D 9's fixed path and Vulkan use the GameCube water.");
         ExtrasStatusNote(iEXTRAS_WATER);
     }
 
@@ -1132,6 +1149,88 @@ void iGui::SettingsExtras()
              "Xbox.");
         ExtrasStatusNote(iEXTRAS_FRAME_LOCK);
     }
+
+    ImGui::EndTable();
+}
+
+// Settings that change how the game plays ([gameplay], iGameplay.h), each off
+// by default.
+void iGui::SettingsGameplayChanges()
+{
+    ImGui::SeparatorText("Gameplay changes");
+    if (!BeginRows("gameplay"))
+    {
+        return;
+    }
+
+    Row("Manliness Points");
+#ifdef __3DS__
+    BoolSetting("To the max##manlinessmax", "gameplay.manliness_max", false);
+#else
+    BoolSetting("Manliness Points to the max##manlinessmax", "gameplay.manliness_max", false);
+#endif
+    HelpMarker("Raises the Manliness Points cap from 99,999 to 4,294,967,295, the most the "
+               "game's counter can hold, and new points show at once instead of counting up with "
+               "a sound for every point. This changes the save's point count: a save keeps the "
+               "bigger number. With this off it goes back down to 99,999: when the save loads, "
+               "or, if you turn it off while playing, at the next point you get.");
+
+    Row("Slide/drive health");
+#ifdef __3DS__
+    BoolSetting("Full health##slidedrivehealth", "gameplay.slide_drive_health", false);
+#else
+    BoolSetting("Full health on sliding and driving levels##slidedrivehealth",
+                "gameplay.slide_drive_health", false);
+#endif
+    HelpMarker("On the sliding levels and in the Patty Wagon you have as much health as "
+               "SpongeBob or Patrick, whichever has more (3 to 6, with health upgrades), instead "
+               "of 3. The Patty Wagon then takes that many hits before it is wrecked. It applies "
+               "when a level starts or restarts, or a save loads.");
+
+    // iPlayerMoves.h. Both are read as they are used, so they apply at once.
+#ifdef __3DS__
+    Row("Patrick air spin");
+    BoolSetting("On##airspin", "game.patrick_air_spin", false);
+#else
+    Row("Patrick's spin");
+    BoolSetting("Patrick spins in midair##airspin", "game.patrick_air_spin", false);
+#endif
+    HelpMarker("Patrick can do his spin attack in the air, once a jump. In the air, the "
+               "attack button spins the first time and belly flops the next time, during "
+               "the spin or after it. Off: in the air it belly flops, as in the original.");
+
+    // In steps of 5%: 0 is off. A hand-typed value shows as iPlayerMoves.h reads it (1 to 4
+    // as 5, above 50 as 50, others exactly); the slider sits on the nearest step up.
+    const int boost = iConfigGetInt("game.springboard_boost", 0);
+    const int percent = boost <= 0 ? 0 : (boost < 5 ? 5 : (boost > 50 ? 50 : boost));
+    int steps = (percent + 4) / 5;
+    char format[32];
+    if (steps == 0)
+    {
+        snprintf(format, sizeof(format), "Off");
+    }
+    else
+    {
+        snprintf(format, sizeof(format), "%d%%%% higher", percent);
+    }
+#ifdef __3DS__
+    Row("Springboards");
+#else
+    Row("Springboard bounce");
+#endif
+    ControlWidth();
+    if (ImGui::SliderInt("##springboost", &steps, 0, 10, format,
+                         ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
+    {
+        iGui::CommitInt("game.springboard_boost", 5 * steps, false);
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit())
+    {
+        iGui::CommitInt("game.springboard_boost", 5 * steps, true);
+    }
+    HelpMarker("Hold jump as you land on a springboard to bounce this much higher. Only "
+               "springboards that send you straight up; the ones that throw you toward a "
+               "ledge keep their aim. Off: the original height.");
 
     ImGui::EndTable();
 }
@@ -1379,6 +1478,41 @@ void iGui::SettingsInterface()
 
 void iGui::DrawEnhancements()
 {
+#ifdef _WIN32
+    ImGui::SeparatorText("Window and taskbar icon");
+    static char iconError[256];
+    char picked[1024];
+    if (PollFolder("window-icon", picked, sizeof(picked)))
+    {
+        if (iWindowSetPngIcon(Window(), picked))
+        {
+            Commit("gui.window_icon", picked);
+            iconError[0] = '\0';
+        }
+        else
+        {
+            snprintf(iconError, sizeof(iconError), "%s", SDL_GetError());
+        }
+    }
+    ImGui::BeginDisabled(PickingFolder());
+    if (ImGui::Button("Choose a PNG..."))
+    {
+        static const FileFilter png[] = { { "PNG image", "png" } };
+        PickOpenFile("window-icon", NULL, png, 1);
+    }
+    ImGui::EndDisabled();
+    if (iConfigGetString("gui.window_icon", "")[0])
+    {
+        ImGui::SameLine();
+        if (ImGui::Button("Use built-in icon"))
+        {
+            Commit("gui.window_icon", "");
+            iWindowSetIcon(Window());
+            iconError[0] = '\0';
+        }
+    }
+    if (iconError[0]) ImGui::TextWrapped("%s", iconError);
+#endif
     ImGui::SeparatorText("Startup");
     if (BeginRows("startup"))
     {
@@ -1504,9 +1638,66 @@ void iGui::DrawEnhancements()
                 Note("This picture is 4:3: the HUD is already at its edges.");
             }
         }
+
+        // Read each time the timer is drawn (iTweaks.h), so it changes at once.
+        Row("Race timer");
+#ifdef __3DS__
+        BoolSetting("In 60ths##racetimer", "video.race_timer_60ths", false);
+#else
+        BoolSetting("In 60ths of a second##racetimer", "video.race_timer_60ths", false);
+#endif
+        HelpMarker("The timer of the races and timed challenges shows minutes, seconds and "
+                   "60ths of a second, such as 1:05:30, instead of the original minutes and "
+                   "seconds. Only the text changes: the times are the same.");
         ImGui::EndTable();
     }
+
+    // The bosses' own cameras (iTweaks.h): a box ticked keeps the player's
+    // camera in that fight.
+    ImGui::SeparatorText("Camera");
+    if (BeginRows("camera"))
+    {
+        struct BossRow
+        {
+            const char* label;
+            const char* id;
+            const char* key;
+            const char* help;
+        };
+        static const BossRow kBosses[] = {
+            { "Frogfish", "##ffcam", "camera.frogfish_cam_off",
+              "Keeps your own camera in the Frogfish fight, instead of the boss camera that "
+              "holds the Frogfish in view, and skips the camera's swing to the tongue." },
+            { "Dennis (first)", "##den1cam", "camera.dennis1_cam_off",
+              "Keeps your own camera in the first Dennis fight, instead of the boss camera "
+              "that holds Dennis in view." },
+            { "Dennis (second)", "##den2cam", "camera.dennis2_cam_off",
+              "Keeps your own camera in the second Dennis fight, instead of the boss camera "
+              "that holds Dennis in view." },
+            { "King Neptune", "##neptcam", "camera.neptune_cam_off",
+              "Keeps your own camera in the King Neptune fight, instead of the boss camera "
+              "that holds Neptune in view. The view through his trident's scope, when he "
+              "aims, stays as it is." },
+        };
+        for (size_t i = 0; i < sizeof(kBosses) / sizeof(kBosses[0]); i++)
+        {
+            Row(kBosses[i].label);
+            char id[64];
+#ifdef __3DS__
+            snprintf(id, sizeof(id), "Own camera%s", kBosses[i].id);
+#else
+            snprintf(id, sizeof(id), "Keep my camera (no boss camera)%s", kBosses[i].id);
+#endif
+            BoolSetting(id, kBosses[i].key, false);
+            HelpMarker(kBosses[i].help);
+        }
+        ImGui::EndTable();
+        Note("Changed during a fight, it is in force by the time you retry the fight.");
+    }
+    ImGui::Spacing();
     SettingsExtras();
+    ImGui::Spacing();
+    SettingsGameplayChanges();
 }
 
 void iGui::DrawSettings()

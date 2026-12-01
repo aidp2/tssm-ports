@@ -125,6 +125,14 @@ extern zNMESoundTable* gzSoundTableList[58];
 
 static zMODEnemy* g_mod_enemy;
 
+#ifdef PLATFORM_PC
+// For the port's enemy health display (iEnemyHealth.cpp).
+zMODEnemy* zNMEEnemyModule()
+{
+    return g_mod_enemy;
+}
+#endif
+
 // No GC symbol (always inlined); the name is ours. Is any enemy of this type in the scene? The
 // count is re-read in the loop condition and the type comes from the SelfType() accessor, as
 // retail's registers need.

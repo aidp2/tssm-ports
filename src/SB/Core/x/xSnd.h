@@ -356,11 +356,27 @@ inline iSndGroupHandle xSndMgrGetSoundGroup(char* pszSoundGroupName)
 }
 
 // An iSndGroupHandle holds an xSndGroup address in 32 bits (asset fields store them), so a host
-// keeps its sound groups below 4 GB. A plain cast here: through UPtr, GC/2.6 numbers xWad5's
-// labels differently. Always inlined (no symbol); Ratatouille's xSndMgr.h has this inline.
+// keeps its sound groups below 4 GB, or on native Apple Silicon in the 32-bit window above it
+// (compat/types.h): XSND_GROUP turns a handle into the group and XSND_HANDLE a group into a
+// handle, through iPtr32Unpack/iPtr32Pack on a host. On the console they are the casts through
+// UPtr, written out as before (a parenthesised operand is passed with its parentheses).
+#ifdef PLATFORM_PC
+#define XSND_GROUP(h) ((xSndGroup*)iPtr32Unpack((U32)(h)))
+#define XSND_HANDLE(p) ((iSndGroupHandle)iPtr32Pack(p))
+#else
+#define XSND_GROUP(h) (xSndGroup*)(UPtr)h
+#define XSND_HANDLE(p) (iSndGroupHandle)(UPtr)p
+#endif
+
+// A plain cast here on the console: through UPtr, GC/2.6 numbers xWad5's labels differently.
+// Always inlined (no symbol); Ratatouille's xSndMgr.h has this inline.
 inline xSndGroup* xSndMgr_GetGroup(iSndGroupHandle hHandle)
 {
+#ifdef PLATFORM_PC
+    return XSND_GROUP(hHandle);
+#else
     return (xSndGroup*)hHandle;
+#endif
 }
 
 // Always inlined (no symbol); the name is a guess (Ratatouille's xSndMgr.h has a similar
@@ -372,7 +388,7 @@ inline bool xSndMgrIsStream(iSndGroupHandle hSound)
         return false;
     }
 
-    return (((xSndGroup*)(UPtr)hSound)->header.uFlags >> 1) & 1;
+    return ((XSND_GROUP(hSound))->header.uFlags >> 1) & 1;
 }
 
 // Always inlined (no symbol); Ratatouille has a function with this signature. Retail inlines
@@ -384,7 +400,7 @@ inline U8 xSndMgrGetPriority(iSndGroupHandle hSound, bool bStreaming, bool bLoop
         return 0;
     }
 
-    xSndGroupHeader* pSnd = &((xSndGroup*)(UPtr)hSound)->header;
+    xSndGroupHeader* pSnd = &(XSND_GROUP(hSound))->header;
     U32 uPriority = pSnd->uPriority;
 
     if (bStreaming)

@@ -4,6 +4,7 @@
 #include "iSaveText.h"
 
 #include "iConfig.h"
+#include "iFile.h"
 #include "iLowHeap.h"
 #include "xpkrsvc.h"
 #include "xString.h"
@@ -31,8 +32,10 @@ void iSaveTextNoGames(S32 target, S32 otherWithSaves)
         return;
     }
 
-    // The US disc's words, or ours from an earlier call.
-    if (strstr(text, "Xbox Hard Disk") == NULL && strstr(text, "Memory Card Slot") == NULL)
+    // The US disc's words (the Xbox's, or the PS2's "No game files were found
+    // on the {i:PS2_MEMCARD} in ..."), or ours from an earlier call.
+    if (strstr(text, "Xbox Hard Disk") == NULL && strstr(text, "Memory Card Slot") == NULL &&
+        strstr(text, "No game files were found on the {i:PS2_MEMCARD}") == NULL)
     {
         return;
     }
@@ -61,6 +64,44 @@ void iSaveTextNoGames(S32 target, S32 otherWithSaves)
 
     memcpy(text, want, n + 1);
     memcpy(asset, &n, sizeof(n));
+}
+
+char* iSaveTextFind(U32 key, U32* len)
+{
+    static char* sText[8];
+    static U32 sKey[8];
+    for (S32 i = 0; i < iSaveTextFallbackCount() && i < 8; i++)
+    {
+        const char* name = iSaveTextFallbackName(i);
+        if (sKey[i] == 0)
+        {
+            sKey[i] = xStrHash(name);
+        }
+        if (sKey[i] != key)
+        {
+            continue;
+        }
+        if (sText[i] == NULL)
+        {
+            // The game takes the string as char*; it is never written to.
+            sText[i] = (char*)iSaveTextFallback(name);
+            printf("tssm: text: %s is not in the game's files; the port's words stand in\n",
+                   name);
+            fflush(stdout);
+        }
+        if (len != NULL)
+        {
+            *len = (U32)strlen(sText[i]);
+        }
+        return sText[i];
+    }
+    return NULL;
+}
+
+S32 iSaveTextFromPS2(const char* assetName)
+{
+    const char* pkg = xST_xAssetID_HIPFullPath(xStrHash(assetName));
+    return pkg != NULL && iFilePackagePlatformOf(pkg) == IGCPLAT_PS2;
 }
 
 // ---------------------------------------------------------------------------

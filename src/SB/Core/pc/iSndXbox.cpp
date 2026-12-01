@@ -377,6 +377,16 @@ S32 iSndHipFindAssets(iSndHipReader read, void* ctx, const U32* types, iSndHipAs
 
 const void* iSndXboxCsnAudio(const void* chunk, U32 bytes, U32 assetID, U32* size)
 {
+    return iSndXboxCsnAudioAligned(chunk, bytes, assetID, size, 32);
+}
+
+const void* iSndXboxCsnAudioAligned(const void* chunk, U32 bytes, U32 assetID, U32* size, U32 align)
+{
+    if (align < 16 || (align & (align - 1)) != 0)
+    {
+        align = 32;
+    }
+
     if (size != NULL)
     {
         *size = 0;
@@ -420,7 +430,7 @@ const void* iSndXboxCsnAudio(const void* chunk, U32 bytes, U32 assetID, U32* siz
             // is the chunk start's alignment).
             U32 start = payload;
             U32 n = chunkSize;
-            while ((start & 0x1F) != 0 && n >= 16)
+            while ((start & (align - 1)) != 0 && n >= 16)
             {
                 start += 16;
                 n -= 16;

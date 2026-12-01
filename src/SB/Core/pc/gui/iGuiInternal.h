@@ -83,6 +83,7 @@ namespace iGui
     void Settings3D(); // the 3D mode and depth
 #endif
     void SettingsExtras();
+    void SettingsGameplayChanges();
     void SettingsAudio();
     void SettingsGame();
     void SettingsInterface();

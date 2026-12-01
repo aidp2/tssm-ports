@@ -51,8 +51,10 @@
 
 #ifdef PLATFORM_PC
 #include "iCheats.h"
+#include "iTweaks.h"
 #include "iWindow.h"
 #include "iXboxWater.h"
+#include "xCM.h"
 #endif
 
 #include <dolphin/os.h>
@@ -532,7 +534,16 @@ void zGameLoop()
             }
         }
 
+#ifdef PLATFORM_PC
+        // input.dpad_move_off: in play the D-pad is no stick, so it moves
+        // nothing (the Patty Wagon, the cruise bubble and the rest read the
+        // stick from here); while paused, and while the credits roll (up and
+        // down change their speed, xCMupdate), it is, as before.
+        if (!globals.player.g.CheatPlayerSwitch &&
+            !(iTweakDpadMoveOff() && !zGameIsPaused() && !xCMPcRunning()))
+#else
         if (!globals.player.g.CheatPlayerSwitch)
+#endif
         {
             if (globals.pad0->on & XPAD_BUTTON_LEFT)
             {

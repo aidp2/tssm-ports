@@ -13,6 +13,9 @@ S32 zMenuCardCheckStartup(S32* bytesNeeded, S32* availOnDisk, S32* neededFiles);
 U32 zMenuGetBadCard();
 U32 zMenuGetCorruptFile(char name[][64]);
 S32 zMenuIsFirstBoot();
+#ifdef PLATFORM_PC
+bool zMenuInSceneBegin();
+#endif
 void zMenuPause(bool bPause);
 void zMenuAllowAtract(bool allowAttract);
 

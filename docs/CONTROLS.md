@@ -431,8 +431,17 @@ mouse_smoothing = 0      ; milliseconds; 0 is none
 mouse_release_key = f2   ; frees the pointer and takes it back; f2-f7, f9, f10, f12, tilde, none
 mouse_menus = on         ; the pointer in the game's own menus
 rumble = 100
+dpad_move_off = off      ; on: the D-pad no longer moves you (menus keep it)
 test = off               ; log, overlay
 ```
+
+`dpad_move_off = on` (**Turn off D-pad movement** on the Controls tab) is the community code
+"Disable D-Pad from Moving Players" as a setting: in play the D-pad, and whatever is bound to it (the
+arrow keys, a 3DS's D-pad), no longer moves SpongeBob or Patrick, or steers the Patty Wagon, the
+boulder, the bungee or the cruise bubble. The stick does, even with the D-pad held. The menus, the
+pause screen and talk boxes still hear the D-pad, and its up and down still speed up or slow down
+the credits. The game reads it where the D-pad was turned into a stick press (`zGame.cpp`,
+`zEntPlayer.cpp`, `zEntPlayerBungeeState.cpp`).
 
 `[pad]` and `[keyboard]` hold one line per game button. Left of the `=` is the game button, as the
 prompts show it. Right of it is what presses it:
@@ -524,6 +533,13 @@ The prompts show what to press on the device in hand (`src/SB/Core/pc/iPadPrompt
 - **"Pull" becomes "Press"** for a key or a GameCube R.
 - **The Switch build** plays the Xbox layout by position and labels every button by the letter
   printed on the Switch (the bottom button, printed B, is the Xbox's A): docs/SWITCH.md, Controls.
+- **With PlayStation 2 files** the disc's pictures are the DualShock's (cross, square, triangle,
+  circle, L1, R1, L2, R2, START, SELECT and the sticks). A PlayStation pad uses them, each picked by
+  where the button is that the binding names (the right trigger is R2); an Xbox, Switch or
+  GameCube pad and the keyboard get the port's drawn glyphs, as with the other discs' files. The
+  PS2 disc numbers its move prompts' pictures by its own slots; they are given the Xbox disc's
+  numbers while the port picks the pictures. With `button_icons = off` every prompt is the PS2
+  disc's own, word and picture, "Press" included.
 
 Checked in the game: the main menu's "Choose" prompt draws "SPC" with the keyboard and a cross with
 `button_icons = playstation`. The dialog's "Return" draws "RMB".

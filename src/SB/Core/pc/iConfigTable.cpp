@@ -52,8 +52,8 @@ const iConfigSetting kConfigSettings[] = {
     // nothing reads would be written into every config.ini as if it did
     // something. src/SB/Core/pc/PORTING.md lists what was removed.
     { "assets", "path", "",
-      "Folder containing boot.HIP, font.HIP and FMV/, from the Xbox or GameCube\n"
-      "; disc (for a Dolphin extraction, its files/ folder or the one above it).\n"
+      "Folder containing boot.HIP, font.HIP and FMV/, from your Xbox, GameCube\n"
+      "; or PlayStation 2 disc (for Dolphin, its files/ folder or the one above it).\n"
       "; Empty: the folder the game starts in. TSSM_ASSETS overrides this.",
       ICONFIG_FOLDER, NULL, kNone, kNone },
     { "assets", "mod", "",
@@ -63,7 +63,8 @@ const iConfigSetting kConfigSettings[] = {
     // TSSM: the mods/ folder (src/SB/Core/pc/iMod.h, docs/MODDING.md).
     { "assets", "mods", "on",
       "Apply the mods in the mods folder (one folder per mod; mods.ini there holds\n"
-      "; the load order). Off: play the unmodified game. TSSM_MODS overrides this.",
+      "; the load order). Off: play the unmodified game (the mod folder above is\n"
+      "; not used either). TSSM_MODS overrides this.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "assets", "mods_folder", "",
       "Folder holding the mods. Empty: mods/ beside the game, else mods/ in the\n"
@@ -113,6 +114,17 @@ const iConfigSetting kConfigSettings[] = {
       "; signature, and for saying which signature an imported .psv carries. Empty:\n"
       "; none. The game holds no key of its own.",
       ICONFIG_STRING, NULL, kNone, kNone },
+    // TSSM: Enhancements > Gameplay changes (iPlayerMoves.h).
+    { "game", "patrick_air_spin", "off",
+      "Patrick can do his spin attack in the air, once a jump: the attack button's\n"
+      "; first press in the air spins, the next does the belly flop. Off: the attack\n"
+      "; button in the air belly flops, as in the original game.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "game", "springboard_boost", "0",
+      "Percent higher (5 to 50) a springboard bounces you while you hold jump as you\n"
+      "; land on it. Only springboards that send you straight up. 0: off, the\n"
+      "; original height.",
+      ICONFIG_INT, NULL, 0.0f, 50.0f },
     { "video", "mode", "borderless",
 #ifdef __SWITCH__
       "Not used on the Switch: the picture always fills the screen.",
@@ -166,6 +178,11 @@ const iConfigSetting kConfigSettings[] = {
     { "video", "ui_edges_paused", "off",
       "With the HUD at the screen's edges: on keeps it there while the game is\n"
       "; paused. Off: it moves in around the pause screen, as the original draws it.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: small optional changes (iTweaks.h), off by default.
+    { "video", "race_timer_60ths", "off",
+      "The race and challenge timers show minutes:seconds:60ths of a second, as\n"
+      "; 1:05:30. Off: minutes and seconds, as the original.",
       ICONFIG_BOOL, NULL, kNone, kNone },
 #ifdef __3DS__
     { "video", "framerate", "30",
@@ -252,12 +269,15 @@ const iConfigSetting kConfigSettings[] = {
       "; gamecube (they stand still, as on the GameCube). Applies when a level loads.",
       ICONFIG_ENUM, "xbox|gamecube", kNone, kNone },
     { "extras", "water", TSSM_EXTRAS_DEFAULT,
-      "Water in the levels whose Xbox files have a water body (SC02's tanks and\n"
-      "; B301's sea): xbox (the Xbox release's water: reflections, refraction and\n"
-      "; moving ripples) or gamecube (the GameCube release's water). Without the\n"
-      "; Xbox files, on Direct3D 9's fixed path or on Vulkan, gamecube is used.\n"
+      "Water in the levels that have a water body (SC02's tanks and B301's sea):\n"
+      "; xbox (the Xbox release's water: reflections, refraction and moving\n"
+      "; ripples), ps2 (the PS2 release's water: a rolling wave surface with\n"
+      "; reflections and refraction) or gamecube (the GameCube release's water).\n"
+      "; The Xbox water needs the Xbox files, the PS2 water the Xbox or PS2 files;\n"
+      "; with GameCube files, on Direct3D 9's fixed path or on Vulkan, gamecube is\n"
+      "; used.\n"
       "; Applies when a level loads. An older file's [video] water is read as this.",
-      ICONFIG_ENUM, "xbox|gamecube", kNone, kNone },
+      ICONFIG_ENUM, "xbox|ps2|gamecube", kNone, kNone },
     { "extras", "frame_lock", TSSM_EXTRAS_DEFAULT,
       "The driving levels, Bubble Blowing Baby Hunt and Google-Eyes and Smelly\n"
       "; Knick Knacks: xbox (at the frame-rate cap, like every other level) or\n"
@@ -282,6 +302,40 @@ const iConfigSetting kConfigSettings[] = {
     { "cheats", "unlock_extras", "off",
       "The Cheats tab switches the Extras screen's costumes and functions on\n"
       "; without the treasure chests they need. Not part of a save.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "enemy_health", "off",
+      "Show each enemy's health, such as 3/5, over its head. Display only: hits and\n"
+      "; damage are unchanged. The bosses keep their own health bars.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: the bosses' own cameras, each off on request (iTweaks.h).
+    { "camera", "frogfish_cam_off", "off",
+      "The Frogfish fight keeps your own camera instead of the boss camera, and\n"
+      "; the camera's swings to the tongue are skipped. Off: as the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "camera", "dennis1_cam_off", "off",
+      "The first Dennis fight keeps your own camera instead of the boss camera.\n"
+      "; Off: as the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "camera", "dennis2_cam_off", "off",
+      "The second Dennis fight keeps your own camera instead of the boss camera.\n"
+      "; Off: as the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "camera", "neptune_cam_off", "off",
+      "The King Neptune fight keeps your own camera instead of the boss camera\n"
+      "; (the view through his scope stays). Off: as the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: the Enhancements tab's "Gameplay changes" (iGameplay.h). Each off by
+    // default; off, the game plays as the original.
+    { "gameplay", "manliness_max", "off",
+      "Manliness Points to the max: the cap is 4,294,967,295 (the most the game's\n"
+      "; counter holds) instead of 99,999, and new points show at once instead of\n"
+      "; counting up with a sound per point. A save keeps the bigger count; loaded\n"
+      "; with this off, it is cut back to 99,999.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "gameplay", "slide_drive_health", "off",
+      "Full health on sliding and driving levels: their health is the most\n"
+      "; SpongeBob or Patrick has on foot (3 to 6, with health upgrades) instead of\n"
+      "; 3. Applies when a level starts or restarts.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "input", "controller", "auto",
       "Controller to use: auto (the first one found) or 1 to 4 for a specific slot.",
@@ -426,6 +480,11 @@ const iConfigSetting kConfigSettings[] = {
       "On-screen touch controls: auto (on for Android), on or off.",
 #endif
       ICONFIG_ENUM, "auto|on|off", kNone, kNone },
+    { "input", "dpad_move_off", "off",
+      "The D-pad (and the arrow keys, which are bound to it) no longer moves you in\n"
+      "; play; the stick still does, and the menus still use the D-pad. Off: the\n"
+      "; D-pad moves you, as in the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "input", "test", "off",
       "Input test: log prints what the game reads from the controller every time\n"
       "; it changes; overlay also draws it on screen (OpenGL and Vulkan).\n"
@@ -514,6 +573,56 @@ const iConfigSetting kConfigSettings[] = {
 };
 
 const S32 kConfigSettingCount = (S32)(sizeof(kConfigSettings) / sizeof(kConfigSettings[0]));
+
+namespace
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+    // A Steam Deck: Steam sets SteamDeck=1 for what it launches, and the board
+    // names itself Jupiter (LCD) or Galileo (OLED) to the firmware.
+    bool onSteamDeck()
+    {
+        static int sDeck = -1;
+        if (sDeck < 0)
+        {
+            sDeck = 0;
+            const char* env = getenv("SteamDeck");
+            if (env != NULL && env[0] == '1')
+            {
+                sDeck = 1;
+            }
+            else
+            {
+                FILE* f = fopen("/sys/devices/virtual/dmi/id/product_name", "r");
+                if (f != NULL)
+                {
+                    char name[64] = "";
+                    if (fgets(name, sizeof(name), f) != NULL &&
+                        (strncmp(name, "Jupiter", 7) == 0 || strncmp(name, "Galileo", 7) == 0))
+                    {
+                        sDeck = 1;
+                    }
+                    fclose(f);
+                }
+            }
+        }
+        return sDeck == 1;
+    }
+#endif
+}
+
+// What a setting starts as when the file has none: its table value, except on a
+// Steam Deck, whose screen is 1280x800. A value the player has saved is never
+// replaced (the file wins; iConfig.cpp only asks for settings it lacks).
+const char* iConfigTableStartValue(const iConfigSetting* s)
+{
+#if defined(__linux__) && !defined(__ANDROID__)
+    if (onSteamDeck() && strcmp(s->section, "video") == 0 && strcmp(s->name, "height") == 0)
+    {
+        return "800";
+    }
+#endif
+    return s->value;
+}
 
 const iConfigSetting* iConfigTableFind(const char* key)
 {
@@ -710,7 +819,7 @@ void iConfigTableWriteDefaults(FILE* f)
         }
 
         fprintf(f, "\n; %s\n", kConfigSettings[i].comment);
-        fprintf(f, "%s = %s\n", kConfigSettings[i].name, kConfigSettings[i].value);
+        fprintf(f, "%s = %s\n", kConfigSettings[i].name, iConfigTableStartValue(&kConfigSettings[i]));
     }
 }
 

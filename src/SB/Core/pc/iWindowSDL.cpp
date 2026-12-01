@@ -40,6 +40,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <dwmapi.h>
 #include "iConfig.h"
 #endif
 
@@ -465,6 +466,16 @@ void iWindowDeferredCreated()
         sHeight = height;
     }
 
+#ifdef __APPLE__
+    // Whether the Retina back buffer took (tools/librw/sdl3_mac_retina.patch).
+    int pointsW = 0;
+    int pointsH = 0;
+    SDL_GetWindowSize(sWindow, &pointsW, &pointsH);
+    printf("tssm: window %dx%d pixels (%dx%d points, density %.2f)\n", (int)sWidth, (int)sHeight,
+           pointsW, pointsH, SDL_GetWindowPixelDensity(sWindow));
+    fflush(stdout);
+#endif
+
     sShouldClose = 0;
 #endif
 }
@@ -568,13 +579,38 @@ void iWindowPump()
             sHeight = event.window.data2;
             break;
 
-        // Alt+Enter and F11 toggle windowed. iPadKeyboardSDL.cpp keeps an Enter
+#ifdef __APPLE__
+        // The window's green button (or the Window menu) takes it in and out
+        // of full screen without asking iWindowSetMode, so the mode follows
+        // what the window did; the next toggle then goes the right way.
+        case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+            if (!sExclusive)
+            {
+                sMode = iWINDOW_BORDERLESS;
+            }
+            break;
+
+        case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+            if (!sExclusive)
+            {
+                sMode = iWINDOW_WINDOWED;
+            }
+            break;
+#endif
+
+        // Alt+Enter and F11 toggle windowed (on macOS Ctrl+Cmd+F as well, the
+        // system's full-screen keys). iPadKeyboardSDL.cpp keeps an Enter
         // pressed with Alt held from also reaching the game as Start.
         case SDL_EVENT_KEY_DOWN:
             if (!event.key.repeat &&
                 (event.key.key == SDLK_F11 ||
                  ((event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) &&
-                  (event.key.mod & SDL_KMOD_ALT) != 0)))
+                  (event.key.mod & SDL_KMOD_ALT) != 0)
+#ifdef __APPLE__
+                 || (event.key.key == SDLK_F && (event.key.mod & SDL_KMOD_GUI) != 0 &&
+                     (event.key.mod & SDL_KMOD_CTRL) != 0)
+#endif
+                     ))
             {
                 iWindowSetMode(sMode == iWINDOW_WINDOWED ? iWINDOW_BORDERLESS : iWINDOW_WINDOWED);
             }
@@ -958,6 +994,123 @@ static void SleepUntil(Uint64 deadline, Uint64 now)
 }
 #endif
 
+// **OpenGL on Windows: where vsync holds the cap, the frames are started on
+// the display's refreshes.**
+//
+// Direct3D's Present waits for the display, so its frames keep step with the
+// refresh. OpenGL's swap on Windows does not wait while the cap holds the rate
+// (the driver queues the frame and returns at once), so there the pacer's own
+// clock is the only one: a period of exactly 1/120 s against a display that
+// really runs at 119.998 Hz (DWM's figure on the test PC). Their phase drifts
+// a fifth of a microsecond a frame, a whole refresh every six minutes. Where
+// the swap falls just after a refresh, DWM takes two frames in one refresh and
+// none in the next, measured at 17 of each a second, and in exclusive
+// fullscreen the frames queued ahead (none to three) depend on where the phase
+// started. So here each frame starts an eighth of a refresh after one, from
+// DWM's own vblank time and period: no drift, the swap well clear of the
+// refresh, no frames queued. A cap under the display's rate, the GameCube's
+// hold, and a display DWM gives no sane timing for (its period more than 3%
+// from SDL's rate) keep the sleep below. TSSM_GL_VBLANK_PACE=0 turns it off.
+#if defined(_WIN32)
+static S32 sVBlankPaceSwitch = -1;
+static Uint64 sVBlankLast = 0; // the last frame's start, in QPC
+
+static bool VBlankPace(S32 rate, Uint64 now)
+{
+    if (sVBlankPaceSwitch < 0)
+    {
+        const char* e = getenv("TSSM_GL_VBLANK_PACE");
+        sVBlankPaceSwitch = (e == NULL || *e == '\0' || atoi(e) != 0) ? 1 : 0;
+    }
+    if (!sVBlankPaceSwitch || !sVSync || !iBackendIsGL3() || HoldPaces())
+    {
+        sVBlankLast = 0;
+        return false;
+    }
+    if (sRefreshAskedAt == 0 || now - sRefreshAskedAt >= 500000000ULL)
+    {
+        sRefreshRate = iWindowGetDisplayRefreshRate();
+        sRefreshAskedAt = now;
+    }
+    if (sRefreshRate <= 0 || rate < sRefreshRate)
+    {
+        sVBlankLast = 0;
+        return false;
+    }
+
+    typedef HRESULT(WINAPI * TimingFn)(HWND, void*);
+    static TimingFn timing = NULL;
+    static bool looked = false;
+    if (!looked)
+    {
+        looked = true;
+        HMODULE dwm = LoadLibraryA("dwmapi.dll");
+        if (dwm != NULL)
+        {
+            timing = (TimingFn)(void*)GetProcAddress(dwm, "DwmGetCompositionTimingInfo");
+        }
+    }
+    DWM_TIMING_INFO t;
+    memset(&t, 0, sizeof(t));
+    t.cbSize = sizeof(t);
+    if (timing == NULL || timing(NULL, &t) != 0 || t.qpcRefreshPeriod == 0)
+    {
+        sVBlankLast = 0;
+        return false;
+    }
+    const Uint64 freq = SDL_GetPerformanceFrequency();
+    const double hz = (double)freq / (double)t.qpcRefreshPeriod;
+    if (hz < sRefreshHz * 0.97 || hz > sRefreshHz * 1.03)
+    {
+        sVBlankLast = 0;
+        return false;
+    }
+
+    const Uint64 period = t.qpcRefreshPeriod;
+    const Uint64 offset = period / 8;
+    const Uint64 qnow = SDL_GetPerformanceCounter();
+    const Uint64 ticksAtQnow = SDL_GetTicksNS();
+    // The start points: offset after each refresh. The next one after the last
+    // frame's start, nearest a period on from it, so a frame that ran a little
+    // long still starts in its own refresh and one per refresh is kept.
+    Uint64 phase0 = t.qpcVBlank + offset;
+    Uint64 target;
+    if (sVBlankLast == 0 || qnow > sVBlankLast + period + period / 2)
+    {
+        // Starting, or this frame's start point is more than half a refresh
+        // gone: the next one, so a late frame is not followed by a burst.
+        const Uint64 k = qnow > phase0 ? (qnow - phase0) / period + 1 : 0;
+        target = phase0 + k * period;
+    }
+    else
+    {
+        const Uint64 want = sVBlankLast + period;
+        const S64 d = (S64)(want - phase0);
+        const S64 k = d >= 0 ? (d + (S64)period / 2) / (S64)period
+                             : -((-d + (S64)period / 2) / (S64)period);
+        target = phase0 + (Uint64)(k * (S64)period);
+        if (target <= sVBlankLast + period / 2)
+        {
+            target += period;
+        }
+    }
+    sVBlankLast = target;
+    sPacerStarted = false;
+    sPacedPeriodNs = (Uint64)(period * 1000000000.0 / (double)freq);
+
+    if (target <= qnow)
+    {
+        iPerfPace(0, (S64)((qnow - target) * 1000000000.0 / (double)freq));
+        return true;
+    }
+    const Uint64 waitNs = (Uint64)((target - qnow) * 1000000000.0 / (double)freq);
+    const Uint64 deadline = ticksAtQnow + waitNs;
+    SleepUntil(deadline, ticksAtQnow);
+    iPerfPace(waitNs, (S64)(SDL_GetTicksNS() - deadline));
+    return true;
+}
+#endif
+
 static void PaceSleep()
 {
     const S32 rate = PacedRate();
@@ -971,6 +1124,12 @@ static void PaceSleep()
     Uint64 now = SDL_GetTicksNS();
 
     const bool backstop = VSyncHoldsRate(rate, now);
+#if defined(_WIN32)
+    if (!backstop && VBlankPace(rate, now))
+    {
+        return;
+    }
+#endif
     const S32 paceRate = backstop ? rate + rate / 4 : rate;
     Uint64 framePeriodNs = 1000000000ULL / (Uint64)paceRate;
     if (HoldPaces())
@@ -1166,10 +1325,20 @@ S32 iWindowSetMode(iWindowMode mode)
             return FALSE;
         }
 
+#ifdef __APPLE__
+        // macOS: borderless is the system's own full screen, as GL3 starts it
+        // (iWindowDeferredCreated): a Space of its own, clear of the menu bar
+        // and the notch. A frameless window the size of the display would sit
+        // under both.
+        (void)bounds;
+        SDL_SetWindowFullscreenMode(sWindow, NULL);
+        SDL_SetWindowFullscreen(sWindow, true);
+#else
         SDL_SetWindowResizable(sWindow, false);
         SDL_SetWindowBordered(sWindow, false);
         SDL_SetWindowPosition(sWindow, bounds.x, bounds.y);
         SDL_SetWindowSize(sWindow, bounds.w, bounds.h);
+#endif
     }
 
     // The transitions are asynchronous wherever there is a compositor. The size

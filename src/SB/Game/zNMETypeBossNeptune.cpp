@@ -27,6 +27,9 @@
 #include <rpskin.h>
 #include <rpusrdat.h>
 #include <PowerPC_EABI_Support/MSL_C/MSL_Common/stdlib.h>
+#ifdef PLATFORM_PC
+#include "iTweaks.h"
+#endif
 
 // Placeholder for dead-stripped code, not recovered code: retail's .rodata keeps two unreferenced
 // all-zero 0x10 templates here. The same pair recurs at the end of other files' includes, so it
@@ -2145,6 +2148,19 @@ bool zNMENeptune::SndVOTableHintCheck()
 
 void zNMENeptune::CamStateChange(U32 newCamState, bool force_cut)
 {
+#ifdef PLATFORM_PC
+    // camera.neptune_cam_off: the boss camera's state (1) becomes the fight's
+    // own player-camera state (0), so the boss camera is never added and goes
+    // if it was. The view through his scope (2) stays: his aim is read from
+    // it. The cruise bubble's launch camera is set as state 1 sets it, which
+    // the community code "Disable Neptune Forced Camera" also keeps.
+    if (newCamState == 1 && iTweakBossCamOff(iTWEAKBOSS_NEPTUNE))
+    {
+        cruise_bubble::xCamLaunchCam = &bosscam;
+        newCamState = 0;
+    }
+
+#endif
     if (bossStage == 2)
     {
         bosscam.cfg = Neptune::Config::cfg_thirdstage_bosscam;

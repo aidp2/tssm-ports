@@ -120,7 +120,7 @@ const char* iSaveStoreRoot()
         {
             base[0] = '\0';
         }
-        const char* sep = base[0] != '\0' ? "/tssm/" : "";
+        const char* sep = base[0] != '\0' ? "/" TSSM_USER_DATA_NAME "/" : "";
 
         char mod[256];
         iSS_modName(mod, sizeof(mod));

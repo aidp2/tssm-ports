@@ -24,6 +24,28 @@ xhud::font_meter_widget::font_meter_widget(const font_meter_asset& a)
     xf.clip = screen_bounds;
 }
 
+#ifdef PLATFORM_PC
+S32 xhud::font_meter_widget::whole_value(F32 value)
+{
+    const F32 v = 0.5f + value;
+    if (v >= 2147483648.0f)
+    {
+        return 0x7FFFFFFF;
+    }
+    if (v < -2147483648.0f)
+    {
+        return (S32)0x80000000;
+    }
+    return (S32)v;
+}
+
+void xhud::font_meter_widget::show_whole_number(U32 v)
+{
+    sprintf(buffer, "%u", v);
+    last_value = whole_value(value);
+}
+#endif
+
 void xhud::font_meter_widget::destroy()
 {
     destruct();
@@ -55,7 +77,11 @@ void xhud::font_meter_widget::update(F32 dt)
     a = 0.5f + rc.a * start_font.drop_c.a;
     font.drop_c.a = (a <= 0.0f) ? 0 : ((a >= 255.0f) ? 255 : (U8)a);
 
+#ifdef PLATFORM_PC
+    S32 new_value = whole_value(value);
+#else
     S32 new_value = 0.5f + value;
+#endif
     if (last_value != new_value)
     {
         last_value = new_value;

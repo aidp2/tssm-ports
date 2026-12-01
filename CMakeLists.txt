@@ -623,6 +623,24 @@ set(LIBRW_GL3_GFXLIB "SDL3" CACHE STRING "librw's GL3 windowing library" FORCE)
 set(LIBRW_TOOLS OFF CACHE BOOL "" FORCE)
 set(LIBRW_INSTALL OFF CACHE BOOL "" FORCE)
 
+# A source checkout only partly updated (submodules left behind by a git pull,
+# an interrupted git command) stops here with what to run, rather than
+# building and crashing (tools/check_source.cmake). Checked again on every
+# build by tssm_source_check below, since a pull alone does not reconfigure.
+option(TSSM_SOURCE_CHECK "Stop a build whose source checkout is only partly updated" ON)
+find_package(Git QUIET)
+if(GIT_FOUND AND TSSM_SOURCE_CHECK)
+  set(SRC ${CMAKE_CURRENT_SOURCE_DIR})
+  set(GIT ${GIT_EXECUTABLE})
+  include(${CMAKE_CURRENT_SOURCE_DIR}/tools/check_source.cmake)
+  unset(SRC)
+  unset(GIT)
+  add_custom_target(tssm_source_check
+    COMMAND ${CMAKE_COMMAND} "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}" "-DGIT=${GIT_EXECUTABLE}"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_source.cmake
+    VERBATIM)
+endif()
+
 if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/third_party/librw/CMakeLists.txt)
   message(FATAL_ERROR "third_party/librw is empty -- run: git submodule update --init --depth 1")
 endif()
@@ -859,7 +877,7 @@ target_sources(tssm_rw PRIVATE ${PC_DIR}/iXboxWaterGrid.cpp)
 # TSSM Dehydrated release").
 set(TSSM_PC_TITLE "The SpongeBob SquarePants Movie Video Game" CACHE STRING
   "The program's name: window titles, the launcher, the overlay, message boxes, tssm.exe's version information")
-set(TSSM_PC_VERSION "0.9.5" CACHE STRING
+set(TSSM_PC_VERSION "0.9.6" CACHE STRING
   "The version in tssm.exe's version information: up to four numbers, such as 0.9.1")
 set(TSSM_VERSION_LINE "" CACHE STRING
   "The About tab's version line; empty: the branch and git describe")
@@ -1187,6 +1205,8 @@ add_library(tssm_platform STATIC
   # The GameCube release's sound tables and DSP-ADPCM (iSndGC.h).
   ${PC_DIR}/iSndDsp.cpp
   ${PC_DIR}/iSndGC.cpp
+  # The PlayStation 2 release's sound tables and PS-ADPCM (iSndPS2.h).
+  ${PC_DIR}/iSndPS2.cpp
   ${PC_DIR}/iSndXbox.cpp
   ${PC_DIR}/iSystem.cpp
   ${PC_DIR}/iTime.cpp
@@ -1194,9 +1214,15 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iExtras.cpp
   # The Cheats tab's tables and the port's own cheats ([cheats], iCheats.h).
   ${PC_DIR}/iCheats.cpp
+  # Small optional changes: the race timer's 60ths, the D-pad, the bosses'
+  # cameras (iTweaks.h).
+  ${PC_DIR}/iTweaks.cpp
 
   # The host layer under them (treedome).
   ${PC_DIR}/iBoot.cpp
+  ${PC_DIR}/iEnemyHealth.cpp
+  # The Enhancements tab's "Gameplay changes" ([gameplay], iGameplay.h).
+  ${PC_DIR}/iGameplay.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
   ${PC_DIR}/iConfigEdit.cpp
@@ -1367,6 +1393,9 @@ target_sources(tssm_game PRIVATE ${PC_DIR}/iHudAnchor.cpp)
 # files' water does (iWaterBody.h), a game unit as well.
 target_sources(tssm_game PRIVATE ${PC_DIR}/iXboxWater.cpp ${PC_DIR}/iXboxWaterPass.cpp
   ${PC_DIR}/iWaterBody.cpp)
+# The PS2 release's water surface ([extras] water = ps2, iPs2Water.h), on the Xbox
+# water's bodies and targets: a game unit too.
+target_sources(tssm_game PRIVATE ${PC_DIR}/iPs2Water.cpp ${PC_DIR}/iPs2WaterGrid.cpp)
 # The Xbox extras from a level's GameCube files (iExtrasGC.h): a game unit too.
 target_sources(tssm_game PRIVATE ${PC_DIR}/iExtrasGC.cpp)
 # The Cheats tab's game side (iCheats.h): a game unit too.
@@ -1378,6 +1407,17 @@ target_sources(tssm_game PRIVATE ${PC_DIR}/iXboxDistort.cpp)
 # game unit sees it first.
 target_compile_options(tssm_game PRIVATE ${TSSM_NO_WARNINGS} ${TSSM_GAME_OPTIONS}
   "SHELL:-include \"${SB_DIR}/SBPrefix.h\"")
+# macOS, Apple Clang 17 on arm64: its SelectionDAG instruction selector stops with
+# "Cannot select: store (bswap i16), align 1" in xFont.cpp's tex_render_shadowed
+# (xWad2) and CruiseBubble::RenderOneRing (zWadEnt), at -O1 and above. These two
+# units are selected with GlobalISel instead (Apple's own -O0 selector; it falls
+# back to SelectionDAG per function where it cannot). -Xarch_arm64 keeps it off
+# an x86_64 slice. The code generated is otherwise the same optimised code.
+if(APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+  set_source_files_properties(${SB_DIR}/Core/x/xWad2.cpp ${SB_DIR}/Game/zWadEnt.cpp
+    TARGET_DIRECTORY tssm_game PROPERTIES COMPILE_OPTIONS
+    "-Xarch_arm64;-fglobal-isel")
+endif()
 
 # --- the sound test ----------------------------------------------------------------
 # tssm_sndtest: the Xbox sound data and the mixer, without the game. It reads a
@@ -1429,6 +1469,18 @@ if(NOT WIN32)
   endif()
   find_package(Threads REQUIRED)
   target_link_libraries(${TSSM_GAME_TARGET} PRIVATE Threads::Threads)
+endif()
+
+if(APPLE)
+  # The game's allocator and RenderWare's heap need addresses that fit in 32 bits
+  # (iHostReserveLow, iLowHeap.h), and a Mac executable's default __PAGEZERO covers
+  # the whole low 4 GB. An x86_64 executable may shrink it: 16 MB still makes a null
+  # pointer with any field offset the game uses fault, and leaves iHostReserveLow's
+  # hints (from 64 MB up) free; this holds under Rosetta 2 as well. A native arm64
+  # executable may not (the kernel kills one whose __PAGEZERO is under 4 GB), so
+  # there the memory comes from a 32-bit window above 4 GB instead (compat/types.h,
+  # TSSM_ADDR32_WINDOW) and keeps the default.
+  target_link_options(${TSSM_GAME_TARGET} PRIVATE "SHELL:-Xarch_x86_64 -Wl,-pagezero_size,0x1000000")
 endif()
 
 if(WIN32)
@@ -1529,11 +1581,9 @@ END
 endif()
 
 # --- the app icon ----------------------------------------------------------------
-# By default the sponge block drawn for the port, the release builds' icon:
-# dist/pc/default_icon.ico and default_icon-64.png, which tools/make_icons.ps1
-# made from dist/switch/default_icon.jpg (docs/ICON.md). TSSM_ICON_DIR names a
-# folder of your own that tools/make_icons.ps1 made from a picture, outside
-# the repository, and wins. The icon goes to two places:
+# The port's default icon lives in dist/pc. TSSM_ICON_DIR can override it
+# with a folder made by tools/make_icons.ps1 (docs/ICON.md).
+# The icon goes to two places:
 #  * Windows: tssm.exe carries the .ico as its first icon resource, which
 #    Explorer shows, and iWindowSetIcon sends each window its sizes for the
 #    title bar, the taskbar and Alt+Tab.
@@ -1541,7 +1591,7 @@ endif()
 #    (tssm_window_icon.inc) and set with SDL_SetWindowIcon, on the launcher's
 #    window and the game's.
 set(TSSM_ICON_DIR "" CACHE PATH
-  "Folder made by tools/make_icons.ps1 (docs/ICON.md); empty uses the sponge block in dist/pc")
+  "Folder made by tools/make_icons.ps1 (docs/ICON.md); empty uses the default in dist/pc")
 if(TSSM_ICON_DIR)
   if(WIN32 AND NOT ANDROID AND NOT EXISTS "${TSSM_ICON_DIR}/tssm.ico")
     message(FATAL_ERROR "TSSM_ICON_DIR is ${TSSM_ICON_DIR}, which has no tssm.ico. "
@@ -2299,6 +2349,17 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_test(NAME tssm_watertest COMMAND tssm_watertest)
 endif()
 
+# --- tssm_ps2watertest -------------------------------------------------------------
+# The PS2 water's arithmetic (iPs2WaterGrid.h) on made-up meshes and views: tile
+# masks, quadtree, regions, instances, fields, blend ranges, waves; no game, no
+# data. Run it as `tssm_ps2watertest`.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_ps2watertest ${PC_DIR}/tests/ps2watertest.cpp ${PC_DIR}/iPs2WaterGrid.cpp)
+  target_include_directories(tssm_ps2watertest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME tssm_ps2watertest COMMAND tssm_ps2watertest)
+endif()
+
 # --- tssm_steadyframetest ---------------------------------------------------------
 # The game's steady frame time (iSteadyFrame.h) on made-up frame times: the
 # enemies' end-of-animation check at 60, 120 and the GameCube's 30, the clock
@@ -2392,6 +2453,43 @@ if(TSSM_BUILD_TESTS AND NOT ANDROID)
   endif()
 endif()
 
+# --- tssm_ps2rwtest --------------------------------------------------------------
+# tssm_ps2rwtest: the PS2 RenderWare data -- native textures and the native world
+# geometry -- read with the port's librw over every package of an extracted PS2
+# disc, and each world geometry compared with the Xbox one (tests/ps2rwtest.cpp).
+#   build-*/tssm_ps2rwtest <PS2 files> [<Xbox files>] [--fuzz N]
+if(TSSM_BUILD_TESTS AND NOT ANDROID)
+  add_executable(tssm_ps2rwtest ${PC_DIR}/tests/ps2rwtest.cpp ${PC_DIR}/iModPackage.cpp
+    ${PC_DIR}/iGCPackage.cpp)
+  target_include_directories(tssm_ps2rwtest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(tssm_ps2rwtest PRIVATE librw)
+  target_compile_options(tssm_ps2rwtest PRIVATE ${TSSM_NO_WARNINGS})
+  if(TSSM_TEST_PS2_ASSETS)
+    enable_testing()
+    add_test(NAME tssm_ps2rwtest COMMAND tssm_ps2rwtest ${TSSM_TEST_PS2_ASSETS} ${TSSM_TEST_ASSETS})
+  endif()
+endif()
+
+# --- tssm_ps2sndtest -------------------------------------------------------------
+# tssm_ps2sndtest: the PS2 sound data -- the sound tables, their PS-ADPCM effects
+# and streams and the cutscene tracks -- read and decoded with the code the game
+# uses (iSndPS2.cpp) over every package of an extracted PS2 disc, each sound
+# compared with the Xbox sound of the same id, and damaged copies of the tables
+# and samples read against a guard page (tests/ps2sndtest.cpp).
+#   build-*/tssm_ps2sndtest <PS2 files> [<Xbox files>] [--fuzz N] [--dump DIR]
+if(TSSM_BUILD_TESTS AND NOT ANDROID)
+  add_executable(tssm_ps2sndtest ${PC_DIR}/tests/ps2sndtest.cpp ${PC_DIR}/iSndPS2.cpp
+    ${PC_DIR}/iSndXbox.cpp ${PC_DIR}/iGCPackage.cpp ${PC_DIR}/iModPackage.cpp)
+  target_include_directories(tssm_ps2sndtest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_options(tssm_ps2sndtest PRIVATE ${TSSM_NO_WARNINGS})
+  if(TSSM_TEST_PS2_ASSETS)
+    enable_testing()
+    add_test(NAME tssm_ps2sndtest COMMAND tssm_ps2sndtest ${TSSM_TEST_PS2_ASSETS} ${TSSM_TEST_ASSETS})
+  endif()
+endif()
+
 # --- tssm_gcsndtest --------------------------------------------------------------
 # tssm_gcsndtest: the GameCube sound data -- the sound tables, their FSB3 banks
 # of DSP-ADPCM and the cutscene tracks -- read and decoded with the code the
@@ -2445,6 +2543,23 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_test(NAME tssm_cheattest
            COMMAND tssm_cheattest ${CMAKE_CURRENT_BINARY_DIR}/tssm_cheattest_run
                    ${CMAKE_CURRENT_SOURCE_DIR}/src/SB/Game/zGameExtras.cpp)
+endif()
+
+# --- tssm_tweaktest -----------------------------------------------------------------
+# tssm_tweaktest: the small optional changes' settings and the race timer's 60ths
+# text (src/SB/Core/pc/iTweaks.h) through the real config layer, without the game.
+#   build-*/tssm_tweaktest <scratch folder>
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
+    ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
+  target_include_directories(tssm_tweaktest PRIVATE ${TSSM_INCLUDES})
+  target_compile_options(tssm_tweaktest PRIVATE ${TSSM_NO_WARNINGS})
+  if(WIN32)
+    target_link_libraries(tssm_tweaktest PRIVATE dbghelp)
+  endif()
+  enable_testing()
+  add_test(NAME tssm_tweaktest
+           COMMAND tssm_tweaktest ${CMAKE_CURRENT_BINARY_DIR}/tssm_tweaktest_run)
 endif()
 
 # --- tssm_modtest ----------------------------------------------------------------
@@ -2512,4 +2627,17 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_update3dstest ${PC_DIR}/tests/update_3ds_test.cpp ${PC_DIR}/3ds/i3DSPackage.cpp)
   target_include_directories(tssm_update3dstest PRIVATE ${PC_DIR})
   add_test(NAME tssm_update3dstest COMMAND tssm_update3dstest)
+endif()
+
+# Every target of this file, and librw, compiles only after tssm_source_check
+# has passed (above, with the librw patches).
+if(TARGET tssm_source_check)
+  get_property(_tssm_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+  list(APPEND _tssm_targets librw)
+  foreach(_t IN LISTS _tssm_targets)
+    get_target_property(_type ${_t} TYPE)
+    if(NOT _t STREQUAL "tssm_source_check" AND NOT _type STREQUAL "INTERFACE_LIBRARY")
+      add_dependencies(${_t} tssm_source_check)
+    endif()
+  endforeach()
 endif()

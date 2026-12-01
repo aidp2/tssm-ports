@@ -2,6 +2,17 @@
 #include "iModel.h"
 #include <string.h>
 
+// The asset list keeps model and morph-target addresses in its 4-byte slots. XMORPH_PACK and
+// XMORPH_PTR store and read one: through iPtr32Pack/iPtr32Unpack on a host (native Apple Silicon
+// has no memory below 4 GB, compat/types.h), the casts through UPtr on the console.
+#ifdef PLATFORM_PC
+#define XMORPH_PACK(p) iPtr32Pack(p)
+#define XMORPH_PTR(T, a) ((T)iPtr32Unpack(a))
+#else
+#define XMORPH_PACK(p) (U32)(UPtr)p
+#define XMORPH_PTR(T, a) (T)(UPtr)a
+#endif
+
 xMorphSeqFile* xMorphSeqSetup(void* data, xMorphFindAssetCallback FindAssetCB)
 {
     S32 i, j;
@@ -42,7 +53,7 @@ xMorphSeqFile* xMorphSeqSetup(void* data, xMorphFindAssetCallback FindAssetCB)
         if (assetlist[i])
         {
             assetPtr = FindAssetCB(assetlist[i], namelist);
-            assetlist[i] = (U32)(UPtr)assetPtr;
+            assetlist[i] = XMORPH_PACK(assetPtr);
         }
         if (namelist)
         {
@@ -54,16 +65,16 @@ xMorphSeqFile* xMorphSeqSetup(void* data, xMorphFindAssetCallback FindAssetCB)
     {
         if (assetlist[i * 2 + 1])
         {
-            model = (RpAtomic*)(UPtr)assetlist[i * 2];
-            mphtgt = (xMorphTargetFile*)(UPtr)assetlist[i * 2 + 1];
+            model = XMORPH_PTR(RpAtomic*, assetlist[i * 2]);
+            mphtgt = XMORPH_PTR(xMorphTargetFile*, assetlist[i * 2 + 1]);
             iMorphOptimize(model, mphtgt->Flags & 0x1);
         }
     }
 
     for (i = 0; i < (S32)header->TimeCount; i++)
     {
-        model = (RpAtomic*)(UPtr)assetlist[(U32)(UPtr)framelist[i].Model * 2];
-        mphtgt = (xMorphTargetFile*)(UPtr)assetlist[(U32)(UPtr)framelist[i].Model * 2 + 1];
+        model = XMORPH_PTR(RpAtomic*, assetlist[(U32)(UPtr)framelist[i].Model * 2]);
+        mphtgt = XMORPH_PTR(xMorphTargetFile*, assetlist[(U32)(UPtr)framelist[i].Model * 2 + 1]);
         framelist[i].Model = model;
         for (j = 0; j < 4; j++)
         {

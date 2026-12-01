@@ -59,6 +59,11 @@ namespace xhud
         void updater(F32 dt);
         void set_value_immediate(F32 v);
         void set_value(F32 v);
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: set_value without the count: the one start sound it would play, then the
+        // value at once (no ping per whole number on the way).
+        void set_value_at_once(F32 v);
+#endif
 
         virtual U32 type() const;
         virtual bool is(U32 id) const;
@@ -102,6 +107,14 @@ namespace xhud
 
         font_meter_widget(const font_meter_asset& a);
         static void load(xBase& data, xDynAsset& asset, size_t);
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: the number update shows, (S32)(0.5f + value), held to the S32 range (the
+        // conversion is undefined past it).
+        static S32 whole_value(F32 value);
+        // PLATFORM_PC: shows this exact number, which value (an F32) only rounds past 2^24. It
+        // stays until value changes; value should already be (F32)v.
+        void show_whole_number(U32 v);
+#endif
 
         virtual void destroy();
         virtual U32 type() const;
@@ -405,6 +418,18 @@ namespace zHud
         if (maxValueText != NULL)
         {
             char buffer[256];
+#ifdef PLATFORM_PC
+            // PLATFORM_PC: past 99,999 (the port's "Manliness Points to the max"), the digits are
+            // narrowed to the width of the original's five, which the text box has room for; at
+            // full width the number broke onto a second line.
+            if (value > 99999)
+            {
+                char digits[16];
+                const int count = sprintf(digits, "%u", value);
+                sprintf(buffer, "{c=ffffe600}{w*%.2f}%s", 5.0f / count, digits);
+            }
+            else
+#endif
             sprintf(buffer, "{c=ffffe600}%u", value);
             maxValueText->set_text(buffer);
         }

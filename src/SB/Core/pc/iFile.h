@@ -69,7 +69,8 @@ U32 iFileOpen(const char* name, S32 flags, tag_xFile* file);
 const char* iFileAssetRoot();
 
 // PC-only. The mod folder: `[assets] mod` from config.ini, or TSSM_MOD when
-// that is set. "" when there is none. A file under it is read in place of the
+// that is set. "" when there is none, or when `[assets] mods` (TSSM_MODS) is
+// off. A file under it is read in place of the
 // asset root's file at the same relative path; the asset root is never
 // written to.
 //

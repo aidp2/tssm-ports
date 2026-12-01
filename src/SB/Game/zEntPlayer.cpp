@@ -67,6 +67,9 @@
 
 #ifdef PLATFORM_PC
 #include "iDecalFilter.h"
+#include "iTweaks.h"
+#include "iPlayerMoves.h"
+#include "iGameplay.h"
 #endif
 
 struct zNMEHazard;
@@ -1916,10 +1919,17 @@ static inline void InvReset()
     globals.player.InvTreasureChestTotal = 0;
     globals.player.InvTreasureChestOpened = 0;
 
+#ifdef PLATFORM_PC
+    if (globals.player.InvManlinessPoints > iGameplayManlinessCap())
+    {
+        globals.player.InvManlinessPoints = iGameplayManlinessCap();
+    }
+#else
     if (globals.player.InvManlinessPoints > 99999)
     {
         globals.player.InvManlinessPoints = 99999;
     }
+#endif
 
     for (i = 0; i < 20; i++)
     {
@@ -1941,10 +1951,18 @@ static inline void InvReset()
            sizeof(globals.player.g.PowerUp));
     globals.player.sb.MaxHealth += globals.player.g.PowerUp[8];
     globals.player.patrick.MaxHealth += globals.player.g.PowerUp[9];
+#ifdef PLATFORM_PC
+    // "Full health on sliding and driving levels": 3 when off, as set above.
+    iGameplaySyncSlideDriveHealth();
+    globals.player.spongepat.Health = globals.player.spongepat.MaxHealth;
+#endif
 }
 
 static void HealthReset()
 {
+#ifdef PLATFORM_PC
+    iGameplaySyncSlideDriveHealth();
+#endif
     globals.player.s->Health = globals.player.s->MaxHealth;
 }
 
@@ -1952,7 +1970,13 @@ void zEntPlayerHealthResetAll()
 {
     globals.player.sb.Health = globals.player.sb.MaxHealth;
     globals.player.patrick.Health = globals.player.patrick.MaxHealth;
+#ifdef PLATFORM_PC
+    iGameplaySyncSlideDriveHealth();
+    globals.player.spongepat.Health = globals.player.spongepat.MaxHealth;
+    zCarPcSyncFullHealth();
+#else
     globals.player.spongepat.Health = 3;
+#endif
 }
 
 static U32 RunAnyCheck(xAnimTransition*, xAnimSingle*, void*)
@@ -3470,6 +3494,48 @@ static U32 PatrickStunCheckHeadbutt(xAnimTransition*, xAnimSingle*, void*)
 
     return !globals.player.ControlOff && (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_TRIANGLE));
 }
+
+#ifdef PLATFORM_PC
+// PLATFORM_PC: Enhancements > Gameplay changes > "Patrick spins in midair" (iPlayerMoves.h),
+// the transitions zPatrick_AnimTable adds for it. The attack's first press in a jump spins:
+// these outrank the belly flop's, which takes the next press, during the spin or after it.
+// sPlayerAttackInAir counts the attacks since he left the ground (PatrickMeleeCB), so it is one
+// spin a jump, and with it one stall: the air damping below applies to the first attack only.
+static U32 PatrickAirSpinCheckMelee1(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return sPlayerAttackInAir == 0 && PatrickAttackCheckMelee1(tran, anim, object) &&
+           iPlayerMovesAirSpin();
+}
+
+static U32 PatrickAirSpinCheckMelee2(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return sPlayerAttackInAir == 0 && PatrickAttackCheckMelee2(tran, anim, object) &&
+           iPlayerMovesAirSpin();
+}
+
+// In the air: past the half second of walking off a ledge (FallCheck).
+static U32 PatrickAirSpinAirborne()
+{
+    return globals.player.JumpState != 0 && globals.player.JumpState != 1 && iPlayerMovesAirSpin();
+}
+
+static U32 PatrickAirSpinCheckButtslam(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return PatrickStunCheckButtslam(tran, anim, object) && PatrickAirSpinAirborne();
+}
+
+static U32 PatrickAirSpinCheckHeadbutt(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return PatrickStunCheckHeadbutt(tran, anim, object) && PatrickAirSpinAirborne();
+}
+
+// A spin that ends in the air falls, as SpongeBob's does, rather than holding its last
+// frame until he lands.
+static U32 PatrickAirSpinFallCheck(xAnimTransition*, xAnimSingle*, void*)
+{
+    return PatrickAirSpinAirborne();
+}
+#endif
 
 static U32 PatrickMeleeCB(xAnimTransition*, xAnimSingle* anim, void*)
 {
@@ -5618,6 +5684,14 @@ static void zEntPlayer_BoulderVehicleUpdate(xEnt* ent, xScene* sc, F32 dt)
         {
             inputDefl.y = -1.0f;
         }
+#ifdef PLATFORM_PC
+
+        // input.dpad_move_off: the stick alone steers the boulder.
+        if (iTweakDpadMoveOff())
+        {
+            getPadDefl(&globals.pad0->analog1, &inputDefl);
+        }
+#endif
 
         sIdleCommentTimer.TimerTickElseReset(inputDefl.x == 0.0f && inputDefl.y == 0.0f, dt);
         sRollingCommentTimer.TimerTickElseReset(xVec3Length2(&boulderVehicle->vel) >= 25.0f, dt);
@@ -10282,7 +10356,13 @@ void zEntPlayer_Move(xEnt* ent, xScene* sc, F32 dt, xEntFrame* frame)
         S32 px = -globals.pad0->analog1.x;
         S32 pz = -globals.pad0->analog1.y;
 
+#ifdef PLATFORM_PC
+        // input.dpad_move_off: the stick alone moves the player (the community
+        // code "Disable D-Pad from Moving Players" zeroes these presses).
+        if (!globals.player.g.CheatPlayerSwitch && !iTweakDpadMoveOff())
+#else
         if (!globals.player.g.CheatPlayerSwitch)
+#endif
         {
             if (globals.pad0->on & XPAD_BUTTON_LEFT)
             {
@@ -10737,6 +10817,30 @@ void zEntPlayer_GiveSpatula(S32)
 // No GC symbol: inlined into zEntPlayerEventCB, the out-of-line copy dead-stripped.
 void zEntPlayer_GiveShinyObject(S32 quantity)
 {
+#ifdef PLATFORM_PC
+    // With the cap at the counter's limit (or points left past 99,999 by it), the S32 cast and
+    // the U32 sum below could wrap.
+    if (iGameplayManlinessMax() || globals.player.InvManlinessPoints > 99999)
+    {
+        const S64 total = (S64)globals.player.InvManlinessPoints + quantity;
+        if (total < 0)
+        {
+            globals.player.rewardsMgr->IncManlinessPoints(0, true);
+        }
+        else if (total > (S64)iGameplayManlinessCap())
+        {
+            globals.player.rewardsMgr->IncManlinessPoints(iGameplayManlinessCap(), true);
+        }
+        else
+        {
+            U32 multiplier = globals.player.InvManlinessPointsMultiplier;
+            globals.player.InvManlinessPointsMultiplier = 1;
+            globals.player.rewardsMgr->IncManlinessPoints(quantity, false);
+            globals.player.InvManlinessPointsMultiplier = multiplier;
+        }
+        return;
+    }
+#endif
     if (quantity < 0 && -quantity > (S32)globals.player.InvManlinessPoints)
     {
         globals.player.rewardsMgr->IncManlinessPoints(0, true);
@@ -10942,8 +11046,8 @@ static void zEntPlayerJumpLand(xEnt* ent)
 
             zEntPlayer_SNDPlay(ePlayerSnd_Land, false);
 
-            sndInfo = ((xSndGroup*)(UPtr)xSndMgrGetSoundGroup(
-                           sPlayerSnd[gCurrentPlayer][ePlayerSnd_Land]))
+            sndInfo = (XSND_GROUP(xSndMgrGetSoundGroup(
+                           sPlayerSnd[gCurrentPlayer][ePlayerSnd_Land])))
                           ->aSndGroupInfo;
             zEntPlayer_SNDSetVol(ePlayerSnd_Land, vol * sndInfo->fVolume);
 
@@ -12427,6 +12531,11 @@ static void zEntPlayerDriveUpdate(xEnt* p, xScene* sc, F32 dt)
     zPlatform* plat;
     xEntDrive* drv;
     zJumpParam jump; // not in the DWARF: the parameter block of CalcJumpImpulse/zEntPlayerJumpStart
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: set when the bounce below is a landing on the springboard, not Patrick's
+    // launcher (zThrown.cpp) jumping into it.
+    U32 pcSpringboardLanding = 0;
+#endif
 
     if (globals.player.carry.patLauncher)
     {
@@ -12652,6 +12761,10 @@ static void zEntPlayerDriveUpdate(xEnt* p, xScene* sc, F32 dt)
         return;
     }
 
+#ifdef PLATFORM_PC
+    pcSpringboardLanding = 1;
+#endif
+
 do_bounce:
     if (plat->tmr <= 0.0f)
     {
@@ -12678,6 +12791,18 @@ do_bounce:
     }
 
     xVec3* jmpdir = &plat->plat_asset->sb.jmpdir;
+
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: Enhancements > Gameplay changes > "Springboard bounce" (iPlayerMoves.h): jump
+    // held as he lands raises the bounce's peak. Only on a springboard that throws him straight
+    // up -- the test the game makes for the double jump after one (zEntPlayerJumpUpdate): one
+    // aimed at a ledge would overshoot it. Not the bubble bounce's superbounce (jmpbounce).
+    if (pcSpringboardLanding && !superbounce && 0.0f == jmpdir->x && 0.0f == jmpdir->z &&
+        (globals.pad0->on & XPAD_BUTTON_X))
+    {
+        jmph *= iPlayerMovesSpringboardScale();
+    }
+#endif
 
     jump.PeakHeight = jmph;
     jump.TimeHold = 0.0f;

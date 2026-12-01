@@ -105,14 +105,17 @@ namespace
 
     // 0xCAF80: the scene camera's view offset, clip planes, fog distance,
     // projection, view window and placement.
-    void CopyCamera(RwCamera* dst, RwCamera* src)
+    void CopyCamera(RwCamera* dst, RwCamera* src, const F32* windowScale)
     {
         RwCameraSetViewOffset(dst, RwCameraGetViewOffset(src));
         RwCameraSetNearClipPlane(dst, RwCameraGetNearClipPlane(src));
         RwCameraSetFarClipPlane(dst, RwCameraGetFarClipPlane(src));
         RwCameraSetFogDistance(dst, RwCameraGetFogDistance(src));
         RwCameraSetProjection(dst, RwCameraGetProjection(src));
-        RwCameraSetViewWindow(dst, RwCameraGetViewWindow(src));
+        RwV2d window = *RwCameraGetViewWindow(src);
+        window.x *= windowScale[0];
+        window.y *= windowScale[1];
+        RwCameraSetViewWindow(dst, &window);
         RwFrameTransform(RwCameraGetFrame(dst), RwFrameGetMatrix(RwCameraGetFrame(src)),
                          rwCOMBINEREPLACE);
     }
@@ -126,7 +129,10 @@ namespace
         RwSphere sphere;
     };
 
-    void MirrorBegin(xEnt* ent, const xMat4x3& flip, Mirrored* saved)
+    // The model drawn with its matrix times `flip`, or with `baked` when not
+    // NULL.
+    void MirrorBegin(xEnt* ent, const xMat4x3& flip, Mirrored* saved,
+                     const xMat4x3* baked = NULL)
     {
         RwMatrix* mat = ent->model->Mat;
         RpAtomic* atomic = ent->model->Data;
@@ -134,7 +140,14 @@ namespace
         saved->mat = *mat;
         saved->sphere = atomic->worldBoundingSphere;
 
-        xMat4x3Mul((xMat4x3*)mat, (const xMat4x3*)&saved->mat, &flip);
+        if (baked != NULL)
+        {
+            *(xMat4x3*)mat = *baked;
+        }
+        else
+        {
+            xMat4x3Mul((xMat4x3*)mat, (const xMat4x3*)&saved->mat, &flip);
+        }
 
         const RwV3d& c = atomic->boundingSphere.center;
         atomic->worldBoundingSphere.center.x =
@@ -203,7 +216,8 @@ namespace
     // 0x1ACF30 (and 0x1AD3E0 with a mirror): the list's other models, every
     // instance of each. The refraction's turn their first instance's draw bit
     // on first; the reflection's take them as they are.
-    void RenderModels(xEnt** ents, S32 count, const xMat4x3* flip)
+    void RenderModels(xEnt** ents, S32 count, const xMat4x3* flip,
+                      const iXboxWaterBaked* baked = NULL)
     {
         for (S32 i = 0; i < count; i++)
         {
@@ -218,7 +232,8 @@ namespace
 
             if (flip != NULL)
             {
-                MirrorBegin(ent, *flip, &saved);
+                MirrorBegin(ent, *flip, &saved,
+                            baked != NULL && baked[i].on ? &baked[i].mat : NULL);
             }
             else
             {
@@ -439,21 +454,21 @@ void iXboxWaterTargetsDraw(S32 pair, const iXboxWaterFacades& f, RwCamera* cam)
     Pair& p = standIn ? sStandIn : sPairs[pair];
 
     // The refraction: no mirror, and the player drawn over the list.
-    CopyCamera(p.refract.cam, cam);
-    p.refract.begin_render(rwCAMERACLEARIMAGE | rwCAMERACLEARZ, lastSetFBMSK, lastSetFBMSK, 0.0f,
-                           0.0f);
+    CopyCamera(p.refract.cam, cam, f.windowScale);
+    p.refract.begin_render(rwCAMERACLEARIMAGE | rwCAMERACLEARZ, lastSetFBMSK, lastSetFBMSK,
+                           f.refractNear, 0.0f);
     RenderDomes(f.refract, f.refractCount, NULL);
     zRenderState(SDRS_OpaqueModels);
     RenderModels(f.refract, f.refractCount, NULL);
 
     zPlayer* player = xglobals->___player_ent_dont_use_directly;
 
-    if (player != NULL)
+    if (player != NULL && f.player)
     {
         player->Render();
     }
 
-    if (sPartnerDraw != NULL)
+    if (sPartnerDraw != NULL && f.player)
     {
         // SDRS_OpaqueModels set afresh, whatever the player's Render left.
         zRenderStateBegin();
@@ -472,12 +487,12 @@ void iXboxWaterTargetsDraw(S32 pair, const iXboxWaterFacades& f, RwCamera* cam)
     flip.at.z = 1.0f;
     flip.pos.y = 2.0f * f.height;
 
-    CopyCamera(p.reflect.cam, cam);
+    CopyCamera(p.reflect.cam, cam, f.windowScale);
     p.reflect.begin_render(rwCAMERACLEARIMAGE | rwCAMERACLEARZ, lastSetFBMSK, lastSetFBMSK, 0.0f,
                            0.0f);
     RenderDomes(f.reflect, f.reflectCount, &flip);
     zRenderState(SDRS_OpaqueModels);
-    RenderModels(f.reflect, f.reflectCount, &flip);
+    RenderModels(f.reflect, f.reflectCount, &flip, f.reflectBaked);
     p.reflect.end_render();
 }
 

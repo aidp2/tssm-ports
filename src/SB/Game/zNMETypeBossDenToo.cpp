@@ -2,6 +2,9 @@
 #include "zEntCruiseBubble.h"
 #include "zCam.h"
 #include "xDebug.h"
+#ifdef PLATFORM_PC
+#include "iTweaks.h"
+#endif
 
 U32 g_hash_dentanim[31];
 char* g_strz_dentanim[31] = {
@@ -973,6 +976,14 @@ inline void zNMEDenToo::BossCamSet(en_dtbcmode mod_desired, bool forceCut)
         case DENT_CAMMOD_NORMAL:
             break;
         case DENT_CAMMOD_BINARY:
+#ifdef PLATFORM_PC
+            // camera.dennis2_cam_off: the mode is kept, the camera not used
+            // (as the community code "Disable Dennis2 Forced Camera").
+            if (iTweakBossCamOff(iTWEAKBOSS_DENNIS2))
+            {
+                break;
+            }
+#endif
             cruise_bubble::Cam_Launch = cruise_bubble::xCamLaunch;
             cruise_bubble::Cam_Return = cruise_bubble::xCamReturn;
             zCamAdd(cam_boss, forceCut);

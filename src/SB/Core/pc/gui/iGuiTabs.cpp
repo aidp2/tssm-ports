@@ -72,6 +72,26 @@ namespace
         PanelOr(IGUI_PANEL_MODS, iGui::DrawMods);
     }
 
+    void GameFilesTab()
+    {
+        ImGui::SeparatorText("Xbox");
+        ImGui::TextWrapped("These files contain the Xbox button pictures, trigger wording and movies. "
+                           "Levels with Xbox water data can use Xbox water. The Extras settings also "
+                           "let you choose the GameCube look.");
+
+        ImGui::SeparatorText("GameCube");
+        ImGui::TextWrapped("These files use GameCube button pictures and memory card messages. "
+                           "Movies are 512 pixels wide and cutscenes play the GameCube audio tracks. "
+                           "Levels use GameCube water because these files lack the Xbox water data.");
+
+        ImGui::SeparatorText("PlayStation 2");
+        ImGui::TextWrapped("These files use DualShock button pictures and PS2 memory card messages. "
+                           "Distant objects switch to simpler models closer to the camera. Music is mono.");
+        ImGui::Spacing();
+        ImGui::TextWrapped("As on the PS2, a centred sound is about 3 dB quieter than the same "
+                           "sound panned fully to one side. Sounds in the world also fade as you move away.");
+    }
+
     // Saves are files, and work before the game -- but not while another copy
     // of the game is playing on the same folder, which owns them then
     // (iSaveStoreClaimFolder).
@@ -110,6 +130,7 @@ namespace
         // Works before the game too: the port's cheats are settings, and the game's
         // own are listed there and greyed (gui/iGuiCheats.cpp).
         { "cheats", "Cheats", iGui::DrawCheats, NULL },
+        { "files", "Game files", GameFilesTab, NULL },
         { "about", "About", iGui::DrawAbout, NULL },
     };
 } // namespace
@@ -188,6 +209,13 @@ void iGui::DrawAbout()
 #endif
     ImGui::Text("Built %s from %s, %s, %d-bit", iBuildTime, iBuildCommit, config,
                 (int)(sizeof(void*) * 8));
+#if defined(__linux__) && !defined(__ANDROID__)
+    ImGui::TextWrapped("To update on Linux, download a new archive from the releases page.");
+#elif defined(__APPLE__)
+    ImGui::TextWrapped("To update on a Mac, download a new copy from the releases page and replace "
+                       "the app. Settings and saves are in ~/Library/Application Support/"
+                       "TSSM Dehydrated and carry over.");
+#endif
 
     ImGui::Spacing();
     if (ImGui::BeginTable("about", 2, ImGuiTableFlags_SizingFixedFit))
@@ -260,7 +288,8 @@ void iGui::DrawAbout()
 
     ImGui::Spacing();
     ImGui::TextWrapped("This port contains no game data. It reads the files of your own copy of "
-                       "the Xbox or GameCube release. The SpongeBob SquarePants Movie and its characters "
+                       "the Xbox, GameCube or PlayStation 2 release. The SpongeBob SquarePants Movie and its "
+                       "characters "
                        "belong to their owners; this project is not affiliated with them.");
 
 #ifdef __3DS__

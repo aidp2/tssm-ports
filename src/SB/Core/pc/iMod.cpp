@@ -611,6 +611,15 @@ namespace
     {
         char exe[512];
         sDefaultFolder = iHostExeDir(exe, sizeof(exe)) ? Slashes(exe) + "/mods" : "mods";
+#ifdef __APPLE__
+        // Not inside the app bundle, which is signed and may be read-only: the
+        // user's folder is where a new mods folder is made.
+        char user[512];
+        if (iHostUserDataDir(user, sizeof(user)))
+        {
+            sDefaultFolder = Slashes(user) + "/" TSSM_USER_DATA_NAME "/mods";
+        }
+#endif
         sFolder.clear();
 
         std::string named;
@@ -640,7 +649,7 @@ namespace
         candidates.push_back(sDefaultFolder);
         if (iHostUserDataDir(data, sizeof(data)))
         {
-            candidates.push_back(Slashes(data) + "/tssm/mods");
+            candidates.push_back(Slashes(data) + "/" TSSM_USER_DATA_NAME "/mods");
         }
         for (size_t i = 0; i < candidates.size(); i++)
         {
@@ -654,14 +663,7 @@ namespace
 
     void ReadGlobalSwitch()
     {
-        const char* env = getenv("TSSM_MODS");
-        if (env != NULL && env[0] != '\0')
-        {
-            std::string v = Lower(env);
-            sGlobalOn = !(v == "0" || v == "off" || v == "false" || v == "no");
-            return;
-        }
-        sGlobalOn = iConfigGetBool("assets.mods", 1) != 0;
+        sGlobalOn = iModsSwitchOn() != 0;
     }
 
     void OpenLog(bool append)
@@ -863,9 +865,54 @@ namespace
         S32 named;
         S32 asIs;
         S32 replaced; // by a mod
+        bool ps2; // a PS2 package: only its texture names are restored
         bool failed;
         std::string why;
     };
+
+    // A PS2 package's view: a mod's replacement if there is one, otherwise
+    // each texture dictionary with the names the disc leaves empty
+    // (iGCPackage.h); everything else is the Xbox layout already. A dictionary
+    // that cannot be named is read as it is.
+    bool PS2Lookup(GCCtx* ctx, const iModPkgAsset& a, iModPkgReplacement* out)
+    {
+        if (ctx->mods && PkgLookup(&ctx->mod, a, out))
+        {
+            ctx->replaced++;
+            return true;
+        }
+        if ((a.type != kTypeRWTX && a.type != kTypeTEXS) || a.size < 12 ||
+            a.off > ctx->fileSize || a.size > ctx->fileSize - a.off)
+        {
+            ctx->asIs++;
+            return false;
+        }
+        std::vector<U8> bytes(a.size);
+        if (fseek(ctx->fp, (long)a.off, SEEK_SET) != 0 ||
+            fread(&bytes[0], 1, a.size, ctx->fp) != a.size)
+        {
+            ctx->asIs++;
+            return false;
+        }
+        U32 need = 0;
+        if (iPS2PackageRestoreTextureNames(&bytes[0], a.size, a.name, NULL, 0, &need) == 0)
+        {
+            ctx->asIs++;
+            return false;
+        }
+        std::vector<U8> named(need);
+        U32 got = 0;
+        U32 n = iPS2PackageRestoreTextureNames(&bytes[0], a.size, a.name, &named[0], need, &got);
+        if (n == 0 || got != need)
+        {
+            ctx->asIs++;
+            return false;
+        }
+        ctx->named += (S32)n;
+        out->bytes.swap(named);
+        out->source = kGCNamed;
+        return true;
+    }
 
     // Each asset of a GameCube package as the port reads it: a mod's
     // replacement if there is one (Xbox layout, like every mod's assets),
@@ -880,6 +927,10 @@ namespace
         if (ctx->failed)
         {
             return false;
+        }
+        if (ctx->ps2)
+        {
+            return PS2Lookup(ctx, a, out);
         }
         if (ctx->mods && PkgLookup(&ctx->mod, a, out))
         {
@@ -974,7 +1025,7 @@ namespace
         return true;
     }
 
-    iModPkg* OpenGameCubePackage(const char* path, bool* failed)
+    iModPkg* OpenGameCubePackage(const char* path, bool* failed, bool ps2 = false)
     {
         iHostFileInfo info;
         if (!iHostStat(path, &info) || !info.is_file)
@@ -1009,6 +1060,7 @@ namespace
         ctx.fp = fopen(path, "rb");
         ctx.fileSize = 0;
         ctx.converted = ctx.named = ctx.asIs = ctx.replaced = 0;
+        ctx.ps2 = ps2;
         ctx.failed = ctx.fp == NULL;
         if (ctx.fp == NULL)
         {
@@ -1033,9 +1085,17 @@ namespace
             // convert": read as it is, its big-endian data would reach the
             // game (iModPackage.h, IMODPKG_GAMECUBE).
             iModPkgStatus status = IMODPKG_UNREADABLE;
-            pkg = iModPkgBuild(path, GCLookup, &ctx, &log, IMODPKG_GAMECUBE, &status);
+            pkg = iModPkgBuild(path, GCLookup, &ctx, &log, ps2 ? 0 : IMODPKG_GAMECUBE, &status);
             fclose(ctx.fp);
-            if (!ctx.failed && status == IMODPKG_UNREADABLE)
+            if (ps2 && status == IMODPKG_UNREADABLE)
+            {
+                // Read as it is, as an Xbox package would be.
+                printf("tssm: PS2 package %s: its table of contents does not hold together; "
+                       "read as it is, its textures unnamed\n",
+                       ctx.mod.label.c_str());
+                ctx.named = 0;
+            }
+            else if (!ctx.failed && status == IMODPKG_UNREADABLE)
             {
                 ctx.failed = true;
                 ctx.why = "its table of contents does not hold together";
@@ -1046,11 +1106,36 @@ namespace
                 }
             }
         }
+        if (ctx.failed && ps2)
+        {
+            // Only the file cannot be opened: the game's own open says so.
+            ctx.failed = false;
+        }
         if (ctx.failed)
         {
             iModPkgRelease(pkg);
             pkg = NULL;
             printf("tssm: GameCube package %s cannot be read: %s\n", path, ctx.why.c_str());
+        }
+        else if (ps2)
+        {
+            if (ctx.named > 0)
+            {
+                printf("tssm: PS2 package %s: %d texture name(s) restored (%.1f ms)\n",
+                       ctx.mod.label.c_str(), (int)ctx.named,
+                       (double)(iHostMonotonicNs() - t0) / 1e6);
+            }
+            if (ctx.replaced > 0)
+            {
+                iModLogf("%s: %d asset(s) replaced", ctx.mod.label.c_str(), (int)ctx.replaced);
+            }
+            for (size_t i = 0; i < log.size(); i++)
+            {
+                if (log[i].find("<- " kGCNamed) == std::string::npos)
+                {
+                    iModLogf("%s", log[i].c_str());
+                }
+            }
         }
         else
         {
@@ -1272,6 +1357,17 @@ S32 iModsEnabled()
     return sGlobalOn ? 1 : 0;
 }
 
+S32 iModsSwitchOn()
+{
+    const char* env = getenv("TSSM_MODS");
+    if (env != NULL && env[0] != '\0')
+    {
+        std::string v = Lower(env);
+        return (v == "0" || v == "off" || v == "false" || v == "no") ? 0 : 1;
+    }
+    return iConfigGetBool("assets.mods", 1) != 0 ? 1 : 0;
+}
+
 // --- the list ----------------------------------------------------------------------------
 
 const char* iModKindName(S32 kind)
@@ -1467,6 +1563,11 @@ bool iModResolveFile(const char* rel, char* out, size_t outsize)
     }
     snprintf(out, outsize, "%s", it->second.entry->path.c_str());
     return true;
+}
+
+iModPkg* iModOpenPS2Package(const char* path)
+{
+    return path != NULL ? OpenGameCubePackage(path, NULL, true) : NULL;
 }
 
 iModPkg* iModOpenPackage(const char* path, bool gamecube, bool* failed)

@@ -47,7 +47,8 @@
 // loaded again; iModRestartAdvised says when that matters.
 //
 // The legacy single mod folder, `[assets] mod` / TSSM_MOD (a copy of the asset
-// folder's layout), still works and is applied over every mod here.
+// folder's layout), still works and is applied over every mod here. `[assets]
+// mods = off` turns it off too.
 
 // --- life cycle ---------------------------------------------------------------------
 
@@ -67,6 +68,11 @@ const char* iModDefaultFolder();
 
 // `[assets] mods` (or TSSM_MODS): whether mods are applied at all.
 S32 iModsEnabled();
+
+// The same switch as the settings say it now, without iModInit (the command
+// line and iFileInit ask before it runs). Off also turns off the single mod
+// folder, `[assets] mod`: off is the unmodified game.
+S32 iModsSwitchOn();
 
 // --- the list, for the mod manager --------------------------------------------------
 
@@ -165,6 +171,14 @@ void iModSceneExit();
 
 struct iModPkg;
 iModPkg* iModOpenPackage(const char* path, bool gamecube = false, bool* failed = NULL);
+
+// The view of a package from the PS2 release (iFilePackagePlatform): its data
+// is the Xbox layout already, and its texture names, which the PS2 disc leaves
+// empty, are taken from the asset names (iPS2PackageRestoreTextureNames), so
+// texture mods and the button prompts find its textures; mods' replacements
+// are applied on top. NULL when it has no texture to name and no mod
+// replaces anything; a package that does not hold together is read as it is.
+iModPkg* iModOpenPS2Package(const char* path);
 
 // The replacement image for the texture called `name`, or NULL.
 const char* iModFindTexture(const char* name);

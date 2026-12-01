@@ -756,16 +756,18 @@ bool CheckAssetFolderNow(const char* dir, char* why, size_t whySize)
     char plat[16];
     const bool known = HipPlatform(path, plat, sizeof(plat));
     const bool gamecube = known && strcmp(plat, "GC") == 0;
-    if (known && !gamecube && strcmp(plat, "BX") != 0 && strcmp(plat, "XB") != 0)
+    const bool ps2 = known && strcmp(plat, "PS2") == 0;
+    if (known && !gamecube && !ps2 && strcmp(plat, "BX") != 0 && strcmp(plat, "XB") != 0)
     {
-        snprintf(why, whySize, "These are the %s release's files. The port reads the Xbox "
-                               "and GameCube releases'.",
-                 strcmp(plat, "PS2") == 0 ? "PlayStation 2" : plat);
+        snprintf(why, whySize, "These are the %s release's files. The port reads the Xbox, "
+                               "GameCube and PlayStation 2 releases'.",
+                 plat);
         return false;
     }
 
     snprintf(why, whySize, "Found %s and %s%s from the %s release.", boot, font,
-             inFiles[0] != '\0' ? " in files" : "", gamecube ? "GameCube" : "Xbox");
+             inFiles[0] != '\0' ? " in files" : "",
+             gamecube ? "GameCube" : ps2 ? "PlayStation 2" : "Xbox");
     return true;
 }
 } // namespace

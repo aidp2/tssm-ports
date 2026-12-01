@@ -6,6 +6,9 @@
 #include "zEntPlayer.h"
 #include "zCam.h"
 #include "zNMETypeTongueSpin.h"
+#ifdef PLATFORM_PC
+#include "iTweaks.h"
+#endif
 
 U32 gHashFrogFishAnim[33];
 char* gStrFrogFishAnim[33] = {
@@ -249,6 +252,17 @@ void zNMEFrogfish::SetCamState(eFFBossCameraState newState)
         return;
     }
 
+#ifdef PLATFORM_PC
+    // camera.frogfish_cam_off: the camera's moves to the tongue never start
+    // (the community code "Disable Frogfish Forced Camera" skips these calls),
+    // so the fight stays in its regular state, which plays on without them. A
+    // move already under way goes on, so the fight cannot wait on one.
+    if (camState == ezFFBOSS_CAMERA_STATE_REGULAR && iTweakBossCamOff(iTWEAKBOSS_FROGFISH))
+    {
+        return;
+    }
+
+#endif
     camState = newState;
 
     switch (camState)
@@ -317,7 +331,15 @@ void zNMEFrogfish::UpdateCam(F32 dt)
         gzBinaryCam->attach(xglobals->___player_ent_dont_use_directly);
         gzBinaryCam->set_targets(*xEntGetPos(xglobals->___player_ent_dont_use_directly),
                                  *(xVec3*)&model->Mat[3].pos, 0.5f);
+#ifdef PLATFORM_PC
+        // camera.frogfish_cam_off: made, but not used (zPlayerSB::SetCamera too).
+        if (!iTweakBossCamOff(iTWEAKBOSS_FROGFISH))
+        {
+            zCamAdd(*gzBinaryCam, true);
+        }
+#else
         zCamAdd(*gzBinaryCam, true);
+#endif
         cameraSetup = 1;
     }
 

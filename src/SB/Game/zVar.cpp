@@ -20,12 +20,21 @@
 #include <string.h>
 
 #ifdef PLATFORM_PC
+#include "iSaveText.h"
+
 // PLATFORM_PC: the console reports free space in blocks, and the Xbox text reads
 // "Available Free Block(s): {var:SpaceAvailableString} block(s)". The port's save layer
 // reports free bytes (clamped to 0x7FFFFFFF on a large disk), so word it in the Xbox
-// dashboard's 16 KB blocks, capped at "50,000+" as the dashboard caps it.
+// dashboard's 16 KB blocks, capped at "50,000+" as the dashboard caps it. The PS2 disc's
+// line reads "Available Free Space: {var:SpaceAvailableString} KB": with it, kilobytes.
 static S32 zVarSpaceBlocks(char* out, S32 bytes)
 {
+    if (iSaveTextFromPS2("SV DISKFREE TXT"))
+    {
+        S32 kb = bytes / 1024;
+        return kb > 99999 ? sprintf(out, "99,999+") : sprintf(out, "%d", kb);
+    }
+
     S32 blocks = bytes / 16384;
 
     if (blocks > 50000)
@@ -346,6 +355,13 @@ namespace
         // The PS2 build fills in the controller name here; on GC it stays empty.
         static char buffer[48];
         memset(buffer, 0, sizeof(buffer));
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: with the PS2 disc's texts, as the PS2 (NTSC) fills it in.
+        if (iSaveTextFromPS2("PS2_PAD"))
+        {
+            strcpy(buffer, "{i:PS2_PAD_NAME}");
+        }
+#endif
         return buffer;
     }
 

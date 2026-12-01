@@ -250,6 +250,7 @@ void iCheatsAllPortOff()
     {
         iConfigSet(kPort[i].key, "off");
     }
+    iConfigSet("cheats.enemy_health", "off");
     iCheatsApply();
 }
 

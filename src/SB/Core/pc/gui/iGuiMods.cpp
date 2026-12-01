@@ -557,15 +557,22 @@ namespace
                 name = c + 1;
             }
         }
-        if (SDL_strcasecmp(name, using_) != 0)
+        // Use mods off turns this folder off as well (iFileModRoot).
+        const bool on = iModsSwitchOn() != 0;
+        if (SDL_strcasecmp(on ? name : "", using_) != 0)
         {
             ImGui::SameLine();
             ImGui::TextColored(kYellow, "restart");
         }
+        if (!on && folder[0] != '\0')
+        {
+            ImGui::TextColored(kYellow, "Not used: Use mods is off.");
+        }
 
         iGui::Note("A folder with the same layout as the game's; every file in it replaces the "
                    "game's file at the same place, over every mod above. Saves made with it are "
-                   "kept apart from the game's. TSSM_MOD overrides this setting.");
+                   "kept apart from the game's. Use mods off turns it off too. TSSM_MOD "
+                   "overrides this setting.");
     }
 } // namespace
 

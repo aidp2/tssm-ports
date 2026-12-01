@@ -12,6 +12,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <dwmapi.h>
 #if defined(__MINGW32__)
 // __rdtsc. <intrin.h> is compat/intrin.h on this include path; clang under the
 // MSVC ABI has __rdtsc built in, GCC declares it in <x86intrin.h>.
@@ -139,6 +140,8 @@ namespace
         float inputAgeMs;
         float paceWantMs;
         float paceLateMs;
+        float vbPhaseMs; // the swap's end after the last refresh (DWM), -1 none
+        float vbPeriodMs; // DWM's refresh period, -1 none
     };
 
     struct Mark
@@ -540,8 +543,9 @@ namespace
 #else
             fprintf(sCsv, ",,,,,,,,,,,,");
 #endif
-            fprintf(sCsv, ",%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f\n", (int)r.pumps, r.pumpMs, r.pumpMaxMs,
-                    r.padMs, r.inputAgeMs, r.paceWantMs, r.paceLateMs);
+            fprintf(sCsv, ",%d,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f\n", (int)r.pumps, r.pumpMs,
+                    r.pumpMaxMs, r.padMs, r.inputAgeMs, r.paceWantMs, r.paceLateMs, r.vbPhaseMs,
+                    r.vbPeriodMs);
         }
 
         // The window.
@@ -742,7 +746,7 @@ namespace
             }
             fprintf(sCsv, ",gpu_ms,cameras,draws,tris,passes,screen_passes,blits,clears,programs,"
                           "tex_binds,tex_uploads,tex_kb,buf_uploads,buf_kb,pumps,pump_ms,pump_max_ms,"
-                          "pad_ms,input_age_ms,pace_want_ms,pace_late_ms\n");
+                          "pad_ms,input_age_ms,pace_want_ms,pace_late_ms,vb_phase_ms,vb_period_ms\n");
         }
 
 #if !defined(_WIN32)
@@ -857,6 +861,41 @@ void iPerfSwapBegin()
     SetPhase(PH_SWAP);
 }
 
+// Where in the display's refresh the swap ended, from DWM's vblank time and
+// period (Windows only): a phase that drifts means the frames do not keep step
+// with the display, one near 0 that DWM may take two frames in one refresh.
+static void VBlankPhase(float* phase, float* period)
+{
+    *phase = -1.0f;
+    *period = -1.0f;
+#if defined(_WIN32)
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    typedef HRESULT(WINAPI * Fn)(HWND, DWM_TIMING_INFO*);
+    static Fn fn = (Fn)(void*)GetProcAddress(LoadLibraryA("dwmapi.dll"), "DwmGetCompositionTimingInfo");
+    static LARGE_INTEGER freq;
+    if (fn == NULL)
+    {
+        return;
+    }
+    if (freq.QuadPart == 0)
+    {
+        QueryPerformanceFrequency(&freq);
+    }
+    DWM_TIMING_INFO t;
+    memset(&t, 0, sizeof(t));
+    t.cbSize = sizeof(t);
+    if (fn(NULL, &t) != 0 || t.qpcRefreshPeriod == 0)
+    {
+        return;
+    }
+    const UINT64 since =
+        ((UINT64)now.QuadPart + 64 * t.qpcRefreshPeriod - t.qpcVBlank) % t.qpcRefreshPeriod;
+    *phase = (float)(since * 1000.0 / freq.QuadPart);
+    *period = (float)(t.qpcRefreshPeriod * 1000.0 / freq.QuadPart);
+#endif
+}
+
 void iPerfSwapEnd()
 {
     if (sState != 1)
@@ -879,6 +918,7 @@ void iPerfSwapEnd()
     Row& r = sCurrent;
     memset(&r, 0, sizeof(r));
     r.frame = ++sFrame;
+    VBlankPhase(&r.vbPhaseMs, &r.vbPeriodMs);
     r.tMs = (now - sFirstSwapEnd) / 1.0e6;
     r.interval = (float)((now - sLastSwapEnd) / 1.0e6);
     sLastSwapEnd = now;

@@ -46,6 +46,12 @@
 //                           measured time, its step share (zCar.cpp) and the
 //                           car, for the car's frame-rate checks.
 //
+//   TSSM_TEST_PLAYERLOG=<a>-<b>
+//                           from frame a to b, logs the player every frame
+//                           ("tssm: test: frame 700: player at (x, y, z) vel y
+//                           1.25 jump 2 anim Melee01"): for the checks of
+//                           Enhancements > Gameplay changes (iPlayerMoves.h).
+//
 //   TSSM_TEST_SPOTLOG=<n>   every n frames, logs the scene's spotlights ("tssm:
 //                           test: frame 300: spotlights 12 on of 12, 9 drawn,
 //                           1 flares, camera inside 1, nearest beam -0.80;

@@ -87,6 +87,10 @@ iGCPlatform iGCPackagePlatform(const void* headv, U32 got, char* id, U32 idsize,
                 {
                     return IGCPLAT_GAMECUBE;
                 }
+                if (n == 3 && memcmp(head + body, "PS2", 3) == 0)
+                {
+                    return IGCPLAT_PS2;
+                }
                 return IGCPLAT_OTHER;
             }
 
@@ -121,18 +125,16 @@ enum
     kGCNameSize = 32
 };
 
-U32 iGCPackageRestoreTextureNames(void* datav, U32 size, const char* assetName)
+// The name a texture of the asset gets: the asset's, less ".RW3" or the part
+// of it a 31-character ADBG name kept. Its length, 0 for none.
+static U32 iGCTextureName(const char* assetName, char name[kGCNameSize])
 {
-    U8* data = (U8*)datav;
-    if (data == NULL || assetName == NULL || assetName[0] == '\0' || size < 12)
+    U32 len = 0;
+    if (assetName == NULL)
     {
+        name[0] = '\0';
         return 0;
     }
-
-    // The name to write: the asset's, less ".RW3" or the part of it a
-    // 31-character ADBG name kept.
-    char name[kGCNameSize];
-    U32 len = 0;
     while (assetName[len] != '\0' && len < kGCNameSize - 1)
     {
         name[len] = assetName[len];
@@ -166,6 +168,19 @@ U32 iGCPackageRestoreTextureNames(void* datav, U32 size, const char* assetName)
             }
         }
     }
+    return len;
+}
+
+U32 iGCPackageRestoreTextureNames(void* datav, U32 size, const char* assetName)
+{
+    U8* data = (U8*)datav;
+    if (data == NULL || assetName == NULL || assetName[0] == '\0' || size < 12)
+    {
+        return 0;
+    }
+
+    char name[kGCNameSize];
+    U32 len = iGCTextureName(assetName, name);
     if (len == 0)
     {
         return 0;
@@ -211,6 +226,158 @@ U32 iGCPackageRestoreTextureNames(void* datav, U32 size, const char* assetName)
         o = body + csize;
     }
     return written;
+}
+
+enum
+{
+    kRwString = 0x02
+};
+
+static void iGCPut32(U8* p, U32 v)
+{
+    p[0] = (U8)v;
+    p[1] = (U8)(v >> 8);
+    p[2] = (U8)(v >> 16);
+    p[3] = (U8)(v >> 24);
+}
+
+// A PS2 texture's name STRING at `o` (the texture chunk) whose name is empty:
+// its offset in *n and its body's size in *nsize.
+static bool iPS2EmptyName(const U8* data, U32 o, U32 csize, U32* n, U32* nsize)
+{
+    const U32 cbody = o + 12;
+    if (iGCLe32(data + o) != kRwTextureNative || csize < 24 + 4)
+    {
+        return false;
+    }
+    U32 stype = iGCLe32(data + cbody);
+    U32 ssize = iGCLe32(data + cbody + 4);
+    if (stype != kRwStruct || ssize < 4 || ssize > csize - 24 ||
+        memcmp(data + cbody + 12, "PS2", 4) != 0)
+    {
+        return false;
+    }
+    *n = cbody + 12 + ssize;
+    if (iGCLe32(data + *n) != kRwString)
+    {
+        return false;
+    }
+    *nsize = iGCLe32(data + *n + 4);
+    return *nsize <= csize - 24 - ssize && (*nsize == 0 || data[*n + 12] == '\0');
+}
+
+U32 iPS2PackageRestoreTextureNames(const void* datav, U32 size, const char* assetName, void* outv,
+                                   U32 outCap, U32* outSize)
+{
+    const U8* data = (const U8*)datav;
+    U8* out = (U8*)outv;
+    if (outSize == NULL)
+    {
+        return 0;
+    }
+    *outSize = 0;
+    if (data == NULL || size < 12)
+    {
+        return 0;
+    }
+
+    char name[kGCNameSize];
+    const U32 len = iGCTextureName(assetName, name);
+    if (len == 0)
+    {
+        return 0;
+    }
+    // The STRING chunk's new body: the name and its NUL, to a multiple of 4.
+    const U32 body = (len + 1 + 3) & ~3u;
+
+    U32 type = iGCLe32(data);
+    U32 dictSize = iGCLe32(data + 4);
+    if (type != kRwTexDictionary || dictSize > size - 12)
+    {
+        return 0;
+    }
+    const U32 end = 12 + dictSize;
+
+    // First pass: which textures have an empty name.
+    U32 named = 0;
+    U32 grow = 0;
+    U32 o = 12;
+    while (end - o >= 12)
+    {
+        U32 csize = iGCLe32(data + o + 4);
+        if (csize > end - (o + 12))
+        {
+            return 0;
+        }
+        U32 n, nsize;
+        if (iPS2EmptyName(data, o, csize, &n, &nsize))
+        {
+            grow += body > nsize ? body - nsize : 0; // at most 32 a texture
+            named++;
+        }
+        o += 12 + csize;
+    }
+    if (named == 0 || grow > 0xFFFFFFFFu - size || grow > 0x7FFFFFFFu - dictSize)
+    {
+        return 0;
+    }
+
+    const U32 total = size + grow;
+    *outSize = total;
+    if (out == NULL)
+    {
+        return named;
+    }
+    if (outCap < total)
+    {
+        *outSize = 0;
+        return 0;
+    }
+
+    // Second pass: the copy, each such texture's STRING replaced and its
+    // chunk's size and the dictionary's grown to match. Names only grow (an
+    // empty STRING is 0 or 4 bytes); a larger one keeps its size.
+    memcpy(out, data, 12);
+    iGCPut32(out + 4, dictSize + grow);
+    U32 w = 12;
+    o = 12;
+    while (end - o >= 12)
+    {
+        U32 csize = iGCLe32(data + o + 4);
+        U32 n, nsize;
+        if (iPS2EmptyName(data, o, csize, &n, &nsize))
+        {
+            U32 nbody = body > nsize ? body : nsize;
+            U32 after = n + 12 + nsize; // the mask's STRING onwards
+            U32 rest = o + 12 + csize - after;
+            memcpy(out + w, data + o, 12);
+            iGCPut32(out + w + 4, csize + (nbody - nsize));
+            w += 12;
+            memcpy(out + w, data + o + 12, n + 12 - (o + 12)); // the struct, the STRING's header
+            iGCPut32(out + w + (n - (o + 12)) + 4, nbody);
+            w += n + 12 - (o + 12);
+            memset(out + w, 0, nbody);
+            memcpy(out + w, name, len);
+            w += nbody;
+            memcpy(out + w, data + after, rest);
+            w += rest;
+        }
+        else
+        {
+            memcpy(out + w, data + o, 12 + csize);
+            w += 12 + csize;
+        }
+        o += 12 + csize;
+    }
+    // Whatever follows (a partial header, the asset's padding).
+    memcpy(out + w, data + o, size - o);
+    w += size - o;
+    if (w != total)
+    {
+        *outSize = 0;
+        return 0;
+    }
+    return named;
 }
 
 enum

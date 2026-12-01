@@ -2,7 +2,7 @@
 
 The decompiled game code, compiled with a host toolchain against the PC
 platform layer in this directory, rendering through librw and reading the
-**Xbox** or the **GameCube** release's files. It is based on treedome, the BfBB
+**Xbox**, the **GameCube** or the **PlayStation 2** release's files. It is based on treedome, the BfBB
 PC port (CC0).
 `PORTING.md` beside this file says where every file came from and what is
 stubbed, and `stubs/STUBS.md` lists every stub. Status: x64 and x86 both
@@ -16,7 +16,7 @@ their frames with stored references (below).
 There are two ways to play: download the ready-made *TSSM Dehydrated* zip from
 the repository's Releases page (this port under that neutral name, with the
 port's own simple icon), or build it yourself from this source as below. Either
-way you bring your own copy of the game's files, Xbox or GameCube ("The game's
+way you bring your own copy of the game's files, Xbox, GameCube or PS2 ("The game's
 files", below). A build of your own is called *The SpongeBob SquarePants Movie
 Video Game*. Both carry the port's sponge-block icon (`dist/pc`) on the
 program, its windows and the taskbar; a build of your own can carry one made
@@ -55,13 +55,40 @@ By hand:
 | `TSSM_GUI` | ON | the Dear ImGui launcher and in-game overlay (`third_party/imgui`, `docs/GUI.md`) |
 | `TSSM_D3D11_DEBUG_LAYER` | OFF | Debug builds: librw asks Direct3D 11 for its debug layer. Needs Windows' optional Graphics Tools feature; without it the D3D11 device does not open, which is why it is off |
 | `TSSM_LIBRW_PATCHES` | ON | apply the port's librw fixes (`tools/librw/*.patch`) to `third_party/librw`; needs git. `docs/RENDERING.md` |
+| `TSSM_SOURCE_CHECK` | ON | stop the build when a git checkout is only partly updated: submodules left at another commit, a git command cut off (`tools/check_source.cmake`, "Updating your build" below) |
 | `TSSM_PC_TITLE` | `The SpongeBob SquarePants Movie Video Game` | the program's name: the launcher's and the game's window titles, the launcher's heading, the settings window's title and About tab, message boxes, the first line of `config.ini`, and the name in `tssm.exe`'s version information (Explorer's Properties, Task Manager). No double quotes, backslashes or `%` |
-| `TSSM_PC_VERSION` | `0.9.5` | the version in `tssm.exe`'s version information: up to four numbers |
-| `TSSM_VERSION_LINE` | empty | the About tab's version line; empty: the branch and `git describe` |
+| `TSSM_PC_VERSION` | `0.9.6` | the version in `tssm.exe`'s version information: up to four numbers |
+| `TSSM_VERSION_LINE` | empty | the About tab's version line; empty: the branch and the build's commit |
 | `TSSM_ICON_DIR` | empty | a folder made by `tools/make_icons.ps1`: the icon of `tssm.exe` and of its windows (`docs/ICON.md`); empty: the port's sponge block, `dist/pc` |
 
 CMake caches these, so a build directory keeps what it was configured with until
 it is configured again with `-D...`.
+
+### Updating your build
+
+To update a build you made yourself, update the source and its submodules
+together, then build again with the same script:
+
+    git pull
+    git submodule update --init --depth 1
+    build-release.bat
+
+`git pull` alone leaves `third_party/` (librw, SDL, ...) at the old version.
+The build checks for that, and for a git command that was interrupted
+(`.git/index.lock` left behind), and stops with what to run instead of making
+a program that crashes. If `git submodule update` says local changes in
+`third_party/librw` would be overwritten, those are the port's librw fixes the
+build applied; run `git -C third_party/librw checkout -- .` and
+`git -C third_party/librw clean -fd` and update again (the build applies them
+again).
+
+If you downloaded the source as a zip, unpack the new one into a new, empty
+folder instead of over the old one; files the update removed would otherwise
+stay and be built.
+
+If a build still crashes where the release does not, start clean: delete the
+build folder (`build-release`, `build-debug`, `build-mingw64-release`, ...) and
+build again. Your `bin\config.ini` and saves are not in it.
 
 ## Building with MinGW (MSYS2)
 
@@ -208,14 +235,11 @@ icon and, like every build, none of the game's files (players bring their
 own, as above). They are ordinary Release builds of this branch with clang++ on
 the MSVC ABI (as `build-release.bat`), set up like this:
 
-- `TSSM_PC_TITLE=TSSM Dehydrated`, `TSSM_PC_VERSION=0.9.5` and
-  `TSSM_VERSION_LINE=0.9.5`: the name and version in every place the options
+- `TSSM_PC_TITLE=TSSM Dehydrated`, `TSSM_PC_VERSION=0.9.6` and
+  `TSSM_VERSION_LINE=0.9.6`: the name and version in every place the options
   table above lists;
-- the default icon: `dist/pc/default_icon.ico` and `default_icon-64.png`,
-  `tools/make_icons.ps1`'s output for the drawn sponge block
-  (`dist/switch/default_icon.jpg` on the `switch` branch, the Switch's and the
-  Android app's default icon), byte for byte what 0.9.2 and 0.9.3 were given
-  through `TSSM_ICON_DIR`; no `TSSM_ICON_DIR` is needed any more;
+- the default icon, a dried sponge and sea star. The executable uses
+  `dist/pc/default_icon.ico` and SDL uses `dist/pc/default_icon-64.png`;
 - FFmpeg n9.0.2 from `tools/build_ffmpeg_msvc.sh`: five DLLs with the decoders
   the game's movies and mods' sounds need, LGPL 2.1 or later;
 - the static C and C++ runtime (`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`;
@@ -243,7 +267,7 @@ extracted into the work folder:
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ ^
           -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DTSSM_BUILD_TESTS=OFF ^
           -DCMAKE_PREFIX_PATH=%R%/ffmpeg-x64 ^
-          "-DTSSM_PC_TITLE=TSSM Dehydrated" -DTSSM_PC_VERSION=0.9.5 -DTSSM_VERSION_LINE=0.9.5 ^
+          "-DTSSM_PC_TITLE=TSSM Dehydrated" -DTSSM_PC_VERSION=0.9.6 -DTSSM_VERSION_LINE=0.9.6 ^
           -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=%R%/bin-x64
     cmake --build %R%\build-x64 --target tssm
 
@@ -264,8 +288,8 @@ was configured.
 
 ## The game's files
 
-Not part of the port, never committed, and never to be. Extract your own Xbox
-or GameCube disc and point `config.ini`'s `[assets] path` (written beside the
+Not part of the port, never committed, and never to be. Extract your own Xbox,
+GameCube or PS2 disc and point `config.ini`'s `[assets] path` (written beside the
 executable on the first run) or the `TSSM_ASSETS` environment variable at the
 folder that holds them:
 
@@ -276,9 +300,12 @@ folder that holds them:
   holding both, which the port reads from its `files\`. Only the USA disc
   (GGVE78) has been tested. A disc image (`.iso`, `.rvz`) is not read
   directly.
+- **PlayStation 2:** the disc's files, copied out of the ISO (7-Zip opens it):
+  the folder holding `BOOT.HIP`, `SYSTEM.CNF` and the level folders. Only the
+  USA disc (SLUS-209.04) has been tested.
 
 The port checks for both files, and for the platform id in `boot.HIP` (`BX`
-Xbox, `GC` GameCube; a PS2 set is refused), before it opens a window, and logs
+Xbox, `GC` GameCube, `PS2` PlayStation 2), before it opens a window, and logs
 which release it found (`tssm: game files: the GameCube release (US), disc
 GGVE78`). A GameCube package is converted to the Xbox layout as it is opened
 (`iMod.h`, `iGCSwap.h`), its textures and models are read in the GameCube's own
@@ -293,6 +320,18 @@ movies (512 wide, shown as the console shows them) and its cutscene audio.
 The GameCube files also have none of the Xbox water's data, so every level has
 the GameCube water with them (`docs/RENDERING.md`, "Water"), and the Xbox extras
 get from them what they hold (below).
+
+PS2 files hold the Xbox's data layout. Their textures (palettized, with the
+PS2's own one to three detail levels, the rest made from the smallest) and
+world meshes are read in the PS2's formats (`tools/librw/ps2_*.patch`), their
+texture names are taken from the asset names as for GameCube files, and their
+sounds are the PS2's PS-ADPCM (`iSndPS2.h`). What differs is the PS2's: its
+wording (memory card messages, "Press" for the triggers), its button pictures
+(the DualShock's, picked by where each button is, `iPadPrompts.h`), its
+nearer level-of-detail distances, mono music, and its sound mix: a sound in the
+centre (music, speech, menus, cutscenes) is about 3 dB quieter than one panned
+to a side, and a sound in the world fades out linearly between its inner and
+outer radius (`iSndPS2Mix`).
 
 ## Saves
 

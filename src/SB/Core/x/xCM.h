@@ -111,6 +111,8 @@ void xCMsetDest(F32 x, F32 y, F32 width, F32 height);
 #ifdef PLATFORM_PC
 // Forgets credits still running when their scene unloads (called from zSceneExit).
 void xCMSceneExit();
+// Credits are rolling (xCMupdate reads the stick's up/down for their speed).
+BOOL xCMPcRunning();
 #endif
 
 #endif

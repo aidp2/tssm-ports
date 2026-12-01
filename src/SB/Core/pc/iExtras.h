@@ -72,6 +72,12 @@ bool iExtrasBuilt(iExtrasFeature feature);
 // elsewhere), and the log says so once per key.
 iExtrasLook iExtrasSetting(iExtrasFeature feature);
 
+// Whether config.ini's water value is ps2: the PS2 water (iPs2Water.h). The
+// extras decision treats it as xbox (the PS2 water runs on the Xbox water's
+// bodies, targets and fallbacks); xWaterScenePrepare reads this as the level
+// loads.
+bool iExtrasWaterPs2();
+
 // config.ini's value when it is neither xbox nor gamecube, for the overlay's
 // note on the row; NULL when it is one of them or not set.
 const char* iExtrasBadValue(iExtrasFeature feature);
@@ -114,6 +120,7 @@ void iExtrasNote(iExtrasFeature feature, const char* fmt, ...);
 // The setting a feature had when the current level loaded: what the overlay's
 // "next level" tag compares with.
 iExtrasLook iExtrasAtLevelLoad(iExtrasFeature feature);
+bool iExtrasNeedsLevelLoad(iExtrasFeature feature);
 
 // TRUE, with a sentence in `out`, when the feature is not what its setting asks
 // for in the current level (or, before a level, would not be), for the row's
