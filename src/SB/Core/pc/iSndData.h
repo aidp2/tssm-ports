@@ -52,6 +52,9 @@ void iSndDataRelease(const void* data);
 // where no voice can be playing.
 void iSndDataReset();
 
+// Drop every entry no voice holds: a scene's end (iSndSceneExit, the 3DS only).
+void iSndDataDropUnheld();
+
 // For the log: how much is cached and how much of it is spoken for.
 void iSndDataStats(U32* entries, U32* bytes, U32* pinned);
 

@@ -1312,6 +1312,16 @@ void iSndSceneExit()
 
     iFreeTables();
     iSndEffectShutdown();
+
+#ifdef __3DS__
+    // And the scene's decoded sounds go with its tables, as the console's do
+    // from ARAM. Kept, a few MB of them stayed scattered through the C heap
+    // while the next scene loaded around them; with the GameCube files, whose
+    // boss packages take 6-10 MB at once to convert, the room the heap had
+    // left fell apart into gaps until a load did not fit (B101, a third visit
+    // in one session). A sound used again is decoded again when it is played.
+    iSndDataDropUnheld();
+#endif
 }
 
 // ---------------------------------------------------------------------------

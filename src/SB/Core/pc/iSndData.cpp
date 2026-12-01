@@ -340,6 +340,19 @@ void iSndDataReset()
     sSaidUnreadable = false;
 }
 
+void iSndDataDropUnheld()
+{
+    // Downwards: iDropEntry moves the last entry into the slot it empties,
+    // and every entry above `i` has been looked at.
+    for (U32 i = sEntryCount; i > 0; i--)
+    {
+        if (sEntries[i - 1].refs <= 0)
+        {
+            iDropEntry(i - 1);
+        }
+    }
+}
+
 U32 iSndDataWorkingSet(bool reset)
 {
     U32 bytes = (U32)sGenBytes;
