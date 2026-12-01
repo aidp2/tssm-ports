@@ -451,6 +451,71 @@ is set to an asset of type `BINK`. Neither happens in the game's data:
 
 So `iFMVOpen` still returns NULL, and no level or menu loses anything.
 
+## Draw distance (`[video] draw_distance`)
+
+The game stops drawing far things in several places, each with its own distance. The setting
+(`iDrawDist.h`, Enhancements > View) multiplies the ones that only decide the picture: `original`
+(the default, the console's), `1.5x`, `2x`, `3x`, `4x`, and `far` (a factor of 1000, past any
+distance a level gives, so the far plane or the fog ends the view). It is read where the distances
+are used, so it applies at once. At `original` every comparison is the console's: the distances are
+divided by exactly 1, and the far plane, the alpha list's limit and the pickups are as before.
+
+What it scales:
+
+| Where | What the console does | With the setting |
+|---|---|---|
+| `zLOD.cpp` (LODT assets) | past `(10 + d)` units (`d` the row's `noRenderDist`, times the model's scale) sets the model's flag 0x400 and stops drawing it; the last 4 units before `FadeEnd` fade it (`xModelBucket_Add`); past `lodDist[0..2]` swaps in a lower model (only SC02's 12 knick-knack rows have one) | the camera distance is divided by the scale before the tests, and `FadeEnd`/`FadeStart` are set from the console's values times the scale (also on a destructible's state models) when the scale changes |
+| `zEntSimpleObj.cpp` | the static props' own copy of the same distances (`noRenderDist`, `lodDist0`, `fadeDist`); this is where most of the popping is | compared at the scaled distance |
+| `zEntPickup.cpp` | pickups (the shiny objects, the tokens) are drawn only within 50 units across and 70 up or down (100 across in the levels with their own pickup scale) | those past it and inside the scaled range are drawn after the others (`zEntPickup_RenderFar`) |
+| `iCamera.cpp` | the main camera's far plane is 400 in a level without fog | `400 x scale`, up to 1600 |
+| `xModelBucket.cpp` | the alpha model list holds 512; more are dropped, however near | the list is 8 times as long (twice on the 3DS); past 512 only above `original` |
+
+The far plane is the one part that changes more than objects: in a level running without fog at
+the time, scenery past 400 units is drawn too. At PT02's start, for one, the sky's cloud layer,
+which the 400-unit plane cut off, shows over the brown haze; the level's fog asset
+(`CLIPPING_PLANE_WORK`, 200 to 2000) would put the plane at 2000 when it is on.
+
+What it leaves alone, and why:
+
+- **The table itself.** `zSceneSetup` makes the same `noRenderDist` the update cull distance
+  (`SQR(10 + sqrt(d))`, `xUpdateCull_DistanceSquaredCB`): a thing stops moving where it stops
+  drawing. That stays, so past the console's distance a moving platform or a turning prop is drawn
+  still, and starts where the console would have shown it start.
+- **NPCs and pickups in `zLOD.cpp`** (enemies, friends, bosses, and pickups with a LODT row). Game
+  code acts on their flag 0x400: `zNMECommon.cpp`, `zNMEMessenger.cpp`, `xAntenna.cpp`,
+  `zNMETypeStdMervyn.cpp`, `zNMETypeStdZapper.cpp`, `zNMETypeTiki.cpp`, and the pickup's own update
+  (`zEntPickup_Update`'s state machine runs only without it). An NPC also stops thinking at that
+  distance, and drawing it there would show it frozen.
+- **What the game's random numbers decide.** A simple object drawn with its full model sometimes
+  sends up a bubble trail (`zFX_SpawnBubbleTrail`), drawing a random number for each one. Past the
+  console's distance, or its far plane, no bubbles rise and no number is drawn, so the sequence is
+  the console's; a reactive object (`zReactiveAnimation.cpp`) is let go there as on the console.
+- **Particles and effects with a cull distance of their own** (`xParEmitter` emitters, entity
+  trails in `zFX.cpp`, lightning at 200 units in `zLightning.cpp`): their culling is in their
+  update and draws random numbers.
+- **Fog.** In a fogged level the far plane is the fog's end (`iCameraSetFogRenderStates`): RenderWare's
+  linear fog runs from the fog plane to the far plane, so moving it would thin the fog. Past it the
+  picture is all fog colour anyway. Of the 34 scenes, all but B401, B402, BL01 to BL04, FB01 to FB03
+  and the menu have a fog asset; there only the object distances grow, up to the fog's end. Where the
+  fog ends near (BB02 at 350, TR02 at 200, TT01 at 125) a larger setting adds little.
+- **Other cameras.** Only the main camera's far plane moves (the HUD's, the shadows', the water's
+  reflection keep theirs).
+
+Depth: the port's projection spends its depth precision near the near plane (0.1); moving the far
+plane from 400 to 1600 leaves the precision at 400 units almost as it was and is coarser only
+beyond.
+
+What it costs, measured on Windows x64 (Direct3D 9, 1920x1080, 4x anti-aliasing, no frame cap,
+no vsync; eight held views a level, two runs each, 2026-12-01): TR01, the busiest level (2048 LOD
+models, the table's limit), 0.94 ms a frame at `original`, 1.12 ms at `4x` and `far`; PT02 1.29,
+1.46 and 1.43 ms; DE01 1.00 ms at all three. That is under 0.2 ms, about 2% of a 120 Hz frame. In
+those views `4x` and `far` drew the same: nothing a level places is more than 4 times its distance
+inside the view.
+
+The 3DS offers `original` and `1.5x` (`iDrawDistMaxLevel`); a file that asks for more gets 1.5x
+there. A phone or the Switch has the whole range: the cost is CPU time walking more models and
+the GPU drawing them, not memory, and it has not been measured there yet.
+
 ## What a frame costs the GPU
 
 A phone's GPU (Adreno, Mali, PowerVR) draws the picture in small tiles, in its own fast memory.

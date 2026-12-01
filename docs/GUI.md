@@ -60,6 +60,7 @@ Most settings take effect immediately:
 - stick deadzone
 - the controls
 - the save screen text
+- the draw distance
 
 These settings take effect at the next start, and are tagged **restart**:
 
@@ -140,6 +141,14 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
 - **Enhancements** in the launcher and in-game settings contains these options.
   - **Window and taskbar icon** on Windows lets you choose a PNG or restore the built-in picture.
   - **Startup** can skip the copyright screen and logo movies, or the logo movies alone. Both boxes are clear by default. Story movies play as usual.
+  - **View: Draw distance** (`[video] draw_distance`): how far away scenery and objects stay in
+    the picture. **Original** (the default) is the game's own distances, where things pop in and
+    out. **1.5x**, **2x**, **3x** and **4x** draw them that much farther and keep their full
+    model that much longer; **Far** draws them up to where the view or the level's fog ends. Fog
+    stays as each level has it. Only the picture changes: enemies, characters and the pickups the
+    game acts on by distance keep their own, and the game plays as before. It applies at once. The
+    3DS offers Original and 1.5x. What it reaches, and what it costs, is in `docs/RENDERING.md`
+    ("Draw distance").
   - **HUD** sets its position and edge margin, and whether a HUD at the screen's edges stays there while the game is paused (off by default).
     **Race timer: In 60ths of a second** (off by default) shows the timer of the races and timed
     challenges as minutes:seconds:60ths, such as 1:05:30, instead of minutes and seconds. Only the
@@ -306,6 +315,7 @@ saves then, so they are changed there.
 | `[video] ui`, `ui_margin` | `pillarbox`, `0` | HUD placement in the Enhancements tab. On wide screens choose the original 4:3 area (`pillarbox`) or the edges (`native`), and set a margin in percent. On taller screens the HUD stays at the top and bottom edges (`docs/WIDESCREEN.md`). |
 | `[video] ui_edges_paused` | `off` | **HUD when paused** in the Enhancements tab: `on` keeps a HUD at the screen's edges there while the game is paused. |
 | `[video] race_timer_60ths` | `off` | **Race timer** in the Enhancements tab: `on` shows the race and challenge timers as minutes:seconds:60ths. |
+| `[video] draw_distance` | `original` | **Draw distance** in the Enhancements tab: `original`, `1.5x`, `2x`, `3x`, `4x` or `far`. How far away things are drawn; the picture only (`docs/RENDERING.md`). The 3DS uses `1.5x` at most. |
 | `[camera] frogfish_cam_off`, `dennis1_cam_off`, `dennis2_cam_off`, `neptune_cam_off` | `off` | **Camera** in the Enhancements tab: `on` keeps your own camera in that boss fight. |
 | `[input] dpad_move_off` | `off` | **Turn off D-pad movement** in the Controls tab: `on` and the D-pad no longer moves you. |
 | `[game] patrick_air_spin` | `off` | **Patrick spins in midair** in Enhancements > Gameplay changes: `on` lets the attack button spin in the air (once a jump, then belly flop, unless `patrick_flop_button` is `r`). |
