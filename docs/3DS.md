@@ -27,8 +27,8 @@ on the screen.
    is named *The SpongeBob SquarePants Movie Video Game*, and can take its HOME Menu icon
    and animated banner from your game files (*An icon from your own game files*, *An
    animated HOME Menu banner from your own game files*).
-3. Your own copy of the game's **Xbox** or **GameCube** files (the same files the PC,
-   Android and Switch builds use).
+3. Your own copy of the game's **Xbox**, **GameCube** or **PlayStation 2** files (the same
+   files the PC, Android and Switch builds use).
 4. For sound, the console's DSP firmware dump, `sdmc:/3ds/dspfirm.cdc`. Make it once:
    open the Rosalina menu (L + Down + SELECT), Miscellaneous options, Dump DSP firmware.
    Without it the game runs silent and the log says so.
@@ -58,15 +58,18 @@ network loader), then on the PC run `3dslink -a <console IP> tssm.3dsx`.
 
 ### The game's files
 
-Put the SD card in a PC and copy the files of your Xbox or GameCube game disc into the SD
-card's `3ds/tssm/files` folder (make the folder if it is not there): `boot.HIP`,
-`font.HIP`, `plat.HIP`, the level folders (`B1`, `BB`, `JK`, `MN`, ...) and `FMV`. Xbox: as
-they are at the top of the disc. GameCube (since 0.9.7): in Dolphin, right-click the game,
-choose *Extract Entire Disc*, and copy what is in the `files` folder it makes. Not the
-folder above them, and not a disc image. The About tab's *Release* row says which disc's
-files the game found; below it, the tab lists what differs with each disc's files (longer
-loads with the GameCube files, which are converted as each level loads; the title screen).
-PlayStation 2 files are not read on the 3DS. Copy all of them: a level
+Put the SD card in a PC and copy the files of your Xbox, GameCube or PlayStation 2 game
+disc into the SD card's `3ds/tssm/files` folder (make the folder if it is not there):
+`boot.HIP`, `font.HIP`, `plat.HIP`, the level folders (`B1`, `BB`, `JK`, `MN`, ...) and
+`FMV`. Xbox: as they are at the top of the disc. GameCube (since 0.9.7): in Dolphin,
+right-click the game, choose *Extract Entire Disc*, and copy what is in the `files` folder
+it makes. PlayStation 2: the files on the disc as they are at its top (7-Zip opens the
+disc's ISO), `BOOT.HIP` and `SYSTEM.CNF` among them; the names in capitals are fine. Not
+the folder above them, and not a disc image. The About tab's *Release* row says which
+disc's files the game found; below it, the tab lists what differs with each disc's files
+(longer loads with the GameCube files, which are converted as each level loads, and a
+little longer with the PlayStation 2 files; the title screen; the PS2's simpler distant
+models, mono music and sound mix). Copy all of them: a level
 whose `.HIP` or `.HOP` is missing stops the game when it is entered, with the file's name
 on the bottom screen. A missing movie is skipped.
 
@@ -79,7 +82,7 @@ Everything the game writes goes into the same folder:
 
 | Path on the SD card | What |
 |---|---|
-| `/3ds/tssm/files/` | the game's Xbox or GameCube files (you copy these) |
+| `/3ds/tssm/files/` | the game's Xbox, GameCube or PlayStation 2 files (you copy these) |
 | `/3ds/tssm/tssm.3dsx` | the .3dsx, when you use it |
 | `/3ds/tssm/config.ini` | settings, written with the defaults on the first run |
 | `/3ds/tssm/saves/` | saves (`docs/SAVES.md`) |
@@ -276,7 +279,9 @@ What it does and does not do:
 
 Settings, HOME Menu banner: **Make my banner** gives this console's HOME Menu a 3D Patty Wagon
 banner (the car driving, with the Macho Sound Pack's first clip) and an icon, made from your own
-Xbox or GameCube files. Nothing of the game is in the program or the release; the banner is made
+Xbox or GameCube files (with PlayStation 2 files the section says the banner is made from those two
+and offers only **Put back the standard look**; the maker reads the car, its textures and the sound
+in the Xbox's and GameCube's formats). Nothing of the game is in the program or the release; the banner is made
 on the console, for this console only, and is not to be shared. Choices: the name on the HOME
 Menu (TSSM Dehydrated, the whole game name, or your own text through the system keyboard) and
 the icon picture (automatic: the Xbox's life ring, the GameCube disc's save icon `SBGCIcon.tpl`,
@@ -806,6 +811,7 @@ as the player set it up, and `config.ini` is never changed by a test. For exampl
 |---|---|
 | `TSSM_BOOT=<level>`, `TSSM_INTRO_MOVIES=on/off` | start in a level, skip the logo movies (`TSSM_BOOT=` empty starts at the menu) |
 | `TSSM_EXIT_AFTER=<frames>`, `TSSM_TEST_CLOSE=<frame>` | quit after that many frames; close at a frame as HOME's Close does |
+| `TSSM_TEST_CHAIN=<level>,<level>,...[@frames]` (with `TSSM_BOOT` the first one and `TSSM_INPUT` set) | play each level for that many frames (450 by default), skipping cutscenes, then go on to the next by a portal and quit after the last; each load and each stretch of play is logged with its time, frames a second and the C heap (`src/SB/Core/pc/iTestEvents.h`) |
 | `TSSM_INPUT`, `TSSM_CAPTURE_FRAMES`, `TSSM_CAPTURE_DIR`, `TSSM_FIXED_STEP=30` | the PC's scripted input, frame captures (the `captures/` folder must exist) and a fixed time step, so frame N of a 3DS run and a PC run show the same moment |
 | `TSSM_3DS_LOG_SERVER=on` | serve `last_run.log` on TCP port 28772 while the game runs |
 | `TSSM_SND_METER=1` | a line a second with the level of each sound source |
@@ -1041,6 +1047,10 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
 
 ## Known gaps
 
+- **PlayStation 2 files** are read on the 3DS since the 0.9.7 refusal was taken out. They are
+  checked in Azahar only: the title, the save screens, the menu, fourteen levels and two runs
+  of eight loads (*PlayStation 2 disc files*, above); no console has played them yet, and
+  the sound was decoded but not heard (the emulator had no DSP firmware).
 - **0.9.8** brings the 0.9.8 settings of the other ports (the race timer in 60ths, D-pad
   movement off, the boss cameras, Manliness Points to the max, full sliding and driving
   health, Patrick's midair spin, the springboard bounce), the HOME Menu banner maker, the
@@ -1088,6 +1098,22 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
   (`xFont.cpp`), and librw's GameCube reader turns the disc's paletted fonts into 32-bit
   pixels, which the 3DS halves. Now the three font atlases are kept whole with a copy to
   read back (`iAssetHooks.cpp`, `rw::c3d::keepTexturesWhole`).
+- **PlayStation 2 disc files.** They have the Xbox files' layout with the PS2's textures,
+  world meshes and sound. Each texture is decoded from its palette and swizzle as it loads
+  and kept as the Xbox ones are: half size (the file's own second level when it has one),
+  the three font atlases whole (`rw::c3d::convertPs2Raster`); the textures the disc leaves
+  unnamed get their names as each package opens. The sound is the PS2's ADPCM, decoded as
+  it plays (music, speech) or into the sound cache (effects), and mixed the PS2's way.
+  Measured in Azahar (a .3dsx, 78 MB of heap there; a console has about 84): with them a
+  level holds 6 to 8 MB more of the heap than with the Xbox files and 3 to 7 MB less than
+  with the GameCube files (BB03 48 MB, Xbox 41, GameCube 56; JK01 49, 41, 55), at most 59
+  MB in a run of eight levels; loads take about a third longer than with the Xbox files
+  and less than with the GameCube files (BB02 15.6 s, 11.6, 20.1); the frame rate is the
+  Xbox files' (28 to 30 fps, B301 and B101 about 24 with all three); the textures take
+  less VRAM (BB02 2.3 MB, Xbox 3.1). The PS2 disc has no GameCube sea for Dennis Strikes
+  Back: the GameCube water draws its sea as the PS2 files' own flat surface, lavender
+  grey, as the PC does with these files and any water but `ps2`. The banner maker does
+  not read them.
 - **Played on a console mostly in scripted runs.** On a New 3DS XL the console probes
   14-16 (*Developer tools*) have played BB01, BB02, GG02, TR01 and JK01, the opening
   fly-through, the title screen and the pause menu with every effect on: 27 to 30 fps in 2D

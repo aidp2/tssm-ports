@@ -63,8 +63,9 @@ You need your own copy of the game
 ----------------------------------
 
 This repository contains **no game data**, and neither does the program. It reads the
-files of the **Xbox** or **GameCube** release of *The SpongeBob SquarePants Movie*, so you
-need your own copy of one of those discs and its files copied off it (about 1 GB). Never put those files in the
+files of the **Xbox**, **GameCube** or **PlayStation 2** release of *The SpongeBob
+SquarePants Movie*, so you need your own copy of one of those discs and its files copied
+off it (about 1 GB). Never put those files in the
 repository.
 
 Building
@@ -114,10 +115,10 @@ step and which versions were tested.
 Playing
 -------
 
-1. Copy your Xbox or GameCube game files into `/3ds/tssm/files/` on the SD card: the files
-   at the top of the Xbox disc, or what is in the `files` folder Dolphin makes with *Extract
-   Entire Disc* (`boot.HIP`, `font.HIP`, `plat.HIP`, `FMV/` and the level folders), not the
-   folder above them and not a disc image.
+1. Copy your Xbox, GameCube or PlayStation 2 game files into `/3ds/tssm/files/` on the SD
+   card: the files at the top of the Xbox or PS2 disc, or what is in the `files` folder
+   Dolphin makes with *Extract Entire Disc* (`boot.HIP`, `font.HIP`, `plat.HIP`, `FMV/` and
+   the level folders), not the folder above them and not a disc image.
 2. Install one or both packages:
    - **.3dsx:** copy `tssm.3dsx` to `/3ds/tssm/tssm.3dsx` and start it from the Homebrew
      Launcher.
