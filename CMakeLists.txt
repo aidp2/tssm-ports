@@ -886,6 +886,8 @@ add_library(tssm_platform STATIC
   # Small optional changes: the race timer's 60ths, the D-pad, the bosses'
   # cameras (iTweaks.h).
   ${PC_DIR}/iTweaks.cpp
+  # Enhancements > Draw distance ([video] draw_distance, iDrawDist.h).
+  ${PC_DIR}/iDrawDist.cpp
 
   # The host layer under them (treedome).
   ${PC_DIR}/iBoot.cpp
@@ -1651,7 +1653,8 @@ endif()
 #   build-*/tssm_tweaktest <scratch folder>
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
-    ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
+    ${PC_DIR}/iDrawDist.cpp ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp
+    ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
   target_include_directories(tssm_tweaktest PRIVATE ${TSSM_INCLUDES})
   target_compile_options(tssm_tweaktest PRIVATE ${TSSM_NO_WARNINGS})
   if(WIN32)

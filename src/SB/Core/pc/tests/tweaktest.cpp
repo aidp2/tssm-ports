@@ -9,6 +9,9 @@
 //   - every setting through the real config.ini layer: in the table as an
 //     on/off setting that is off, written off into a new file, answered off,
 //     and on once set.
+//   - the draw distance (iDrawDist.h): video.draw_distance in the table with its
+//     six words, written as original, read as each word, an unknown word as
+//     Original, and the far plane and alpha list it gives.
 //   - Patrick's belly flop button (iPlayerMoves.h): game.patrick_flop_button in
 //     the table as attack|r, written as attack, on R only with the midair spin
 //     on and the value r, saved; and the one frame an R press is kept from it.
@@ -18,6 +21,7 @@
 
 #include "iConfig.h"
 #include "iConfigTable.h"
+#include "iDrawDist.h"
 #include "iPadBind.h"
 #include "iPlayerMoves.h"
 #include "iTweaks.h"
@@ -248,6 +252,67 @@ static void TestFlopButton(const char* scratch)
     CHECK(iConfigSave());
 }
 
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestDrawDistance(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+
+    const iConfigSetting* row = iConfigTableFind("video.draw_distance");
+    CHECK(row != NULL && row->kind == ICONFIG_ENUM && strcmp(row->value, "original") == 0 &&
+          row->choices != NULL && strcmp(row->choices, "original|1.5x|2x|3x|4x|far") == 0 &&
+          row->comment != NULL);
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "draw_distance = original") != NULL);
+
+    // Original: the console's distances, far plane and alpha list.
+    CHECK(iDrawDistCurrent() == iDRAWDIST_ORIGINAL);
+    CHECK(iDrawDistScale() == 1.0f);
+    CHECK(iDrawDistFarClip(400.0f) == 400.0f);
+    CHECK(iDrawDistAlphaModels(512) >= 512);
+
+    // Each word, and the table's words are the module's.
+    static const F32 kScales[iDRAWDIST_COUNT] = { 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 1000.0f };
+    static const F32 kFar[iDRAWDIST_COUNT] = { 400.0f, 600.0f, 800.0f, 1200.0f, 1600.0f, 1600.0f };
+    char words[128] = "";
+    for (S32 i = 0; i < iDRAWDIST_COUNT; i++)
+    {
+        const iDrawDistLevel level = (iDrawDistLevel)i;
+        snprintf(words + strlen(words), sizeof(words) - strlen(words), "%s%s", i ? "|" : "",
+                 iDrawDistName(level));
+        CHECK(iDrawDistLabel(level) != NULL);
+        bool ok = false;
+        CHECK(iDrawDistParse(iDrawDistName(level), &ok) == level && ok);
+
+        iConfigSet("video.draw_distance", iDrawDistName(level));
+        const iDrawDistLevel most = iDrawDistMaxLevel();
+        const iDrawDistLevel used = level > most ? most : level;
+        CHECK(iDrawDistCurrent() == used);
+        CHECK(iDrawDistScale() == kScales[used]);
+        CHECK(iDrawDistFarClip(400.0f) == kFar[used]);
+    }
+    CHECK(row != NULL && strcmp(words, row->choices) == 0);
+    CHECK(iDrawDistName(iDRAWDIST_COUNT) == NULL && iDrawDistLabel(iDRAWDIST_COUNT) == NULL);
+
+    // Case does not matter; a word it does not know is Original.
+    bool ok = true;
+    CHECK(iDrawDistParse("FAR", &ok) == iDRAWDIST_FAR && ok);
+    CHECK(iDrawDistParse("5x", &ok) == iDRAWDIST_ORIGINAL && !ok);
+    CHECK(iDrawDistParse("", &ok) == iDRAWDIST_ORIGINAL && !ok);
+    CHECK(iDrawDistParse(NULL, &ok) == iDRAWDIST_ORIGINAL && !ok);
+    iConfigSet("video.draw_distance", "farther");
+    CHECK(iDrawDistCurrent() == iDRAWDIST_ORIGINAL && iDrawDistScale() == 1.0f);
+
+    iConfigSet("video.draw_distance", "2x");
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "draw_distance = 2x") != NULL);
+    iConfigSet("video.draw_distance", "original");
+    CHECK(iDrawDistScale() == 1.0f);
+    CHECK(iConfigSave());
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -265,6 +330,7 @@ int main(int argc, char** argv)
     TestFormat();
     TestConfig(argv[1]);
     TestFlopButton(argv[1]);
+    TestDrawDistance(argv[1]);
 
     if (sFailures != 0)
     {

@@ -48,7 +48,8 @@ const iConfigSetting kConfigSettings[] = {
     // TSSM-ADAPTED: treedome's table less the settings of BfBB features this
     // port did not import (toon, hipoly, world lighting, day/night, fonts,
     // its cheats, fixes, Xbox screen passes, menus, soundtrack, load-screen and
-    // shadow tuning, button glyphs) and video.profile/draw_distance. A key that
+    // shadow tuning, button glyphs) and video.profile/draw_distance (TSSM's own
+    // draw_distance, a multiplier rather than a switch, is further down). A key that
     // nothing reads would be written into every config.ini as if it did
     // something. src/SB/Core/pc/PORTING.md lists what was removed.
     { "assets", "path", "",
@@ -175,6 +176,13 @@ const iConfigSetting kConfigSettings[] = {
       "The race and challenge timers show minutes:seconds:60ths of a second, as\n"
       "; 1:05:30. Off: minutes and seconds, as the original.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: Enhancements > Draw distance (iDrawDist.h).
+    { "video", "draw_distance", "original",
+      "How far away things are drawn: original (where the game stops drawing them),\n"
+      "; 1.5x, 2x, 3x, 4x or far (as far as the view or the fog reaches). Only the\n"
+      "; picture changes: enemies and pickups the game acts on keep their own\n"
+      "; distance. The 3DS offers original and 1.5x. Applies at once.",
+      ICONFIG_ENUM, "original|1.5x|2x|3x|4x|far", kNone, kNone },
     { "video", "framerate", "60",
       "Frame rate cap: a number, display (the monitor's refresh rate), or 0 or off\n"
       "; for no cap. Above 60 the work per second, and a phone's heat, go up with\n"
