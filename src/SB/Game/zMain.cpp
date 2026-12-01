@@ -27,7 +27,7 @@
 #include "xShadowSimple.h"
 #include "xString.h"
 
-#if defined(PLATFORM_PC) && defined(__linux__) && !defined(__ANDROID__)
+#if defined(PLATFORM_PC) && ((defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__))
 #include <extras.h>
 #endif
 #include "xTRC.h"

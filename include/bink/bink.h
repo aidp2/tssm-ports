@@ -1,7 +1,7 @@
 #ifndef __BINK_H__
 #define __BINK_H__
 
-#if defined(PLATFORM_PC) && defined(__linux__) && !defined(__ANDROID__)
+#if defined(PLATFORM_PC) && ((defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__))
 #include <stddef.h>
 #else
 #include <PowerPC_EABI_Support\MSL_C\MSL_Common\size_t.h>

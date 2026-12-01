@@ -1056,6 +1056,17 @@ target_sources(tssm_game PRIVATE ${PC_DIR}/iXboxDistort.cpp)
 # game unit sees it first.
 target_compile_options(tssm_game PRIVATE ${TSSM_NO_WARNINGS} ${TSSM_GAME_OPTIONS}
   "SHELL:-include \"${SB_DIR}/SBPrefix.h\"")
+# macOS, Apple Clang 17 on arm64: its SelectionDAG instruction selector stops with
+# "Cannot select: store (bswap i16), align 1" in xFont.cpp's tex_render_shadowed
+# (xWad2) and CruiseBubble::RenderOneRing (zWadEnt), at -O1 and above. These two
+# units are selected with GlobalISel instead (Apple's own -O0 selector; it falls
+# back to SelectionDAG per function where it cannot). -Xarch_arm64 keeps it off
+# an x86_64 slice. The code generated is otherwise the same optimised code.
+if(APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+  set_source_files_properties(${SB_DIR}/Core/x/xWad2.cpp ${SB_DIR}/Game/zWadEnt.cpp
+    TARGET_DIRECTORY tssm_game PROPERTIES COMPILE_OPTIONS
+    "-Xarch_arm64;-fglobal-isel")
+endif()
 
 # --- the sound test ----------------------------------------------------------------
 # tssm_sndtest: the Xbox sound data and the mixer, without the game. It reads a
@@ -1101,6 +1112,22 @@ if(NOT WIN32)
   endif()
   find_package(Threads REQUIRED)
   target_link_libraries(${TSSM_GAME_TARGET} PRIVATE Threads::Threads)
+endif()
+
+if(APPLE)
+  # The game's allocator and RenderWare's heap live below 4 GB (iHostReserveLow,
+  # iLowHeap.h), and a Mac executable's default __PAGEZERO covers all of it. An
+  # x86_64 executable may shrink it: 16 MB still makes a null pointer with any
+  # field offset the game uses fault, and leaves iHostReserveLow's hints (from
+  # 64 MB up) free. This holds under Rosetta 2 as well. A native arm64 executable
+  # may not: the kernel kills one whose __PAGEZERO is under 4 GB, so an arm64
+  # slice cannot run the game yet (MAC-NOTES.md, "Apple Silicon").
+  target_link_options(${TSSM_GAME_TARGET} PRIVATE "SHELL:-Xarch_x86_64 -Wl,-pagezero_size,0x1000000")
+  if(CMAKE_OSX_ARCHITECTURES MATCHES "arm64" OR
+     (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64"))
+    message(WARNING "An arm64 slice of tssm stops at iMemInit (no memory below 4 GB on Apple "
+                    "Silicon). Build with -DCMAKE_OSX_ARCHITECTURES=x86_64; it runs under Rosetta 2.")
+  endif()
 endif()
 
 if(WIN32)
