@@ -452,6 +452,16 @@ void iWindowDeferredCreated()
         sHeight = height;
     }
 
+#ifdef __APPLE__
+    // Whether the Retina back buffer took (tools/librw/sdl3_mac_retina.patch).
+    int pointsW = 0;
+    int pointsH = 0;
+    SDL_GetWindowSize(sWindow, &pointsW, &pointsH);
+    printf("tssm: window %dx%d pixels (%dx%d points, density %.2f)\n", (int)sWidth, (int)sHeight,
+           pointsW, pointsH, SDL_GetWindowPixelDensity(sWindow));
+    fflush(stdout);
+#endif
+
     sShouldClose = 0;
 #endif
 }
