@@ -1063,9 +1063,31 @@ void iGui::SettingsGameplayChanges()
     Row("Patrick's spin");
     BoolSetting("Patrick spins in midair##airspin", "game.patrick_air_spin", false);
 #endif
-    HelpMarker("Patrick can do his spin attack in the air, once a jump. In the air, the "
-               "attack button spins the first time and belly flops the next time, during "
-               "the spin or after it. Off: in the air it belly flops, as in the original.");
+    HelpMarker("Patrick can do his spin attack in the air. With the belly flop on the attack "
+               "button (below), it spins the first time in a jump and belly flops the next "
+               "time, during the spin or after it. Off: in the air it belly flops, as in the "
+               "original.");
+
+    // Which button belly flops while the spin is on; greyed out while it is off.
+    const bool airSpin = iConfigGetBool("game.patrick_air_spin", FALSE) != 0;
+#ifdef __3DS__
+    static const Choice kFlopButtons[] = { { "attack", "Attack" }, { "r", "ZR" } };
+    Row("Belly flop");
+#else
+    static const Choice kFlopButtons[] = { { "attack", "Attack, after the spin" },
+                                           { "r", "RT (the mod kit's R)" } };
+    Row("Belly flop button");
+#endif
+    ImGui::BeginDisabled(!airSpin);
+    ChoiceCombo("##flopbutton", "game.patrick_flop_button", kFlopButtons, 2, "attack");
+    ImGui::EndDisabled();
+    HelpMarker("With Patrick's spin on: the button that belly flops in the air. Attack: the "
+               "attack button, the press after the spin. RT, as in the mod kit (the game's R: "
+               "ZR on a Switch or 3DS, R2 on a PlayStation pad, R on a GameCube pad, E on the "
+               "keyboard): the attack button spins every time in the air and RT belly flops. "
+               "Where RT talks to Mindy or answers a prompt (a gate, portal or warp), it does "
+               "that instead. With the spin off, the attack button belly flops, as in the "
+               "original.");
 
     // In steps of 5%: 0 is off. A hand-typed value shows as iPlayerMoves.h reads it (1 to 4
     // as 5, above 50 as 50, others exactly); the slider sits on the nearest step up.

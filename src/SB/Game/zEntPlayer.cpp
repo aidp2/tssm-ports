@@ -3465,6 +3465,20 @@ static U32 PatrickAttackCheckMelee2(xAnimTransition*, xAnimSingle*, void*)
     return !globals.player.ControlOff && (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_TRIANGLE));
 }
 
+#ifdef PLATFORM_PC
+// PLATFORM_PC: the belly flop's press, and the upgraded one's. With "Patrick spins in midair" on
+// and its belly flop on R (iPlayerMoves.h), as in the mod kit: R, unless a prompt or Mindy,
+// updated before the player, answered this press. Otherwise the attack button, as the original.
+static U32 PatrickFlopPressed()
+{
+    if (iPlayerMovesFlopOnR())
+    {
+        return (globals.pad0->pressed & XPAD_BUTTON_R1) && !iPlayerMovesRTaken();
+    }
+    return globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_TRIANGLE);
+}
+#endif
+
 static U32 PatrickStunCheckButtslam(xAnimTransition*, xAnimSingle*, void*)
 {
     if (zEntPlayer_PowerupLevel(PLYR_ATAK_PAT_FLOP) != ePowerupLevelNormal)
@@ -3477,7 +3491,11 @@ static U32 PatrickStunCheckButtslam(xAnimTransition*, xAnimSingle*, void*)
         return false;
     }
 
+#ifdef PLATFORM_PC
+    return !globals.player.ControlOff && PatrickFlopPressed();
+#else
     return !globals.player.ControlOff && (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_TRIANGLE));
+#endif
 }
 
 static U32 PatrickStunCheckHeadbutt(xAnimTransition*, xAnimSingle*, void*)
@@ -3492,7 +3510,11 @@ static U32 PatrickStunCheckHeadbutt(xAnimTransition*, xAnimSingle*, void*)
         return false;
     }
 
+#ifdef PLATFORM_PC
+    return !globals.player.ControlOff && PatrickFlopPressed();
+#else
     return !globals.player.ControlOff && (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_TRIANGLE));
+#endif
 }
 
 #ifdef PLATFORM_PC
@@ -3501,16 +3523,18 @@ static U32 PatrickStunCheckHeadbutt(xAnimTransition*, xAnimSingle*, void*)
 // these outrank the belly flop's, which takes the next press, during the spin or after it.
 // sPlayerAttackInAir counts the attacks since he left the ground (PatrickMeleeCB), so it is one
 // spin a jump, and with it one stall: the air damping below applies to the first attack only.
+// With the belly flop on R (PatrickFlopPressed) every attack press in the air spins, as
+// SpongeBob's does; the first still stalls alone.
 static U32 PatrickAirSpinCheckMelee1(xAnimTransition* tran, xAnimSingle* anim, void* object)
 {
-    return sPlayerAttackInAir == 0 && PatrickAttackCheckMelee1(tran, anim, object) &&
-           iPlayerMovesAirSpin();
+    return (sPlayerAttackInAir == 0 || iPlayerMovesFlopOnR()) &&
+           PatrickAttackCheckMelee1(tran, anim, object) && iPlayerMovesAirSpin();
 }
 
 static U32 PatrickAirSpinCheckMelee2(xAnimTransition* tran, xAnimSingle* anim, void* object)
 {
-    return sPlayerAttackInAir == 0 && PatrickAttackCheckMelee2(tran, anim, object) &&
-           iPlayerMovesAirSpin();
+    return (sPlayerAttackInAir == 0 || iPlayerMovesFlopOnR()) &&
+           PatrickAttackCheckMelee2(tran, anim, object) && iPlayerMovesAirSpin();
 }
 
 // In the air: past the half second of walking off a ledge (FallCheck).
