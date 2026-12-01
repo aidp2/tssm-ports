@@ -1133,7 +1133,7 @@ static void iSndSelfTest(S32 seconds)
         g->header.uPriority = 0x80;
         F32 vol = 0.5f;
         F32 pitch = 0.0f;
-        picks[k].handle = xSndMgrPlay((iSndGroupHandle)(UPtr)g, 0, NULL, NULL, NULL, &vol, &pitch);
+        picks[k].handle = xSndMgrPlay(XSND_HANDLE(g), 0, NULL, NULL, NULL, &vol, &pitch);
         if (picks[k].handle == (iSndHandle)-1)
         {
             picks[k].endNs = start;

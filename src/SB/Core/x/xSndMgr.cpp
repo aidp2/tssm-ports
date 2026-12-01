@@ -640,7 +640,7 @@ U8 xSndMgrGetSoundCount(iSndGroupHandle hSound)
         return 0;
     }
 
-    return ((xSndGroup*)(UPtr)hSound)->header.uInfoCount;
+    return (XSND_GROUP(hSound))->header.uInfoCount;
 }
 
 U32 xSndMgrGetSoundId(iSndGroupHandle hSound, U32 uIndexOfSound)
@@ -652,7 +652,7 @@ U32 xSndMgrGetSoundId(iSndGroupHandle hSound, U32 uIndexOfSound)
         return 0;
     }
 
-    pSndGroup = (xSndGroup*)(UPtr)hSound;
+    pSndGroup = XSND_GROUP(hSound);
     if (uIndexOfSound < pSndGroup->header.uInfoCount)
     {
         return pSndGroup->aSndGroupInfo[uIndexOfSound].uSoundNameHash;
@@ -671,13 +671,13 @@ iSndGroupHandle xSndMgrGetSoundGroup(U32 uSoundGroupNameHash)
         return (iSndGroupHandle)-1;
     }
 
-    retHandle = (iSndGroupHandle)(UPtr)xSTFindAsset(uSoundGroupNameHash, NULL);
+    retHandle = XSND_HANDLE(xSTFindAsset(uSoundGroupNameHash, NULL));
     if (retHandle == 0)
     {
         return (iSndGroupHandle)-1;
     }
 
-    pSndGroup = (xSndGroup*)(UPtr)retHandle;
+    pSndGroup = XSND_GROUP(retHandle);
     pSndGroup->header.pszGroupName = xSTAssetName(uSoundGroupNameHash);
 
     if (pSndGroup->header.uInfoPad0 != 'B')
@@ -752,8 +752,16 @@ static inline bool xSndMgrIsMaxPlaying(U32 uGroupID, U8 nMaxPlays)
 
     for (i = 0; i < 96; i++)
     {
+#ifdef PLATFORM_PC
+        // The handle half of the voice's union is the one written (xSndMgrPlay); on a 64-bit
+        // host the pointer half's upper bytes are not, and on native Apple Silicon the handle
+        // is a window offset (compat/types.h), so the group is read through the handle.
+        if ((gSnd.voice[i].flags & 0x4000) && gSnd.voice[i].soundGroupHandle != 0 &&
+            uGroupID == xSndMgr_GetGroup(gSnd.voice[i].soundGroupHandle)->header.id)
+#else
         if ((gSnd.voice[i].flags & 0x4000) && gSnd.voice[i].soundGroupHandle != 0 &&
             uGroupID == gSnd.voice[i].soundGroup->header.id)
+#endif
         {
             uPlayCount++;
             if (uPlayCount == nMaxPlays)

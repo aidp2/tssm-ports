@@ -35,6 +35,10 @@
 #include "xString.h"
 #include "xstransvc.h"
 
+#ifdef PLATFORM_PC
+#include "iGameplay.h"
+#endif
+
 struct zEntPickup_cbData
 {
     xScene* sc;
@@ -866,10 +870,17 @@ void zEntPickup_GivePickup(zEntPickup* ent)
             break;
         }
 
+#ifdef PLATFORM_PC
+        if (globals.player.InvManlinessPoints > iGameplayManlinessCap())
+        {
+            globals.player.InvManlinessPoints = iGameplayManlinessCap();
+        }
+#else
         if (globals.player.InvManlinessPoints > 99999)
         {
             globals.player.InvManlinessPoints = 99999;
         }
+#endif
 
         switch (gCurrentPlayer)
         {

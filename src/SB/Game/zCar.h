@@ -28,6 +28,14 @@ enum eDamage
     eDamageMax
 };
 
+#ifdef PLATFORM_PC
+// PLATFORM_PC: the car's hit points for zCar::GetHealth: eDamage3 - damageLevel, or with the
+// port's "Full health on sliding and driving levels" the hit points zCar.cpp counts (zCar.cpp).
+U32 zCarPcHealth(eDamage damageLevel);
+// Redoes the car's hit points at full health after a save's health upgrades load (zSceneLoad).
+void zCarPcSyncFullHealth();
+#endif
+
 enum zDrivingSurf
 {
     ezDRIVINGSURF_Default,
@@ -236,7 +244,11 @@ struct zCar
     // Remaining hit points (0 when the car is wrecked); unsigned, as retail reads it
     U32 GetHealth() const
     {
+#ifdef PLATFORM_PC
+        return zCarPcHealth(damageLevel);
+#else
         return eDamage3 - damageLevel;
+#endif
     }
     // No symbol on GC or PS2 (always inlined); name unknown. True once the car is wrecked or the
     // level's success/failure animation has started: driving input is ignored from then on.

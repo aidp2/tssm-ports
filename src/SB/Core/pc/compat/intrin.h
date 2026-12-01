@@ -74,8 +74,15 @@ float __fnabsf(float);
 // are its internal aliases for fabs -- so a definition here would be a static
 // redeclaration of an extern. It does not define them, though, so the bodies
 // are in src/SB/Core/pc/intrin.cpp.
+#if defined(__GLIBC__) && defined(__cplusplus)
+// glibc declares them non-throwing; a redeclaration must say so too.
+#include <features.h>
+double __fabs(double) __THROW;
+float __fabsf(float) __THROW;
+#else
 double __fabs(double);
 float __fabsf(float);
+#endif
 
 // PowerPC's reciprocal-square-root estimate is specified to roughly 12 bits of
 // mantissa. The exact value is more accurate, not less -- but it is a different

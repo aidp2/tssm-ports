@@ -63,6 +63,10 @@
 #else
 #include <fcntl.h>
 #include <pthread.h>
+#if defined(__APPLE__) && defined(__aarch64__)
+#include <dlfcn.h>
+#include <sys/ucontext.h>
+#endif
 #include <time.h>
 #include <unistd.h>
 
@@ -909,7 +913,7 @@ namespace
         close(fd);
     }
 
-    void FatalSignal(int sig, siginfo_t* info, void*)
+    void FatalSignal(int sig, siginfo_t* info, void* context)
     {
         printf("\ntssm: CRASH -- %s\n", strsignal(sig));
 
@@ -920,6 +924,32 @@ namespace
         {
             printf("tssm:   faulting address %p\n", info->si_addr);
         }
+
+#if defined(__APPLE__) && defined(__aarch64__)
+        // The instruction that faulted and the link register. The frame walk
+        // below starts at the caller's frame, so a function that keeps no
+        // frame of its own (a leaf) is missing from it; these two name it.
+        if (context != NULL)
+        {
+            const ucontext_t* uc = (const ucontext_t*)context;
+            const void* where[2] = { (const void*)uc->uc_mcontext->__ss.__pc,
+                                     (const void*)uc->uc_mcontext->__ss.__lr };
+            const char* label[2] = { "pc", "lr" };
+            for (int i = 0; i < 2; i++)
+            {
+                Dl_info dl;
+                if (dladdr(where[i], &dl) && dl.dli_sname != NULL)
+                {
+                    printf("tssm:   %s %s + %ld\n", label[i], dl.dli_sname,
+                           (long)((const char*)where[i] - (const char*)dl.dli_saddr));
+                }
+                else
+                {
+                    printf("tssm:   %s %p\n", label[i], where[i]);
+                }
+            }
+        }
+#endif
 
         // Which thread. A crash on a worker and one on the game's own are
         // different bugs, and the stack alone does not always say which.

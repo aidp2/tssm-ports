@@ -466,6 +466,16 @@ void iWindowDeferredCreated()
         sHeight = height;
     }
 
+#ifdef __APPLE__
+    // Whether the Retina back buffer took (tools/librw/sdl3_mac_retina.patch).
+    int pointsW = 0;
+    int pointsH = 0;
+    SDL_GetWindowSize(sWindow, &pointsW, &pointsH);
+    printf("tssm: window %dx%d pixels (%dx%d points, density %.2f)\n", (int)sWidth, (int)sHeight,
+           pointsW, pointsH, SDL_GetWindowPixelDensity(sWindow));
+    fflush(stdout);
+#endif
+
     sShouldClose = 0;
 #endif
 }
@@ -569,13 +579,38 @@ void iWindowPump()
             sHeight = event.window.data2;
             break;
 
-        // Alt+Enter and F11 toggle windowed. iPadKeyboardSDL.cpp keeps an Enter
+#ifdef __APPLE__
+        // The window's green button (or the Window menu) takes it in and out
+        // of full screen without asking iWindowSetMode, so the mode follows
+        // what the window did; the next toggle then goes the right way.
+        case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+            if (!sExclusive)
+            {
+                sMode = iWINDOW_BORDERLESS;
+            }
+            break;
+
+        case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN:
+            if (!sExclusive)
+            {
+                sMode = iWINDOW_WINDOWED;
+            }
+            break;
+#endif
+
+        // Alt+Enter and F11 toggle windowed (on macOS Ctrl+Cmd+F as well, the
+        // system's full-screen keys). iPadKeyboardSDL.cpp keeps an Enter
         // pressed with Alt held from also reaching the game as Start.
         case SDL_EVENT_KEY_DOWN:
             if (!event.key.repeat &&
                 (event.key.key == SDLK_F11 ||
                  ((event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER) &&
-                  (event.key.mod & SDL_KMOD_ALT) != 0)))
+                  (event.key.mod & SDL_KMOD_ALT) != 0)
+#ifdef __APPLE__
+                 || (event.key.key == SDLK_F && (event.key.mod & SDL_KMOD_GUI) != 0 &&
+                     (event.key.mod & SDL_KMOD_CTRL) != 0)
+#endif
+                     ))
             {
                 iWindowSetMode(sMode == iWINDOW_WINDOWED ? iWINDOW_BORDERLESS : iWINDOW_WINDOWED);
             }
@@ -1290,10 +1325,20 @@ S32 iWindowSetMode(iWindowMode mode)
             return FALSE;
         }
 
+#ifdef __APPLE__
+        // macOS: borderless is the system's own full screen, as GL3 starts it
+        // (iWindowDeferredCreated): a Space of its own, clear of the menu bar
+        // and the notch. A frameless window the size of the display would sit
+        // under both.
+        (void)bounds;
+        SDL_SetWindowFullscreenMode(sWindow, NULL);
+        SDL_SetWindowFullscreen(sWindow, true);
+#else
         SDL_SetWindowResizable(sWindow, false);
         SDL_SetWindowBordered(sWindow, false);
         SDL_SetWindowPosition(sWindow, bounds.x, bounds.y);
         SDL_SetWindowSize(sWindow, bounds.w, bounds.h);
+#endif
     }
 
     // The transitions are asynchronous wherever there is a compositor. The size

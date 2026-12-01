@@ -216,11 +216,21 @@ namespace
                               ImGui::GetStyle().ItemSpacing.x;
 
         char shown[1024];
-        snprintf(shown, sizeof(shown), "%s", value[0] != '\0' ? value : emptyText);
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - buttons);
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__)
+        snprintf(shown, sizeof(shown), "%s", value);
+        if (ImGui::InputTextWithHint("##path", emptyText, shown, sizeof(shown),
+                                     ImGuiInputTextFlags_EnterReturnsTrue))
+        {
+            iGui::Commit(key, shown);
+            value = iConfigGetString(key, "");
+        }
+#else
+        snprintf(shown, sizeof(shown), "%s", value[0] != '\0' ? value : emptyText);
         ImGui::BeginDisabled(value[0] == '\0');
         ImGui::InputText("##path", shown, sizeof(shown), ImGuiInputTextFlags_ReadOnly);
         ImGui::EndDisabled();
+#endif
         if (value[0] != '\0' && ImGui::BeginItemTooltip())
         {
             ImGui::TextUnformatted(value);
@@ -404,10 +414,10 @@ void iGui::SettingsGameFiles()
             // The choice, or the default folder again when it is cleared.
             struct stat st;
             const char* def = "/switch/tssm/assets";
-            const bool useDefault = after[0] == ' ' && stat(def, &st) == 0 && S_ISDIR(st.st_mode);
+            const bool useDefault = after[0] == '\0' && stat(def, &st) == 0 && S_ISDIR(st.st_mode);
             iHostSetEnv("TSSM_ASSETS", useDefault ? def : NULL);
             env = getenv("TSSM_ASSETS");
-            overridden = env != NULL && env[0] != ' ';
+            overridden = env != NULL && env[0] != '\0';
         }
     }
 #else
@@ -1070,6 +1080,88 @@ void iGui::SettingsExtras()
     ImGui::EndTable();
 }
 
+// Settings that change how the game plays ([gameplay], iGameplay.h), each off
+// by default.
+void iGui::SettingsGameplayChanges()
+{
+    ImGui::SeparatorText("Gameplay changes");
+    if (!BeginRows("gameplay"))
+    {
+        return;
+    }
+
+    Row("Manliness Points");
+#ifdef __3DS__
+    BoolSetting("To the max##manlinessmax", "gameplay.manliness_max", false);
+#else
+    BoolSetting("Manliness Points to the max##manlinessmax", "gameplay.manliness_max", false);
+#endif
+    HelpMarker("Raises the Manliness Points cap from 99,999 to 4,294,967,295, the most the "
+               "game's counter can hold, and new points show at once instead of counting up with "
+               "a sound for every point. This changes the save's point count: a save keeps the "
+               "bigger number. With this off it goes back down to 99,999: when the save loads, "
+               "or, if you turn it off while playing, at the next point you get.");
+
+    Row("Slide/drive health");
+#ifdef __3DS__
+    BoolSetting("Full health##slidedrivehealth", "gameplay.slide_drive_health", false);
+#else
+    BoolSetting("Full health on sliding and driving levels##slidedrivehealth",
+                "gameplay.slide_drive_health", false);
+#endif
+    HelpMarker("On the sliding levels and in the Patty Wagon you have as much health as "
+               "SpongeBob or Patrick, whichever has more (3 to 6, with health upgrades), instead "
+               "of 3. The Patty Wagon then takes that many hits before it is wrecked. It applies "
+               "when a level starts or restarts, or a save loads.");
+
+    // iPlayerMoves.h. Both are read as they are used, so they apply at once.
+#ifdef __3DS__
+    Row("Patrick air spin");
+    BoolSetting("On##airspin", "game.patrick_air_spin", false);
+#else
+    Row("Patrick's spin");
+    BoolSetting("Patrick spins in midair##airspin", "game.patrick_air_spin", false);
+#endif
+    HelpMarker("Patrick can do his spin attack in the air, once a jump. In the air, the "
+               "attack button spins the first time and belly flops the next time, during "
+               "the spin or after it. Off: in the air it belly flops, as in the original.");
+
+    // In steps of 5%: 0 is off. A hand-typed value shows as iPlayerMoves.h reads it (1 to 4
+    // as 5, above 50 as 50, others exactly); the slider sits on the nearest step up.
+    const int boost = iConfigGetInt("game.springboard_boost", 0);
+    const int percent = boost <= 0 ? 0 : (boost < 5 ? 5 : (boost > 50 ? 50 : boost));
+    int steps = (percent + 4) / 5;
+    char format[32];
+    if (steps == 0)
+    {
+        snprintf(format, sizeof(format), "Off");
+    }
+    else
+    {
+        snprintf(format, sizeof(format), "%d%%%% higher", percent);
+    }
+#ifdef __3DS__
+    Row("Springboards");
+#else
+    Row("Springboard bounce");
+#endif
+    ControlWidth();
+    if (ImGui::SliderInt("##springboost", &steps, 0, 10, format,
+                         ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
+    {
+        iGui::CommitInt("game.springboard_boost", 5 * steps, false);
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit())
+    {
+        iGui::CommitInt("game.springboard_boost", 5 * steps, true);
+    }
+    HelpMarker("Hold jump as you land on a springboard to bounce this much higher. Only "
+               "springboards that send you straight up; the ones that throw you toward a "
+               "ledge keep their aim. Off: the original height.");
+
+    ImGui::EndTable();
+}
+
 void iGui::SettingsGame()
 {
     ImGui::SeparatorText("Game");
@@ -1422,10 +1514,66 @@ void iGui::DrawEnhancements()
                 Note("This picture is 4:3: the HUD is already at its edges.");
             }
         }
+
+        // Read each time the timer is drawn (iTweaks.h), so it changes at once.
+        Row("Race timer");
+#ifdef __3DS__
+        BoolSetting("In 60ths##racetimer", "video.race_timer_60ths", false);
+#else
+        BoolSetting("In 60ths of a second##racetimer", "video.race_timer_60ths", false);
+#endif
+        HelpMarker("The timer of the races and timed challenges shows minutes, seconds and "
+                   "60ths of a second, such as 1:05:30, instead of the original minutes and "
+                   "seconds. Only the text changes: the times are the same.");
         ImGui::EndTable();
+    }
+
+    // The bosses' own cameras (iTweaks.h): a box ticked keeps the player's
+    // camera in that fight.
+    ImGui::SeparatorText("Camera");
+    if (BeginRows("camera"))
+    {
+        struct BossRow
+        {
+            const char* label;
+            const char* id;
+            const char* key;
+            const char* help;
+        };
+        static const BossRow kBosses[] = {
+            { "Frogfish", "##ffcam", "camera.frogfish_cam_off",
+              "Keeps your own camera in the Frogfish fight, instead of the boss camera that "
+              "holds the Frogfish in view, and skips the camera's swing to the tongue." },
+            { "Dennis (first)", "##den1cam", "camera.dennis1_cam_off",
+              "Keeps your own camera in the first Dennis fight, instead of the boss camera "
+              "that holds Dennis in view." },
+            { "Dennis (second)", "##den2cam", "camera.dennis2_cam_off",
+              "Keeps your own camera in the second Dennis fight, instead of the boss camera "
+              "that holds Dennis in view." },
+            { "King Neptune", "##neptcam", "camera.neptune_cam_off",
+              "Keeps your own camera in the King Neptune fight, instead of the boss camera "
+              "that holds Neptune in view. The view through his trident's scope, when he "
+              "aims, stays as it is." },
+        };
+        for (size_t i = 0; i < sizeof(kBosses) / sizeof(kBosses[0]); i++)
+        {
+            Row(kBosses[i].label);
+            char id[64];
+#ifdef __3DS__
+            snprintf(id, sizeof(id), "Own camera%s", kBosses[i].id);
+#else
+            snprintf(id, sizeof(id), "Keep my camera (no boss camera)%s", kBosses[i].id);
+#endif
+            BoolSetting(id, kBosses[i].key, false);
+            HelpMarker(kBosses[i].help);
+        }
+        ImGui::EndTable();
+        Note("Changed during a fight, it is in force by the time you retry the fight.");
     }
     ImGui::Spacing();
     SettingsExtras();
+    ImGui::Spacing();
+    SettingsGameplayChanges();
 }
 
 void iGui::DrawSettings()
