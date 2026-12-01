@@ -56,6 +56,10 @@ Settings, saves, mods and logs are in your home folder, in
 paste that path. Settings and the About tab of the settings window show the
 same places.
 
+The first start on a Mac (and the first after a macOS update) takes about a
+second longer: the game prepares its graphics then, so that play does not
+stutter later. `gl-pipelines.txt` in the same folder lists what it prepares.
+
 F1 (or Back + Start on a controller) opens the settings. The Controls tab
 lists the keyboard and controller bindings. Cmd+Q quits.
 
@@ -88,6 +92,12 @@ tools/macos/make_universal.sh ../build-mac-arm64 ../build-mac-x86_64 ../ffmpeg-a
   ../ffmpeg-x86_64/usr/lib ../build-mac-universal
 tools/macos/package.sh ../build-mac-universal ../build-mac-universal/lib TSSM-Dehydrated-0.9.6-macOS [icon.png]
 ```
+
+`tools/macos/gl-pipelines.txt` is the list of GPU pipelines the app builds
+ahead of play (`tools/librw/sdl3_mac_warm_pipelines.patch`). After a change
+to the renderer or its shaders, make it again from a built app and your own
+game files: `tools/macos/collect_pipelines.sh <app> <game-files> tools/macos/gl-pipelines.txt`
+(about 15 minutes; it boots every level of each release).
 
 `-DTSSM_SDL=vendored` builds the pinned SDL in `third_party/SDL` into the
 program, rather than a Homebrew SDL the player would not have. On Apple

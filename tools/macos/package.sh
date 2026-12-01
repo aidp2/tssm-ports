@@ -110,6 +110,13 @@ EOF
 printf 'APPL????' > "$app/Contents/PkgInfo"
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 
+# --- the GPU pipelines built ahead of play (tools/macos/collect_pipelines.sh) ---------
+if [ -f "$here/gl-pipelines.txt" ]; then
+    install -m 644 "$here/gl-pipelines.txt" "$app/Contents/Resources/gl-pipelines.txt"
+else
+    echo "note: no tools/macos/gl-pipelines.txt; the app builds its GPU pipelines in play" >&2
+fi
+
 # --- notices ---------------------------------------------------------------------
 install -m 644 "$root/tools/linux/LEGAL-NOTICE.md" "$app/Contents/Resources/"
 install -m 644 "$here/THIRD-PARTY-NOTICES.txt" "$app/Contents/Resources/"
