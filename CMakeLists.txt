@@ -2091,7 +2091,7 @@ if(TSSM_3DS)
     # names the file); until then every build counts as one with art of its
     # own and never replaces itself.
     foreach(_pair
-        "cia_icon.png|55aa1ce9854df236794af2358dbb76c8f7fe804f047f3f50e77e465c77c4495a"
+        "cia_icon.png|0624cd5c47887faa1daa2239aa19bb393bdb81516cdcb450f8b0efa13115f75f"
         "cia_banner.png|53d808f52261e8fc971935df53e034b3cf429e1b489c83c333a7e59e3bd696b0"
         "cia_banner_dehydrated.png|fdac68e3336e36f57b1419572738e7b3933433121d5983bf82ec259d1d325f52"
         "cia_chime.wav|83be7f7dbd05f9efe8962f7466e65d28d7fb5dedafc7754431d37554431c7256")

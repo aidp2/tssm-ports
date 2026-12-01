@@ -50,7 +50,7 @@ DEFAULTS = {
     # Dehydrated release's (docs/3DS.md).
     "dist/3ds/cia_banner.png": "e8ef84983c15b982f852c9ffb02a20ebcb7b9fc4",
     "dist/3ds/cia_banner_dehydrated.png": "ba4482791aa021447941a63adbb2722be6ec5b3b",
-    "dist/3ds/cia_icon.png": "d226450ed38a80e6e56d83a973bb3c425b008ed2",
+    "dist/3ds/cia_icon.png": "7bdbd5099eb5729d97f6e1f20bd65130696e326a",
     # The PC build's default icon: the same sponge block, made by
     # tools/make_icons.ps1 from dist/switch/default_icon.jpg (the switch branch);
     # byte for byte what the releases' tssm.exe carries.
