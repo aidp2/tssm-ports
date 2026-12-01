@@ -67,6 +67,7 @@
 
 #ifdef PLATFORM_PC
 #include "iDecalFilter.h"
+#include "iPlayerMoves.h"
 #endif
 
 struct zNMEHazard;
@@ -3470,6 +3471,48 @@ static U32 PatrickStunCheckHeadbutt(xAnimTransition*, xAnimSingle*, void*)
 
     return !globals.player.ControlOff && (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_TRIANGLE));
 }
+
+#ifdef PLATFORM_PC
+// PLATFORM_PC: Enhancements > Gameplay changes > "Patrick spins in midair" (iPlayerMoves.h),
+// the transitions zPatrick_AnimTable adds for it. The attack's first press in a jump spins:
+// these outrank the belly flop's, which takes the next press, during the spin or after it.
+// sPlayerAttackInAir counts the attacks since he left the ground (PatrickMeleeCB), so it is one
+// spin a jump, and with it one stall: the air damping below applies to the first attack only.
+static U32 PatrickAirSpinCheckMelee1(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return sPlayerAttackInAir == 0 && PatrickAttackCheckMelee1(tran, anim, object) &&
+           iPlayerMovesAirSpin();
+}
+
+static U32 PatrickAirSpinCheckMelee2(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return sPlayerAttackInAir == 0 && PatrickAttackCheckMelee2(tran, anim, object) &&
+           iPlayerMovesAirSpin();
+}
+
+// In the air: past the half second of walking off a ledge (FallCheck).
+static U32 PatrickAirSpinAirborne()
+{
+    return globals.player.JumpState != 0 && globals.player.JumpState != 1 && iPlayerMovesAirSpin();
+}
+
+static U32 PatrickAirSpinCheckButtslam(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return PatrickStunCheckButtslam(tran, anim, object) && PatrickAirSpinAirborne();
+}
+
+static U32 PatrickAirSpinCheckHeadbutt(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return PatrickStunCheckHeadbutt(tran, anim, object) && PatrickAirSpinAirborne();
+}
+
+// A spin that ends in the air falls, as SpongeBob's does, rather than holding its last
+// frame until he lands.
+static U32 PatrickAirSpinFallCheck(xAnimTransition*, xAnimSingle*, void*)
+{
+    return PatrickAirSpinAirborne();
+}
+#endif
 
 static U32 PatrickMeleeCB(xAnimTransition*, xAnimSingle* anim, void*)
 {
@@ -12427,6 +12470,11 @@ static void zEntPlayerDriveUpdate(xEnt* p, xScene* sc, F32 dt)
     zPlatform* plat;
     xEntDrive* drv;
     zJumpParam jump; // not in the DWARF: the parameter block of CalcJumpImpulse/zEntPlayerJumpStart
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: set when the bounce below is a landing on the springboard, not Patrick's
+    // launcher (zThrown.cpp) jumping into it.
+    U32 pcSpringboardLanding = 0;
+#endif
 
     if (globals.player.carry.patLauncher)
     {
@@ -12652,6 +12700,10 @@ static void zEntPlayerDriveUpdate(xEnt* p, xScene* sc, F32 dt)
         return;
     }
 
+#ifdef PLATFORM_PC
+    pcSpringboardLanding = 1;
+#endif
+
 do_bounce:
     if (plat->tmr <= 0.0f)
     {
@@ -12678,6 +12730,18 @@ do_bounce:
     }
 
     xVec3* jmpdir = &plat->plat_asset->sb.jmpdir;
+
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: Enhancements > Gameplay changes > "Springboard bounce" (iPlayerMoves.h): jump
+    // held as he lands raises the bounce's peak. Only on a springboard that throws him straight
+    // up -- the test the game makes for the double jump after one (zEntPlayerJumpUpdate): one
+    // aimed at a ledge would overshoot it.
+    if (pcSpringboardLanding && 0.0f == jmpdir->x && 0.0f == jmpdir->z &&
+        (globals.pad0->on & XPAD_BUTTON_X))
+    {
+        jmph *= iPlayerMovesSpringboardScale();
+    }
+#endif
 
     jump.PeakHeight = jmph;
     jump.TimeHold = 0.0f;

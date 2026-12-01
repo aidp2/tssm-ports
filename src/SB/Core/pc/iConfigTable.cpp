@@ -114,6 +114,17 @@ const iConfigSetting kConfigSettings[] = {
       "; signature, and for saying which signature an imported .psv carries. Empty:\n"
       "; none. The game holds no key of its own.",
       ICONFIG_STRING, NULL, kNone, kNone },
+    // TSSM: Enhancements > Gameplay changes (iPlayerMoves.h).
+    { "game", "patrick_air_spin", "off",
+      "Patrick can do his spin attack in the air, once a jump: the attack button's\n"
+      "; first press in the air spins, the next does the belly flop. Off: the attack\n"
+      "; button in the air belly flops, as in the original game.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "game", "springboard_boost", "0",
+      "Percent higher (5 to 50) a springboard bounces you while you hold jump as you\n"
+      "; land on it. Only springboards that send you straight up. 0: off, the\n"
+      "; original height.",
+      ICONFIG_INT, NULL, 0.0f, 50.0f },
     { "video", "mode", "borderless",
       "Window mode: borderless, fullscreen (exclusive) or windowed. Alt+Enter\n"
       "; switches between windowed and borderless.",

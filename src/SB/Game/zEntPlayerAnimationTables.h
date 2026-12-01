@@ -497,6 +497,23 @@ xAnimTable* zPatrick_AnimTable()
     xAnimTableNewTransition(table, "StunLand StunLand02", "Idle01", NULL, NULL, 0x10, 0, 0.0f, 0.0f,
                             0, 0, 0.0f, NULL);
 
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: Patrick's spin in the air (zEntPlayer.cpp's PatrickAirSpinCheckMelee1). Each
+    // check fails while the setting is off, which leaves the original table.
+    xAnimTableNewTransition(
+        table, "JumpStart01 Fall01 FallHigh01 DJumpStart01 BounceStart01 BounceLift01 BounceApex01",
+        "Melee01", PatrickAirSpinCheckMelee1, PatrickMeleeCB, 0, 0, 0.0f, 0.0f, 11, 0, 0.05f, NULL);
+    xAnimTableNewTransition(
+        table, "JumpStart01 Fall01 FallHigh01 DJumpStart01 BounceStart01 BounceLift01 BounceApex01",
+        "Melee02", PatrickAirSpinCheckMelee2, PatrickMeleeCB, 0, 0, 0.0f, 0.0f, 11, 0, 0.05f, NULL);
+    xAnimTableNewTransition(table, "Melee01 Melee02", "StunJump", PatrickAirSpinCheckButtslam, NULL,
+                            0, 0, 0.0f, 0.0f, 10, 0, 0.125f, NULL);
+    xAnimTableNewTransition(table, "Melee01 Melee02", "StunJump02", PatrickAirSpinCheckHeadbutt,
+                            NULL, 0, 0, 0.0f, 0.0f, 10, 0, 0.125f, NULL);
+    xAnimTableNewTransition(table, "Melee01 Melee02", "Fall01", PatrickAirSpinFallCheck, NULL, 0x10,
+                            0, 0.0f, 0.0f, 0, 0, 0.15f, NULL);
+#endif
+
     xAnimTableNewTransition(table, "JumpStart01 Fall01 FallHigh01 DJumpStart01", "LedgeGrab01",
                             LedgeGrabCheck, LedgeGrabCB, 0, 0, 0.0f, 0.0f, 11, 0, 0.1f, NULL);
     xAnimTableNewTransition(table, "LedgeGrab01", "Idle01", NULL, LedgeFinishCB, 0x10, 0, 0.0f,
