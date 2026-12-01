@@ -133,11 +133,9 @@ zMODEnemy* zNMEEnemyModule()
 }
 #endif
 
-// No GC symbol (always inlined: zMODEnemy::ScenePostInit, zNMETiki_InitFX,
-// zMODCritter::ScenePostInit); the name is ours.
-// Is any enemy of this type in the scene? The count is re-read in the loop condition and the type
-// comes from the SelfType() accessor: with a count local or a direct itemType read the allocator
-// colours the type, the count and i differently from retail (ScenePostInit, zMODCritter).
+// No GC symbol (always inlined); the name is ours. Is any enemy of this type in the scene? The
+// count is re-read in the loop condition and the type comes from the SelfType() accessor, as
+// retail's registers need.
 inline S32 zNMECommon_TypeInScene(en_npctyp ntyp)
 {
     for (S32 i = 0; i < g_mod_enemy->nmelist.cnt; i++)
