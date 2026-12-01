@@ -175,9 +175,9 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Manliness Points to the max** (`[gameplay] manliness_max`) raises the cap from 99,999 to
       4,294,967,295, the most the game's 32-bit counter holds, and the HUD's number goes straight
       to the new total with one start sound instead of counting up with a sound per point. It
-      changes the save's point count: a save keeps the bigger number, and loaded with this off it
-      is cut back to 99,999 (the game's own cap). Upgrades still stop at the original 14. Applies
-      at once.
+      changes the save's point count: a save keeps the bigger number, and with this off it is cut
+      back to 99,999 (the game's own cap) when the save loads, or at the next point change if it
+      is turned off in play. Upgrades still stop at the original 14. Applies at once.
     - **Full health on sliding and driving levels** (`[gameplay] slide_drive_health`): on the
       sliding levels and in the Patty Wagon the health is the most that SpongeBob or Patrick has
       on foot (3 plus their health upgrades, up to 6, the health cheat included) instead of 3. The

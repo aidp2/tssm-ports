@@ -1040,7 +1040,8 @@ void iGui::SettingsGameplayChanges()
     HelpMarker("Raises the Manliness Points cap from 99,999 to 4,294,967,295, the most the "
                "game's counter can hold, and new points show at once instead of counting up with "
                "a sound for every point. This changes the save's point count: a save keeps the "
-               "bigger number, and if it is loaded with this off, it goes back down to 99,999.");
+               "bigger number. With this off it goes back down to 99,999: when the save loads, "
+               "or, if you turn it off while playing, at the next point you get.");
 
     Row("Slide/drive health");
 #ifdef __3DS__
