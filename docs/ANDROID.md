@@ -111,7 +111,10 @@ gradle assembleRelease -Ptssm.releaseDebugKey=true "-Ptssm.label=TSSM Dehydrated
 
 The label is also the name in the game's own windows (the settings window's
 title, the About tab, message boxes, the first line of `config.ini`): Gradle
-passes it to CMake as `TSSM_PC_TITLE`.
+passes it to CMake as `TSSM_PC_TITLE`. It passes `versionName` as
+`TSSM_PC_VERSION` and `TSSM_VERSION_LINE`, so the log's version line and the
+About tab's "Version" are the app's own version (the build's commit is on the
+About tab's "Built" line).
 
 With `-Ptssm.update=true` Gradle prints `tssm: in-app updates on
 (tssm.update)` and CMake `Updates: on, from the releases of <owner/name>; this

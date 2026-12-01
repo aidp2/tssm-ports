@@ -143,6 +143,9 @@ android {
 
                 // The log's version line is the app's own version.
                 arguments '-DTSSM_PC_VERSION=' + android.defaultConfig.versionName
+                // The About tab's version line too, as the PC release sets it;
+                // without it CMake shows the checkout's branch and commit.
+                arguments '-DTSSM_VERSION_LINE=' + android.defaultConfig.versionName
 
                 // The updater (CMakeLists.txt, TSSM_UPDATE) compares this
                 // app's versionName with the releases'.
