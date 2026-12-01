@@ -1520,7 +1520,8 @@ static void zEntPickup_RenderFar(zEntPickup* plist, U32 pcount)
     const xVec3* campos = &globals.cam->mat.pos;
     for (U32 i = 0; i < pcount; i++, plist++)
     {
-        if (!xEntIsVisible(plist) || plist->p->pickupIndex == 2)
+        // A pickup with a LODT row keeps the console's distance (zLOD.cpp): no glow without it.
+        if (!xEntIsVisible(plist) || plist->p->pickupIndex == 2 || (plist->model->Flags & 0x400))
         {
             continue;
         }

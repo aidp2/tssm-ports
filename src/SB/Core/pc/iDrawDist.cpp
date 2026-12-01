@@ -90,7 +90,9 @@ iDrawDistLevel iDrawDistMaxLevel()
 S32 iDrawDistAlphaModels(S32 original)
 {
 #ifdef __3DS__
-    return original * 2;
+    // The scene heap is tight: the console's length at Original, and room for 1.5x (2.25 times
+    // the area) only when the level loads with it.
+    return iDrawDistCurrent() == iDRAWDIST_ORIGINAL ? original : original * 9 / 4;
 #else
     return original * 8;
 #endif

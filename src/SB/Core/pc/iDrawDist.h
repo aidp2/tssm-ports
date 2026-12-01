@@ -51,7 +51,8 @@ iDrawDistLevel iDrawDistParse(const char* value, bool* ok);
 iDrawDistLevel iDrawDistMaxLevel();
 
 // The length of the alpha model list (xModelBucket.cpp) for a level whose own is `original`.
-// Only `original` entries are used at Original.
+// Only `original` entries are used at Original. On the 3DS it is read at the level's load: the
+// list is the console's unless the setting is on then.
 S32 iDrawDistAlphaModels(S32 original);
 
 #endif

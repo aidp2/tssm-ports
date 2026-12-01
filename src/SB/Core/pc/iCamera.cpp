@@ -18,7 +18,10 @@ static F32 sGameFarClip = 0.0f;
 
 S32 iCameraPastGameFarClip(const xSphere* sphere)
 {
-    if (sGameFarClip == 0.0f || sMainGameCamera == NULL)
+    // Another camera (Neptune's scope view) keeps the game's far plane, so its own cull is the
+    // console's.
+    if (sGameFarClip == 0.0f || sMainGameCamera == NULL ||
+        RwCameraGetCurrentCamera() != sMainGameCamera)
     {
         return FALSE;
     }

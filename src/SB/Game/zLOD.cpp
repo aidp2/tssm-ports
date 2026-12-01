@@ -10,8 +10,7 @@
 
 #ifdef PLATFORM_PC
 #include "iDrawDist.h"
-
-#include <stdio.h>
+#include "zEntSimpleObj.h"
 #endif
 
 // 'LODT' asset header: the row count, then that many zLODTable rows. The name is ours (data is
@@ -44,17 +43,29 @@ static F32 sAppliedScale = 1.0f;
 
 // NPCs (enemies, friends, bosses) and pickups act on flag 0x400 in their update, messages and
 // antennae, and an NPC stops thinking where it stops drawing: they keep the console's distances.
+// So does a simple object that animates: zEntSimpleObj_Update advances its bones (its collision,
+// with moreFlags 0x20) only without the flag, and a destructible can take an animation later.
 static bool zLOD_KeepsDistance(const xEnt* ent)
 {
-    return ent->baseType == eBaseTypeNPC || ent->baseType == eBaseTypePickup;
+    if (ent->baseType == eBaseTypeNPC || ent->baseType == eBaseTypePickup)
+    {
+        return true;
+    }
+    if (ent->baseType == eBaseTypeStatic || ent->baseType == eBaseTypeTrackPhysics)
+    {
+        const zEntSimpleObj* sobj = (const zEntSimpleObj*)ent;
+        return (!(sobj->sflags & 0x200) && sobj->anim != NULL) || sobj->destructible != NULL;
+    }
+    return false;
 }
 
-static void zLOD_SetFade(xModelInstance* model, F32 fadeEnd)
+// The 4-unit fade band is scaled too, so a far fade is not a pop.
+static void zLOD_SetFade(xModelInstance* model, F32 fadeEnd, F32 scale)
 {
     for (; model != NULL; model = model->Next)
     {
-        model->FadeEnd = fadeEnd;
-        model->FadeStart = fadeEnd - sLODFadeDistance;
+        model->FadeEnd = fadeEnd * scale;
+        model->FadeStart = (fadeEnd - sLODFadeDistance) * scale;
     }
 }
 
@@ -65,7 +76,7 @@ static void zLOD_ApplyScale(F32 scale)
         zLODManagerPC& pc = sManagerPC[i];
         const F32 s = zLOD_KeepsDistance(pc.ent) ? 1.0f : scale;
         pc.scale2 = s * s;
-        zLOD_SetFade(sManagerList[i].model, pc.fadeEnd * s);
+        zLOD_SetFade(sManagerList[i].model, pc.fadeEnd, s);
 
         zDestructible* destructible = zDestructibleGetFromEntity(pc.ent);
         if (destructible != NULL)
@@ -75,7 +86,7 @@ static void zLOD_ApplyScale(F32 scale)
             {
                 xModelInstance* model = destructible->dstates[state].model;
                 model->FadeEnd = pc.fadeEnd * s;
-                model->FadeStart = model->FadeEnd - sLODFadeDistance;
+                model->FadeStart = (pc.fadeEnd - sLODFadeDistance) * s;
             }
         }
     }
@@ -255,16 +266,6 @@ void zLOD_Setup(F32 fadeDistance)
 
     sManagerCount = 0;
     xSceneForAllEnts(globals.sceneCur, AddToLODList, NULL);
-
-#ifdef PLATFORM_PC
-    U32 kept = 0;
-    for (i = 0; i < sManagerCount; i++)
-    {
-        kept += zLOD_KeepsDistance(sManagerPC[i].ent) ? 1 : 0;
-    }
-    printf("tssm: draw distance: %u models with a LOD distance, %u of them NPCs or pickups\n",
-           (unsigned)sManagerCount, (unsigned)kept);
-#endif
 }
 
 void zLOD_Update(U32 percent_update)
