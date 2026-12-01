@@ -128,7 +128,7 @@ codesign --verify --strict --deep "$app"
 # --- the zip and the disk image ---------------------------------------------------
 install -m 644 "$root/docs/MAC.md" "$out/README.txt"
 install -m 644 "$root/tools/linux/LEGAL-NOTICE.md" "$here/THIRD-PARTY-NOTICES.txt" "$out/"
-(cd "$build" && ditto -c -k --sequesterRsrc --keepParent "$name" "$name.zip")
+(cd "$build" && ditto -c -k --norsrc --noextattr --keepParent "$name" "$name.zip")
 ln -s /Applications "$out/Applications"
 hdiutil create -quiet -volname "$title $version" -srcfolder "$out" -fs HFS+ -format UDZO -ov \
     "$build/$name.dmg"
