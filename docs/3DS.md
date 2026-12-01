@@ -209,8 +209,8 @@ that the game can fetch and install each new version itself. Builds made
 from the source have no updater unless their builder turned it on (`TSSM_UPDATE`,
 *Building the TSSM Dehydrated release*); their settings menu has no Updates section.
 
-Nothing goes online unless you ask. In the settings menu, Settings tab, at the bottom,
-**Updates**:
+Nothing goes online unless you ask. In the settings menu, Settings tab, near the bottom
+(just above the HOME Menu banner section), **Updates**:
 
 - **This version**: the version you are running.
 - **Check for updates**: asks GitHub for the newest release. The answer is "You have the

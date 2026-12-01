@@ -15,8 +15,8 @@ screen.
   by itself.
 - Two packages from the same program: `tssm.3dsx` for the Homebrew Launcher and
   `tssm.cia` for the HOME Menu.
-- This branch still builds the Windows, Linux and macOS versions too (the PC code is merged
-  in). It started from an early copy of the Switch port and still carries that copy: for
+- This branch builds the Windows version too. The Linux and macOS code is merged in, but
+  this branch's builds of those are not checked. It started from an early copy of the Switch port and still carries that copy: for
   the Switch, use the `switch` branch.
 
 Two ways to play
@@ -27,7 +27,7 @@ Two ways to play
   They are this branch, built under that neutral name with the port's own icon, banner and
   chime, and have no game data. Install them as `tssm.3dsx` and `tssm.cia` below (the
   .3dsx renamed to `tssm.3dsx`). From 0.9.4 on it can update itself when you ask:
-  settings menu (START + SELECT), Settings tab, *Updates* at the bottom, *Check for
+  settings menu (START + SELECT), Settings tab, *Updates* near the bottom, *Check for
   updates*. Coming from 0.9.2 or 0.9.7, install by hand once: 0.9.2's updater cannot
   reach GitHub on a real 3DS, and 0.9.7 counts its new icon as art of its own, so it only
   says that a new version is out. `docs/3DS.md` ("Updates", and "Building the TSSM Dehydrated release" for the

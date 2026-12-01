@@ -93,7 +93,7 @@ namespace
     }
 
     // The running build's own title version, as the release .cia holds it (major << 10 |
-    // minor << 4 | micro, tools/3ds/cia_version.py): "0.9.7" is 151.
+    // minor << 4 | micro, tools/3ds/cia_version.py): "0.9.8" is 152.
     uint16_t OwnVersion()
     {
         unsigned a = 0, b = 0, c = 0;
