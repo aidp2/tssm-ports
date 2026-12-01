@@ -50,6 +50,23 @@ void xhud::meter_widget::set_value(F32 v)
     }
 }
 
+#ifdef PLATFORM_PC
+void xhud::meter_widget::set_value_at_once(F32 v)
+{
+    if (v < value - 0.01f && res.decrement_time >= 0.01f)
+    {
+        xSndMgrPlay(xSndMgrGetSoundGroup(res.sound.start_decrement), 0, NULL, NULL, NULL, NULL,
+                    NULL);
+    }
+    else if (v > value + 0.01f && res.increment_time >= 0.01f)
+    {
+        xSndMgrPlay(xSndMgrGetSoundGroup(res.sound.start_increment), 0, NULL, NULL, NULL, NULL,
+                    NULL);
+    }
+    set_value_immediate(v);
+}
+#endif
+
 void xhud::meter_widget::set_value_immediate(F32 v)
 {
     value = v;

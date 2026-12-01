@@ -1021,6 +1021,85 @@ void iGui::SettingsExtras()
     ImGui::EndTable();
 }
 
+// Settings that change how the game plays ([gameplay], iGameplay.h), each off
+// by default.
+void iGui::SettingsGameplayChanges()
+{
+    ImGui::SeparatorText("Gameplay changes");
+    if (!BeginRows("gameplay"))
+    {
+        return;
+    }
+
+    Row("Manliness Points");
+#ifdef __3DS__
+    BoolSetting("To the max##manlinessmax", "gameplay.manliness_max", false);
+#else
+    BoolSetting("Manliness Points to the max##manlinessmax", "gameplay.manliness_max", false);
+#endif
+    HelpMarker("Raises the Manliness Points cap from 99,999 to 4,294,967,295, the most the "
+               "game's counter can hold, and new points show at once instead of counting up with "
+               "a sound for every point. This changes the save's point count: a save keeps the "
+               "bigger number, and if it is loaded with this off, it goes back down to 99,999.");
+
+    Row("Slide/drive health");
+#ifdef __3DS__
+    BoolSetting("Full health##slidedrivehealth", "gameplay.slide_drive_health", false);
+#else
+    BoolSetting("Full health on sliding and driving levels##slidedrivehealth",
+                "gameplay.slide_drive_health", false);
+#endif
+    HelpMarker("On the sliding levels and in the Patty Wagon you have as much health as "
+               "SpongeBob or Patrick, whichever has more (3 to 6, with health upgrades), instead "
+               "of 3. The Patty Wagon then takes that many hits before it is wrecked. It applies "
+               "when a level starts or restarts.");
+
+    // iPlayerMoves.h. Both are read as they are used, so they apply at once.
+#ifdef __3DS__
+    Row("Patrick air spin");
+    BoolSetting("On##airspin", "game.patrick_air_spin", false);
+#else
+    Row("Patrick's spin");
+    BoolSetting("Patrick spins in midair##airspin", "game.patrick_air_spin", false);
+#endif
+    HelpMarker("Patrick can do his spin attack in the air, once a jump. In the air, the "
+               "attack button spins the first time and belly flops the next time, during "
+               "the spin or after it. Off: in the air it belly flops, as in the original.");
+
+    // In steps of 5%: 0 is off. A hand-typed value shows as iPlayerMoves.h reads it.
+    const int boost = iConfigGetInt("game.springboard_boost", 0);
+    int steps = boost <= 0 ? 0 : (boost >= 50 ? 10 : (boost + 4) / 5);
+    char format[32];
+    if (steps == 0)
+    {
+        snprintf(format, sizeof(format), "Off");
+    }
+    else
+    {
+        snprintf(format, sizeof(format), "%d%%%% higher", 5 * steps);
+    }
+#ifdef __3DS__
+    Row("Springboards");
+#else
+    Row("Springboard bounce");
+#endif
+    ControlWidth();
+    if (ImGui::SliderInt("##springboost", &steps, 0, 10, format,
+                         ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
+    {
+        iGui::CommitInt("game.springboard_boost", 5 * steps, false);
+    }
+    if (ImGui::IsItemDeactivatedAfterEdit())
+    {
+        iGui::CommitInt("game.springboard_boost", 5 * steps, true);
+    }
+    HelpMarker("Hold jump as you land on a springboard to bounce this much higher. Only "
+               "springboards that send you straight up; the ones that throw you toward a "
+               "ledge keep their aim. Off: the original height.");
+
+    ImGui::EndTable();
+}
+
 void iGui::SettingsGame()
 {
     ImGui::SeparatorText("Game");
@@ -1405,57 +1484,8 @@ void iGui::DrawEnhancements()
     }
     ImGui::Spacing();
     SettingsExtras();
-
-    // Settings that change how the game plays. Each is off by default; off, the
-    // game plays as the original.
     ImGui::Spacing();
-    ImGui::SeparatorText("Gameplay changes");
-    if (BeginRows("gameplay"))
-    {
-        // iPlayerMoves.h. Both are read as they are used, so they apply at once.
-#ifdef __3DS__
-        Row("Patrick air spin");
-        BoolSetting("On##airspin", "game.patrick_air_spin", false);
-#else
-        Row("Patrick's spin");
-        BoolSetting("Patrick spins in midair##airspin", "game.patrick_air_spin", false);
-#endif
-        HelpMarker("Patrick can do his spin attack in the air, once a jump. In the air, the "
-                   "attack button spins the first time and belly flops the next time, during "
-                   "the spin or after it. Off: in the air it belly flops, as in the original.");
-
-        // In steps of 5%: 0 is off. A hand-typed value shows as iPlayerMoves.h reads it.
-        const int boost = iConfigGetInt("game.springboard_boost", 0);
-        int steps = boost <= 0 ? 0 : (boost >= 50 ? 10 : (boost + 4) / 5);
-        char format[32];
-        if (steps == 0)
-        {
-            snprintf(format, sizeof(format), "Off");
-        }
-        else
-        {
-            snprintf(format, sizeof(format), "%d%%%% higher", 5 * steps);
-        }
-#ifdef __3DS__
-        Row("Springboards");
-#else
-        Row("Springboard bounce");
-#endif
-        ControlWidth();
-        if (ImGui::SliderInt("##springboost", &steps, 0, 10, format,
-                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
-        {
-            iGui::CommitInt("game.springboard_boost", 5 * steps, false);
-        }
-        if (ImGui::IsItemDeactivatedAfterEdit())
-        {
-            iGui::CommitInt("game.springboard_boost", 5 * steps, true);
-        }
-        HelpMarker("Hold jump as you land on a springboard to bounce this much higher. Only "
-                   "springboards that send you straight up; the ones that throw you toward a "
-                   "ledge keep their aim. Off: the original height.");
-        ImGui::EndTable();
-    }
+    SettingsGameplayChanges();
 }
 
 void iGui::DrawSettings()

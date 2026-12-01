@@ -890,6 +890,8 @@ add_library(tssm_platform STATIC
   # The host layer under them (treedome).
   ${PC_DIR}/iBoot.cpp
   ${PC_DIR}/iEnemyHealth.cpp
+  # The Enhancements tab's "Gameplay changes" ([gameplay], iGameplay.h).
+  ${PC_DIR}/iGameplay.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
   ${PC_DIR}/iConfigEdit.cpp

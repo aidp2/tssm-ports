@@ -7,6 +7,10 @@
 
 #include <string.h>
 
+#ifdef PLATFORM_PC
+#include "iGameplay.h"
+#endif
+
 zHud::Combo zHud::ManlinessMeter::combos[16];
 U32 zHud::ManlinessMeter::comboIndex;
 U32 zHud::ManlinessMeter::lastComboIndex;
@@ -270,6 +274,19 @@ void zHud::ManlinessMeter::update(F32 dt)
         minManlinessPoints = globals.player.rewardsMgr->GetUpgradeRangeLower();
         maxManlinessPoints = globals.player.rewardsMgr->GetUpgradeRangeUpper();
 
+#ifdef PLATFORM_PC
+        // "Manliness Points to the max" (iGameplay.h): the number goes straight to the total, with
+        // the one start sound, instead of counting up with a ping per point (at this cap the count
+        // would take hours), and shows the U32 exactly. Also past 99,999 with the setting since
+        // switched off, until the game's next clamp, so as not to count down from there.
+        if (barMeter != NULL &&
+            (iGameplayManlinessMax() || globals.player.InvManlinessPoints > 99999 ||
+             barMeter->value > 99999.5f))
+        {
+            barMeter->set_value_at_once((F32)globals.player.InvManlinessPoints);
+            barMeter->show_whole_number(globals.player.InvManlinessPoints);
+        }
+#endif
         BarMeter<U32>::update(dt);
 
         if (comboPoints != 0)
