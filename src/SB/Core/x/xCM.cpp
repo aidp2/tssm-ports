@@ -495,6 +495,11 @@ void xCMSceneExit()
     credits_data = NULL;
     credits_parentID = 0;
 }
+
+BOOL xCMPcRunning()
+{
+    return credits_data != NULL;
+}
 #endif
 
 void xCMsetDest(F32 x, F32 y, F32 width, F32 height)
