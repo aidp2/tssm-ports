@@ -150,6 +150,22 @@
 //   TSSM_TEST_CLOSE=<frame> asks the window to close at that frame, as the
 //                           window's close button, the overlay's Quit and
 //                           the 3DS's HOME menu Close do (iWindowRequestClose).
+//
+//   TSSM_TEST_CHAIN=<id>,<id>,...[@frames]
+//                           a run through the levels in turn, the first being
+//                           TSSM_BOOT's: each is played for `frames` frames
+//                           (450 by default) of play, a cutscene being
+//                           skipped with Y and not counted, then left by a
+//                           portal to the next, as the 3DS spike does, and
+//                           the game exits after the last. Needs TSSM_INPUT
+//                           (a script that presses nothing will do): while
+//                           leaving, B and Y are tapped to end a cutscene or
+//                           a menu. Logs each
+//                           level's load ("tssm: test: chain 2/8: BB02 up at
+//                           frame 900, 9.81 s after the switch; C heap ...")
+//                           and play (frames a second; the C heap in use, the
+//                           most malloc has taken, and the most in use since
+//                           the switch, sampled each frame; on the 3DS only).
 // A level load is one frame to all of the above, however many frames of the
 // loading screen are shown in it, so the load has hooks of its own, read by
 // iAsync.cpp:

@@ -404,7 +404,8 @@ void iCaptureInit()
                        (testSend != NULL && testSend[0] != '\0') ||
                        (testMouse != NULL && testMouse[0] != '\0') ||
                        (testUILog != NULL && atoi(testUILog) > 0) ||
-                       (testKeys != NULL && testKeys[0] != '\0') || iAudioSDLTestOn();
+                       (testKeys != NULL && testKeys[0] != '\0') || iAudioSDLTestOn() ||
+                       (getenv("TSSM_TEST_CHAIN") != NULL && getenv("TSSM_TEST_CHAIN")[0] != '\0');
 
     if (sRangeCount == 0 && sExitAfter == 0 && !sScripted && !tests && !iSpikeOn())
     {

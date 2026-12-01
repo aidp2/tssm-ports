@@ -27,14 +27,200 @@
 #include "zScene.h"
 #include "zSpotlight.h"
 
+#include "iCapture.h"
+#include "iLoadFrame.h"
+#include "iPadBind.h"
+#include "zGameState.h"
+#include "zPortal.h"
+
 extern F32 gRealTimeElapsed;
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef __3DS__
+#include <malloc.h>
+#endif
+
 namespace
 {
+    // TSSM_TEST_CHAIN: the levels to go through, how long each is played, and
+    // where the run is.
+    const S32 kMaxChain = 16;
+    char sChain[kMaxChain][5];
+    S32 sChainCount;
+    S32 sChainFrames = 450;
+    S32 sChainCur;
+    enum ChainStage
+    {
+        CHAIN_WAIT, // for sChain[sChainCur] to be up
+        CHAIN_PLAY,
+        CHAIN_LEAVE
+    };
+    ChainStage sChainStage;
+    S32 sChainPlayed;
+    S32 sChainOther; // frames of a cutscene or a menu while playing
+    S32 sChainLeaveFrames;
+    U64 sChainSwitchNs;
+    U64 sChainFpsNs;
+    U32 sChainHeapPeak;
+    _zPortal sChainPortal;
+    xPortalAsset sChainPortalAsset;
+
+    U32 ChainId(const char* id)
+    {
+        return ((U32)(U8)id[0] << 24) | ((U32)(U8)id[1] << 16) | ((U32)(U8)id[2] << 8) |
+               (U32)(U8)id[3];
+    }
+
+    void ParseChain(const char* list)
+    {
+        char buf[256];
+        snprintf(buf, sizeof(buf), "%s", list);
+        char* at = strchr(buf, '@');
+        if (at != NULL)
+        {
+            *at = '\0';
+            sChainFrames = atoi(at + 1) > 60 ? atoi(at + 1) : 60;
+        }
+        for (char* id = strtok(buf, ","); id != NULL && sChainCount < kMaxChain;
+             id = strtok(NULL, ","))
+        {
+            if (strlen(id) != 4)
+            {
+                printf("tssm: test: TSSM_TEST_CHAIN: '%s' is not a scene id; ignored\n", id);
+                continue;
+            }
+            for (S32 i = 0; i < 4; i++)
+            {
+                sChain[sChainCount][i] = (id[i] >= 'a' && id[i] <= 'z') ? (char)(id[i] - 32) : id[i];
+            }
+            sChain[sChainCount][4] = '\0';
+            sChainCount++;
+        }
+        printf("tssm: test: chain: %d level(s) from %s, %d frames each\n", (int)sChainCount,
+               sChainCount > 0 ? sChain[0] : "-", (int)sChainFrames);
+        fflush(stdout);
+    }
+
+    // The C heap (malloc's): in use now, and the most it has taken from the
+    // system so far. Zero where the C library does not say.
+    void ChainHeap(U32* inUse, U32* obtained)
+    {
+#ifdef __3DS__
+        const struct mallinfo mi = mallinfo();
+        *inUse = (U32)mi.uordblks;
+        *obtained = (U32)mi.arena;
+#else
+        *inUse = 0;
+        *obtained = 0;
+#endif
+    }
+
+    void ChainFrame(S32 frame)
+    {
+        U32 inUse;
+        U32 obtained;
+        ChainHeap(&inUse, &obtained);
+        sChainHeapPeak = inUse > sChainHeapPeak ? inUse : sChainHeapPeak;
+        const U64 now = iHostMonotonicNs();
+        const U32 scene = globals.sceneCur != NULL ? globals.sceneCur->sceneID : 0;
+        const bool inGame = gGameMode == eGameMode_Game && !iLoadFrameDrawing();
+        const char* id = sChain[sChainCur];
+
+        switch (sChainStage)
+        {
+        case CHAIN_WAIT:
+            if (inGame && scene == ChainId(id))
+            {
+                printf("tssm: test: chain %d/%d: %s up at frame %d, %.2f s after %s; C heap %u KB "
+                       "in use, %u KB obtained, %u KB in use at most since the switch\n",
+                       (int)sChainCur + 1, (int)sChainCount, id, (int)frame,
+                       (double)(now - sChainSwitchNs) / 1e9,
+                       sChainCur == 0 ? "the first frame" : "the switch",
+                       (unsigned)(inUse >> 10), (unsigned)(obtained >> 10),
+                       (unsigned)(sChainHeapPeak >> 10));
+                fflush(stdout);
+                sChainStage = CHAIN_PLAY;
+                sChainPlayed = 0;
+                sChainOther = 0;
+            }
+            break;
+
+        case CHAIN_PLAY:
+        {
+            // Play is counted from the end of any cutscene, which X (the
+            // Xbox's Y) skips.
+            if ((globals.cmgr != NULL || gGameState != eGameState_Play) && ++sChainOther < 60 * 30)
+            {
+                const iPadBindButton* y = iPadBindFind("y");
+                iCaptureScriptOverride(TRUE, (y != NULL && frame % 20 < 3) ? y->mask : 0);
+                break;
+            }
+            iCaptureScriptOverride(TRUE, 0);
+            sChainPlayed++;
+            if (sChainPlayed == 60)
+            {
+                sChainFpsNs = now;
+            }
+            if (sChainPlayed >= sChainFrames)
+            {
+                printf("tssm: test: chain %d/%d: %s played %d frames, %.1f frames a second after "
+                       "the first 60; C heap %u KB in use, %u KB obtained, %u KB in use at most "
+                       "since the switch\n",
+                       (int)sChainCur + 1, (int)sChainCount, id, (int)sChainPlayed,
+                       (double)(sChainPlayed - 60) / ((double)(now - sChainFpsNs) / 1e9),
+                       (unsigned)(inUse >> 10), (unsigned)(obtained >> 10),
+                       (unsigned)(sChainHeapPeak >> 10));
+                fflush(stdout);
+                sChainStage = CHAIN_LEAVE;
+                sChainLeaveFrames = 0;
+            }
+            break;
+        }
+
+        case CHAIN_LEAVE:
+        {
+            if (sChainCur + 1 >= sChainCount)
+            {
+                printf("tssm: test: chain: done\n");
+                fflush(stdout);
+                exit(0);
+            }
+            // As the 3DS spike leaves a level (iSpike.cpp): out of a cutscene or
+            // a menu first, by tapping B and Y in turn, then a portal to the
+            // next scene.
+            sChainLeaveFrames++;
+            if (gGameMode == eGameMode_Game && gGameState == eGameState_Play &&
+                globals.cmgr == NULL && globals.sceneCur != NULL)
+            {
+                iCaptureScriptOverride(TRUE, 0);
+                memset(&sChainPortalAsset, 0, sizeof(sChainPortalAsset));
+                sChainPortalAsset.sceneID = ChainId(sChain[sChainCur + 1]);
+                sChainPortal.passet = &sChainPortalAsset;
+                globals.sceneCur->pendingPortal = &sChainPortal;
+                gGameState = eGameState_SceneSwitch;
+                sChainCur++;
+                sChainStage = CHAIN_WAIT;
+                sChainSwitchNs = now;
+                sChainHeapPeak = inUse;
+                break;
+            }
+            const iPadBindButton* b = iPadBindFind((sChainLeaveFrames / 20) % 2 ? "y" : "b");
+            iCaptureScriptOverride(TRUE, (b != NULL && sChainLeaveFrames % 20 < 3) ? b->mask : 0);
+            if (sChainLeaveFrames > 30 * 30)
+            {
+                printf("tssm: test: chain: could not leave %s (mode %d, state %d); stopping\n", id,
+                       (int)gGameMode, (int)gGameState);
+                fflush(stdout);
+                exit(1);
+            }
+            break;
+        }
+        }
+    }
+
     struct WarpEvent
     {
         S32 frame;
@@ -787,6 +973,17 @@ void iTestEventsFrame(S32 frame)
         {
             sHudLogEvery = atoi(hudLog);
         }
+        const char* chain = getenv("TSSM_TEST_CHAIN");
+        if (chain != NULL && chain[0] != '\0')
+        {
+            ParseChain(chain);
+            sChainSwitchNs = iHostMonotonicNs();
+        }
+    }
+
+    if (sChainCount > 0)
+    {
+        ChainFrame(frame);
     }
 
     MouseFrame(frame);
