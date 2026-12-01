@@ -390,7 +390,9 @@ void zRewardsMgr::IncManlinessPoints(U32 points, bool set)
     else
     {
 #ifdef PLATFORM_PC
-        if (iGameplayManlinessMax())
+        // Also past 99,999 with the setting since switched off: the sum could wrap there too,
+        // and the cap (back to 99,999) brings it down.
+        if (iGameplayManlinessMax() || globals.player.InvManlinessPoints > 99999)
         {
             globals.player.InvManlinessPoints =
                 iGameplayManlinessAdd(globals.player.InvManlinessPoints, points,

@@ -10759,8 +10759,9 @@ void zEntPlayer_GiveSpatula(S32)
 void zEntPlayer_GiveShinyObject(S32 quantity)
 {
 #ifdef PLATFORM_PC
-    // With the cap at the counter's limit, the S32 cast and the U32 sum below could wrap.
-    if (iGameplayManlinessMax())
+    // With the cap at the counter's limit (or points left past 99,999 by it), the S32 cast and
+    // the U32 sum below could wrap.
+    if (iGameplayManlinessMax() || globals.player.InvManlinessPoints > 99999)
     {
         const S64 total = (S64)globals.player.InvManlinessPoints + quantity;
         if (total < 0)

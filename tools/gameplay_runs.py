@@ -14,6 +14,8 @@ frames: health, maximum health, the points, the HUD's number and the car's damag
                and stop there, a signed event takes them down and back, the HUD shows the exact
                number (also where an F32 cannot hold it), and the upgrade count stays at 14.
   points_off   the same requests with it off: every total stops at 99,999, as the original.
+  points_switch  on, the points at the cap, then switched off: a pickup and the event bring them
+               to 99,999 (no wrap past the counter's limit).
   drive_on     BB01, [gameplay] slide_drive_health = on: 3 hit points with no upgrades; the
                health cheat, then the car wrecked (3 hits): after the lost chance 6 hit points,
                six hits to wreck it, the damage model going 0 0 1 1 2 2 3.
@@ -56,6 +58,12 @@ POINTS_EVENTS = [
     (570, "give:7"),
 ]
 POINTS_EXIT = 640
+
+# On, then switched off with the points at the cap: the next sums come back to 99,999 rather
+# than wrapping past 4,294,967,295.
+SWITCH_EVENTS = [(300, "points:4294967295"), (330, "gameplay:manliness_max:off"),
+                 (360, "give:5"), (390, "points:4294967295"), (420, "shiny:5")]
+SWITCH_EXIT = 480
 
 # The driving and sliding runs.
 DRIVE_EVENTS = [(300, "code:max_health")] + \
@@ -223,6 +231,8 @@ RUNS = {
     "points_on": ("PT03", "[gameplay]\nmanliness_max = on\n", POINTS_EVENTS, POINTS_EXIT,
                   "310,370,460,490"),
     "points_off": ("PT03", "", POINTS_EVENTS, POINTS_EXIT, "370"),
+    "points_switch": ("PT03", "[gameplay]\nmanliness_max = on\n", SWITCH_EVENTS, SWITCH_EXIT,
+                      ""),
     "drive_on": ("BB01", "[gameplay]\nslide_drive_health = on\n[extras]\nframe_lock = xbox\n",
                  DRIVE_EVENTS, DRIVE_EXIT, "1090,1200,1380,1700"),
     "drive_off": ("BB01", "[extras]\nframe_lock = xbox\n", DRIVE_EVENTS, DRIVE_EXIT, "1090"),
@@ -249,7 +259,14 @@ def main():
                                     events, exit_after, capture, args.timeout)
         s = states(text)
         rows = Rows(name)
-        if name.startswith("points"):
+        if name == "points_switch":
+            rows.add("exited by itself", code == 0, "exit %s" % code)
+            got = [s.get(f, {}).get("points") for f in (310, 370, 400, 430)]
+            rows.add("cap, then off: a pickup and the event give 99,999",
+                     got == [CAP, 99999, 99999, 99999], "points %s" % got)
+            rows.add("the HUD shows 99999 at the end", s.get(470, {}).get("hud") == "99999",
+                     "HUD '%s'" % s.get(470, {}).get("hud"))
+        elif name.startswith("points"):
             rows.add("exited by itself", code == 0, "exit %s" % code)
             check_points(s, rows, name.endswith("_on"))
         else:

@@ -202,8 +202,8 @@ and the points multiplier (24 bytes on the wire, `iCheatsSharedPack`/`Unpack`).
   high>:<multiplier>` (hexadecimal; a host's state arriving) and `release`. For the Enhancements
   tab's Gameplay changes (`tools/gameplay_runs.py`) also: `points:<n>` (the Manliness Points set
   to n, as a save's are loaded), `give:<n>` (n points added, as a pickup adds them), `shiny:<n>`
-  (the GiveShinyObject event, n signed), `carhit` (a hit on the Patty Wagon) and `losechance` (a
-  lost chance).
+  (the GiveShinyObject event, n signed), `carhit` (a hit on the Patty Wagon), `losechance` (a
+  lost chance) and `gameplay:<key>:on|off` (a `[gameplay]` setting switched, not saved).
 - `TSSM_TEST_CHEATLOG=<n>` logs the state every n frames (`tssm: test: frame 210: cheats word
   0x00000100 multiplier 1 health 3/6 ...`), and on a second line the Manliness Points, the
   upgrade range, the unspent upgrades, the number the HUD shows and the Patty Wagon's damage model

@@ -515,6 +515,20 @@ namespace
             zEntPlayer_GiveShinyObject(atoi(what + 6));
             ok = true;
         }
+        else if (strncmp(what, "gameplay:", 9) == 0)
+        {
+            // gameplay:<key>:on|off, a [gameplay] setting switched as the tab switches it,
+            // less the save.
+            char key[64];
+            snprintf(key, sizeof(key), "gameplay.%s", what + 9);
+            char* colon = strchr(key, ':');
+            if (colon != NULL)
+            {
+                *colon = '\0';
+                iConfigSet(key, colon + 1);
+                ok = true;
+            }
+        }
         else if (strcmp(what, "losechance") == 0)
         {
             // A lost chance, as running out of health gives one.
