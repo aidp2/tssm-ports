@@ -1,0 +1,267 @@
+#!/usr/bin/env python3
+"""Scripted runs of the Enhancements tab's "Gameplay changes" (src/SB/Core/pc/iGameplay.h).
+
+    python tools/gameplay_runs.py --exe build-pc/tssm.exe --assets DIR --out DIR [--runs LIST]
+
+Each run boots tssm.exe straight into a level with a config.ini, save folder and log of its own
+in --out, asks for changes at given frames (TSSM_TEST_CHEAT: points:<n> sets the Manliness Points
+as a save's load does, give:<n> adds them as a pickup does, shiny:<n> is the GiveShinyObject
+event, carhit is a hit on the Patty Wagon, hit:<n> a hit on the player, code:max_health the
+game's own health cheat) and reads the game's state from the log (TSSM_TEST_CHEATLOG, every 10
+frames: health, maximum health, the points, the HUD's number and the car's damage model).
+
+  points_on    PT03, [gameplay] manliness_max = on: the points go past 99,999 to 4,294,967,295
+               and stop there, a signed event takes them down and back, the HUD shows the exact
+               number (also where an F32 cannot hold it), and the upgrade count stays at 14.
+  points_off   the same requests with it off: every total stops at 99,999, as the original.
+  drive_on     BB01, [gameplay] slide_drive_health = on: 3 hit points with no upgrades; the
+               health cheat, then the car wrecked (3 hits): after the lost chance 6 hit points,
+               six hits to wreck it, the damage model going 0 0 1 1 2 2 3.
+  drive_off    the same with it off: 3 after the lost chance too, three hits to wreck it.
+  slide_on     DE02 with it on: 3 at first, the health cheat, three hits lose a chance, then 6.
+  slide_off    the same with it off: 3 after the lost chance.
+
+Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
+Python standard library is used.
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import time
+
+LOG_EVERY = 10
+
+CHEATS = re.compile(
+    r"tssm: test: frame (\d+): cheats word 0x[0-9A-F]+ multiplier (\d+) health (\d+)/(\d+) "
+    r"max sb (\d+) pat (\d+) ")
+POINTS = re.compile(r"tssm: test: frame (\d+): points (\d+) range (\d+) skill (-?\d+) "
+                    r"hud '([^']*)' car (-?\d+)")
+
+CAP = 4294967295
+
+# The points runs: (frame, request). The checks name the frames 10 after each.
+POINTS_EVENTS = [
+    (300, "points:4294967000"),
+    (330, "give:100"),
+    (360, "give:500"),
+    (390, "shiny:-1000"),
+    (420, "shiny:2000"),
+    (450, "points:123456789"),
+    (480, "give:5"),
+    (510, "shiny:-2000000000"),
+    (540, "shiny:-2000000000"),
+    (570, "give:7"),
+]
+POINTS_EXIT = 640
+
+# The driving and sliding runs.
+DRIVE_EVENTS = [(300, "code:max_health")] + \
+    [(400 + 90 * i, "carhit") for i in range(3)] + \
+    [(800 + 90 * i, "carhit") for i in range(6)]
+DRIVE_EXIT = 1400
+# hit:666 is the game's own hit that a talk box or the level's start does not hold off while
+# more than 1 health is left (zEntPlayer_Damage); losechance is the lost chance an empty health
+# meter gives.
+SLIDE_EVENTS = [(300, "code:max_health"), (400, "hit:666"), (500, "losechance"),
+                (800, "hit:666"), (900, "hit:666")]
+SLIDE_EXIT = 1000
+
+
+def run_game(exe, assets, folder, scene, config, events, exit_after, capture, timeout):
+    """One process of our own build with everything it writes in `folder`."""
+    for sub in ("save", "mods-none", "frames"):
+        os.makedirs(os.path.join(folder, sub), exist_ok=True)
+    with open(os.path.join(folder, "config.ini"), "w", newline="\r\n") as f:
+        f.write("[video]\naspect = 4:3\nwidth = 640\nheight = 480\nbackend = d3d9\n"
+                "mode = windowed\n[game]\nintro_movies = off\nboot = %s\n" % scene + config)
+    env = dict(os.environ)
+    for k in [k for k in env if k.upper().startswith("TSSM_")]:
+        del env[k]
+    env.update({
+        "TSSM_ASSETS": assets,
+        "TSSM_CONFIG": os.path.join(folder, "config.ini"),
+        "TSSM_SAVE_DIR": os.path.join(folder, "save"),
+        "TSSM_MODS_DIR": os.path.join(folder, "mods-none"),
+        "TSSM_LOG": os.path.join(folder, "tssm.log"),
+        "TSSM_CAPTURE_DIR": os.path.join(folder, "frames"),
+        "TSSM_TEST_CHEATLOG": str(LOG_EVERY),
+        "TSSM_TEST_CHEAT": ",".join("%d:%s" % e for e in events),
+        "TSSM_EXIT_AFTER": str(exit_after),
+        "TSSM_INPUT": os.environ.get("GP_INPUT", "99999:start"),
+        "SDL_AUDIO_DRIVER": "dummy",
+    })
+    if capture:
+        env["TSSM_CAPTURE_FRAMES"] = capture
+    t0 = time.time()
+    with open(os.path.join(folder, "stdout.txt"), "wb") as out:
+        p = subprocess.Popen([exe], cwd=folder, env=env, stdout=out, stderr=subprocess.STDOUT)
+        try:
+            code = p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+            code = "timeout"
+    text = ""
+    log = os.path.join(folder, "tssm.log")
+    if os.path.exists(log):
+        with open(log, encoding="latin-1") as f:
+            text = f.read()
+    return code, text, time.time() - t0
+
+
+def states(text):
+    out = {}
+    for m in CHEATS.finditer(text):
+        g = m.groups()
+        out.setdefault(int(g[0]), {}).update({
+            "multiplier": int(g[1]), "health": int(g[2]), "max": int(g[3]),
+            "sbmax": int(g[4]), "patmax": int(g[5])})
+    for m in POINTS.finditer(text):
+        g = m.groups()
+        out.setdefault(int(g[0]), {}).update({
+            "points": int(g[1]), "range": int(g[2]), "skill": int(g[3]), "hud": g[4],
+            "car": int(g[5])})
+    return out
+
+
+class Rows:
+    def __init__(self, run):
+        self.run = run
+        self.rows = []
+
+    def add(self, what, ok, detail=""):
+        self.rows.append((self.run, what, bool(ok), detail))
+
+
+def check_points(s, rows, on):
+    cap = CAP if on else 99999
+    # Each request's total, as the game should have it 10 frames later.
+    want = [
+        (310, min(4294967000, cap)),
+        (340, min(4294967000, cap) + 100 if on else 99999),
+        (370, cap),
+        (400, cap - 1000),
+        (430, cap),
+        (460, 123456789 if on else 99999),
+        (490, 123456794 if on else 99999),
+        (520, 0),
+        (550, 0),
+        (580, 7),
+    ]
+    missing = [f for f, _ in want if f not in s or "points" not in s[f]]
+    rows.add("state logged at every frame checked", not missing, "missing %s" % missing)
+    if missing:
+        return
+    for frame, total in want:
+        got = s[frame]["points"]
+        rows.add("frame %d: %d points" % (frame, total), got == total, "got %d" % got)
+    if on:
+        # At once: 10 frames after each request the HUD has the exact total.
+        for frame, total in want:
+            hud = s[frame]["hud"]
+            rows.add("frame %d: the HUD shows %d" % (frame, total), hud == str(total),
+                     "HUD '%s'" % hud)
+    else:
+        # Counting, as the original: the last total is reached by the end.
+        last = max(s)
+        rows.add("the HUD's count ends at the total", s[last]["hud"] == "7",
+                 "frame %d HUD '%s'" % (last, s[last]["hud"]))
+    top = s[370]
+    rows.add("at the cap: 14 upgrade ranges, no more", top["range"] == 14,
+             "range %d skill %d" % (top["range"], top["skill"]))
+
+
+def check_vehicle(s, rows, on, drive, code):
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    need = [290, 310] + ([400, 410, 490, 500, 580, 590, 790] +
+                         [800 + 90 * i + d for i in range(6) for d in (0, 10)] if drive else
+                         [390, 410, 790, 810, 910])
+    missing = [f for f in need if f not in s or "health" not in s[f]]
+    rows.add("state logged at every frame checked", not missing, "missing %s" % missing)
+    if missing:
+        return
+    a = s[290]
+    rows.add("level start: 3 health (no upgrades)", a["health"] == 3 and a["max"] == 3,
+             "%d/%d, sb %d pat %d" % (a["health"], a["max"], a["sbmax"], a["patmax"]))
+    a = s[310]
+    rows.add("health cheat: SpongeBob and Patrick 6, this level still 3 until it restarts",
+             a["sbmax"] == 6 and a["patmax"] == 6 and a["max"] == 3,
+             "%d/%d, sb %d pat %d" % (a["health"], a["max"], a["sbmax"], a["patmax"]))
+    after = 6 if on else 3
+    if drive:
+        # A hit is logged in its own frame (after it: the damage model) and 10 frames later (the
+        # health). The wrecking hit loses a chance, and 10 frames later the car is still wrecked
+        # (0) or already whole again: "lost" stands for either.
+        def seen(model, health, full):
+            return (model, "lost" if model == 3 and health in (0, full) else health)
+        first = [seen(s[f]["car"], s[f + 10]["health"], after) for f in (400, 490, 580)]
+        rows.add("level start: 3 hits wreck the car, a model per hit",
+                 first == [(1, 2), (2, 1), (3, "lost")], "(model, health) %s" % first)
+        b = s[790]
+        rows.add("after the lost chance: %d hit points" % after,
+                 b["health"] == after and b["max"] == after and b["car"] == 0,
+                 "%d/%d damage model %d" % (b["health"], b["max"], b["car"]))
+        n = after
+        got = [seen(s[800 + 90 * i]["car"], s[810 + 90 * i]["health"], n) for i in range(n)]
+        want = [((n - h) * 3 // n, h) for h in range(n - 1, 0, -1)] + [(3, "lost")]
+        rows.add("%d hits wreck it: damage model and health after each" % n, got == want,
+                 "got %s, want %s" % (got, want))
+    else:
+        a = s[410]
+        rows.add("a hit: 2 of 3 health", a["health"] == 2 and a["max"] == 3,
+                 "%d/%d" % (a["health"], a["max"]))
+        b = s[790]
+        rows.add("after a lost chance: %d health" % after,
+                 b["health"] == after and b["max"] == after, "%d/%d" % (b["health"], b["max"]))
+        got = [s[f]["health"] for f in (810, 910)]
+        rows.add("two hits: one less each", got == [after - 1, after - 2], "health %s" % got)
+
+RUNS = {
+    "points_on": ("PT03", "[gameplay]\nmanliness_max = on\n", POINTS_EVENTS, POINTS_EXIT,
+                  "310,370,460,490"),
+    "points_off": ("PT03", "", POINTS_EVENTS, POINTS_EXIT, "370"),
+    "drive_on": ("BB01", "[gameplay]\nslide_drive_health = on\n[extras]\nframe_lock = xbox\n",
+                 DRIVE_EVENTS, DRIVE_EXIT, "1090,1200,1380,1700"),
+    "drive_off": ("BB01", "[extras]\nframe_lock = xbox\n", DRIVE_EVENTS, DRIVE_EXIT, "1090"),
+    "slide_on": ("DE02", "[gameplay]\nslide_drive_health = on\n", SLIDE_EVENTS, SLIDE_EXIT,
+                 "1090"),
+    "slide_off": ("DE02", "", SLIDE_EVENTS, SLIDE_EXIT, "1090"),
+}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--exe", required=True)
+    ap.add_argument("--assets", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--runs", default=",".join(RUNS))
+    ap.add_argument("--timeout", type=int, default=150)
+    args = ap.parse_args()
+
+    all_rows = []
+    for name in args.runs.split(","):
+        scene, config, events, exit_after, capture = RUNS[name]
+        folder = os.path.join(args.out, name)
+        code, text, secs = run_game(os.path.abspath(args.exe), args.assets, folder, scene, config,
+                                    events, exit_after, capture, args.timeout)
+        s = states(text)
+        rows = Rows(name)
+        if name.startswith("points"):
+            rows.add("exited by itself", code == 0, "exit %s" % code)
+            check_points(s, rows, name.endswith("_on"))
+        else:
+            check_vehicle(s, rows, name.endswith("_on"), name.startswith("drive"), code)
+        print("%s: %.0f s" % (name, secs))
+        for run, what, ok, detail in rows.rows:
+            print("  %s  %s%s" % ("PASS" if ok else "FAIL", what, " (%s)" % detail if detail else ""))
+        all_rows += rows.rows
+    failed = [r for r in all_rows if not r[2]]
+    print("%d rows, %d failed" % (len(all_rows), len(failed)))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

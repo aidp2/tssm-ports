@@ -199,9 +199,16 @@ and the points multiplier (24 bytes on the wire, `iCheatsSharedPack`/`Unpack`).
   `targeting_hand`, `fish_hook_hand`, `cucaracha_horn`, `long_antennas`, `antenna_fountain`,
   `tiny_foggers`, `magnetic_pickup`), `refill`, `port:<key>:on|off`, `port:alloff`, `hit:<n>` (a
   hit of n health units through `zEntPlayer_Damage`), `host:<port>:<word>:<extras low>:<extras
-  high>:<multiplier>` (hexadecimal; a host's state arriving) and `release`.
+  high>:<multiplier>` (hexadecimal; a host's state arriving) and `release`. For the Enhancements
+  tab's Gameplay changes (`tools/gameplay_runs.py`) also: `points:<n>` (the Manliness Points set
+  to n, as a save's are loaded), `give:<n>` (n points added, as a pickup adds them), `shiny:<n>`
+  (the GiveShinyObject event, n signed), `carhit` (a hit on the Patty Wagon) and `losechance` (a
+  lost chance).
 - `TSSM_TEST_CHEATLOG=<n>` logs the state every n frames (`tssm: test: frame 210: cheats word
-  0x00000100 multiplier 1 health 3/6 ...`).
+  0x00000100 multiplier 1 health 3/6 ...`), and on a second line the Manliness Points, the
+  upgrade range, the unspent upgrades, the number the HUD shows and the Patty Wagon's damage model
+  (`tssm: test: frame 210: points 4294967295 range 14 skill 14 hud '4294967295' car -1`; -1 off the
+  car).
 
 ### Other platforms
 

@@ -10,10 +10,14 @@
 #include "xPad.h"
 #include "xString.h"
 #include "zEntPlayer.h"
+#include "zGame.h"
 #include "zGameExtras.h"
 #include "zGlobals.h"
 #include "zMenuSB.h"
 #include "zScene.h"
+#include "zCar.h"
+#include "zPlayerSB.h"
+#include "zRewards.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -490,6 +494,39 @@ namespace
             iCheatsSharedRelease();
             ok = true;
         }
+        else if (strncmp(what, "points:", 7) == 0 && globals.player.rewardsMgr != NULL)
+        {
+            // Manliness Points set to that many, as a save's are loaded (zScene.cpp).
+            const U32 multiplier = globals.player.InvManlinessPointsMultiplier;
+            globals.player.InvManlinessPointsMultiplier = 1;
+            globals.player.rewardsMgr->IncManlinessPoints((U32)strtoul(what + 7, NULL, 10), true);
+            globals.player.InvManlinessPointsMultiplier = multiplier;
+            ok = true;
+        }
+        else if (strncmp(what, "give:", 5) == 0 && globals.player.rewardsMgr != NULL)
+        {
+            // That many Manliness Points added, as a pickup adds them.
+            globals.player.rewardsMgr->IncManlinessPoints((U32)strtoul(what + 5, NULL, 10), false);
+            ok = true;
+        }
+        else if (strncmp(what, "shiny:", 6) == 0)
+        {
+            // The GiveShinyObject event (zEntPlayer.cpp): a signed amount.
+            zEntPlayer_GiveShinyObject(atoi(what + 6));
+            ok = true;
+        }
+        else if (strcmp(what, "losechance") == 0)
+        {
+            // A lost chance, as running out of health gives one.
+            zGameStateSwitch(eGameState_LoseChance);
+            ok = true;
+        }
+        else if (strcmp(what, "carhit") == 0 && gCurrentPlayer == eCurrentPlayerCar)
+        {
+            // A hit on the Patty Wagon, as the level's eEventHit gives one.
+            zEntPlayerCarGetCar()->HandleEvent(NULL, NULL, eEventHit, NULL, NULL, 0);
+            ok = true;
+        }
 
         printf("tssm: test: frame %d: cheat %s%s\n", (int)frame, what,
                ok ? "" : ": not understood, or refused");
@@ -535,6 +572,22 @@ namespace
                        xglobals->___player_ent_dont_use_directly->frame != NULL ?
                    xglobals->___player_ent_dont_use_directly->frame->mat.pos.y :
                    0.0f);
+        // The Manliness Points, what the HUD's number shows, and the Patty Wagon's damage
+        // model (-1 off the car), for the [gameplay] checks.
+        const char* hud = "";
+        if (xglobals->___player_ent_dont_use_directly != NULL)
+        {
+            const zHud::ManlinessMeter& meter =
+                ((zPlayerSB*)xglobals->___player_ent_dont_use_directly)->manlinessMeter;
+            if (meter.barMeter != NULL)
+            {
+                hud = meter.barMeter->buffer;
+            }
+        }
+        printf("tssm: test: frame %d: points %u range %u skill %d hud '%s' car %d\n", (int)frame,
+               (unsigned)p.InvManlinessPoints, (unsigned)p.ManlinessPointsCurrentRange,
+               (int)p.CurrentUnusedSkillPoints, hud,
+               gCurrentPlayer == eCurrentPlayerCar ? (int)zEntPlayerCarGetCar()->damageLevel : -1);
         fflush(stdout);
     }
 } // namespace
