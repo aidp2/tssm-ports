@@ -3523,8 +3523,9 @@ static U32 PatrickStunCheckHeadbutt(xAnimTransition*, xAnimSingle*, void*)
 // these outrank the belly flop's, which takes the next press, during the spin or after it.
 // sPlayerAttackInAir counts the attacks since he left the ground (PatrickMeleeCB), so it is one
 // spin a jump, and with it one stall: the air damping below applies to the first attack only.
-// With the belly flop on R (PatrickFlopPressed) every attack press in the air spins, as
-// SpongeBob's does; the first still stalls alone.
+// With the belly flop on R (PatrickFlopPressed) the attack spins again once a spin has ended
+// (these transitions leave the jump and fall states, not the spin), as SpongeBob's does; the
+// first still stalls alone.
 static U32 PatrickAirSpinCheckMelee1(xAnimTransition* tran, xAnimSingle* anim, void* object)
 {
     return (sPlayerAttackInAir == 0 || iPlayerMovesFlopOnR()) &&

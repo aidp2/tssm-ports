@@ -9,7 +9,7 @@
 //                             attack (the default): the attack button's first press
 //                             in a jump spins, the next one belly flops; r: the
 //                             game's R (RT), as in the mod kit, and the attack button
-//                             spins at every press in the air.
+//                             spins again each time a spin ends.
 //   game.springboard_boost    percent (5 to 50; 0 = off) a springboard that throws
 //                             you straight up bounces you higher while jump is held.
 

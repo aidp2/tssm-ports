@@ -10,6 +10,10 @@
 #include "zMenuSB.h"
 #include "zScene.h"
 
+#ifdef PLATFORM_PC
+#include "iPlayerMoves.h"
+#endif
+
 U8 zUI::bAllowInput = 1;
 
 namespace
@@ -242,6 +246,23 @@ void zUI::DoUpdate(F32 dt, U32 buttonsPressed)
         if (lastFocus || (asset->flags & 0x20))
         {
             _tagxPad* pad = globals.pad0;
+
+#ifdef PLATFORM_PC
+            // PLATFORM_PC: a UI that answers R keeps this frame's R press from Patrick's belly
+            // flop on R (iPlayerMoves.h), which the player updates after this. The press itself
+            // may reach the UI a few frames later (zUIMgr's button queue), so the pad's own press
+            // is checked here.
+            if ((pad->pressed & XPAD_BUTTON_R1) && gTrcPad[0].state == TRC_PadInserted)
+            {
+                for (S32 i = 0; i < linkCount; i++)
+                {
+                    if (link[i].srcEvent == eEventPadPressR1)
+                    {
+                        iPlayerMovesTakeR();
+                    }
+                }
+            }
+#endif
 
             if (gTrcPad[0].state == TRC_PadInserted)
             {

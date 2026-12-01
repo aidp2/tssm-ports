@@ -125,8 +125,9 @@ const iConfigSetting kConfigSettings[] = {
       "With patrick_air_spin on, the button that belly flops in the air. attack: the\n"
       "; attack button, after the spin. r: the game's R, as in the mod kit (RT; ZR on\n"
       "; a Switch or 3DS, R2 on a PlayStation pad, R on a GameCube pad, E on the\n"
-      "; keyboard), and the attack button spins at every press in the air. Where R\n"
-      "; talks to Mindy or answers a prompt, it does that and Patrick does not flop.",
+      "; keyboard, R on the touch controls) belly flops, during a spin or without\n"
+      "; one, and the attack button spins again each time a spin ends. Where R talks\n"
+      "; to Mindy or answers a prompt, it does that and Patrick does not flop.",
       ICONFIG_ENUM, "attack|r", kNone, kNone },
     { "game", "springboard_boost", "0",
       "Percent higher (5 to 50) a springboard bounces you while you hold jump as you\n"

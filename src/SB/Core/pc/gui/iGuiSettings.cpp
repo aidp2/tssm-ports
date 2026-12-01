@@ -1068,12 +1068,31 @@ void iGui::SettingsGameplayChanges()
                "time, during the spin or after it. Off: in the air it belly flops, as in the "
                "original.");
 
-    // Which button belly flops while the spin is on; greyed out while it is off.
+    // Which button belly flops while the spin is on; greyed out while it is off. The game's R
+    // is named as each platform's default layout shows it.
     const bool airSpin = iConfigGetBool("game.patrick_air_spin", FALSE) != 0;
-#ifdef __3DS__
+#if defined(__3DS__)
+#define FLOP_R "ZR"
+#define FLOP_R_WHERE "the game's R"
     static const Choice kFlopButtons[] = { { "attack", "Attack" }, { "r", "ZR" } };
     Row("Belly flop");
+#elif defined(__SWITCH__)
+#define FLOP_R "ZR"
+#define FLOP_R_WHERE "the game's R"
+    static const Choice kFlopButtons[] = { { "attack", "Attack, after the spin" },
+                                           { "r", "ZR (the mod kit's R)" } };
+    Row("Belly flop button");
+#elif defined(__ANDROID__)
+#define FLOP_R "R"
+#define FLOP_R_WHERE "the game's R; RT on a pad"
+    static const Choice kFlopButtons[] = { { "attack", "Attack, after the spin" },
+                                           { "r", "R (the mod kit's R)" } };
+    Row("Belly flop button");
 #else
+#define FLOP_R "RT"
+#define FLOP_R_WHERE                                                                           \
+    "the game's R: ZR on a Switch pad, R2 on a PlayStation pad, R on a GameCube pad, E on "    \
+    "the keyboard"
     static const Choice kFlopButtons[] = { { "attack", "Attack, after the spin" },
                                            { "r", "RT (the mod kit's R)" } };
     Row("Belly flop button");
@@ -1082,12 +1101,14 @@ void iGui::SettingsGameplayChanges()
     ChoiceCombo("##flopbutton", "game.patrick_flop_button", kFlopButtons, 2, "attack");
     ImGui::EndDisabled();
     HelpMarker("With Patrick's spin on: the button that belly flops in the air. Attack: the "
-               "attack button, the press after the spin. RT, as in the mod kit (the game's R: "
-               "ZR on a Switch or 3DS, R2 on a PlayStation pad, R on a GameCube pad, E on the "
-               "keyboard): the attack button spins every time in the air and RT belly flops. "
-               "Where RT talks to Mindy or answers a prompt (a gate, portal or warp), it does "
+               "attack button, the press after the spin. " FLOP_R ", as in the mod kit ("
+               FLOP_R_WHERE "): " FLOP_R " belly flops, during a spin or without one, and the "
+               "attack button spins again each time a spin ends, as SpongeBob's does. Where "
+               FLOP_R " talks to Mindy or answers a prompt (a gate, portal or warp), it does "
                "that instead. With the spin off, the attack button belly flops, as in the "
                "original.");
+#undef FLOP_R
+#undef FLOP_R_WHERE
 
     // In steps of 5%: 0 is off. A hand-typed value shows as iPlayerMoves.h reads it (1 to 4
     // as 5, above 50 as 50, others exactly); the slider sits on the nearest step up.
