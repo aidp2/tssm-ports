@@ -151,18 +151,6 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     changed during a fight is in force by the time the fight is retried. Unlike the community codes
     these come from, the camera stays off after dying and retrying (the respawn put the Frogfish's
     camera back).
-  - **Gameplay changes**, at the end of the tab, each off by default (`[gameplay]`; off, the game
-    plays as the original):
-    - **Manliness Points to the max** raises the cap from 99,999 to 4,294,967,295, the most the
-      game's 32-bit counter holds, and the HUD's number goes straight to the new total with one
-      start sound instead of counting up with a sound per point. It changes the save's point
-      count: a save keeps the bigger number, and loaded with this off it is cut back to 99,999
-      (the game's own cap). Upgrades still stop at the original 14. Applies at once.
-    - **Full health on sliding and driving levels**: on the sliding levels and in the Patty Wagon
-      the health is the most that SpongeBob or Patrick has on foot (3 plus their health upgrades,
-      up to 6, the health cheat included) instead of 3. The Patty Wagon takes that many hits;
-      its three damage models are spread over them. Applies when a level starts or a chance is
-      lost.
   - **Xbox extras:** the features of the Xbox release that the GameCube release cut, each a choice
     between the two (`[extras]`; `docs/EXTRAS.md`). **All Xbox** and **All GameCube** set every
     one. **Glow** (the Xbox's wide glow, stronger in some levels, or the GameCube's)
@@ -182,12 +170,25 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     when its value is unrecognized (the default is used). The Android and Switch
     versions do not have these rows yet; they come with a later update. The 3DS shows none of
     them either (its defaults are the GameCube versions until each is timed on the console).
-  - **Gameplay changes:** settings that change how the game plays, each off by default and
-    applying at once. **Patrick spins in midair** (`[game] patrick_air_spin`): once a jump,
-    Patrick's attack button spins in the air; the next press belly flops, during the spin or after
-    it. **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
-    as you land on a springboard that sends you straight up bounces you that much higher; the
-    springboards that throw you toward a ledge keep their aim.
+  - **Gameplay changes**, at the end of the tab: settings that change how the game plays, each off
+    by default (off, the game plays as the original):
+    - **Manliness Points to the max** (`[gameplay] manliness_max`) raises the cap from 99,999 to
+      4,294,967,295, the most the game's 32-bit counter holds, and the HUD's number goes straight
+      to the new total with one start sound instead of counting up with a sound per point. It
+      changes the save's point count: a save keeps the bigger number, and loaded with this off it
+      is cut back to 99,999 (the game's own cap). Upgrades still stop at the original 14. Applies
+      at once.
+    - **Full health on sliding and driving levels** (`[gameplay] slide_drive_health`): on the
+      sliding levels and in the Patty Wagon the health is the most that SpongeBob or Patrick has
+      on foot (3 plus their health upgrades, up to 6, the health cheat included) instead of 3. The
+      Patty Wagon takes that many hits; its three damage models are spread over them. Applies when
+      a level starts or a chance is lost.
+    - **Patrick spins in midair** (`[game] patrick_air_spin`): once a jump, Patrick's attack
+      button spins in the air; the next press belly flops, during the spin or after it. Applies
+      at once.
+    - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
+      as you land on a springboard that sends you straight up bounces you that much higher; the
+      springboards that throw you toward a ledge keep their aim. Applies at once.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
