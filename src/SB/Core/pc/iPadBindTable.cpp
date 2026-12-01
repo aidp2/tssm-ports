@@ -9,6 +9,7 @@
 
 #include "iHost.h"
 #include "iPadLayout.h"
+#include "iTweaks.h"
 #include "xPad.h"
 
 #include <stdio.h>
@@ -77,6 +78,12 @@ const char* iPadBindDescribe(const iPadBindButton* button)
     if (button == NULL)
     {
         return NULL;
+    }
+
+    // input.dpad_move_off: the D-pad no longer walks.
+    if (button->mask == XPAD_BUTTON_UP && iTweakDpadMoveOff())
+    {
+        return "d-pad: moves through menus (D-pad movement is off)";
     }
 
     // The two rows the move layout trades between. Everything else reads the

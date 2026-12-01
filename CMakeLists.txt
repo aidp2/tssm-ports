@@ -883,6 +883,9 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iExtras.cpp
   # The Cheats tab's tables and the port's own cheats ([cheats], iCheats.h).
   ${PC_DIR}/iCheats.cpp
+  # Small optional changes: the race timer's 60ths, the D-pad, the bosses'
+  # cameras (iTweaks.h).
+  ${PC_DIR}/iTweaks.cpp
 
   # The host layer under them (treedome).
   ${PC_DIR}/iBoot.cpp
@@ -1638,6 +1641,23 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_test(NAME tssm_cheattest
            COMMAND tssm_cheattest ${CMAKE_CURRENT_BINARY_DIR}/tssm_cheattest_run
                    ${CMAKE_CURRENT_SOURCE_DIR}/src/SB/Game/zGameExtras.cpp)
+endif()
+
+# --- tssm_tweaktest -----------------------------------------------------------------
+# tssm_tweaktest: the small optional changes' settings and the race timer's 60ths
+# text (src/SB/Core/pc/iTweaks.h) through the real config layer, without the game.
+#   build-*/tssm_tweaktest <scratch folder>
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
+    ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
+  target_include_directories(tssm_tweaktest PRIVATE ${TSSM_INCLUDES})
+  target_compile_options(tssm_tweaktest PRIVATE ${TSSM_NO_WARNINGS})
+  if(WIN32)
+    target_link_libraries(tssm_tweaktest PRIVATE dbghelp)
+  endif()
+  enable_testing()
+  add_test(NAME tssm_tweaktest
+           COMMAND tssm_tweaktest ${CMAKE_CURRENT_BINARY_DIR}/tssm_tweaktest_run)
 endif()
 
 # --- tssm_modtest ----------------------------------------------------------------

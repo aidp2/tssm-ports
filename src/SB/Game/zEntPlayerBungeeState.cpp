@@ -30,6 +30,9 @@
 #include "zEntButton.h"
 #include "zEntPlayer.h"
 #include "zGlobals.h"
+#ifdef PLATFORM_PC
+#include "iTweaks.h"
+#endif
 #include "zScene.h"
 #include "zSurface.h"
 #include "zTextBox.h"
@@ -138,8 +141,15 @@ namespace bungee_state
                 v.y = (globals.pad0->on & XPAD_BUTTON_DOWN) ? 1.0f : 0.0f;
             }
 
+#ifdef PLATFORM_PC
+            // input.dpad_move_off: the stick alone swings the bungee.
+            if (!iTweakDpadMoveOff() &&
+                (globals.pad0->on &
+                 (XPAD_BUTTON_UP | XPAD_BUTTON_RIGHT | XPAD_BUTTON_DOWN | XPAD_BUTTON_LEFT)))
+#else
             if (globals.pad0->on &
                 (XPAD_BUTTON_UP | XPAD_BUTTON_RIGHT | XPAD_BUTTON_DOWN | XPAD_BUTTON_LEFT))
+#endif
             {
                 return v;
             }

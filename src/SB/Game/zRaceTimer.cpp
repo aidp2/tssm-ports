@@ -9,6 +9,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifdef PLATFORM_PC
+#include "iTweaks.h"
+#endif
 
 static const xtextbox::tag_type RaceTimerTag = { { "RaceTimer", 9 },
                                                  zRaceTimer::ParseTagRaceTimer,
@@ -109,6 +112,34 @@ void zRaceTimer::ParseTagRaceTimer(xtextbox::jot& j, const xtextbox&, const xtex
         {
             j.flag.insert = j.flag.dynamic = true;
 
+#ifdef PLATFORM_PC
+            // video.race_timer_60ths: the same time, as minutes:seconds:60ths.
+            if (iTweakRaceTimer60ths())
+            {
+                F32 t = raceTimer->elapsedTime;
+
+                if (bestTimeTag)
+                {
+                    t = raceTimer->bestTime;
+                }
+                else if (victoryTimeTag)
+                {
+                    t = raceTimer->totalTime;
+                }
+                else if (raceTimer->countDown)
+                {
+                    t = (raceTimer->totalTime - raceTimer->elapsedTime < 0.0f) ?
+                            raceTimer->victoryTime :
+                            raceTimer->totalTime - raceTimer->elapsedTime;
+                }
+
+                iTweakRaceTimerFormat(t, buffer, sizeof(buffer));
+                sprintf((char*)j.context, "%.*s", 31, buffer);
+                j.context_size = 32;
+                return;
+            }
+
+#endif
             sec = raceTimer->elapsedTime;
 
             if (bestTimeTag)
