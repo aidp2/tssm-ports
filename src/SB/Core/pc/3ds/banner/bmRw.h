@@ -1,4 +1,4 @@
-// The car's RenderWare clump (frames' HAnim, geometry, skin) and the Xbox textures, read from
+// The car's RenderWare clump (frames' HAnim, geometry, skin) and the Xbox, PS2 and GameCube textures, read from
 // the bytes of an asset. Port of the Clump, decode_dxt and read_xbox_texture of
 // tools/3ds/banner_from_game_files.py.
 #pragma once
@@ -58,6 +58,9 @@ struct Image
 
 // The first texture of an Xbox RenderWare texture dictionary (DXT1/3/5).
 void readXboxTexture(const Bytes& b, std::string& name, Image& img);
+// The first texture of a PS2 one (8-bit, swizzled, with a 32-bit palette; level 0 only). Other PS2
+// formats are refused by name.
+void readPs2Texture(const Bytes& b, std::string& name, Image& img);
 // The first texture of a GameCube one (GX CMPR, RGB5A3, I8, C8, ... decoded as the console's
 // texture unit does). `format` gets the GX format's name for the report.
 void readGcTexture(const Bytes& b, std::string& name, Image& img, std::string& format);
