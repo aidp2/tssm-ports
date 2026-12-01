@@ -1,0 +1,47 @@
+diff --git a/src/gl/gl3device.cpp b/src/gl/gl3device.cpp
+--- a/src/gl/gl3device.cpp
++++ b/src/gl/gl3device.cpp
+@@ -19,6 +19,20 @@
+ 
+ #define PLUGIN_ID 0
+ 
++#if defined(LIBRW_SDL3) && defined(__APPLE__)
++// TSSM port, macOS: the window is made with SDL_WINDOW_HIGH_PIXEL_DENSITY
++// (tryProfileSDL3), so on a Retina screen its back buffer has twice as many
++// pixels as the window has points. Every window size this file asks SDL for
++// is a back-buffer size (the viewport, the present blit, the surface, the
++// overlay's frame), so here each one is read in pixels.
++static inline bool
++tssmWindowSizeInPixels(SDL_Window *window, int *w, int *h)
++{
++	return SDL_GetWindowSizeInPixels(window, w, h);
++}
++#define SDL_GetWindowSize tssmWindowSizeInPixels
++#endif
++
+ namespace rw {
+ namespace gl3 {
+ 
+@@ -3655,15 +3669,20 @@ tryProfileSDL3(int index, SDL_Window **pwin, SDL_GLContext *pctx)
+ 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, profiles[index].major);
+ 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, profiles[index].minor);
+ 
++	SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL;
++#ifdef __APPLE__
++	// TSSM port: a Retina screen's own pixels, not its points scaled up.
++	flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
++#endif
+ 	if(mode->flags & VIDEOMODEEXCLUSIVE) {
+-		win = SDL_CreateWindow(glGlobals.winTitle, mode->mode.w, mode->mode.h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL);
++		win = SDL_CreateWindow(glGlobals.winTitle, mode->mode.w, mode->mode.h, flags);
+ 		// This is the recommended way for SDL3.
+ 		if (win) {
+ 			SDL_SetWindowFullscreenMode(win, &mode->mode);
+ 			SDL_SetWindowFullscreen(win, true);
+ 		}
+ 	} else {
+-		win = SDL_CreateWindow(glGlobals.winTitle, glGlobals.winWidth, glGlobals.winHeight, SDL_WINDOW_RESIZABLE | SDL_WINDOW_OPENGL);
++		win = SDL_CreateWindow(glGlobals.winTitle, glGlobals.winWidth, glGlobals.winHeight, flags);
+ 		if (win)
+ 			SDL_SetWindowFullscreenMode(win, NULL);
+ 	}
