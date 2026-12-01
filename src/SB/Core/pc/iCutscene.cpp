@@ -391,9 +391,9 @@ S32 iCSLoadStep(xCutscene* csn)
                     pRightGroup->aSndGroupInfo[0].uSoundNameHash = csn->SndAssetID[1];
                     pRightGroup->header.eSoundCategory = 4;
 
-                    csn->SndHandle[0] = xSndMgrPlay((iSndGroupHandle)(UPtr)pLeftGroup, 0x11, NULL, NULL,
+                    csn->SndHandle[0] = xSndMgrPlay(XSND_HANDLE(pLeftGroup), 0x11, NULL, NULL,
                                                     NULL, NULL, NULL);
-                    csn->SndHandle[1] = xSndMgrPlay((iSndGroupHandle)(UPtr)pRightGroup, 0x21, NULL, NULL,
+                    csn->SndHandle[1] = xSndMgrPlay(XSND_HANDLE(pRightGroup), 0x21, NULL, NULL,
                                                     NULL, NULL, NULL);
                 }
                 else
@@ -406,7 +406,7 @@ S32 iCSLoadStep(xCutscene* csn)
                     pLeftGroup->header.eSoundCategory = 4;
 
                     csn->SndHandle[0] =
-                        xSndMgrPlay((iSndGroupHandle)(UPtr)pLeftGroup, 0x1, NULL, NULL, NULL, NULL, NULL);
+                        xSndMgrPlay(XSND_HANDLE(pLeftGroup), 0x1, NULL, NULL, NULL, NULL, NULL);
                     csn->SndHandle[1] = (iSndHandle)-1;
                 }
             }

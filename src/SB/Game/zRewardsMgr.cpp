@@ -6,6 +6,10 @@
 
 #include "xHudMeter.h"
 
+#ifdef PLATFORM_PC
+#include "iGameplay.h"
+#endif
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -69,7 +73,12 @@ static inline U32 GetUpperThreshold()
         }
     }
 
+#ifdef PLATFORM_PC
+    // The cap: past it no enemy gives its "above" points, as with 99,999.
+    return iGameplayManlinessCap();
+#else
     return 99999;
+#endif
 }
 
 static inline U32 GetEnemyManlinessPoints(en_npctyp enemy)
@@ -350,7 +359,11 @@ U32 zRewardsMgr::GetUpgradeRangeUpper() const
         return upgradeSlotsPoints[globals.player.ManlinessPointsCurrentRange];
     }
 
+#ifdef PLATFORM_PC
+    return iGameplayManlinessCap();
+#else
     return 99999;
+#endif
 }
 
 void zRewardsMgr::IncManlinessPoints(U32 points, bool set)
@@ -359,6 +372,15 @@ void zRewardsMgr::IncManlinessPoints(U32 points, bool set)
 
     if (set)
     {
+#ifdef PLATFORM_PC
+        // With the cap at the counter's limit, the U32 product could wrap.
+        if (iGameplayManlinessMax())
+        {
+            globals.player.InvManlinessPoints =
+                iGameplayManlinessSet(points, globals.player.InvManlinessPointsMultiplier);
+        }
+        else
+#endif
         globals.player.InvManlinessPoints = points * globals.player.InvManlinessPointsMultiplier;
         globals.player.ManlinessPointsCurrentRange = 0;
         globals.player.CurrentUnusedSkillPoints = 0;
@@ -367,6 +389,17 @@ void zRewardsMgr::IncManlinessPoints(U32 points, bool set)
     }
     else
     {
+#ifdef PLATFORM_PC
+        // Also past 99,999 with the setting since switched off: the sum could wrap there too,
+        // and the cap (back to 99,999) brings it down.
+        if (iGameplayManlinessMax() || globals.player.InvManlinessPoints > 99999)
+        {
+            globals.player.InvManlinessPoints =
+                iGameplayManlinessAdd(globals.player.InvManlinessPoints, points,
+                                      globals.player.InvManlinessPointsMultiplier);
+        }
+        else
+#endif
         globals.player.InvManlinessPoints += points * globals.player.InvManlinessPointsMultiplier;
     }
 
@@ -399,10 +432,17 @@ void zRewardsMgr::IncManlinessPoints(U32 points, bool set)
         globals.player.CurrentUnusedSkillPoints = 0;
     }
 
+#ifdef PLATFORM_PC
+    if (globals.player.InvManlinessPoints > iGameplayManlinessCap())
+    {
+        globals.player.InvManlinessPoints = iGameplayManlinessCap();
+    }
+#else
     if (globals.player.InvManlinessPoints > 99999)
     {
         globals.player.InvManlinessPoints = 99999;
     }
+#endif
 }
 
 void zRewardsMgr::ParseValuesFromIni(xIniFile* ini)

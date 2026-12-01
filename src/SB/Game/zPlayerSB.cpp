@@ -9,6 +9,9 @@
 #include "zConfig.h"
 #include "xSnd.h"
 #include "xJaw.h"
+#ifdef PLATFORM_PC
+#include "iTweaks.h"
+#endif
 
 void zPlayerSB::Init(xEntAsset* asset, S32 playerIdx)
 {
@@ -257,7 +260,13 @@ void zPlayerSB::SetCamera()
         zCamAdd(*carCam, true);
     }
 
+#ifdef PLATFORM_PC
+    // camera.frogfish_cam_off: a respawn puts the Frogfish's camera back, which
+    // is how the community code lost its effect after a restart.
+    if (gzBinaryCam && !iTweakBossCamOff(iTWEAKBOSS_FROGFISH))
+#else
     if (gzBinaryCam)
+#endif
     {
         zCamAdd(*gzBinaryCam, true);
     }

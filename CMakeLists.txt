@@ -964,10 +964,15 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iExtras.cpp
   # The Cheats tab's tables and the port's own cheats ([cheats], iCheats.h).
   ${PC_DIR}/iCheats.cpp
+  # Small optional changes: the race timer's 60ths, the D-pad, the bosses'
+  # cameras (iTweaks.h).
+  ${PC_DIR}/iTweaks.cpp
 
   # The host layer under them (treedome).
   ${PC_DIR}/iBoot.cpp
   ${PC_DIR}/iEnemyHealth.cpp
+  # The Enhancements tab's "Gameplay changes" ([gameplay], iGameplay.h).
+  ${PC_DIR}/iGameplay.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
   ${PC_DIR}/iConfigEdit.cpp
@@ -1137,6 +1142,17 @@ target_sources(tssm_game PRIVATE ${PC_DIR}/iXboxDistort.cpp)
 # game unit sees it first.
 target_compile_options(tssm_game PRIVATE ${TSSM_NO_WARNINGS} ${TSSM_GAME_OPTIONS}
   "SHELL:-include \"${SB_DIR}/SBPrefix.h\"")
+# macOS, Apple Clang 17 on arm64: its SelectionDAG instruction selector stops with
+# "Cannot select: store (bswap i16), align 1" in xFont.cpp's tex_render_shadowed
+# (xWad2) and CruiseBubble::RenderOneRing (zWadEnt), at -O1 and above. These two
+# units are selected with GlobalISel instead (Apple's own -O0 selector; it falls
+# back to SelectionDAG per function where it cannot). -Xarch_arm64 keeps it off
+# an x86_64 slice. The code generated is otherwise the same optimised code.
+if(APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+  set_source_files_properties(${SB_DIR}/Core/x/xWad2.cpp ${SB_DIR}/Game/zWadEnt.cpp
+    TARGET_DIRECTORY tssm_game PROPERTIES COMPILE_OPTIONS
+    "-Xarch_arm64;-fglobal-isel")
+endif()
 
 # --- the sound test ----------------------------------------------------------------
 # tssm_sndtest: the Xbox sound data and the mixer, without the game. It reads a
@@ -1206,6 +1222,18 @@ if(NOT WIN32)
   endif()
   find_package(Threads REQUIRED)
   target_link_libraries(${TSSM_GAME_TARGET} PRIVATE Threads::Threads)
+endif()
+
+if(APPLE)
+  # The game's allocator and RenderWare's heap need addresses that fit in 32 bits
+  # (iHostReserveLow, iLowHeap.h), and a Mac executable's default __PAGEZERO covers
+  # the whole low 4 GB. An x86_64 executable may shrink it: 16 MB still makes a null
+  # pointer with any field offset the game uses fault, and leaves iHostReserveLow's
+  # hints (from 64 MB up) free; this holds under Rosetta 2 as well. A native arm64
+  # executable may not (the kernel kills one whose __PAGEZERO is under 4 GB), so
+  # there the memory comes from a 32-bit window above 4 GB instead (compat/types.h,
+  # TSSM_ADDR32_WINDOW) and keeps the default.
+  target_link_options(${TSSM_GAME_TARGET} PRIVATE "SHELL:-Xarch_x86_64 -Wl,-pagezero_size,0x1000000")
 endif()
 
 if(WIN32)
@@ -1753,6 +1781,23 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_test(NAME tssm_cheattest
            COMMAND tssm_cheattest ${CMAKE_CURRENT_BINARY_DIR}/tssm_cheattest_run
                    ${CMAKE_CURRENT_SOURCE_DIR}/src/SB/Game/zGameExtras.cpp)
+endif()
+
+# --- tssm_tweaktest -----------------------------------------------------------------
+# tssm_tweaktest: the small optional changes' settings and the race timer's 60ths
+# text (src/SB/Core/pc/iTweaks.h) through the real config layer, without the game.
+#   build-*/tssm_tweaktest <scratch folder>
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
+    ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
+  target_include_directories(tssm_tweaktest PRIVATE ${TSSM_INCLUDES})
+  target_compile_options(tssm_tweaktest PRIVATE ${TSSM_NO_WARNINGS})
+  if(WIN32)
+    target_link_libraries(tssm_tweaktest PRIVATE dbghelp)
+  endif()
+  enable_testing()
+  add_test(NAME tssm_tweaktest
+           COMMAND tssm_tweaktest ${CMAKE_CURRENT_BINARY_DIR}/tssm_tweaktest_run)
 endif()
 
 # --- tssm_modtest ----------------------------------------------------------------

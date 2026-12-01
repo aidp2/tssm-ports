@@ -1,0 +1,826 @@
+diff --git a/src/gl/gl3device.cpp b/src/gl/gl3device.cpp
+--- a/src/gl/gl3device.cpp
++++ b/src/gl/gl3device.cpp
+@@ -17,6 +17,14 @@
+ #include "rwgl3shader.h"
+ #include "rwgl3impl.h"
+ 
++#if defined(__APPLE__) && defined(LIBRW_SDL3)
++// TSSM port: gl3pipewarm.inc's containers.
++#include <string>
++#include <vector>
++#include <unordered_map>
++#include <unordered_set>
++#endif
++
+ #define PLUGIN_ID 0
+ 
+ #if defined(LIBRW_SDL3) && defined(__APPLE__)
+@@ -3919,9 +3927,17 @@ stopGLFW(void)
+ not implemented
+ #endif
+ 
++#if defined(__APPLE__) && defined(LIBRW_SDL3)
++// TSSM port, macOS: the driver's pipelines built ahead of play.
++#include "gl3pipewarm.inc"
++#endif
++
+ static int
+ initOpenGL(void)
+ {
++#if defined(__APPLE__) && defined(LIBRW_SDL3)
++	pipewarm::start();
++#endif
+ /*
+ 	// this only works from 3.0 onward,
+ 	// but luckily GLAD has already taken care of extensions for us
+diff --git a/src/gl/gl3pipewarm.inc b/src/gl/gl3pipewarm.inc
+new file mode 100644
+--- /dev/null
++++ b/src/gl/gl3pipewarm.inc
+@@ -0,0 +1,785 @@
++// TSSM port, macOS: building the driver's pipelines before they are drawn.
++//
++// macOS's OpenGL runs on Metal. A program's first draw with a combination of
++// vertex layout, blending, colour mask and target format makes the driver
++// build a Metal pipeline there and then: 15 to 70 ms on an M2, 300 ms for a
++// level's first frame, each time something new comes into view. The driver
++// keeps the pipelines in a disk cache, so it happens on a Mac's first run (and
++// again after a macOS update empties the cache), never in the same place twice.
++//
++// Here every draw's combination is noted (cheaply: by the GL names in use),
++// and a combination not seen before is written down portably (the program by a
++// hash of its sources, the vertex layout, blending, mask and target formats)
++// to the player's list. The app carries a list made by visiting every level.
++// On the first draw after a program is linked, each listed combination for it
++// is drawn once into a 4x4 target with a degenerate triangle, so the driver
++// builds the pipeline then, during the start-up or a level's load, not in play.
++// That draw changes no pixel; the GL state it touches is put back.
++//
++// Some programs are only made when their effect is first used (the glows, the
++// distortions, the Xbox water), which would put their pipelines back in play.
++// So each program's recipe is listed too (its two shaders' sources): on the
++// first draw, a stand-in of every listed program not made yet is made with
++// Shader::create, as the game makes it, its pipelines are built, and it is
++// destroyed. The driver's cache then has them when the game's own is made.
++//
++// TSSM_GL_PIPELINES=off turns it off; =log prints what it did.
++
++// <string>, <vector>, <unordered_map> and <unordered_set> are included at the
++// top of gl3device.cpp, outside the namespaces this file is included in.
++
++namespace pipewarm {
++
++static bool on;
++static bool logging;
++static bool replaying;
++static std::string bundledPath, userPath;
++static FILE *userFile;
++
++// What the game has bound, kept by the wrappers below.
++static GLuint curProgram, curVao, curDrawFbo;
++static bool blendOn;
++static GLenum srcRGB = GL_ONE, dstRGB = GL_ZERO, srcA = GL_ONE, dstA = GL_ZERO;
++static GLenum eqRGB = GL_FUNC_ADD, eqA = GL_FUNC_ADD;
++static uint32 colorMask = 0xF;
++
++static PFNGLUSEPROGRAMPROC o_UseProgram;
++static PFNGLBINDVERTEXARRAYPROC o_BindVertexArray;
++static PFNGLBINDFRAMEBUFFERPROC o_BindFramebuffer;
++static PFNGLENABLEPROC o_Enable;
++static PFNGLDISABLEPROC o_Disable;
++static PFNGLBLENDFUNCPROC o_BlendFunc;
++static PFNGLBLENDFUNCSEPARATEPROC o_BlendFuncSeparate;
++static PFNGLBLENDEQUATIONPROC o_BlendEquation;
++static PFNGLBLENDEQUATIONSEPARATEPROC o_BlendEquationSeparate;
++static PFNGLCOLORMASKPROC o_ColorMask;
++static PFNGLDRAWELEMENTSPROC o_DrawElements;
++static PFNGLDRAWARRAYSPROC o_DrawArrays;
++static PFNGLDRAWELEMENTSBASEVERTEXPROC o_DrawElementsBaseVertex;
++static PFNGLSHADERSOURCEPROC o_ShaderSource;
++static PFNGLATTACHSHADERPROC o_AttachShader;
++static PFNGLBINDATTRIBLOCATIONPROC o_BindAttribLocation;
++static PFNGLLINKPROGRAMPROC o_LinkProgram;
++static PFNGLDELETEPROGRAMPROC o_DeleteProgram;
++
++// FNV-1a, 64 bits: the same on every run and every Mac.
++static uint64
++fnv(const void *p, size_t n, uint64 h = 1469598103934665603ull)
++{
++	const uint8 *b = (const uint8*)p;
++	for(size_t i = 0; i < n; i++){
++		h ^= b[i];
++		h *= 1099511628211ull;
++	}
++	return h;
++}
++
++static std::unordered_map<GLuint, uint64> shaderHash;	// shader -> its source
++static std::unordered_map<GLuint, uint64> pendingHash;	// program -> sources and bindings so far
++static std::unordered_map<GLuint, uint64> programHash;	// linked program -> hash
++static std::unordered_map<uint64, GLuint> programByHash;
++static std::vector<GLuint> toReplay;			// linked, not yet replayed
++
++// Recipes: a shader's source and type by its hash; a program's two shaders.
++struct Source { GLenum type; std::string text; };
++static std::unordered_map<GLuint, std::string> shaderText;	// shader -> source, until linked
++static std::unordered_map<GLuint, std::vector<GLuint>> attached;
++static std::unordered_map<uint64, Source> sources;
++static std::unordered_map<uint64, std::pair<uint64, uint64>> recipes;	// program -> vs, fs
++static std::unordered_set<uint64> warmed;		// programs whose pipelines are built
++static bool standinsDone;
++
++static std::unordered_set<uint64> seenFast;		// GL names and state
++static std::unordered_set<std::string> known;		// portable descriptions
++static std::unordered_map<uint64, std::vector<std::string>> byProgram;
++
++static uint32 statReplayed, statRecorded;
++
++// ---------------------------------------------------------------------------
++// A description, written as one line:
++//   <program hash> <prim> <blend> <srcRGB> <dstRGB> <srcA> <dstA> <eqRGB> <eqA> <mask>
++//   <target> <samples> <attribs...>
++// target: "win" for the window, else colour bits r.g.b.a.type.srgb, depth and
++// stencil bits; each attrib index:size:type:normalized:integer:stride:offset:buffer.
++
++static int
++primClass(GLenum mode)
++{
++	if(mode == GL_POINTS) return 0;
++	if(mode == GL_LINES || mode == GL_LINE_STRIP || mode == GL_LINE_LOOP) return 1;
++	return 2;
++}
++
++static std::string
++describeTarget(void)
++{
++	char buf[160];
++	if(curDrawFbo == 0)
++		return "win";
++	GLint r = 0, g = 0, b = 0, a = 0, type = 0, enc = 0, d = 0, s = 0, obj = 0;
++	glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
++	                                      GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &obj);
++	if(obj != GL_NONE){
++		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_RED_SIZE, &r);
++		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_GREEN_SIZE, &g);
++		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_BLUE_SIZE, &b);
++		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE, &a);
++		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE, &type);
++		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING, &enc);
++	}
++	glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
++	                                      GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &obj);
++	if(obj != GL_NONE)
++		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE, &d);
++	glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_STENCIL_ATTACHMENT,
++	                                      GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &obj);
++	if(obj != GL_NONE)
++		glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_FRAMEBUFFER_ATTACHMENT_STENCIL_SIZE, &s);
++	snprintf(buf, sizeof(buf), "%d.%d.%d.%d.%x.%x.%d.%d", r, g, b, a, type, enc, d, s);
++	return buf;
++}
++
++static std::string
++describe(GLenum mode, uint64 prog)
++{
++	char buf[256];
++	GLint samples = 0;
++	glGetIntegerv(GL_SAMPLES, &samples);
++	snprintf(buf, sizeof(buf), "%016llx %d %d %x %x %x %x %x %x %x %s %d",
++	         (unsigned long long)prog, primClass(mode), blendOn ? 1 : 0,
++	         srcRGB, dstRGB, srcA, dstA, eqRGB, eqA, colorMask,
++	         describeTarget().c_str(), samples);
++	std::string out = buf;
++
++	// The attributes, with the buffers numbered in order of first use.
++	GLuint buffers[16];
++	int nbuf = 0;
++	for(GLuint i = 0; i < 16; i++){
++		GLint en = 0;
++		glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &en);
++		if(!en)
++			continue;
++		GLint size = 0, type = 0, norm = 0, integer = 0, stride = 0, buffer = 0;
++		void *ptr = nil;
++		glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_SIZE, &size);
++		glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_TYPE, &type);
++		glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_NORMALIZED, &norm);
++		glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_INTEGER, &integer);
++		glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_STRIDE, &stride);
++		glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &buffer);
++		glGetVertexAttribPointerv(i, GL_VERTEX_ATTRIB_ARRAY_POINTER, &ptr);
++		int slot = 0;
++		while(slot < nbuf && buffers[slot] != (GLuint)buffer)
++			slot++;
++		if(slot == nbuf)
++			buffers[nbuf++] = (GLuint)buffer;
++		snprintf(buf, sizeof(buf), " %u:%d:%x:%d:%d:%d:%llu:%d", i, size, type, norm, integer,
++		         stride, (unsigned long long)(uintptr_t)ptr, slot);
++		out += buf;
++	}
++	return out;
++}
++
++static void
++writeLine(const std::string &line)
++{
++	if(userFile == nil && !userPath.empty())
++		userFile = fopen(userPath.c_str(), "a");
++	if(userFile){
++		fprintf(userFile, "%s\n", line.c_str());
++		fflush(userFile);
++	}
++}
++
++static std::string
++hex(const std::string &text)
++{
++	static const char digits[] = "0123456789abcdef";
++	std::string out;
++	out.reserve(text.size() * 2);
++	for(unsigned char c : text){
++		out += digits[c >> 4];
++		out += digits[c & 15];
++	}
++	return out;
++}
++
++static void
++note(const std::string &line)
++{
++	if(!known.insert(line).second)
++		return;
++	uint64 prog = strtoull(line.c_str(), nil, 16);
++	byProgram[prog].push_back(line);
++	statRecorded++;
++	writeLine(line);
++	if(logging)
++		printf("tssm: gl pipelines: new %s\n", line.c_str());
++}
++
++// ---------------------------------------------------------------------------
++// Replay
++
++static GLuint dummyBuffers[16];
++static GLsizeiptr dummySize;
++static GLuint dummyVao;
++static std::unordered_map<std::string, GLuint> targets;	// target + samples -> framebuffer
++
++static GLenum
++colorFormat(int r, int g, int b, int a, int type, int srgb)
++{
++	if(type == GL_FLOAT){
++		if(r == 16) return a ? GL_RGBA16F : GL_RGB16F;
++		if(r == 11) return GL_R11F_G11F_B10F;
++		return a ? GL_RGBA32F : GL_RGB32F;
++	}
++	if(srgb == GL_SRGB)
++		return GL_SRGB8_ALPHA8;
++	if(r == 8 && g == 0) return GL_R8;
++	if(r == 8 && b == 0) return GL_RG8;
++	if(r == 10) return GL_RGB10_A2;
++	if(r == 5 && g == 6) return GL_RGB565;
++	if(r == 16) return GL_RGBA16;
++	return a ? GL_RGBA8 : GL_RGB8;
++}
++
++static GLenum
++depthFormat(int d, int s)
++{
++	if(s) return d == 32 ? GL_DEPTH32F_STENCIL8 : GL_DEPTH24_STENCIL8;
++	if(d == 32) return GL_DEPTH_COMPONENT32F;
++	if(d == 16) return GL_DEPTH_COMPONENT16;
++	return GL_DEPTH_COMPONENT24;
++}
++
++// A 4x4 framebuffer with the formats a description names; 0 for the window.
++static GLuint
++targetFor(const std::string &target, int samples)
++{
++	if(target == "win")
++		return 0;
++	std::string key = target + "/" + std::to_string(samples);
++	auto it = targets.find(key);
++	if(it != targets.end())
++		return it->second;
++
++	int r = 0, g = 0, b = 0, a = 0, d = 0, s = 0;
++	unsigned type = 0, enc = 0;
++	sscanf(target.c_str(), "%d.%d.%d.%d.%x.%x.%d.%d", &r, &g, &b, &a, &type, &enc, &d, &s);
++	GLuint fbo = 0, rb[2] = { 0, 0 };
++	glGenFramebuffers(1, &fbo);
++	o_BindFramebuffer(GL_FRAMEBUFFER, fbo);
++	glGenRenderbuffers(2, rb);
++	if(r || g || b || a){
++		glBindRenderbuffer(GL_RENDERBUFFER, rb[0]);
++		glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, colorFormat(r, g, b, a, type, enc), 4, 4);
++		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, rb[0]);
++	}
++	if(d || s){
++		glBindRenderbuffer(GL_RENDERBUFFER, rb[1]);
++		glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, depthFormat(d, s), 4, 4);
++		GLenum at = d && s ? GL_DEPTH_STENCIL_ATTACHMENT : d ? GL_DEPTH_ATTACHMENT : GL_STENCIL_ATTACHMENT;
++		glFramebufferRenderbuffer(GL_FRAMEBUFFER, at, GL_RENDERBUFFER, rb[1]);
++	}
++	glBindRenderbuffer(GL_RENDERBUFFER, 0);
++	if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE){
++		glDeleteFramebuffers(1, &fbo);
++		glDeleteRenderbuffers(2, rb);
++		fbo = ~0u;
++	}
++	targets[key] = fbo;
++	return fbo;
++}
++
++static void
++replayOne(GLuint program, const std::string &line)
++{
++	char target[96];
++	int prim = 2, blend = 0, samples = 0, used = 0;
++	unsigned sr, dr, sa, da, er, ea, mask;
++	unsigned long long ph;
++	if(sscanf(line.c_str(), "%llx %d %d %x %x %x %x %x %x %x %95s %d%n", &ph, &prim, &blend,
++	          &sr, &dr, &sa, &da, &er, &ea, &mask, target, &samples, &used) < 12)
++		return;
++	GLuint fbo = targetFor(target, samples);
++	if(fbo == ~0u)
++		return;
++
++	// The attributes, onto zero-filled buffers big enough for three vertices.
++	struct Attr { unsigned idx; int size; unsigned type; int norm, integer, stride; unsigned long long off; int slot; };
++	std::vector<Attr> attrs;
++	const char *p = line.c_str() + used;
++	GLsizeiptr need = 64;
++	Attr at;
++	int n = 0;
++	while(sscanf(p, " %u:%d:%x:%d:%d:%d:%llu:%d%n", &at.idx, &at.size, &at.type, &at.norm,
++	             &at.integer, &at.stride, &at.off, &at.slot, &n) == 8){
++		if(at.idx >= 16 || at.slot < 0 || at.slot >= 16 || at.off > (64u << 20))
++			return;
++		attrs.push_back(at);
++		GLsizeiptr end = (GLsizeiptr)at.off + (GLsizeiptr)(at.stride ? at.stride : 64) * 3 + 64;
++		if(end > need)
++			need = end;
++		p += n;
++	}
++	if(need > dummySize){
++		std::vector<uint8> zero((size_t)need, 0);
++		for(int i = 0; i < 16; i++){
++			if(dummyBuffers[i] == 0)
++				glGenBuffers(1, &dummyBuffers[i]);
++			glBindBuffer(GL_ARRAY_BUFFER, dummyBuffers[i]);
++			glBufferData(GL_ARRAY_BUFFER, need, zero.data(), GL_STATIC_DRAW);
++		}
++		dummySize = need;
++	}
++	if(dummyVao == 0)
++		glGenVertexArrays(1, &dummyVao);
++	o_BindVertexArray(dummyVao);
++	for(GLuint i = 0; i < 16; i++)
++		glDisableVertexAttribArray(i);
++	for(const Attr &a : attrs){
++		glBindBuffer(GL_ARRAY_BUFFER, dummyBuffers[a.slot]);
++		if(a.integer)
++			glVertexAttribIPointer(a.idx, a.size, a.type, a.stride, (const void*)(uintptr_t)a.off);
++		else
++			glVertexAttribPointer(a.idx, a.size, a.type, a.norm, a.stride, (const void*)(uintptr_t)a.off);
++		glEnableVertexAttribArray(a.idx);
++	}
++
++	o_BindFramebuffer(GL_FRAMEBUFFER, fbo);
++	o_UseProgram(program);
++	(blend ? o_Enable : o_Disable)(GL_BLEND);
++	o_BlendFuncSeparate(sr, dr, sa, da);
++	o_BlendEquationSeparate(er, ea);
++	o_ColorMask(mask & 1, (mask >> 1) & 1, (mask >> 2) & 1, (mask >> 3) & 1);
++	// Every vertex is the same zero, so the triangle covers nothing.
++	o_DrawArrays(prim == 0 ? GL_POINTS : prim == 1 ? GL_LINES : GL_TRIANGLES, 0, prim == 1 ? 2 : 3);
++	statReplayed++;
++}
++
++static void
++replayPending(void)
++{
++	if(toReplay.empty() || replaying)
++		return;
++	replaying = true;
++
++	// What is changed below, to put back after.
++	GLint prog = 0, vao = 0, drawFbo = 0, readFbo = 0, buf = 0, viewport[4];
++	GLboolean mask[4];
++	GLint sr, dr, sa, da, er, ea;
++	GLboolean blend = glIsEnabled(GL_BLEND), depth = glIsEnabled(GL_DEPTH_TEST),
++	          stencil = glIsEnabled(GL_STENCIL_TEST), cull = glIsEnabled(GL_CULL_FACE),
++	          scissor = glIsEnabled(GL_SCISSOR_TEST);
++	GLboolean depthMask;
++	glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
++	glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
++	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFbo);
++	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFbo);
++	glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &buf);
++	glGetIntegerv(GL_VIEWPORT, viewport);
++	glGetBooleanv(GL_COLOR_WRITEMASK, mask);
++	glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMask);
++	glGetIntegerv(GL_BLEND_SRC_RGB, &sr); glGetIntegerv(GL_BLEND_DST_RGB, &dr);
++	glGetIntegerv(GL_BLEND_SRC_ALPHA, &sa); glGetIntegerv(GL_BLEND_DST_ALPHA, &da);
++	glGetIntegerv(GL_BLEND_EQUATION_RGB, &er); glGetIntegerv(GL_BLEND_EQUATION_ALPHA, &ea);
++
++	o_Disable(GL_DEPTH_TEST);
++	o_Disable(GL_STENCIL_TEST);
++	o_Disable(GL_CULL_FACE);
++	o_Disable(GL_SCISSOR_TEST);
++	glDepthMask(GL_FALSE);
++	glViewport(0, 0, 4, 4);
++
++	uint32 before = statReplayed;
++	double t0 = SDL_GetTicksNS() / 1e6;
++
++	// Once: a stand-in for every listed program the game has not made yet.
++	std::vector<Shader*> standins;
++	if(!standinsDone){
++		standinsDone = true;
++		std::unordered_set<uint64> made;
++		for(auto &ph : programHash)
++			made.insert(ph.second);
++		for(auto &r : recipes){
++			if(made.count(r.first) || !byProgram.count(r.first))
++				continue;
++			auto vs = sources.find(r.second.first), fs = sources.find(r.second.second);
++			if(vs == sources.end() || fs == sources.end())
++				continue;
++			const char *vsrc[] = { vs->second.text.c_str(), nil };
++			const char *fsrc[] = { fs->second.text.c_str(), nil };
++			Shader *sh = Shader::create(vsrc, fsrc);
++			if(sh)
++				standins.push_back(sh);
++		}
++	}
++
++	std::vector<GLuint> programs;
++	programs.swap(toReplay);
++	for(GLuint program : programs){
++		auto h = programHash.find(program);
++		if(h == programHash.end())
++			continue;
++		if(!warmed.insert(h->second).second)
++			continue;
++		auto list = byProgram.find(h->second);
++		if(list == byProgram.end())
++			continue;
++		for(const std::string &line : list->second)
++			replayOne(program, line);
++	}
++	for(Shader *sh : standins)
++		sh->destroy();
++	if(logging && statReplayed != before)
++		printf("tssm: gl pipelines: built %u (%u stand-in programs) in %.0f ms\n",
++		       statReplayed - before, (uint32)standins.size(), SDL_GetTicksNS() / 1e6 - t0);
++
++	o_UseProgram(prog);
++	o_BindVertexArray(vao);
++	glBindBuffer(GL_ARRAY_BUFFER, buf);
++	o_BindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFbo);
++	o_BindFramebuffer(GL_READ_FRAMEBUFFER, readFbo);
++	glViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
++	o_ColorMask(mask[0], mask[1], mask[2], mask[3]);
++	glDepthMask(depthMask);
++	o_BlendFuncSeparate(sr, dr, sa, da);
++	o_BlendEquationSeparate(er, ea);
++	(blend ? o_Enable : o_Disable)(GL_BLEND);
++	(depth ? o_Enable : o_Disable)(GL_DEPTH_TEST);
++	(stencil ? o_Enable : o_Disable)(GL_STENCIL_TEST);
++	(cull ? o_Enable : o_Disable)(GL_CULL_FACE);
++	(scissor ? o_Enable : o_Disable)(GL_SCISSOR_TEST);
++	replaying = false;
++}
++
++// ---------------------------------------------------------------------------
++// Wrappers
++
++static void
++beforeDraw(GLenum mode)
++{
++	if(replaying)
++		return;
++	replayPending();
++	auto h = programHash.find(curProgram);
++	if(h == programHash.end())
++		return;
++	uint64 key[8] = { (uint64)curProgram, curVao, curDrawFbo,
++	                  (uint64)blendOn | (uint64)colorMask << 1 | (uint64)primClass(mode) << 5,
++	                  ((uint64)srcRGB << 32) | dstRGB, ((uint64)srcA << 32) | dstA,
++	                  ((uint64)eqRGB << 32) | eqA, 0 };
++	if(!seenFast.insert(fnv(key, sizeof(key))).second)
++		return;
++	note(describe(mode, h->second));
++}
++
++// With TSSM_GL_PIPELINES=log, a draw that took over 5 ms is described, so a
++// stall the list does not cover can be told from one it does.
++static uint64 drawStart;
++
++static void
++afterDraw(GLenum mode)
++{
++	if(!logging || replaying)
++		return;
++	double ms = (SDL_GetTicksNS() - drawStart) / 1e6;
++	if(ms < 5.0)
++		return;
++	auto h = programHash.find(curProgram);
++	std::string line = describe(mode, h == programHash.end() ? 0 : h->second);
++	printf("tssm: gl pipelines: slow draw %.1f ms (%s) %s\n", ms,
++	       known.count(line) ? "listed" : "not listed", line.c_str());
++}
++
++static void APIENTRY
++w_DrawElements(GLenum m, GLsizei c, GLenum t, const void *i)
++{
++	beforeDraw(m);
++	drawStart = SDL_GetTicksNS();
++	o_DrawElements(m, c, t, i);
++	afterDraw(m);
++}
++
++static void APIENTRY
++w_DrawArrays(GLenum m, GLint f, GLsizei c)
++{
++	beforeDraw(m);
++	drawStart = SDL_GetTicksNS();
++	o_DrawArrays(m, f, c);
++	afterDraw(m);
++}
++
++static void APIENTRY
++w_DrawElementsBaseVertex(GLenum m, GLsizei c, GLenum t, const void *i, GLint b)
++{
++	beforeDraw(m);
++	drawStart = SDL_GetTicksNS();
++	o_DrawElementsBaseVertex(m, c, t, i, b);
++	afterDraw(m);
++}
++
++static void APIENTRY
++w_UseProgram(GLuint p)
++{
++	curProgram = p;
++	o_UseProgram(p);
++}
++
++static void APIENTRY
++w_BindVertexArray(GLuint v)
++{
++	curVao = v;
++	o_BindVertexArray(v);
++}
++
++static void APIENTRY
++w_BindFramebuffer(GLenum t, GLuint f)
++{
++	if(t == GL_FRAMEBUFFER || t == GL_DRAW_FRAMEBUFFER)
++		curDrawFbo = f;
++	o_BindFramebuffer(t, f);
++}
++
++static void APIENTRY
++w_Enable(GLenum c)
++{
++	if(c == GL_BLEND)
++		blendOn = true;
++	o_Enable(c);
++}
++
++static void APIENTRY
++w_Disable(GLenum c)
++{
++	if(c == GL_BLEND)
++		blendOn = false;
++	o_Disable(c);
++}
++
++static void APIENTRY
++w_BlendFunc(GLenum s, GLenum d)
++{
++	srcRGB = srcA = s;
++	dstRGB = dstA = d;
++	o_BlendFunc(s, d);
++}
++
++static void APIENTRY
++w_BlendFuncSeparate(GLenum sr, GLenum dr, GLenum sa, GLenum da)
++{
++	srcRGB = sr; dstRGB = dr; srcA = sa; dstA = da;
++	o_BlendFuncSeparate(sr, dr, sa, da);
++}
++
++static void APIENTRY
++w_BlendEquation(GLenum e)
++{
++	eqRGB = eqA = e;
++	o_BlendEquation(e);
++}
++
++static void APIENTRY
++w_BlendEquationSeparate(GLenum r, GLenum a)
++{
++	eqRGB = r; eqA = a;
++	o_BlendEquationSeparate(r, a);
++}
++
++static void APIENTRY
++w_ColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a)
++{
++	colorMask = (r ? 1 : 0) | (g ? 2 : 0) | (b ? 4 : 0) | (a ? 8 : 0);
++	o_ColorMask(r, g, b, a);
++}
++
++static void APIENTRY
++w_ShaderSource(GLuint s, GLsizei count, const GLchar *const *str, const GLint *len)
++{
++	uint64 h = 1469598103934665603ull;
++	std::string text;
++	for(GLsizei i = 0; i < count; i++){
++		size_t n = len && len[i] >= 0 ? (size_t)len[i] : strlen(str[i]);
++		h = fnv(str[i], n, h);
++		text.append(str[i], n);
++	}
++	shaderHash[s] = h;
++	shaderText[s] = text;
++	o_ShaderSource(s, count, str, len);
++}
++
++static void APIENTRY
++w_AttachShader(GLuint p, GLuint s)
++{
++	auto it = pendingHash.emplace(p, 1469598103934665603ull).first;
++	uint64 sh = shaderHash.count(s) ? shaderHash[s] : 0;
++	it->second = fnv(&sh, sizeof(sh), it->second);
++	attached[p].push_back(s);
++	o_AttachShader(p, s);
++}
++
++static void APIENTRY
++w_BindAttribLocation(GLuint p, GLuint i, const GLchar *name)
++{
++	auto it = pendingHash.emplace(p, 1469598103934665603ull).first;
++	it->second = fnv(&i, sizeof(i), it->second);
++	it->second = fnv(name, strlen(name), it->second);
++	o_BindAttribLocation(p, i, name);
++}
++
++static void APIENTRY
++w_LinkProgram(GLuint p)
++{
++	o_LinkProgram(p);
++	auto it = pendingHash.find(p);
++	if(it == pendingHash.end())
++		return;
++	uint64 ph = it->second;
++	programHash[p] = ph;
++	programByHash[ph] = p;
++	pendingHash.erase(it);
++	toReplay.push_back(p);
++
++	// The recipe of a two-shader program with no bindings of its own (what
++	// Shader::create makes on GL 3), listed once.
++	auto at = attached.find(p);
++	if(at != attached.end()){
++		std::vector<GLuint> sh = at->second;
++		attached.erase(at);
++		if(sh.size() == 2 && !recipes.count(ph) && shaderText.count(sh[0]) && shaderText.count(sh[1])){
++			uint64 hs[2];
++			for(int i = 0; i < 2; i++){
++				GLint type = 0;
++				glGetShaderiv(sh[i], GL_SHADER_TYPE, &type);
++				hs[i] = shaderHash[sh[i]];
++				if(!sources.count(hs[i])){
++					sources[hs[i]] = Source{ (GLenum)type, shaderText[sh[i]] };
++					char head[48];
++					snprintf(head, sizeof(head), "S %016llx %x ", (unsigned long long)hs[i], type);
++					writeLine(head + hex(shaderText[sh[i]]));
++				}
++			}
++			uint64 vs = sources[hs[0]].type == GL_VERTEX_SHADER ? hs[0] : hs[1];
++			uint64 fs = vs == hs[0] ? hs[1] : hs[0];
++			// Only a program whose hash is its shaders' alone, so a stand-in's matches.
++			uint64 check = 1469598103934665603ull;
++			check = fnv(&hs[0], sizeof(uint64), check);
++			check = fnv(&hs[1], sizeof(uint64), check);
++			if(check == ph){
++				recipes[ph] = std::make_pair(vs, fs);
++				char line[64];
++				snprintf(line, sizeof(line), "L %016llx %016llx %016llx", (unsigned long long)ph,
++				         (unsigned long long)vs, (unsigned long long)fs);
++				writeLine(line);
++			}
++		}
++	}
++}
++
++static void APIENTRY
++w_DeleteProgram(GLuint p)
++{
++	auto it = programHash.find(p);
++	if(it != programHash.end()){
++		if(programByHash[it->second] == p)
++			programByHash.erase(it->second);
++		programHash.erase(it);
++	}
++	o_DeleteProgram(p);
++}
++
++static void
++load(const std::string &path)
++{
++	FILE *f = fopen(path.c_str(), "r");
++	if(f == nil)
++		return;
++	char *line = nil;
++	size_t cap = 0;
++	ssize_t got;
++	uint32 n = 0;
++	while((got = getline(&line, &cap, f)) > 0){
++		size_t len = (size_t)got;
++		while(len && (line[len-1] == '\n' || line[len-1] == '\r'))
++			line[--len] = '\0';
++		if(len < 20 || line[0] == '#')
++			continue;
++		if(line[0] == 'S' && line[1] == ' '){
++			unsigned long long h = 0;
++			unsigned type = 0;
++			int at = 0;
++			if(sscanf(line, "S %llx %x %n", &h, &type, &at) >= 2 && at > 0 && !sources.count(h)){
++				std::string text;
++				for(const char *c = line + at; c[0] && c[1]; c += 2){
++					unsigned v = 0;
++					sscanf(c, "%2x", &v);
++					text += (char)v;
++				}
++				sources[h] = Source{ (GLenum)type, text };
++			}
++			continue;
++		}
++		if(line[0] == 'L' && line[1] == ' '){
++			unsigned long long ph = 0, vs = 0, fs = 0;
++			if(sscanf(line, "L %llx %llx %llx", &ph, &vs, &fs) == 3)
++				recipes[ph] = std::make_pair((uint64)vs, (uint64)fs);
++			continue;
++		}
++		if(known.insert(line).second){
++			byProgram[strtoull(line, nil, 16)].push_back(line);
++			n++;
++		}
++	}
++	free(line);
++	fclose(f);
++	if(logging)
++		printf("tssm: gl pipelines: %u from %s\n", n, path.c_str());
++}
++
++static void
++start(void)
++{
++	const char *env = getenv("TSSM_GL_PIPELINES");
++	if(env && strcmp(env, "off") == 0)
++		return;
++	logging = env && strcmp(env, "log") == 0;
++	on = true;
++	if(!bundledPath.empty())
++		load(bundledPath);
++	if(!userPath.empty())
++		load(userPath);
++	uint32 listed = (uint32)known.size();
++
++#define PW_WRAP(n) o_##n = glad_gl##n; glad_gl##n = w_##n
++	PW_WRAP(UseProgram);
++	PW_WRAP(BindVertexArray);
++	PW_WRAP(BindFramebuffer);
++	PW_WRAP(Enable);
++	PW_WRAP(Disable);
++	PW_WRAP(BlendFunc);
++	PW_WRAP(BlendFuncSeparate);
++	PW_WRAP(BlendEquation);
++	PW_WRAP(BlendEquationSeparate);
++	PW_WRAP(ColorMask);
++	PW_WRAP(DrawElements);
++	PW_WRAP(DrawArrays);
++	PW_WRAP(DrawElementsBaseVertex);
++	PW_WRAP(ShaderSource);
++	PW_WRAP(AttachShader);
++	PW_WRAP(BindAttribLocation);
++	PW_WRAP(LinkProgram);
++	PW_WRAP(DeleteProgram);
++#undef PW_WRAP
++	printf("tssm: gl pipelines: %u listed; each is built when its program is made\n", listed);
++}
++
++}	// namespace pipewarm
++
++// The two lists: the one the app carries and the player's own, which new
++// combinations are added to. Set before RwEngineStart.
++void
++pipeWarmFiles(const char *bundled, const char *user)
++{
++	pipewarm::bundledPath = bundled ? bundled : "";
++	pipewarm::userPath = user ? user : "";
++}

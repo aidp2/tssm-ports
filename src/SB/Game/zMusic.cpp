@@ -87,7 +87,7 @@ void zMusicUpdate(F32 dt)
                 sMusicTrack[0].sndAssetID = spMusicGroup->aSndGroupInfo[0].uSoundNameHash =
                     sMusic.uMusicRestart ? sMusic.uMusicRestart : sMusic.uMusicDefault;
                 sMusicTrack[0].sndHandle =
-                    xSndMgrPlay((iSndGroupHandle)(UPtr)spMusicGroup, 0xc00, NULL, NULL, NULL,
+                    xSndMgrPlay(XSND_HANDLE(spMusicGroup), 0xc00, NULL, NULL, NULL,
                                 &sMusicTrack[0].volume, NULL);
                 sMusic.uMusicRestart = 0;
             }
@@ -319,7 +319,7 @@ static U32 _zMusicCrossFade(F32 fFadeVolume, F32 fFadeVolTime, F32 fNewVolume, F
     spMusicGroup->aSndGroupInfo[0].uSoundNameHash = newTrack;
     sMusicTrack[nFadeInSlot].sndAssetID = newTrack;
     sMusicTrack[nFadeInSlot].sndHandle =
-        xSndMgrPlay((iSndGroupHandle)(UPtr)spMusicGroup, 0xc00, NULL, NULL, NULL,
+        xSndMgrPlay(XSND_HANDLE(spMusicGroup), 0xc00, NULL, NULL, NULL,
                     &sMusicTrack[nFadeInSlot].volume, NULL);
 
     return nFadeInSlot;

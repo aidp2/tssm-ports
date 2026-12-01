@@ -277,7 +277,7 @@ namespace
         const iConfigSetting* s = iConfigTableFind(key);
         if (s != NULL)
         {
-            return s->value;
+            return iConfigTableStartValue(s);
         }
 
         return bindingDefault(key);
@@ -460,7 +460,7 @@ namespace
                 }
             }
         }
-        return s.value;
+        return iConfigTableStartValue(&s);
     }
 
     void appendMissingSettings(const char* path)
@@ -576,17 +576,49 @@ namespace
         fflush(stdout);
     }
 
+#ifdef __APPLE__
+    // macOS: ~/Library/Application Support/TSSM Dehydrated/config.ini, made on
+    // the way. The executable is inside the app bundle, which is signed and may
+    // be read-only (a disk image, App Translocation), so nothing is written
+    // beside it.
+    bool userConfigPath(char* out, size_t outsize)
+    {
+        char base[kMaxPath];
+        if (!iHostUserDataDir(base, sizeof(base)))
+        {
+            return false;
+        }
+        char dir[kMaxPath];
+        snprintf(dir, sizeof(dir), "%s/%s", base, TSSM_USER_DATA_NAME);
+        if (!iHostMakeDir(dir))
+        {
+            return false;
+        }
+        snprintf(out, outsize, "%s/config.ini", dir);
+        return true;
+    }
+#endif
+
     // Where to write one when none was found. Beside the executable, because
     // that is where it will still be next time -- the working directory is
     // searched first but is wherever the game happened to be started from, and
     // writing there would leave a file that stops being found the moment
-    // someone starts it from somewhere else.
+    // someone starts it from somewhere else. On macOS, the user's folder.
     void createDefaultFile()
     {
         char dir[kMaxPath];
         char path[kMaxPath];
 
-        if (iHostExeDir(dir, sizeof(dir)))
+#ifdef __APPLE__
+        const bool inUserFolder = userConfigPath(path, sizeof(path));
+#else
+        const bool inUserFolder = false;
+#endif
+        if (inUserFolder)
+        {
+            // path is set
+        }
+        else if (iHostExeDir(dir, sizeof(dir)))
         {
             snprintf(path, sizeof(path), "%s/config.ini", dir);
         }
@@ -691,6 +723,14 @@ void iConfigLoad()
             return;
         }
     }
+
+#ifdef __APPLE__
+    char user[kMaxPath];
+    if (userConfigPath(user, sizeof(user)) && readFile(user))
+    {
+        return;
+    }
+#endif
 
     createDefaultFile();
 }

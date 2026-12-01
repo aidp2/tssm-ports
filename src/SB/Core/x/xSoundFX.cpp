@@ -185,7 +185,7 @@ void xSoundFXInit(xSoundFX* t, xSoundFXAsset* asset)
     // Retail reads the group's uPriority here, not fOuterRadius.
     t->cachedOuterDistSquared = (t->asset->soundAsset == (iSndGroupHandle)-1) ?
                                     0.0f :
-                                    ((xSndGroup*)(UPtr)t->asset->soundAsset)->header.uPriority;
+                                    (XSND_GROUP(t->asset->soundAsset))->header.uPriority;
     t->cachedOuterDistSquared *= t->cachedOuterDistSquared;
 }
 

@@ -146,8 +146,72 @@ void iHostLocalTime(iHostCalendar* out)
 // ---------------------------------------------------------------------------
 // Virtual memory
 
+#ifdef TSSM_ADDR32_WINDOW
+// Native Apple Silicon: the window compat/types.h describes. 6 GB of address
+// space is asked for with no access, the 2 GB that starts on its first 4 GB
+// boundary is kept and the rest given back, and each reservation is made
+// usable in it, in order, from 64 MB up. Released ranges go back to no access
+// and are not reused (the game reserves twice, at start).
+extern "C" UPtr gTssmAddr32Base = 0;
+static UPtr sWindowNext;
+
+static void* ReserveInWindow(U32 size)
+{
+    const UPtr kFour = 0x100000000ull;
+    const UPtr kWindow = (UPtr)TSSM_ADDR32_WINDOW_SIZE;
+    const UPtr kFirst = 0x4000000ull;
+
+    if (gTssmAddr32Base == 0)
+    {
+        const size_t span = (size_t)(kFour + kWindow);
+        void* p = mmap(NULL, span, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (p == MAP_FAILED)
+        {
+            printf("tssm: could not reserve address space for the 32-bit window\n");
+            fflush(stdout);
+            return NULL;
+        }
+        const UPtr start = (UPtr)p;
+        const UPtr base = (start + kFour - 1) & ~(kFour - 1);
+        if (base > start)
+        {
+            munmap(p, (size_t)(base - start));
+        }
+        const UPtr end = start + span;
+        if (end > base + kWindow)
+        {
+            munmap((void*)(base + kWindow), (size_t)(end - (base + kWindow)));
+        }
+        gTssmAddr32Base = base;
+        sWindowNext = base + kFirst;
+        printf("tssm: 32-bit address window at %#llx (2 GB)\n", (unsigned long long)base);
+        fflush(stdout);
+    }
+
+    const UPtr page = (UPtr)getpagesize();
+    const UPtr bytes = ((UPtr)size + page - 1) & ~(page - 1);
+    if (sWindowNext + bytes > gTssmAddr32Base + kWindow)
+    {
+        return NULL;
+    }
+
+    void* got = mmap((void*)sWindowNext, (size_t)bytes, PROT_READ | PROT_WRITE,
+                     MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    if (got == MAP_FAILED)
+    {
+        return NULL;
+    }
+    sWindowNext += bytes;
+    return got;
+}
+#endif
+
 void* iHostReserveLow(U32 size)
 {
+#ifdef TSSM_ADDR32_WINDOW
+    return ReserveInWindow(size);
+#endif
+
     const int prot = PROT_READ | PROT_WRITE;
     const int flags = MAP_PRIVATE | MAP_ANONYMOUS;
 
@@ -211,6 +275,14 @@ void* iHostReserveLow(U32 size)
 
 void iHostRelease(void* p, U32 size)
 {
+#ifdef TSSM_ADDR32_WINDOW
+    if (p != NULL && iAddr32Covers(p, size))
+    {
+        // Back to no access, still reserved, so nothing else is put there.
+        mmap(p, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+        return;
+    }
+#endif
     if (p != NULL)
     {
         munmap(p, size);

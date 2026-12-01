@@ -25,6 +25,10 @@
 #include "xRand.h"
 
 #ifdef PLATFORM_PC
+#include "iGameplay.h"
+#endif
+
+#ifdef PLATFORM_PC
 // PLATFORM_PC: CarUpdate adds its acceleration (the 0.6 push, the 0.2 gravity, the grip and the
 // damping) once a step with no time factor, and UpdateVirtualBunTop moves the bun once a frame
 // the same way. zEntPlayerCarUpdate makes one step of a frame up to 1.5/60 s, so above 60 fps
@@ -41,6 +45,39 @@ void zCarSetStepShare(F32 share)
 F32 zCarGetStepShare()
 {
     return sStepShare;
+}
+
+// PLATFORM_PC: "Full health on sliding and driving levels" (iGameplay.h). The car has three
+// damage models after the whole one, one per hit. With the setting on it has as many hit points
+// as SpongeBob's or Patrick's health (3 to 6), counted here; the damage model follows the share
+// lost, and eDamage3, which everything else reads as wrecked, still comes only at 0. sPcCarMax is
+// set at full health (a level's start, a save's load or a lost chance), so a change takes effect
+// there; 0 means the setting was off then and the damage level is the health, as in the original.
+static U32 sPcCarMax = 0;
+static U32 sPcCarHp = 0;
+
+static eDamage PcCarDamageFor(U32 hp)
+{
+    if (hp == 0)
+    {
+        return eDamage3;
+    }
+    // Hit points lost, 0 to max-1, spread over the three damage models before the wreck: with 3
+    // this is the original one model per hit; with 6, one model every two hits.
+    return (eDamage)((sPcCarMax - hp) * eDamage3 / sPcCarMax);
+}
+
+U32 zCarPcHealth(eDamage damageLevel)
+{
+    return sPcCarMax != 0 ? sPcCarHp : (U32)(eDamage3 - damageLevel);
+}
+
+void zCarPcSyncFullHealth()
+{
+    // A save's load sets the health upgrades after the car's own reset (zSceneLoad runs after
+    // zSceneSetup/zSceneReset), so the count set there is redone here; the car is whole then.
+    sPcCarMax = iGameplaySlideDriveHealth() ? iGameplaySlideDriveMaxHealth() : 0;
+    sPcCarHp = sPcCarMax;
 }
 #endif
 
@@ -332,6 +369,14 @@ void zCar::TakeDamage(bool spinClockwise)
             animStartSpinLeft = TRUE;
         }
 
+#ifdef PLATFORM_PC
+        if (sPcCarMax != 0)
+        {
+            sPcCarHp--;
+            ModelSwap(PcCarDamageFor(sPcCarHp), true);
+        }
+        else
+#endif
         ModelSwap((eDamage)(damageLevel + 1), true);
 
         if (damageLevel == eDamage3)
@@ -351,6 +396,11 @@ void zCar::TakeDamage(bool spinClockwise)
 
 void zCar::SetFullHealth()
 {
+#ifdef PLATFORM_PC
+    iGameplaySyncSlideDriveHealth();
+    sPcCarMax = iGameplaySlideDriveHealth() ? iGameplaySlideDriveMaxHealth() : 0;
+    sPcCarHp = sPcCarMax;
+#endif
     ModelSwap(eDamageNone, true);
 
     isInDamageSpin = FALSE;
@@ -371,6 +421,14 @@ void zCar::GiveHealth(S32 health)
             carOneLiners.mSounds[eCarOneLinerGetHealth].PlaySound();
         }
 
+#ifdef PLATFORM_PC
+        if (sPcCarMax != 0)
+        {
+            sPcCarHp = (health >= (S32)(sPcCarMax - sPcCarHp)) ? sPcCarMax : sPcCarHp + health;
+            ModelSwap(PcCarDamageFor(sPcCarHp), true);
+            return;
+        }
+#endif
         newDamageLevel = (eDamage)(damageLevel - health);
         if (newDamageLevel <= eDamageNone)
         {

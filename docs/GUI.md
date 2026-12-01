@@ -141,6 +141,16 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   - **Window and taskbar icon** on Windows lets you choose a PNG or restore the built-in picture.
   - **Startup** can skip the copyright screen and logo movies, or the logo movies alone. Both boxes are clear by default. Story movies play as usual.
   - **HUD** sets its position and edge margin, and whether a HUD at the screen's edges stays there while the game is paused (off by default).
+    **Race timer: In 60ths of a second** (off by default) shows the timer of the races and timed
+    challenges as minutes:seconds:60ths, such as 1:05:30, instead of minutes and seconds. Only the
+    text changes; it applies at once.
+  - **Camera** (each off by default): **Frogfish**, **Dennis (first)**, **Dennis (second)** and
+    **King Neptune**, each with **Keep my camera (no boss camera)**: that fight keeps your own
+    camera instead of the boss camera that holds the boss in view. The Frogfish's camera swing to
+    the tongue is skipped too; King Neptune's view through his scope, when he aims, stays. A box
+    changed during a fight is in force by the time the fight is retried. Unlike the community codes
+    these come from, the camera stays off after dying and retrying (the respawn put the Frogfish's
+    camera back).
   - **Xbox extras:** the features of the Xbox release that the GameCube release cut, each a choice
     between the two (`[extras]`; `docs/EXTRAS.md`). **All Xbox** and **All GameCube** set every
     one. **Glow** (the Xbox's wide glow, stronger in some levels, or the GameCube's)
@@ -160,6 +170,25 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     when its value is unrecognized (the default is used). The Android and Switch
     versions do not have these rows yet; they come with a later update. The 3DS shows none of
     them either (its defaults are the GameCube versions until each is timed on the console).
+  - **Gameplay changes**, at the end of the tab: settings that change how the game plays, each off
+    by default (off, the game plays as the original):
+    - **Manliness Points to the max** (`[gameplay] manliness_max`) raises the cap from 99,999 to
+      4,294,967,295, the most the game's 32-bit counter holds, and the HUD's number goes straight
+      to the new total with one start sound instead of counting up with a sound per point. It
+      changes the save's point count: a save keeps the bigger number, and with this off it is cut
+      back to 99,999 (the game's own cap) when the save loads, or at the next point change if it
+      is turned off in play. Upgrades still stop at the original 14. Applies at once.
+    - **Full health on sliding and driving levels** (`[gameplay] slide_drive_health`): on the
+      sliding levels and in the Patty Wagon the health is the most that SpongeBob or Patrick has
+      on foot (3 plus their health upgrades, up to 6, the health cheat included) instead of 3. The
+      Patty Wagon takes that many hits; its three damage models are spread over them. Applies when
+      a level starts, a save loads or a chance is lost.
+    - **Patrick spins in midair** (`[game] patrick_air_spin`): once a jump, Patrick's attack
+      button spins in the air; the next press belly flops, during the spin or after it. Applies
+      at once.
+    - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
+      as you land on a springboard that sends you straight up bounces you that much higher; the
+      springboards that throw you toward a ledge keep their aim. Applies at once.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
@@ -171,6 +200,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     button (its tooltip says which).
   - The settings are the input layer's own: controller type, move layout (Karate Spin on X or B),
     button pictures, keyboard alongside a controller, stick response, deadzone, trigger press point,
+    **Turn off D-pad movement** (off by default; see `docs/CONTROLS.md`),
     camera speed and inversion, mouse look (on or off, speed left/right and up/down, inversion of
     each, raw input, smoothing, the key that frees the pointer), the mouse pointer in the game's
     menus, rumble and the input test. Each applies at once.
@@ -266,7 +296,13 @@ saves then, so they are changed there.
 | `[gui] scale` | `auto` | the overlay's size: `auto`, or a factor from 0.5 to 4 |
 | `[video] ui`, `ui_margin` | `pillarbox`, `0` | HUD placement in the Enhancements tab. On wide screens choose the original 4:3 area (`pillarbox`) or the edges (`native`), and set a margin in percent. On taller screens the HUD stays at the top and bottom edges (`docs/WIDESCREEN.md`). |
 | `[video] ui_edges_paused` | `off` | **HUD when paused** in the Enhancements tab: `on` keeps a HUD at the screen's edges there while the game is paused. |
+| `[video] race_timer_60ths` | `off` | **Race timer** in the Enhancements tab: `on` shows the race and challenge timers as minutes:seconds:60ths. |
+| `[camera] frogfish_cam_off`, `dennis1_cam_off`, `dennis2_cam_off`, `neptune_cam_off` | `off` | **Camera** in the Enhancements tab: `on` keeps your own camera in that boss fight. |
+| `[input] dpad_move_off` | `off` | **Turn off D-pad movement** in the Controls tab: `on` and the D-pad no longer moves you. |
+| `[game] patrick_air_spin` | `off` | **Patrick spins in midair** in Enhancements > Gameplay changes: `on` lets the attack button spin in the air once a jump, then belly flop. |
+| `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
+| `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 
 `auto` scale takes the display's own scaling (150%, 200%), raises it for a big window so the text can be

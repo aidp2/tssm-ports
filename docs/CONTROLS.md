@@ -459,8 +459,17 @@ touch_drag_look = off    ; a drag on the empty right half also turns the camera
 touch_menus = on         ; a tap on an item in the game's menus selects it
 touch_scale = 1.0        ; 0.5 to 1.2
 touch_opacity = 100      ; 10 to 100
+dpad_move_off = off      ; on: the D-pad no longer moves you (menus keep it)
 test = off               ; log, overlay
 ```
+
+`dpad_move_off = on` (**Turn off D-pad movement** on the Controls tab) is the community code
+"Disable D-Pad from Moving Players" as a setting: in play the D-pad, and whatever is bound to it (the
+arrow keys, a 3DS's D-pad), no longer moves SpongeBob or Patrick, or steers the Patty Wagon, the
+boulder, the bungee or the cruise bubble. The stick does, even with the D-pad held. The menus, the
+pause screen and talk boxes still hear the D-pad, and its up and down still speed up or slow down
+the credits. The game reads it where the D-pad was turned into a stick press (`zGame.cpp`,
+`zEntPlayer.cpp`, `zEntPlayerBungeeState.cpp`).
 
 `[pad]` and `[keyboard]` hold one line per game button. Left of the `=` is the game button, as the
 prompts show it. Right of it is what presses it:

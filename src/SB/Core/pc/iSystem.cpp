@@ -26,6 +26,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(__APPLE__) && defined(RW_GL3)
+namespace rw
+{
+    namespace gl3
+    {
+        // third_party/librw/src/gl/gl3pipewarm.inc (macOS)
+        void pipeWarmFiles(const char* bundled, const char* user);
+    }
+}
+#endif
+
 #include "iCamera.h"
 #include "iModelOrder.h"
 #include "xDebug.h"
@@ -638,6 +649,27 @@ static S32 iRenderWareInit2()
     }
 
     RwEngineGetVideoModeInfo(&sVideoMode, RwEngineGetCurrentVideoMode());
+#if defined(__APPLE__) && defined(RW_GL3)
+    // macOS: the lists of GPU pipelines librw builds ahead of play
+    // (third_party/librw/src/gl/gl3pipewarm.inc, tools/librw/gl3_mac_pipewarm.patch):
+    // the app's, in its Resources, and the player's, beside config.ini.
+    {
+        static char bundled[600];
+        static char user[600];
+        char dir[512];
+        bundled[0] = '\0';
+        user[0] = '\0';
+        if (iHostExeDir(dir, sizeof(dir)))
+        {
+            snprintf(bundled, sizeof(bundled), "%s/../Resources/gl-pipelines.txt", dir);
+        }
+        if (iHostUserDataDir(dir, sizeof(dir)))
+        {
+            snprintf(user, sizeof(user), "%s/" TSSM_USER_DATA_NAME "/gl-pipelines.txt", dir);
+        }
+        rw::gl3::pipeWarmFiles(bundled, user);
+    }
+#endif
     if (!RwEngineStart())
     {
         printf("tssm:   RwEngineStart failed\n");

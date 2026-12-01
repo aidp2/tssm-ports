@@ -157,6 +157,15 @@ void iHostDirClose(iHostDir* d);
 // to a relative path.
 bool iHostUserDataDir(char* out, size_t outsize);
 
+// The game's own folder inside iHostUserDataDir. On macOS an application's
+// folder in Application Support carries the application's name; elsewhere it
+// is "tssm". Saves, mods, logs (and on macOS config.ini) go under it.
+#ifdef __APPLE__
+#define TSSM_USER_DATA_NAME "TSSM Dehydrated"
+#else
+#define TSSM_USER_DATA_NAME "tssm"
+#endif
+
 // The system's scratch directory -- $TMPDIR or /tmp on POSIX, GetTempPath on
 // Windows. No trailing separator. Used by the selftest; nothing in the game
 // depends on it.

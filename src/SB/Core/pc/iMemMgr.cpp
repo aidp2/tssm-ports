@@ -110,7 +110,9 @@ namespace
         xHeapState* sp = &heap->state[heap->state_idx];
         if (tempCurrent == 0)
         {
-            return sp->curr;
+            // sp->curr is xMem's 32-bit address (an offset in the window on
+            // native Apple Silicon, compat/types.h).
+            return (UPtr)iPtr32Unpack(sp->curr);
         }
         return (UPtr)tempStack[tempCurrent - 1].data + tempStack[tempCurrent - 1].size;
     }
@@ -302,9 +304,11 @@ void iMemInit()
     }
 
     // Not optional: past 4 GB the U32 arithmetic in xMem silently produces a
-    // heap base that points at the wrong memory.
+    // heap base that points at the wrong memory. (On native Apple Silicon the
+    // arena is in the 32-bit window instead, compat/types.h, and xMem's U32s
+    // are offsets in it, turned back into pointers with iPtr32Unpack.)
     unsigned long long base64 = (unsigned long long)(UPtr)sArena;
-    if (base64 + sArenaSize > 0x100000000ULL)
+    if (!iAddr32Covers(sArena, sArenaSize))
     {
         fprintf(stderr,
                 "iMemInit: arena at %#llx is outside the low 4 GB; the game allocator addresses "
@@ -316,7 +320,7 @@ void iMemInit()
     hiheap_start = (U32)ALIGN_UP(base64, 32);
     hiheap_end = (U32)((base64 + IMEM_DRAM_SIZE) & ~31ULL);
     hiheap_size = hiheap_end - hiheap_start;
-    memoryManager.Init((void*)(UPtr)hiheap_start, hiheap_size, 0xAE000, 768, 768, 512, 850, false);
+    memoryManager.Init(iPtr32Unpack(hiheap_start), hiheap_size, 0xAE000, 768, 768, 512, 850, false);
 
     // gc fills system and stack from the console's memory map; a host has no
     // OS region at 0 and the stack is not the game's to describe.
@@ -444,7 +448,7 @@ void* iMemPushTemp(U32 size)
         xHeapState* sp;
         heap = &gxHeap[gActiveHeap];
         sp = &heap->state[heap->state_idx];
-        tempStack[0].data = (void*)ALIGN_UP(sp->curr, 16);
+        tempStack[0].data = iPtr32Unpack((U32)ALIGN_UP(sp->curr, 16));
     }
 
     tempStack[tempCurrent].size = size;
@@ -484,5 +488,5 @@ S32 iMemMgrGetMinFreeSpace()
     xHeapState* sp;
     xMemHeap* heap = &gxHeap[gActiveHeap];
     sp = &heap->state[heap->state_idx];
-    return (S32)((UPtr)memoryManager.heap.GetCurrentEnd() - sp->curr);
+    return (S32)((UPtr)memoryManager.heap.GetCurrentEnd() - (UPtr)iPtr32Unpack(sp->curr));
 }

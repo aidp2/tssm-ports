@@ -37,6 +37,10 @@
 #include <string.h>
 
 #include <map>
+#ifndef _WIN32
+#include <dirent.h>
+#include <sys/stat.h>
+#endif
 #include <string>
 #include <vector>
 
@@ -610,8 +614,42 @@ static void ListPackages(const std::string& dir, std::vector<std::string>& out)
     } while (FindNextFileA(h, &fd));
     FindClose(h);
 #else
-    (void)dir;
-    (void)out;
+    DIR* d = opendir(dir.c_str());
+    if (d == NULL)
+    {
+        return;
+    }
+    while (const dirent* e = readdir(d))
+    {
+        std::string name = e->d_name;
+        if (name == "." || name == "..")
+        {
+            continue;
+        }
+        std::string path = dir + "/" + name;
+        struct stat st;
+        if (stat(path.c_str(), &st) != 0)
+        {
+            continue;
+        }
+        if (S_ISDIR(st.st_mode))
+        {
+            ListPackages(path, out);
+        }
+        else if (name.size() > 4)
+        {
+            std::string ext = name.substr(name.size() - 4);
+            for (size_t i = 0; i < ext.size(); i++)
+            {
+                ext[i] = (char)toupper((unsigned char)ext[i]);
+            }
+            if (ext == ".HIP" || ext == ".HOP")
+            {
+                out.push_back(path);
+            }
+        }
+    }
+    closedir(d);
 #endif
 }
 

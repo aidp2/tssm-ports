@@ -117,7 +117,7 @@ namespace
                 if (iHostUserDataDir(base, sizeof(base)))
                 {
                     SlashesForward(base);
-                    Join(sDir, sizeof(sDir), base, "tssm");
+                    Join(sDir, sizeof(sDir), base, TSSM_USER_DATA_NAME);
                 }
                 else
                 {

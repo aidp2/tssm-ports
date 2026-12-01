@@ -606,6 +606,15 @@ namespace
     {
         char exe[512];
         sDefaultFolder = iHostExeDir(exe, sizeof(exe)) ? Slashes(exe) + "/mods" : "mods";
+#ifdef __APPLE__
+        // Not inside the app bundle, which is signed and may be read-only: the
+        // user's folder is where a new mods folder is made.
+        char user[512];
+        if (iHostUserDataDir(user, sizeof(user)))
+        {
+            sDefaultFolder = Slashes(user) + "/" TSSM_USER_DATA_NAME "/mods";
+        }
+#endif
         sFolder.clear();
 
 #ifdef __ANDROID__
@@ -654,7 +663,7 @@ namespace
 #endif
         if (iHostUserDataDir(data, sizeof(data)))
         {
-            candidates.push_back(Slashes(data) + "/tssm/mods");
+            candidates.push_back(Slashes(data) + "/" TSSM_USER_DATA_NAME "/mods");
         }
         for (size_t i = 0; i < candidates.size(); i++)
         {

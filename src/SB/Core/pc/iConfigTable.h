@@ -102,6 +102,10 @@ extern const S32 kConfigSettingCount;
 // The row for "section.name", or NULL. Case-insensitive.
 const iConfigSetting* iConfigTableFind(const char* key);
 
+// The value a setting starts with when the config file has none (its table value,
+// except on a Steam Deck).
+const char* iConfigTableStartValue(const iConfigSetting* s);
+
 // Whether `value` is one the setting's domain admits. `why` is filled with a
 // sentence saying what is wrong when the answer is false, and left alone when
 // it is true; pass NULL for no explanation.
