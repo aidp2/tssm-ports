@@ -141,6 +141,16 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   - **Window and taskbar icon** on Windows lets you choose a PNG or restore the built-in picture.
   - **Startup** can skip the copyright screen and logo movies, or the logo movies alone. Both boxes are clear by default. Story movies play as usual.
   - **HUD** sets its position and edge margin, and whether a HUD at the screen's edges stays there while the game is paused (off by default).
+    **Race timer: In 60ths of a second** (off by default) shows the timer of the races and timed
+    challenges as minutes:seconds:60ths, such as 1:05:30, instead of minutes and seconds. Only the
+    text changes; it applies at once.
+  - **Camera** (each off by default): **Frogfish**, **Dennis (first)**, **Dennis (second)** and
+    **King Neptune**, each with **Keep my camera (no boss camera)**: that fight keeps your own
+    camera instead of the boss camera that holds the boss in view. The Frogfish's camera swing to
+    the tongue is skipped too; King Neptune's view through his scope, when he aims, stays. A box
+    changed during a fight is in force by the time the fight is retried. Unlike the community codes
+    these come from, the camera stays off after dying and retrying (the respawn put the Frogfish's
+    camera back).
   - **Xbox extras:** the features of the Xbox release that the GameCube release cut, each a choice
     between the two (`[extras]`; `docs/EXTRAS.md`). **All Xbox** and **All GameCube** set every
     one. **Glow** (the Xbox's wide glow, stronger in some levels, or the GameCube's)
@@ -171,6 +181,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     button (its tooltip says which).
   - The settings are the input layer's own: controller type, move layout (Karate Spin on X or B),
     button pictures, keyboard alongside a controller, stick response, deadzone, trigger press point,
+    **Turn off D-pad movement** (off by default; see `docs/CONTROLS.md`),
     camera speed and inversion, mouse look (on or off, speed left/right and up/down, inversion of
     each, raw input, smoothing, the key that frees the pointer), the mouse pointer in the game's
     menus, rumble, touch controls and the input test. Each applies at once except touch controls
@@ -263,6 +274,9 @@ saves then, so they are changed there.
 | `[gui] scale` | `auto` | the overlay's size: `auto`, or a factor from 0.5 to 4 |
 | `[video] ui`, `ui_margin` | `pillarbox`, `0` | HUD placement in the Enhancements tab. On wide screens choose the original 4:3 area (`pillarbox`) or the edges (`native`), and set a margin in percent. On taller screens the HUD stays at the top and bottom edges (`docs/WIDESCREEN.md`). |
 | `[video] ui_edges_paused` | `off` | **HUD when paused** in the Enhancements tab: `on` keeps a HUD at the screen's edges there while the game is paused. |
+| `[video] race_timer_60ths` | `off` | **Race timer** in the Enhancements tab: `on` shows the race and challenge timers as minutes:seconds:60ths. |
+| `[camera] frogfish_cam_off`, `dennis1_cam_off`, `dennis2_cam_off`, `neptune_cam_off` | `off` | **Camera** in the Enhancements tab: `on` keeps your own camera in that boss fight. |
+| `[input] dpad_move_off` | `off` | **Turn off D-pad movement** in the Controls tab: `on` and the D-pad no longer moves you. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 

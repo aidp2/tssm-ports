@@ -677,6 +677,11 @@ namespace
           false },
         { "deadzone", "Stick deadzone", { { "auto", "The response's own" } }, false },
         { "trigger_threshold", "Trigger press point", { { "auto", "Automatic (30%)" } }, false },
+#ifdef __3DS__
+        { "dpad_move_off", "No D-pad moving", {}, false },
+#else
+        { "dpad_move_off", "Turn off D-pad movement", {}, false },
+#endif
         { "camera_sensitivity", "Camera speed", {}, false },
         { "camera_invert_x", "Invert camera left/right", {}, false },
         { "camera_invert_y", "Invert camera up/down", {}, false },

@@ -1347,7 +1347,61 @@ void iGui::DrawEnhancements()
                 Note("This picture is 4:3: the HUD is already at its edges.");
             }
         }
+
+        // Read each time the timer is drawn (iTweaks.h), so it changes at once.
+        Row("Race timer");
+#ifdef __3DS__
+        BoolSetting("In 60ths##racetimer", "video.race_timer_60ths", false);
+#else
+        BoolSetting("In 60ths of a second##racetimer", "video.race_timer_60ths", false);
+#endif
+        HelpMarker("The timer of the races and timed challenges shows minutes, seconds and "
+                   "60ths of a second, such as 1:05:30, instead of the original minutes and "
+                   "seconds. Only the text changes: the times are the same.");
         ImGui::EndTable();
+    }
+
+    // The bosses' own cameras (iTweaks.h): a box ticked keeps the player's
+    // camera in that fight.
+    ImGui::SeparatorText("Camera");
+    if (BeginRows("camera"))
+    {
+        struct BossRow
+        {
+            const char* label;
+            const char* id;
+            const char* key;
+            const char* help;
+        };
+        static const BossRow kBosses[] = {
+            { "Frogfish", "##ffcam", "camera.frogfish_cam_off",
+              "Keeps your own camera in the Frogfish fight, instead of the boss camera that "
+              "holds the Frogfish in view, and skips the camera's swing to the tongue." },
+            { "Dennis (first)", "##den1cam", "camera.dennis1_cam_off",
+              "Keeps your own camera in the first Dennis fight, instead of the boss camera "
+              "that holds Dennis in view." },
+            { "Dennis (second)", "##den2cam", "camera.dennis2_cam_off",
+              "Keeps your own camera in the second Dennis fight, instead of the boss camera "
+              "that holds Dennis in view." },
+            { "King Neptune", "##neptcam", "camera.neptune_cam_off",
+              "Keeps your own camera in the King Neptune fight, instead of the boss camera "
+              "that holds Neptune in view. The view through his trident's scope, when he "
+              "aims, stays as it is." },
+        };
+        for (size_t i = 0; i < sizeof(kBosses) / sizeof(kBosses[0]); i++)
+        {
+            Row(kBosses[i].label);
+            char id[64];
+#ifdef __3DS__
+            snprintf(id, sizeof(id), "Own camera%s", kBosses[i].id);
+#else
+            snprintf(id, sizeof(id), "Keep my camera (no boss camera)%s", kBosses[i].id);
+#endif
+            BoolSetting(id, kBosses[i].key, false);
+            HelpMarker(kBosses[i].help);
+        }
+        ImGui::EndTable();
+        Note("Changed during a fight, it is in force by the time you retry the fight.");
     }
     ImGui::Spacing();
     SettingsExtras();

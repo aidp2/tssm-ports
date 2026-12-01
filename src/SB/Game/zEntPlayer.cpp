@@ -67,6 +67,7 @@
 
 #ifdef PLATFORM_PC
 #include "iDecalFilter.h"
+#include "iTweaks.h"
 #endif
 
 struct zNMEHazard;
@@ -5618,6 +5619,14 @@ static void zEntPlayer_BoulderVehicleUpdate(xEnt* ent, xScene* sc, F32 dt)
         {
             inputDefl.y = -1.0f;
         }
+#ifdef PLATFORM_PC
+
+        // input.dpad_move_off: the stick alone steers the boulder.
+        if (iTweakDpadMoveOff())
+        {
+            getPadDefl(&globals.pad0->analog1, &inputDefl);
+        }
+#endif
 
         sIdleCommentTimer.TimerTickElseReset(inputDefl.x == 0.0f && inputDefl.y == 0.0f, dt);
         sRollingCommentTimer.TimerTickElseReset(xVec3Length2(&boulderVehicle->vel) >= 25.0f, dt);
@@ -10282,7 +10291,13 @@ void zEntPlayer_Move(xEnt* ent, xScene* sc, F32 dt, xEntFrame* frame)
         S32 px = -globals.pad0->analog1.x;
         S32 pz = -globals.pad0->analog1.y;
 
+#ifdef PLATFORM_PC
+        // input.dpad_move_off: the stick alone moves the player (the community
+        // code "Disable D-Pad from Moving Players" zeroes these presses).
+        if (!globals.player.g.CheatPlayerSwitch && !iTweakDpadMoveOff())
+#else
         if (!globals.player.g.CheatPlayerSwitch)
+#endif
         {
             if (globals.pad0->on & XPAD_BUTTON_LEFT)
             {

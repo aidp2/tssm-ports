@@ -150,6 +150,11 @@ const iConfigSetting kConfigSettings[] = {
       "With the HUD at the screen's edges: on keeps it there while the game is\n"
       "; paused. Off: it moves in around the pause screen, as the original draws it.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: small optional changes (iTweaks.h), off by default.
+    { "video", "race_timer_60ths", "off",
+      "The race and challenge timers show minutes:seconds:60ths of a second, as\n"
+      "; 1:05:30. Off: minutes and seconds, as the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "video", "framerate", "60",
       "Frame rate cap: a number, display (the monitor's refresh rate), or 0 or off\n"
       "; for no cap. Above 60 the work per second, and a phone's heat, go up with\n"
@@ -241,6 +246,23 @@ const iConfigSetting kConfigSettings[] = {
     { "cheats", "enemy_health", "off",
       "Show each enemy's health, such as 3/5, over its head. Display only: hits and\n"
       "; damage are unchanged. The bosses keep their own health bars.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: the bosses' own cameras, each off on request (iTweaks.h).
+    { "camera", "frogfish_cam_off", "off",
+      "The Frogfish fight keeps your own camera instead of the boss camera, and\n"
+      "; the camera's swings to the tongue are skipped. Off: as the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "camera", "dennis1_cam_off", "off",
+      "The first Dennis fight keeps your own camera instead of the boss camera.\n"
+      "; Off: as the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "camera", "dennis2_cam_off", "off",
+      "The second Dennis fight keeps your own camera instead of the boss camera.\n"
+      "; Off: as the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "camera", "neptune_cam_off", "off",
+      "The King Neptune fight keeps your own camera instead of the boss camera\n"
+      "; (the view through his scope stays). Off: as the original.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "input", "controller", "auto",
       "Controller to use: auto (the first one found) or 1 to 4 for a specific slot.",
@@ -338,6 +360,11 @@ const iConfigSetting kConfigSettings[] = {
     { "input", "touch_controls", "auto",
       "On-screen touch controls: auto (on for Android), on or off.",
       ICONFIG_ENUM, "auto|on|off", kNone, kNone },
+    { "input", "dpad_move_off", "off",
+      "The D-pad (and the arrow keys, which are bound to it) no longer moves you in\n"
+      "; play; the stick still does, and the menus still use the D-pad. Off: the\n"
+      "; D-pad moves you, as in the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "input", "test", "off",
       "Input test: log prints what the game reads from the controller every time\n"
       "; it changes; overlay also draws it on screen (OpenGL and Vulkan).\n"
