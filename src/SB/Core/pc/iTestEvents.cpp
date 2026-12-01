@@ -87,6 +87,10 @@ namespace
     S32 sCarLogFirst;
     S32 sCarLogLast;
 
+    // TSSM_TEST_PLAYERLOG=first-last: from first to last, log the player every frame.
+    S32 sPlayerLogFirst;
+    S32 sPlayerLogLast;
+
     // TSSM_TEST_SPOTLOG=n: every n frames, log the scene's spotlights (which are on, which are
     // drawn, whether the camera is inside a beam), for the spotlight checks (docs/EXTRAS.md).
     S32 sSpotLogEvery;
@@ -704,6 +708,12 @@ void iTestEventsFrame(S32 frame)
         {
             sCarLogFirst = sCarLogLast = 0;
         }
+        const char* playerLog = getenv("TSSM_TEST_PLAYERLOG");
+        if (playerLog != NULL &&
+            sscanf(playerLog, "%d-%d", &sPlayerLogFirst, &sPlayerLogLast) != 2)
+        {
+            sPlayerLogFirst = sPlayerLogLast = 0;
+        }
         const char* spotLog = getenv("TSSM_TEST_SPOTLOG");
         if (spotLog != NULL && atoi(spotLog) > 0)
         {
@@ -765,6 +775,20 @@ void iTestEventsFrame(S32 frame)
                "%.4f, %.4f)\n",
                (int)frame, gRealTimeElapsed, zCarGetStepShare(), pos.x, pos.y, pos.z,
                car->velocity.x, car->velocity.y, car->velocity.z);
+    }
+
+    if (sPlayerLogLast > 0 && frame >= sPlayerLogFirst && frame <= sPlayerLogLast)
+    {
+        zPlayer* player = xglobals->___player_ent_dont_use_directly;
+        if (player != NULL && player->frame != NULL && player->model != NULL &&
+            player->model->Anim != NULL && player->model->Anim->Single->State != NULL)
+        {
+            const xVec3& pos = player->frame->mat.pos;
+            printf("tssm: test: frame %d: player at (%.3f, %.3f, %.3f) vel y %.3f jump %d anim "
+                   "%s\n",
+                   (int)frame, pos.x, pos.y, pos.z, player->frame->vel.y,
+                   (int)globals.player.JumpState, player->model->Anim->Single->State->Name);
+        }
     }
 
     if (sSpotLogEvery > 0 && frame % sSpotLogEvery == 0 && globals.sceneCur != NULL)
