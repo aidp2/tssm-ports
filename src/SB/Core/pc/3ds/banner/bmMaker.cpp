@@ -203,6 +203,16 @@ bool ps2Package(const std::string& path)
             return true;
     return false;
 }
+
+const char* releaseName(Release r)
+{
+    return r == Release::GameCube ? "GameCube" : (r == Release::PS2 ? "PlayStation 2" : "Xbox");
+}
+
+const char* releaseOption(int r)
+{
+    return r == 1 ? "gamecube" : (r == 2 ? "ps2" : "xbox");
+}
 }  // namespace
 
 bool ps2GameFiles(const std::string& game)
@@ -221,10 +231,8 @@ void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep)
 {
     const std::string& game = opt.gameFiles;
     // ---- which release ----
-    // The car, its textures and the sound are read in the Xbox's and the GameCube's formats only.
-    if (ps2GameFiles(game))
-        fail("these are the PlayStation 2 release's files, and the banner is made from the Xbox or GameCube "
-             "release's");
+    // The PS2's animations start "SKB1" like the Xbox's, so its packer's PLAT chunk is asked first.
+    const bool ps2 = ps2GameFiles(game);
     Package ply2(findFile(game, "PL/PLY2.HIP"));
     Release release = Release::Xbox;
     {
@@ -233,21 +241,24 @@ void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep)
             fail("PL/PLY2.HIP has no ANIM %s", opt.anim.c_str());
         Bytes head = ply2.readPrefix(*a, 4);
         if (head.size() == 4 && !std::memcmp(head.data(), "SKB1", 4))
-            release = Release::Xbox;
-        else if (head.size() == 4 && !std::memcmp(head.data(), "1BKS", 4))
+            release = ps2 ? Release::PS2 : Release::Xbox;
+        else if (head.size() == 4 && !std::memcmp(head.data(), "1BKS", 4) && !ps2)
             release = Release::GameCube;
         else
-            fail("PL/PLY2.HIP is neither the Xbox's nor the GameCube's (the animation starts %02X%02X%02X%02X)",
+            fail("PL/PLY2.HIP is not the Xbox's, the GameCube's or the PlayStation 2's (the animation starts "
+                 "%02X%02X%02X%02X)",
                  head.size() > 0 ? head[0] : 0, head.size() > 1 ? head[1] : 0, head.size() > 2 ? head[2] : 0,
                  head.size() > 3 ? head[3] : 0);
         if (opt.forceRelease >= 0 && (Release)opt.forceRelease != release)
-            fail("--release says %s, but the files are the %s release's", opt.forceRelease ? "gamecube" : "xbox",
-                 release == Release::GameCube ? "GameCube" : "Xbox");
+            fail("--release says %s, but the files are the %s release's", releaseOption(opt.forceRelease),
+                 releaseName(release));
     }
     res.release = release;
-    rep.log("release: %s (%s)", release == Release::GameCube ? "GameCube" : "Xbox",
+    rep.log("release: %s (%s)", releaseName(release),
             release == Release::GameCube ? "big-endian packages and animations, native GX geometry and textures, "
                                            "DSP ADPCM sound"
+            : release == Release::PS2    ? "little-endian packages and animations, the Xbox's model and animation formats, "
+                                           "8-bit paletted PS2 textures, PS-ADPCM sound"
                                          : "little-endian packages and animations, DXT textures, Xbox ADPCM sound");
     const Endian en = endianOf(release);
     // ---- sound ----
@@ -299,7 +310,7 @@ void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep)
         Bytes dff = get("patty_wagon_bind.dff", "MODL");
         Release geoRelease;
         clump.parse(dff, &geoRelease);
-        if (geoRelease != release)
+        if (geoRelease != (release == Release::PS2 ? Release::Xbox : release))
             fail("the car's model is from the other release than the animation");
         if (release == Release::GameCube)
         {
@@ -327,6 +338,8 @@ void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep)
         Image im;
         if (release == Release::GameCube)
             readGcTexture(rw, tn, im, fmt);
+        else if (release == Release::PS2)
+            readPs2Texture(rw, tn, im), fmt = "8-bit paletted";
         else
             readXboxTexture(rw, tn, im);
         texList += (texList.empty() ? "" : ", ") + name + " " + std::to_string(im.w) + "x" + std::to_string(im.h) +
@@ -473,6 +486,13 @@ void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep)
         // The release's own picture first: the Xbox's life ring; the GameCube's save icon, then
         // its banner picture. A choice that the files cannot fill falls back the same way.
         int src = opt.iconSource;
+        // The PS2 disc has no picture of these kinds (and an Xbox or GameCube one beside its files
+        // is not its own): the standard icon stays.
+        if (release == Release::PS2)
+        {
+            rep.log("icon: the PlayStation 2 files have no icon picture the maker reads: the default icon stays");
+            return;
+        }
         if (src == BannerOptions::kIconXbe && xbe.empty())
             src = BannerOptions::kIconAuto;
         if (src == BannerOptions::kIconGcSave && tpl.empty())
