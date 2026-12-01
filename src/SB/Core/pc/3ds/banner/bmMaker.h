@@ -41,4 +41,8 @@ struct BannerResult
 };
 
 void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep);
+
+// Whether the game files in `game` are the PlayStation 2 release's (PL/PLY2.HIP's PLAT chunk), which
+// makeBanner does not read. False when the file is missing or unreadable.
+bool ps2GameFiles(const std::string& game);
 }  // namespace bm

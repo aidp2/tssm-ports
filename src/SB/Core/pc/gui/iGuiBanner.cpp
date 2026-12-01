@@ -199,8 +199,15 @@ void iGui::SettingsBanner()
                          "needed.");
     }
     // The maker reads the car, its textures and the sound in the Xbox's and GameCube's formats.
-    const char* release = iFileAssetPlatform(NULL);
-    if (release != NULL && strcmp(release, "PS2") == 0)
+    // Asked once: the files in use are the ones iFileInit took at startup, and each ask reads
+    // boot.HIP on the SD card.
+    static int sPs2Files = -1;
+    if (sPs2Files < 0)
+    {
+        const char* release = iFileAssetPlatform(NULL);
+        sPs2Files = release != NULL && strcmp(release, "PS2") == 0 ? 1 : 0;
+    }
+    if (sPs2Files)
     {
         Note("The banner is made from Xbox or GameCube files. With the PlayStation 2 files "
              "found here it cannot be made; the standard look can still be put back.");

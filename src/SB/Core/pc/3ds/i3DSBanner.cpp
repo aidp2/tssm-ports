@@ -640,6 +640,18 @@ void i3DSBannerStartup(void)
     bm::MakerSettings s;
     if (s.read(sIni) && !s.builtFor.empty() && s.builtFor != TSSM_BANNER_VERSION && s.triedFor != TSSM_BANNER_VERSION)
     {
+        // The maker reads Xbox and GameCube files only: with PS2 files the run could only fail,
+        // after fetching and checking the install file. This version keeps the standard look;
+        // the next one tries again, in case the files were changed back.
+        if (bm::ps2GameFiles(GameFiles()))
+        {
+            s.triedFor = TSSM_BANNER_VERSION;
+            std::string why;
+            s.write(sIni, why);
+            printf("tssm: banner maker: the game files are the PlayStation 2 release's; the banner is not made again\n");
+            fflush(stdout);
+            return;
+        }
         RunMaker(bm::MakerJob::Make, true);
     }
 }

@@ -205,12 +205,24 @@ bool ps2Package(const std::string& path)
 }
 }  // namespace
 
+bool ps2GameFiles(const std::string& game)
+{
+    try
+    {
+        return ps2Package(findFile(game, "PL/PLY2.HIP"));
+    }
+    catch (const std::exception&)
+    {
+        return false;  // missing files: the maker's own run names them
+    }
+}
+
 void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep)
 {
     const std::string& game = opt.gameFiles;
     // ---- which release ----
     // The car, its textures and the sound are read in the Xbox's and the GameCube's formats only.
-    if (ps2Package(findFile(game, "PL/PLY2.HIP")))
+    if (ps2GameFiles(game))
         fail("these are the PlayStation 2 release's files, and the banner is made from the Xbox or GameCube "
              "release's");
     Package ply2(findFile(game, "PL/PLY2.HIP"));
