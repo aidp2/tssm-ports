@@ -681,11 +681,18 @@ message(STATUS "Program name: \"${TSSM_PC_TITLE}\", version ${TSSM_PC_VERSION}")
 # What this build is (src/SB/Core/pc/iBuildInfo.h): its time, version and git
 # commit, written by tools/build_info.cmake on every build, so crash.log's and
 # last_run.log's "built" stamp and the About tab name the build they are in.
+# The Switch names its own version there (TSSM_SWITCH_VERSION, the NACP's and the updater's).
+if(TSSM_SWITCH)
+  set(TSSM_SWITCH_VERSION "0.9.8" CACHE STRING "The version the Switch's NACP shows")
+  set(_tssm_build_version "${TSSM_SWITCH_VERSION}")
+else()
+  set(_tssm_build_version "${TSSM_PC_VERSION}")
+endif()
 find_package(Git QUIET)
 set(TSSM_BUILD_INFO_SOURCE ${CMAKE_CURRENT_BINARY_DIR}/iBuildInfo.cpp)
 add_custom_target(tssm_buildinfo_stamp
   COMMAND ${CMAKE_COMMAND} "-DOUT=${TSSM_BUILD_INFO_SOURCE}" "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}"
-          "-DVERSION=${TSSM_PC_VERSION}" "-DGIT=${GIT_EXECUTABLE}"
+          "-DVERSION=${_tssm_build_version}" "-DGIT=${GIT_EXECUTABLE}"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/build_info.cmake
   BYPRODUCTS ${TSSM_BUILD_INFO_SOURCE}
   VERBATIM)
@@ -1426,7 +1433,7 @@ if(TSSM_SWITCH)
   set(TSSM_SWITCH_NAME "The SpongeBob SquarePants Movie Video Game" CACHE STRING
     "The name the Switch's NACP shows")
   set(TSSM_SWITCH_AUTHOR "TSSM port" CACHE STRING "The author the Switch's NACP shows")
-  set(TSSM_SWITCH_VERSION "0.9.8" CACHE STRING "The version the Switch's NACP shows")
+  # TSSM_SWITCH_VERSION is set with the build information (above).
   message(STATUS "Switch: NACP \"${TSSM_SWITCH_NAME}\", \"${TSSM_SWITCH_AUTHOR}\", ${TSSM_SWITCH_VERSION}")
   nx_generate_nacp(tssm.nacp NAME "${TSSM_SWITCH_NAME}" AUTHOR "${TSSM_SWITCH_AUTHOR}"
                    VERSION "${TSSM_SWITCH_VERSION}")
