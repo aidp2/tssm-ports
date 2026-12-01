@@ -20,6 +20,7 @@
 #include "gui/iGuiInternal.h"
 
 #include "iConfig.h"
+#include "iDrawDist.h"
 #include "iExtras.h"
 #include "iHDRGlow.h"
 #include "iHost.h"
@@ -1386,6 +1387,42 @@ void iGui::DrawEnhancements()
         }
         RestartTag("game.intro_movies");
         ImGui::EndDisabled();
+        ImGui::EndTable();
+    }
+    // Read where the distances are used (iDrawDist.h), so a change shows at once.
+    ImGui::SeparatorText("View");
+    if (BeginRows("view"))
+    {
+        Choice levels[iDRAWDIST_COUNT];
+        const S32 count = iDrawDistMaxLevel() + 1;
+        for (S32 i = 0; i < count; i++)
+        {
+            levels[i].value = iDrawDistName((iDrawDistLevel)i);
+            levels[i].label = iDrawDistLabel((iDrawDistLevel)i);
+        }
+        Row("Draw distance");
+        ChoiceCombo("##drawdist", "video.draw_distance", levels, count, "original");
+        HelpMarker("How far away things stay in the picture. The game stops drawing scenery and "
+                   "objects at a set distance, and that is where they disappear or pop in. 1.5x "
+                   "to 4x draw them that much farther; Far draws everything up to where the view "
+                   "or the level's fog ends. Fog stays as the level has it. Only the picture "
+                   "changes: enemies, characters and the pickups the game acts on keep their own "
+                   "distance, and the game works as before. Changes at once.");
+        bool ok = true;
+        const iDrawDistLevel set =
+            iDrawDistParse(iConfigGetString("video.draw_distance", "original"), &ok);
+        if (ok && set > iDrawDistMaxLevel())
+        {
+            Note("%s is used here: the farthest this console draws.",
+                 iDrawDistLabel(iDrawDistMaxLevel()));
+        }
+        if (!ok)
+        {
+            ImGui::TextColored(ImVec4(0.98f, 0.82f, 0.31f, 1.0f),
+                               "config.ini has \"%s\" here, which is not one of these: Original "
+                               "is used.",
+                               iConfigGetString("video.draw_distance", "original"));
+        }
         ImGui::EndTable();
     }
     ImGui::SeparatorText("HUD");
