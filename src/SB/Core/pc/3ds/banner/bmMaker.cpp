@@ -189,12 +189,30 @@ size_t vecBytes(const std::vector<Part>& parts)
         n += p.pos.size() * sizeof(V3) * 2 + p.uv.size() * sizeof(V2) + p.idx.size() * 4 + p.src.size() * 4;
     return n;
 }
+
+// Whether the package at `path` was written by the PS2's packer: its PLAT chunk, near the start,
+// holds "PS2" (src/SB/Core/pc/iGCPackage.cpp reads it the same way).
+bool ps2Package(const std::string& path)
+{
+    std::ifstream f(path, std::ios::binary);
+    char head[4096] = {};
+    f.read(head, sizeof head);
+    const size_t got = (size_t)f.gcount();
+    for (size_t i = 0; i + 12 <= got; i++)
+        if (!std::memcmp(head + i, "PLAT", 4) && !std::memcmp(head + i + 8, "PS2", 4))
+            return true;
+    return false;
+}
 }  // namespace
 
 void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep)
 {
     const std::string& game = opt.gameFiles;
     // ---- which release ----
+    // The car, its textures and the sound are read in the Xbox's and the GameCube's formats only.
+    if (ps2Package(findFile(game, "PL/PLY2.HIP")))
+        fail("these are the PlayStation 2 release's files, and the banner is made from the Xbox or GameCube "
+             "release's");
     Package ply2(findFile(game, "PL/PLY2.HIP"));
     Release release = Release::Xbox;
     {

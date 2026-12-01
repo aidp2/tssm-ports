@@ -11,6 +11,7 @@
 
 #include "3ds/i3DSBanner.h"
 
+#include "iFile.h"
 #include "iWindow.h"
 
 #include <stdio.h>
@@ -197,7 +198,14 @@ void iGui::SettingsBanner()
                          "back the standard look or update later, the game downloads it again when "
                          "needed.");
     }
-    if (ImGui::Button("Make my banner##banner_make"))
+    // The maker reads the car, its textures and the sound in the Xbox's and GameCube's formats.
+    const char* release = iFileAssetPlatform(NULL);
+    if (release != NULL && strcmp(release, "PS2") == 0)
+    {
+        Note("The banner is made from Xbox or GameCube files. With the PlayStation 2 files "
+             "found here it cannot be made; the standard look can still be put back.");
+    }
+    else if (ImGui::Button("Make my banner##banner_make"))
     {
         Check();
         ImGui::OpenPopup(kMakePopup);
