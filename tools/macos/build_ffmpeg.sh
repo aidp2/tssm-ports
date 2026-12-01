@@ -3,18 +3,34 @@
 # architecture (arm64 or x86_64; cross-builds x86_64 on Apple Silicon and the
 # reverse). The same decoders as tools/linux/build_ffmpeg.sh. The libraries are
 # named @rpath/libavcodec.NN.dylib, so the app finds them in Contents/Frameworks.
+#
+#   build_ffmpeg.sh FFmpeg-source install-folder arm64|x86_64
+#
+# FFmpeg keeps its configure line in the libraries (avutil_configuration), and
+# with it every path passed in. So the source is copied to a fixed folder that
+# names no one, $TSSM_FFMPEG_WORK (default /tmp/tssm-ffmpeg), and built there:
+# the libraries hold that folder's name and no path from the builder's home.
 set -eu
-if [ "$#" -ne 4 ]; then
-    echo "Usage: $0 FFmpeg-source build-folder install-folder arm64|x86_64" >&2
+if [ "$#" -ne 3 ]; then
+    echo "Usage: $0 FFmpeg-source install-folder arm64|x86_64" >&2
     exit 2
 fi
-source=$(cd "$1" && pwd)
-mkdir -p -- "$2" "$3"
-build=$(cd "$2" && pwd)
-prefix=$(cd "$3" && pwd)
-arch=$4
+mkdir -p -- "$2"
+prefix=$(cd "$2" && pwd)
+arch=$3
 case "$arch" in arm64) ffarch=aarch64 ;; x86_64) ffarch=x86_64 ;; *) echo "arch: arm64 or x86_64" >&2; exit 2 ;; esac
+case "$prefix" in /tmp/tssm-ffmpeg*) echo "install-folder: not inside the work folder" >&2; exit 2 ;; esac
 min=${MACOSX_DEPLOYMENT_TARGET:-11.0}
+work=${TSSM_FFMPEG_WORK:-/tmp/tssm-ffmpeg}
+case "$work" in /Users/*|"$HOME"*) echo "TSSM_FFMPEG_WORK must not be under a home folder" >&2; exit 2 ;; esac
+
+# One copy of the source per architecture, so the two can build at once.
+source="$work/src-$arch"
+build="$work/build-$arch"
+mkdir -p -- "$source"
+rsync -a --delete -- "$1/" "$source/"
+rm -rf -- "$build"
+mkdir -p -- "$build"
 cd "$build"
 
 cross=

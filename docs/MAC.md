@@ -79,7 +79,7 @@ checkout:
 
 ```sh
 for arch in arm64 x86_64; do
-  tools/macos/build_ffmpeg.sh ../FFmpeg-n9.0.2 ../ffbuild-$arch ../ffmpeg-$arch $arch
+  tools/macos/build_ffmpeg.sh ../FFmpeg-n9.0.2 ../ffmpeg-$arch $arch
   cmake -S . -B ../build-mac-$arch -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_ARCHITECTURES=$arch -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
     -DTSSM_SDL=vendored -DTSSM_RENDER_BACKENDS=GL3 -DTSSM_BUILD_TESTS=OFF \
