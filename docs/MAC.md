@@ -7,10 +7,7 @@ GameCube or PlayStation 2 version) and must extract its files yourself.
 ## What you need
 
 - macOS 11 (Big Sur) or newer, on an Intel Mac or an Apple Silicon Mac
-  (M1 and later).
-- On Apple Silicon, Rosetta 2. This version of the game is built for Intel
-  and runs through Rosetta. If Rosetta is not installed, macOS offers to
-  install it the first time you open the game: choose Install.
+  (M1 and later). The app runs natively on both; it needs no Rosetta.
 
 ## Play
 
@@ -72,22 +69,29 @@ Applications. Settings and saves are in your home folder, so they carry over.
 You need the Xcode Command Line Tools (`xcode-select --install`), CMake and
 Ninja (Homebrew: `brew install cmake ninja`). Start from a clean checkout of
 the `mac` branch with the submodules initialized. Extract the unmodified
-FFmpeg n9.0.2 source into a folder beside the checkout. From the checkout:
+FFmpeg n9.0.2 source into a folder beside the checkout. The app is universal:
+each architecture is built on its own, then the two are joined. From the
+checkout:
 
 ```sh
-tools/macos/build_ffmpeg.sh ../FFmpeg-n9.0.2 ../ffbuild-x86_64 ../ffmpeg-x86_64 x86_64
-cmake -S . -B ../build-mac-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_OSX_ARCHITECTURES=x86_64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
-  -DTSSM_SDL=vendored -DTSSM_RENDER_BACKENDS=GL3 -DTSSM_BUILD_TESTS=OFF \
-  -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.6 -DTSSM_VERSION_LINE=0.9.6 \
-  -DCMAKE_PREFIX_PATH="$(cd ../ffmpeg-x86_64/usr && pwd)" \
-  -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=@executable_path/../Frameworks'
-cmake --build ../build-mac-x64 --target tssm
-tools/macos/package.sh ../build-mac-x64 ../ffmpeg-x86_64/usr/lib TSSM-Dehydrated-0.9.6-macOS [icon-1024.png]
+for arch in arm64 x86_64; do
+  tools/macos/build_ffmpeg.sh ../FFmpeg-n9.0.2 ../ffbuild-$arch ../ffmpeg-$arch $arch
+  cmake -S . -B ../build-mac-$arch -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_OSX_ARCHITECTURES=$arch -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+    -DTSSM_SDL=vendored -DTSSM_RENDER_BACKENDS=GL3 -DTSSM_BUILD_TESTS=OFF \
+    -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.6 -DTSSM_VERSION_LINE=0.9.6 \
+    -DCMAKE_PREFIX_PATH="$(cd ../ffmpeg-$arch/usr && pwd)" \
+    -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=@executable_path/../Frameworks'
+  cmake --build ../build-mac-$arch --target tssm
+done
+tools/macos/make_universal.sh ../build-mac-arm64 ../build-mac-x86_64 ../ffmpeg-arm64/usr/lib \
+  ../ffmpeg-x86_64/usr/lib ../build-mac-universal
+tools/macos/package.sh ../build-mac-universal ../build-mac-universal/lib TSSM-Dehydrated-0.9.6-macOS [icon.png]
 ```
 
 `-DTSSM_SDL=vendored` builds the pinned SDL in `third_party/SDL` into the
-program, rather than a Homebrew SDL the player would not have. The build is
-Intel only for now: a native Apple Silicon build cannot yet reserve the memory
-below 4 GB the game's allocator needs (`MAC-NOTES.md` on the mac branch's
-shared notes).
+program, rather than a Homebrew SDL the player would not have. On Apple
+Silicon the game's 32-bit addresses live in a window above 4 GB
+(`src/SB/Core/pc/compat/types.h`, `TSSM_ADDR32_WINDOW`), because macOS keeps
+the whole low 4 GB unmapped there; the Intel slice is linked with a small
+`__PAGEZERO` and uses the low memory as the other PC builds do.

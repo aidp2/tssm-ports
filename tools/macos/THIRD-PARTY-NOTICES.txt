@@ -27,8 +27,8 @@ picojson reads mod.json. It uses the BSD 2-Clause license in
 licenses/picojson-BSD-2-Clause.txt. Source: https://github.com/kazuho/picojson,
 vendored in third_party/picojson/picojson.h.
 
-tssm was built with Apple Clang 17 for macOS 11 and later (x86-64; on Apple Silicon it
-runs under Rosetta 2). The system's own libraries (the C and C++ libraries, OpenGL,
+tssm was built with Apple Clang 17 for macOS 11 and later, as a universal program
+(arm64 and x86-64), and so were the five FFmpeg libraries. The system's own libraries (the C and C++ libraries, OpenGL,
 Cocoa, Core Audio, Game Controller) are part of macOS and are not in the app.
 
 
