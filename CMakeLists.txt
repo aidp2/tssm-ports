@@ -896,11 +896,18 @@ message(STATUS "Program name: \"${TSSM_PC_TITLE}\", version ${TSSM_PC_VERSION}")
 # What this build is (src/SB/Core/pc/iBuildInfo.h): its time, version and git
 # commit, written by tools/build_info.cmake on every build, so crash.log's and
 # last_run.log's "built" stamp and the About tab name the build they are in.
+# The 3DS names its own version there (TSSM_3DS_VERSION, the SMDH's and the title's).
+if(TSSM_3DS)
+  set(TSSM_3DS_VERSION "0.9.8" CACHE STRING "The version in the 3DS's SMDH description")
+  set(_tssm_build_version "${TSSM_3DS_VERSION}")
+else()
+  set(_tssm_build_version "${TSSM_PC_VERSION}")
+endif()
 find_package(Git QUIET)
 set(TSSM_BUILD_INFO_SOURCE ${CMAKE_CURRENT_BINARY_DIR}/iBuildInfo.cpp)
 add_custom_target(tssm_buildinfo_stamp
   COMMAND ${CMAKE_COMMAND} "-DOUT=${TSSM_BUILD_INFO_SOURCE}" "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}"
-          "-DVERSION=${TSSM_PC_VERSION}" "-DGIT=${GIT_EXECUTABLE}"
+          "-DVERSION=${_tssm_build_version}" "-DGIT=${GIT_EXECUTABLE}"
           -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/build_info.cmake
   BYPRODUCTS ${TSSM_BUILD_INFO_SOURCE}
   VERBATIM)
@@ -1826,7 +1833,7 @@ if(TSSM_3DS)
     set(_3ds_own_art ON)
   endif()
 
-  set(TSSM_3DS_VERSION "0.9.8" CACHE STRING "The version in the 3DS's SMDH description")
+  # TSSM_3DS_VERSION is set with the build information (above).
   # The author the Homebrew Launcher shows (the .3dsx) and the publisher the
   # HOME Menu shows (the .cia).
   set(TSSM_3DS_AUTHOR "aidp2" CACHE STRING "The author and publisher in the 3DS's SMDH")
