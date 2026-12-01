@@ -1973,6 +1973,7 @@ void zEntPlayerHealthResetAll()
 #ifdef PLATFORM_PC
     iGameplaySyncSlideDriveHealth();
     globals.player.spongepat.Health = globals.player.spongepat.MaxHealth;
+    zCarPcSyncFullHealth();
 #else
     globals.player.spongepat.Health = 3;
 #endif

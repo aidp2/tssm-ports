@@ -51,8 +51,8 @@ F32 zCarGetStepShare()
 // damage models after the whole one, one per hit. With the setting on it has as many hit points
 // as SpongeBob's or Patrick's health (3 to 6), counted here; the damage model follows the share
 // lost, and eDamage3, which everything else reads as wrecked, still comes only at 0. sPcCarMax is
-// set at full health (a level's start or a lost chance), so a change takes effect there; 0 means
-// the setting was off then and the damage level is the health, as in the original.
+// set at full health (a level's start, a save's load or a lost chance), so a change takes effect
+// there; 0 means the setting was off then and the damage level is the health, as in the original.
 static U32 sPcCarMax = 0;
 static U32 sPcCarHp = 0;
 
@@ -70,6 +70,14 @@ static eDamage PcCarDamageFor(U32 hp)
 U32 zCarPcHealth(eDamage damageLevel)
 {
     return sPcCarMax != 0 ? sPcCarHp : (U32)(eDamage3 - damageLevel);
+}
+
+void zCarPcSyncFullHealth()
+{
+    // A save's load sets the health upgrades after the car's own reset (zSceneLoad runs after
+    // zSceneSetup/zSceneReset), so the count set there is redone here; the car is whole then.
+    sPcCarMax = iGameplaySlideDriveHealth() ? iGameplaySlideDriveMaxHealth() : 0;
+    sPcCarHp = sPcCarMax;
 }
 #endif
 

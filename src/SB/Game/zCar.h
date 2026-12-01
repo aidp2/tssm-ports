@@ -32,6 +32,8 @@ enum eDamage
 // PLATFORM_PC: the car's hit points for zCar::GetHealth: eDamage3 - damageLevel, or with the
 // port's "Full health on sliding and driving levels" the hit points zCar.cpp counts (zCar.cpp).
 U32 zCarPcHealth(eDamage damageLevel);
+// Redoes the car's hit points at full health after a save's health upgrades load (zSceneLoad).
+void zCarPcSyncFullHealth();
 #endif
 
 enum zDrivingSurf

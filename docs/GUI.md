@@ -182,7 +182,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       sliding levels and in the Patty Wagon the health is the most that SpongeBob or Patrick has
       on foot (3 plus their health upgrades, up to 6, the health cheat included) instead of 3. The
       Patty Wagon takes that many hits; its three damage models are spread over them. Applies when
-      a level starts or a chance is lost.
+      a level starts, a save loads or a chance is lost.
     - **Patrick spins in midair** (`[game] patrick_air_spin`): once a jump, Patrick's attack
       button spins in the air; the next press belly flops, during the spin or after it. Applies
       at once.

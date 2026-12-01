@@ -1052,7 +1052,7 @@ void iGui::SettingsGameplayChanges()
     HelpMarker("On the sliding levels and in the Patty Wagon you have as much health as "
                "SpongeBob or Patrick, whichever has more (3 to 6, with health upgrades), instead "
                "of 3. The Patty Wagon then takes that many hits before it is wrecked. It applies "
-               "when a level starts or restarts.");
+               "when a level starts or restarts, or a save loads.");
 
     // iPlayerMoves.h. Both are read as they are used, so they apply at once.
 #ifdef __3DS__
