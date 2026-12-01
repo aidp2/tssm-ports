@@ -16,6 +16,7 @@
 #include "iConfig.h"
 #include "iCameraLook.h"
 #include "iFile.h"
+#include "iGCPackage.h"
 #include "iMouseLook.h"
 #include "iPad.h"
 #include "iPadBind.h"
@@ -103,20 +104,6 @@ void* xSTFindAsset(U32, U32* size)
     return NULL;
 }
 
-// Nor does any package: the prompts ask which release the font came from.
-char* xST_xAssetID_HIPFullPath(U32)
-{
-    return NULL;
-}
-
-// So the answer is none here, without iFile.cpp: on this branch that file
-// also times its reads and tells the 3DS spike of them (iD0Stats.h,
-// iSpike.h), which would bring the renderer and the game into this test.
-iGCPlatform iFilePackagePlatformOf(const char*)
-{
-    return IGCPLAT_NONE;
-}
-
 U32 xStrHash(const char* str)
 {
     U32 i = 0;
@@ -142,6 +129,27 @@ char* xST_xAssetID_HIPFullPath(U32 id)
         return (char*)sMenusPackage;
     }
     return NULL;
+}
+
+// The package's release from its PLAT chunk (iGCPackage.h), without iFile.cpp:
+// on this branch that file also times its reads and tells the 3DS spike of them
+// (iD0Stats.h, iSpike.h), which would bring the renderer and the game into this
+// test.
+iGCPlatform iFilePackagePlatformOf(const char* path)
+{
+    if (path == NULL)
+    {
+        return IGCPLAT_NONE;
+    }
+    FILE* fp = fopen(path, "rb");
+    if (fp == NULL)
+    {
+        return IGCPLAT_NONE;
+    }
+    U8 head[512];
+    const size_t got = fread(head, 1, sizeof(head), fp);
+    fclose(fp);
+    return iGCPackagePlatform(head, (U32)got, NULL, 0, NULL, 0);
 }
 
 // ---------------------------------------------------------------------------
