@@ -1,6 +1,7 @@
 # The SpongeBob SquarePants Movie: PC port
 
-A native Windows version of *The SpongeBob SquarePants Movie* game, built from the
+TSSM Dehydrated is the best way to play *The SpongeBob SquarePants Movie* game on a PC: a native
+Windows version, built from the
 matching decompilation of the GameCube game ([tssm-decomp-fork](https://github.com/aidp2/tssm-decomp-fork), whose history
 this repository starts from). The
 game's own decompiled code runs unchanged in behaviour; a new platform layer
