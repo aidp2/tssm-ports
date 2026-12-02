@@ -11,7 +11,10 @@
 //                             game's R (RT), as in the mod kit, and the attack button
 //                             spins again each time a spin ends.
 //   game.springboard_boost    percent (5 to 50; 0 = off) a springboard that throws
-//                             you straight up bounces you higher while jump is held.
+//                             you straight up bounces you higher when jump is down
+//                             at any time from landing on it until the game lets
+//                             you jump again, and for at least 0.2 s
+//                             (zEntPlayer.cpp, sPCSpringboardLate).
 
 #include "iConfig.h"
 #include "xDebug.h"

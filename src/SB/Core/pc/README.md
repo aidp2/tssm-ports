@@ -519,10 +519,10 @@ levels are code only and follow the setting with either
   the frame-rate cap, or are held at 30 (the Patty Wagon drives as at 60
   either way).
 - `guitar_distortion`: the screen swirls while the Sonic Wave Guitar's wave
-  is steered, as on the Xbox, or does not, as on the GameCube. It needs the
-  Xbox files (the swirl's map is in their `plat.HIP`) and a pixel shader: with
-  GameCube files, on Direct3D 9's fixed path or on Vulkan no swirl is drawn,
-  and the overlay's row says why.
+  is steered, as on the Xbox, or does not, as on the GameCube and the
+  PlayStation 2. It needs the Xbox files (the swirl's map is in their
+  `plat.HIP`) and a pixel shader: with GameCube or PS2 files, on Direct3D 9's
+  fixed path or on Vulkan no swirl is drawn, and the overlay's row says why.
 
 ## Cheats
 

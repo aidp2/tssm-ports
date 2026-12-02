@@ -25,8 +25,12 @@ void xhud::meter_widget::set_value(F32 v)
             end_value = v;
             inc_value = -1.0f / res.decrement_time;
             inc_accel = -1.0f * tweak_accel;
+#ifdef PLATFORM_PC
+            play_sound(res.sound.start_decrement, NULL);
+#else
             xSndMgrPlay(xSndMgrGetSoundGroup(res.sound.start_decrement), 0, NULL, NULL, NULL, NULL,
                         NULL);
+#endif
         }
     }
     else if (v > value + 0.01f)
@@ -40,8 +44,12 @@ void xhud::meter_widget::set_value(F32 v)
             end_value = v;
             inc_value = 1.0f / res.increment_time;
             inc_accel = tweak_accel;
+#ifdef PLATFORM_PC
+            play_sound(res.sound.start_increment, NULL);
+#else
             xSndMgrPlay(xSndMgrGetSoundGroup(res.sound.start_increment), 0, NULL, NULL, NULL, NULL,
                         NULL);
+#endif
         }
     }
     else
@@ -55,15 +63,23 @@ void xhud::meter_widget::set_value_at_once(F32 v)
 {
     if (v < value - 0.01f && res.decrement_time >= 0.01f)
     {
-        xSndMgrPlay(xSndMgrGetSoundGroup(res.sound.start_decrement), 0, NULL, NULL, NULL, NULL,
-                    NULL);
+        play_sound(res.sound.start_decrement, NULL);
     }
     else if (v > value + 0.01f && res.increment_time >= 0.01f)
     {
-        xSndMgrPlay(xSndMgrGetSoundGroup(res.sound.start_increment), 0, NULL, NULL, NULL, NULL,
-                    NULL);
+        play_sound(res.sound.start_increment, NULL);
     }
     set_value_immediate(v);
+}
+
+iSndHandle xhud::meter_widget::play_sound(U32 id, F32* arg)
+{
+    if (quiet)
+    {
+        return (iSndHandle)-1;
+    }
+    sounds_played++;
+    return xSndMgrPlay(xSndMgrGetSoundGroup(id), 0, NULL, NULL, NULL, arg, NULL);
 }
 #endif
 
@@ -124,8 +140,15 @@ void xhud::meter_widget::updater(F32 dt)
             {
                 F32 pitch = tweak_pitch_scale * -inc_value;
                 ping_delay = 0.0f;
+#ifdef PLATFORM_PC
+                if (!quiet)
+                {
+                    pings.push(play_sound(res.sound.decrement, &pitch));
+                }
+#else
                 pings.push(xSndMgrPlay(xSndMgrGetSoundGroup(res.sound.decrement), 0, NULL, NULL,
                                        NULL, &pitch, NULL));
+#endif
             }
         }
         else
@@ -141,8 +164,15 @@ void xhud::meter_widget::updater(F32 dt)
             {
                 F32 pitch = tweak_pitch_scale * inc_value;
                 ping_delay = 0.0f;
+#ifdef PLATFORM_PC
+                if (!quiet)
+                {
+                    pings.push(play_sound(res.sound.increment, &pitch));
+                }
+#else
                 pings.push(xSndMgrPlay(xSndMgrGetSoundGroup(res.sound.increment), 0, NULL, NULL,
                                        NULL, &pitch, NULL));
+#endif
             }
         }
     }
