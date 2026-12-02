@@ -55,12 +55,14 @@ inline float rdf32(const uint8_t* p)
     std::memcpy(&f, &u, 4);
     return f;
 }
-// The two releases the maker reads: the Xbox's files are little-endian, the GameCube's big-endian
-// (the RenderWare streams excepted, which are little-endian on both).
+// The releases the maker reads: the Xbox's and the PS2's files are little-endian, the GameCube's
+// big-endian (the RenderWare streams excepted, which are little-endian on all). The PS2's car
+// model and animation are the Xbox's; its textures and sound are its own.
 enum class Release
 {
     Xbox,
-    GameCube
+    GameCube,
+    PS2
 };
 struct Endian
 {

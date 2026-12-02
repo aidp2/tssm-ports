@@ -21,6 +21,9 @@ std::vector<Chunk> chunks(const Bytes& b, size_t o, size_t end)
     {
         uint32_t t = rd32(&b[o]), s = rd32(&b[o + 4]);
         out.push_back({t, o + 12, s});
+        // A size past the file ends the list (o += s could wrap where size_t is 32-bit).
+        if (s > b.size() - (o + 12))
+            break;
         o += 12 + (size_t)s;
     }
     return out;
@@ -308,6 +311,120 @@ void readXboxTexture(const Bytes& b, std::string& name, Image& img)
             if (!kind)
                 fail("texture %s: uncompressed Xbox texture (0x%X) not handled", name.c_str(), comp);
             decodeDxt(&b[so + 92], b.size() - (so + 92), w, h, kind, img);
+            return;
+        }
+    }
+    fail("no texture in the dictionary");
+}
+
+// =============================================================================================
+// PS2 textures (third_party/librw/src/ps2/ps2raster.cpp: readNativeTexture, unswizzleRaster,
+// convertCSM1_32, rasterToImage)
+// =============================================================================================
+namespace
+{
+// Where a pixel of a swizzled 8-bit raster lies within its block of four rows (librw's swizzle()).
+uint32_t ps2Swizzle(uint32_t x, uint32_t y, uint32_t logw)
+{
+    auto X = [&](int n) { return (x >> n) & 1; };
+    auto Y = [&](int n) { return (y >> n) & 1; };
+    x ^= (Y(1) ^ Y(2)) << 2;
+    uint32_t nx = (x & 7) | ((x >> 1) & ~7u);
+    uint32_t ny = (y & 1) | ((y >> 1) & ~1u);
+    uint32_t n = Y(1) | X(3) << 1;
+    return n | nx << 2 | ny << (logw - 1 + 2);
+}
+}  // namespace
+
+void readPs2Texture(const Bytes& b, std::string& name, Image& img)
+{
+    // Each level and the palette follow a 0x50-byte GS upload header (GIF tags, TRXPOS, TRXREG).
+    constexpr size_t kGifHeader = 0x50;
+    constexpr int kTexture = 0x4, kC8888 = 0x500, kPal8 = 0x2000, kPal4 = 0x4000, kKnown = 0x7 | 0xF00 | 0x1000 |
+                                                                                          kPal8 | kPal4 | 0x8000;
+    for (const Chunk& c : chunks(b, 0, b.size()))
+    {
+        if (c.type != 0x16)
+            continue;
+        for (const Chunk& t : chunks(b, c.body, c.body + c.size))
+        {
+            if (t.type != 0x15)
+                continue;
+            std::vector<Chunk> kids = chunks(b, t.body, t.body + t.size);
+            // struct (platform, filtering), the name and mask strings, then the raster struct
+            // Sizes are checked as size <= b.size() - body: a sum can wrap where size_t is 32-bit (3DS).
+            need(kids.size() >= 4 && kids[0].type == 0x01 && kids[0].size >= 4 &&
+                     kids[0].size <= b.size() - kids[0].body && kids[1].type == 0x02 && kids[3].type == 0x01 &&
+                     kids[3].size <= b.size() - kids[3].body,
+                 "no PS2 texture struct");
+            uint32_t plat = rd32(&b[kids[0].body]);
+            if (plat != 0x00325350)
+                fail("not a PS2 texture (platform %08X)", plat);
+            size_t n = 0;
+            while (n < kids[1].size && kids[1].body + n < b.size() && b[kids[1].body + n])
+                ++n;
+            name.assign(reinterpret_cast<const char*>(&b[kids[1].body]), n);
+            std::vector<Chunk> ras = chunks(b, kids[3].body, kids[3].body + kids[3].size);
+            need(ras.size() >= 2 && ras[0].type == 0x01 && ras[0].size >= 0x40 &&
+                     ras[0].size <= b.size() - ras[0].body && ras[1].type == 0x01 &&
+                     ras[1].size <= b.size() - ras[1].body,
+                 "no PS2 raster");
+            const size_t po = ras[1].body, ps = ras[1].size;
+            const uint8_t* e = &b[ras[0].body];
+            int w = (int)rd32(e), h = (int)rd32(e + 4), depth = (int)rd32(e + 8);
+            int fmt = rd16(e + 12), version = (int16_t)rd16(e + 14);
+            uint32_t pixelSize = rd32(e + 0x30), paletteSize = rd32(e + 0x34);
+            const char* why = nullptr;
+            if ((fmt & ~kKnown) || (fmt & 0x7) != kTexture)
+                why = "not a texture raster";
+            else if (!(fmt & kPal8) || (fmt & kPal4) || depth != 8)
+                why = (fmt & kPal4) ? "4-bit paletted" : "not 8-bit paletted";
+            else if ((fmt & 0xF00) != kC8888)
+                why = "palette not 32-bit";
+            else if (version < 2)
+                why = "an old-style raster (no upload headers)";
+            else if (w < 16 || h < 4 || w > 1024 || h > 1024 || (w & (w - 1)) || (h & (h - 1)))
+                why = "a size the reader does not handle";
+            if (why)
+                fail("texture %s: PS2 format 0x%X (%d-bit, version %d) not handled: %s", name.c_str(), fmt, depth,
+                     version, why);
+            size_t level0 = (size_t)w * h, pal = 256 * 4;
+            if (pixelSize < kGifHeader + level0 || paletteSize < kGifHeader + pal ||
+                (uint64_t)pixelSize + paletteSize > ps)
+                fail("texture %s is cut short", name.c_str());
+            // The level's upload (TRXREG) is 32-bit at half the width and height when it is swizzled.
+            if (rd32(&b[po + 0x20]) != (uint32_t)w / 2 || rd32(&b[po + 0x24]) != (uint32_t)h / 2)
+                fail("texture %s: PS2 pixels not in the swizzled layout", name.c_str());
+            const uint8_t* px = &b[po + kGifHeader];
+            const uint8_t* pl = &b[po + pixelSize + kGifHeader];
+            // The 8-bit pixels are swizzled for the GS (uploaded as 32-bit at half the size); put them
+            // back in rows four at a time, as unswizzleRaster does.
+            int logw = 0;
+            for (int i = 1; i < w; i *= 2)
+                ++logw;
+            uint32_t mask = (1u << (logw + 2)) - 1;
+            std::vector<uint8_t> idx(level0);
+            for (int y = 0; y < h; y += 4)
+            {
+                const uint8_t* blk = px + ((size_t)y << logw);
+                for (int i = 0; i < 4; ++i)
+                    for (int x = 0; x < w; ++x)
+                        idx[((size_t)(y + i) << logw) + x] = blk[ps2Swizzle(x, y + i, logw) & mask];
+            }
+            // The palette's entries 8-15 and 16-23 of each 32 are swapped (CSM1), and its alpha runs
+            // to 0x80 for opaque.
+            uint8_t rgba[256][4];
+            for (int i = 0; i < 256; ++i)
+            {
+                int j = (i & 0x18) == 0x10 || (i & 0x18) == 0x08 ? i ^ 0x18 : i;
+                std::memcpy(rgba[i], pl + 4 * j, 4);
+                rgba[i][3] = (uint8_t)std::min(255, rgba[i][3] * 255 / 128);
+            }
+            img.w = w;
+            img.h = h;
+            img.px.resize(level0 * 4);
+            for (size_t i = 0; i < level0; ++i)
+                std::memcpy(&img.px[4 * i], rgba[idx[i]], 4);
             return;
         }
     }
@@ -854,7 +971,7 @@ void readGcTexture(const Bytes& b, std::string& name, Image& img, std::string& f
                 continue;
             size_t so, ss;
             need(child(b, t.body, t.size, 0x01, so, ss), "no texture struct");
-            need(ss >= 0x6C && so + ss <= b.size() && rdbe32(&b[so]) == 6, "not a GameCube texture");
+            need(ss >= 0x6C && ss <= b.size() - so && rdbe32(&b[so]) == 6, "not a GameCube texture");
             const uint8_t* s = &b[so];
             size_t n = 0;
             while (n < 32 && s[0x18 + n])

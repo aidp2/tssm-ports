@@ -169,6 +169,65 @@ void gcClip(const Package& pkg, uint32_t sndId, Clip& clip, Report& rep)
     rep.log("  format DSP ADPCM, %d ch, %d Hz, %d sample frames, %d bytes of data", clip.channels, clip.rate,
             clip.dspSamples, clip.dataSize);
 }
+
+// One sound of the PS2 sound table (an SNDI asset, see src/SB/Core/pc/iSndPS2.h): the counts of
+// effects and streams, then a 0x30-byte "VAGp" entry per sound. The sound's own asset holds its
+// mono PS-ADPCM.
+void ps2Clip(const Package& pkg, const Asset& snd, uint32_t sndId, Clip& clip, Report& rep)
+{
+    constexpr uint32_t kHeader = 8, kEntry = 0x30, kFrame = 16;
+    for (const Asset& a : pkg.assets())
+    {
+        if (std::strcmp(a.type, "SNDI") != 0 || a.size < (int32_t)kHeader)
+            continue;
+        Bytes d = pkg.read(a);
+        uint64_t ne = rd32(&d[0]), n = ne + rd32(&d[4]);
+        if (d.size() != kHeader + kEntry * n)
+            continue;
+        for (uint64_t i = 0; i < n; ++i)
+        {
+            const uint8_t* e = &d[kHeader + kEntry * i];
+            if (std::memcmp(e, "VAGp", 4) != 0 || rd32(e + 8) != sndId)
+                continue;
+            uint32_t size = rd32(e + 0x0C), rate = rd32(e + 0x10), isize = rd32(e + 0x14), icount = rd32(e + 0x18);
+            if (rate < 1000 || rate > 192000)
+                fail("sound %08X has a rate out of range (%u Hz)", sndId, rate);
+            if (isize != 0 || icount > 1)
+                fail("sound %08X is an interleaved stream", sndId);
+            size -= size % kFrame;
+            if ((int64_t)size > snd.size)
+                fail("sound %08X is shorter than its table entry says", sndId);
+            clip.format = kClipFormatPs2;
+            clip.channels = 1;
+            clip.rate = (int)rate;
+            clip.data = pkg.readPrefix(snd, size);
+            bool effect = i < ne;
+            if (effect)
+            {
+                // An effect ends at its first end-flagged frame, the SPU's rule (iSndPS2Layout); a
+                // silent terminator frame (flags 7) is not played.
+                for (size_t f = 0; f * kFrame < clip.data.size(); ++f)
+                {
+                    uint8_t fl = clip.data[f * kFrame + 1];
+                    if (fl & 1)
+                    {
+                        clip.data.resize(((fl & 7) == 7 ? f : f + 1) * kFrame);
+                        break;
+                    }
+                }
+            }
+            clip.dataSize = (int)clip.data.size();
+            if (!clip.dataSize)
+                fail("sound %08X has no samples", sndId);
+            rep.log("  PS2 sound table (SNDI, %d bytes): %s %u of %u", a.size, effect ? "effect" : "stream",
+                    (unsigned)(effect ? i : i - ne), (unsigned)(effect ? ne : n - ne));
+            rep.log("  format PS-ADPCM, 1 ch, %d Hz, %d sample frames, %d bytes of data", clip.rate,
+                    clip.dataSize / (int)kFrame * 28, clip.dataSize);
+            return;
+        }
+    }
+    fail("no PS2 sound table entry for %08X", sndId);
+}
 }  // namespace
 
 void findMachoClip(const std::string& game, Release release, Clip& clip, Report& rep)
@@ -236,6 +295,8 @@ void findMachoClip(const std::string& game, Release release, Clip& clip, Report&
             sgrp->name.c_str(), snd->type, sndId, snd->name.c_str(), snd->size, rel.c_str());
     if (release == Release::GameCube)
         gcClip(*spkg, sndId, clip, rep);
+    else if (release == Release::PS2)
+        ps2Clip(*spkg, *snd, sndId, clip, rep);
     else
     {
         bool found = false;
@@ -368,6 +429,35 @@ std::vector<std::vector<int16_t>> decodeClip(const Clip& clip)
         for (int c = 0; c < channels; ++c)
             if (out[c].size() > (size_t)clip.dspSamples)
                 out[c].resize((size_t)clip.dspSamples);
+    }
+    else if (clip.format == kClipFormatPs2)
+    {
+        // The SPU's arithmetic (src/SB/Core/pc/iSndPS2.cpp, iSndPS2Decode): a frame is 16 bytes, a
+        // shift/filter byte, a flags byte and 28 4-bit codes, low nibble first; mono.
+        static const int32_t kFilter[5][2] = {{0, 0}, {60, 0}, {115, -52}, {98, -55}, {122, -60}};
+        int32_t h1 = 0, h2 = 0;
+        size_t frames = clip.data.size() / 16;
+        out[0].reserve(frames * 28);
+        for (size_t f = 0; f < frames; ++f)
+        {
+            const uint8_t* fr = &clip.data[f * 16];
+            uint32_t shift = fr[0] & 0xF, filter = fr[0] >> 4;
+            if (shift > 12)
+                shift = 9;
+            if (filter > 4)
+                filter = 0;
+            for (int i = 0; i < 28; ++i)
+            {
+                uint8_t byte = fr[2 + i / 2];
+                int32_t nib = (i & 1) ? (byte >> 4) : (byte & 0xF);
+                int32_t v = (int32_t)(int16_t)(uint16_t)(nib << 12) >> shift;
+                v += (h1 * kFilter[filter][0] + h2 * kFilter[filter][1] + 32) >> 6;
+                v = v < -32768 ? -32768 : (v > 32767 ? 32767 : v);
+                h2 = h1;
+                h1 = v;
+                out[0].push_back((int16_t)v);
+            }
+        }
     }
     else
     {

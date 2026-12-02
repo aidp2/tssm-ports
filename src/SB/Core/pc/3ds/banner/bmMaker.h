@@ -1,4 +1,5 @@
-// The banner maker: the player's game files in, the HOME Menu banner (.bnr) and icon (.icn) out.
+// The banner maker: the player's game files (Xbox, GameCube or PS2) in, the HOME Menu banner (.bnr)
+// and icon (.icn) out.
 // What tools/3ds/banner_from_game_files.py and icon_from_game_files.py do, in plain C++.
 #pragma once
 
@@ -22,9 +23,10 @@ struct BannerOptions
     bool wantIcon = true;
     // Which picture the icon is made from. Auto: the Xbox's life ring, and with GameCube files the
     // disc's save icon (SBGCIcon.tpl), then its banner picture (opening.bnr) if that is missing.
+    // With PS2 files there is none: the standard icon stays, whatever is chosen.
     enum IconSource { kIconAuto = 0, kIconXbe = 1, kIconGcSave = 2, kIconGcBanner = 3 };
     int iconSource = kIconAuto;
-    int forceRelease = -1;  // 0 Xbox, 1 GameCube: the maker checks the files are that one
+    int forceRelease = -1;  // 0 Xbox, 1 GameCube, 2 PS2: the maker checks the files are that one
     bool previews = false;  // also fill BannerResult::previews
 };
 
@@ -42,7 +44,8 @@ struct BannerResult
 
 void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep);
 
-// Whether the game files in `game` are the PlayStation 2 release's (PL/PLY2.HIP's PLAT chunk), which
-// makeBanner does not read. False when the file is missing or unreadable.
+// Whether the game files in `game` are the PlayStation 2 release's (PL/PLY2.HIP's PLAT chunk). Their
+// animations start "SKB1" like the Xbox's, so makeBanner asks this first. False when the file is
+// missing or unreadable.
 bool ps2GameFiles(const std::string& game);
 }  // namespace bm

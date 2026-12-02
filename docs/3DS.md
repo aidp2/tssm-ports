@@ -279,14 +279,14 @@ What it does and does not do:
 
 Settings, HOME Menu banner: **Make my banner** gives this console's HOME Menu a 3D Patty Wagon
 banner (the car driving, with the Macho Sound Pack's first clip) and an icon, made from your own
-Xbox or GameCube files (with PlayStation 2 files the section says the banner is made from those two
-and offers only **Put back the standard look**; the maker reads the car, its textures and the sound
-in the Xbox's and GameCube's formats). Nothing of the game is in the program or the release; the banner is made
+Xbox, GameCube or PlayStation 2 files. Nothing of the game is in the program or the release; the banner is made
 on the console, for this console only, and is not to be shared. Choices: the name on the HOME
 Menu (TSSM Dehydrated, the whole game name, or your own text through the system keyboard) and
 the icon picture (automatic: the Xbox's life ring, the GameCube disc's save icon `SBGCIcon.tpl`,
 or its banner picture `opening.bnr`); a name too long for one line is broken between words near
-its middle. **Put back the standard look** installs the usual icon, banner and name again. A
+its middle. The PlayStation 2 disc has no such picture, so with its files the icon list has only
+**Automatic (the standard icon)** and the icon stays the standard one (the name is still
+changed). **Put back the standard look** installs the usual icon, banner and name again. A
 .3dsx has no HOME Menu title, so there the section only says so.
 
 - **What it needs once: the game's own .cia, which the game fetches itself.** The system lets a
@@ -301,10 +301,7 @@ its middle. **Put back the standard look** installs the usual icon, banner and n
   at this version before it is saved; `iUpdateFetchAsset`, tested in `tssm_updatetest`; the SOC
   service is closed again before the maker takes its memory). The updater replaces it with each new
   version's .cia while it is there, and if it is missing at the automatic re-run after an update
-  it is fetched the same way. With PlayStation 2 files there is no automatic re-run: start-up
-  notes the new version as tried in `banner-maker.ini` (`tried_for`), logs one line and goes on,
-  and the HOME Menu keeps the standard look; the next version tries again, in case the files
-  were changed back (`bm::ps2GameFiles`). HOME and sleep are held during the fetch (as for the rest of the
+  it is fetched the same way. HOME and sleep are held during the fetch (as for the rest of the
   run); a connection that still breaks off leaves no partial file and ends in the failure screen.
   The section shows only "Install file: ready" or "will be downloaded when needed"; when the kept
   file is there it also has **Delete the install file** (with a (?) note and a one-line confirm)
@@ -342,6 +339,23 @@ its middle. **Put back the standard look** installs the usual icon, banner and n
   A release .cia keeps its own number (0.9.8 is 152), so a fresh install shows the real version.
 - **The restart.** When a run is done the console restarts by itself after 3 seconds (A restarts
   at once). The HOME Menu keeps the old icon and name until that restart.
+- **The PlayStation 2 files in the banner maker.** They differ from the Xbox files in two of
+  its inputs: the car's skins and the voice clip. The car's model (`patty_wagon_bind.dff`) and
+  its anim table are the Xbox's byte for byte; the drive animation has the Xbox's format
+  (`SKB1`) with one key a step apart, so the release is told by `PL/PLY2.HIP`'s `PLAT` chunk
+  first (`bm::ps2GameFiles`) and the report says `release: PlayStation 2`. The skins
+  (`patty_wagon.RW3`, `patty_wagon_02.RW3`) are 256x256 8-bit with a 32-bit palette, swizzled
+  for the GS and with mipmaps; `readPs2Texture` (`3ds/banner/bmRw.cpp`) reads level 0 the way
+  librw's PS2 raster does (unswizzle, the palette's CSM1 order, alpha 0x80 as opaque) and
+  refuses any other PS2 format by name. The clip is the same sound (`Extra_PSGLO_099a.WAV`,
+  `C9A153B6` in `MN/MNUC.HIP`), found through the PS2 sound table's `VAGp` entries and decoded
+  as mono PS-ADPCM at 44,100 Hz as `iSndPS2Decode` does (2.94 s, cut to 2.80 s like the
+  Xbox's). Against the Xbox files: the same 3052 vertices, 3996 triangles and a CGFX of the same
+  size (432,408 bytes); the skins differ only where DXT1 and a 256-colour palette round
+  differently (two small swatches, a light blue and an orange, are paler and redder in the
+  PS2 disc's own palette); the sound matches the Xbox's to a correlation of 0.9999. The
+  maker's memory peak is the Xbox files' (`tssm_bannermake`'s heap count 33.1 MB for both).
+  `tools/3ds/banner_from_game_files.py` still reads the Xbox files only.
 
 ### 3D (the slider)
 
@@ -1155,8 +1169,9 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
   the Xbox files' (27 to 30 fps, B301 and B101 23 to 25 with all three); the textures take
   less VRAM (BB02 2.3 MB, Xbox 3.1). The PS2 disc has no GameCube sea for Dennis Strikes
   Back: the GameCube water draws its sea as the PS2 files' own flat surface, lavender
-  grey, as the PC does with these files and any water but `ps2`. The banner maker does
-  not read them.
+  grey, as the PC does with these files and any water but `ps2`. The banner maker reads
+  them too (*HOME Menu banner*, *The PlayStation 2 files in the banner maker*); the icon
+  stays the standard one.
 - **Played on a console mostly in scripted runs.** On a New 3DS XL the console probes
   14-16 (*Developer tools*) have played BB01, BB02, GG02, TR01 and JK01, the opening
   fly-through, the title screen and the pause menu with every effect on: 27 to 30 fps in 2D

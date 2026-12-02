@@ -1,4 +1,4 @@
-// The banner's sound and its file formats: the Macho Sound Pack clip (Xbox ADPCM) fitted to a
+// The banner's sound and its file formats: the Macho Sound Pack clip (Xbox, GameCube or PS2) fitted to a
 // banner, BCWAV, LZ11, CBMD (the .bnr) and SMDH (the .icn), and the icon from DEFAULT.XBE.
 // Ports of the sound half of tools/3ds/banner_from_game_files.py, tools/3ds/icon_from_game_files.py,
 // tools/3ds/smdh_names.py and the banner/SMDH parts of bannertool.
@@ -17,6 +17,7 @@ constexpr double kSoundGainDb = -3.0;
 
 // ---- the clip ----------------------------------------------------------------------------
 constexpr int kClipFormatDsp = 0x10000;  // the GameCube's DSP ADPCM (the Xbox's is 0x69)
+constexpr int kClipFormatPs2 = 0x10001;  // the PS2's PS-ADPCM, mono
 struct Clip
 {
     int format = 0, channels = 0, rate = 0, blockAlign = 0, bits = 0, dataSize = 0;
@@ -29,7 +30,7 @@ struct Clip
 };
 // Extras > Macho Sound Pack > first clip, found the way the Extras screen finds it.
 void findMachoClip(const std::string& game, Release release, Clip& clip, Report& rep);
-// Per-channel samples of the clip (Xbox ADPCM, GameCube DSP ADPCM, or 16-bit PCM).
+// Per-channel samples of the clip (Xbox ADPCM, GameCube DSP ADPCM, PS2 PS-ADPCM, or 16-bit PCM).
 std::vector<std::vector<int16_t>> decodeClip(const Clip& clip);
 struct SoundFit
 {

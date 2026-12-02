@@ -34,6 +34,20 @@ namespace
     bool sKeyboard; // the name keyboard is wanted: opened at the next frame, outside drawing
     bool sFailed;
 
+    // Whether the game files in use are the PlayStation 2 release's: they have no icon picture the
+    // maker reads. Asked once: the files are the ones iFileInit took at startup, and each ask reads
+    // boot.HIP on the SD card.
+    bool Ps2Files()
+    {
+        static int sPs2 = -1;
+        if (sPs2 < 0)
+        {
+            const char* release = iFileAssetPlatform(NULL);
+            sPs2 = release != NULL && strcmp(release, "PS2") == 0 ? 1 : 0;
+        }
+        return sPs2 != 0;
+    }
+
     void Check()
     {
         sReady = i3DSBannerSourceReady() != 0;
@@ -164,18 +178,28 @@ void iGui::SettingsBanner()
     ImGui::Spacing();
     static const char* const kIcons[] = { "Automatic", "Xbox: the life ring", "GameCube: the save icon",
                                           "GameCube: the disc's banner picture" };
+    // The PS2 files have no icon picture: the maker keeps the standard icon whatever is chosen.
+    static const char* const kPs2Icons[] = { "Automatic (the standard icon)" };
+    const bool ps2 = Ps2Files();
+    const char* const* icons = ps2 ? kPs2Icons : kIcons;
+    const int numIcons = ps2 ? 1 : 4;
     ImGui::TextUnformatted("Icon picture");
-    if (ImGui::BeginCombo("##banner_icon", kIcons[st.iconSource >= 0 && st.iconSource < 4 ? st.iconSource : 0]))
+    if (ImGui::BeginCombo("##banner_icon",
+                          icons[st.iconSource >= 0 && st.iconSource < numIcons ? st.iconSource : 0]))
     {
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < numIcons; i++)
         {
-            if (ImGui::Selectable(kIcons[i], st.iconSource == i))
+            if (ImGui::Selectable(icons[i], st.iconSource == i))
             {
                 st.iconSource = i;
                 changed = true;
             }
         }
         ImGui::EndCombo();
+    }
+    if (ps2)
+    {
+        Note("The PlayStation 2 files have no icon picture: the icon stays the standard one.");
     }
     if (changed)
     {
@@ -198,21 +222,7 @@ void iGui::SettingsBanner()
                          "back the standard look or update later, the game downloads it again when "
                          "needed.");
     }
-    // The maker reads the car, its textures and the sound in the Xbox's and GameCube's formats.
-    // Asked once: the files in use are the ones iFileInit took at startup, and each ask reads
-    // boot.HIP on the SD card.
-    static int sPs2Files = -1;
-    if (sPs2Files < 0)
-    {
-        const char* release = iFileAssetPlatform(NULL);
-        sPs2Files = release != NULL && strcmp(release, "PS2") == 0 ? 1 : 0;
-    }
-    if (sPs2Files)
-    {
-        Note("The banner is made from Xbox or GameCube files. With the PlayStation 2 files "
-             "found here it cannot be made; the standard look can still be put back.");
-    }
-    else if (ImGui::Button("Make my banner##banner_make"))
+    if (ImGui::Button("Make my banner##banner_make"))
     {
         Check();
         ImGui::OpenPopup(kMakePopup);

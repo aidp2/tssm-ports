@@ -1,8 +1,8 @@
 // tssm_bannermake GAME_FILES OUT_DIR [--anim NAME] [--no-fit | --scale S --offset X,Y,Z] [--preview]
-//                 [--name TEXT] [--long-name TEXT] [--publisher TEXT] [--release xbox|gamecube]
+//                 [--name TEXT] [--long-name TEXT] [--publisher TEXT] [--release xbox|gamecube|ps2]
 //
 // The Windows/host test tool for the 3DS banner maker (src/SB/Core/pc/3ds/banner/): reads the
-// player's own Xbox or GameCube game files (it finds out which) and writes
+// player's own Xbox, GameCube or PS2 game files (it finds out which) and writes
 //     banner.bnr, banner.cgfx, banner_sound.bcwav, icon.icn, icon-48.png, icon-24.png, icon-source.png,
 //     banner_report.txt (and banner_preview_N.png with --preview)
 // into OUT_DIR. These hold the game's model, textures and voice: keep them to yourself. It
@@ -150,8 +150,10 @@ int main(int argc, char** argv)
                     opt.forceRelease = 0;
                 else if (v == "gamecube" || v == "gc")
                     opt.forceRelease = 1;
+                else if (v == "ps2")
+                    opt.forceRelease = 2;
                 else
-                    bm::fail("--release takes xbox or gamecube");
+                    bm::fail("--release takes xbox, gamecube or ps2");
             }
             else if (a == "--icon-source")
             {
@@ -188,8 +190,8 @@ int main(int argc, char** argv)
         {
             std::fprintf(stderr,
                          "usage: tssm_bannermake GAME_FILES OUT_DIR [--anim NAME.anm] [--no-fit | --scale S --offset "
-                         "X,Y,Z] [--preview] [--release xbox|gamecube] [--no-icon] [--icon-source auto|xbe|gcsave|gcbanner] [--name TEXT] [--long-name TEXT] [--publisher TEXT]\n"
-                         "GAME_FILES is the folder with BB/, MN/, PL/ and DEFAULT.XBE (your own Xbox files).\n"
+                         "X,Y,Z] [--preview] [--release xbox|gamecube|ps2] [--no-icon] [--icon-source auto|xbe|gcsave|gcbanner] [--name TEXT] [--long-name TEXT] [--publisher TEXT]\n"
+                         "GAME_FILES is the folder with BB/, MN/, PL/ and DEFAULT.XBE (your own Xbox files), or your GameCube or PS2 files.\n"
                          "The output holds the game's model, textures and voice: keep it to yourself.\n");
             return 2;
         }
