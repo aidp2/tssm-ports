@@ -256,6 +256,14 @@ void iCSFileClose(xCutscene* csn)
     // PORT: the console cancels every queued DVD read; the host's reads are
     // iFile's queue, which iFileReadStop empties.
     iFileReadStop();
+
+    // PORT: and the file is closed. The console never closes it: its DVD
+    // handle holds nothing, and the next cutscene's open fills it again. Here
+    // an open file holds a FILE, its 128 KB buffer on the 3DS, and, with
+    // GameCube or PS2 files, the converted package (a boss level's HOP, some
+    // 10-12 MB), and xCutscene_Destroy clears the handle right after this:
+    // left open, every cutscene played kept all of that until the game quit.
+    iFileClose(&csn->File);
 #endif
 
     csn->Opened = 0;

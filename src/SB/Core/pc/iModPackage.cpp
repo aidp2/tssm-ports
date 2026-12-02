@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
 
 struct iModPkg
 {
@@ -705,8 +706,10 @@ iModPkg* iModPkgBuild(const char* path, iModPkgLookupFn lookup, void* ctx,
             }
             continue;
         }
+        // Moved, not copied: a converted asset is up to a few MB (a boss's
+        // cutscene), and a copy doubled it for a moment and left a hole behind.
         replOf[i] = (S32)repls.size();
-        repls.push_back(r);
+        repls.push_back(std::move(r));
     }
 
     if (repls.empty())
@@ -751,7 +754,7 @@ iModPkg* iModPkgBuild(const char* path, iModPkgLookupFn lookup, void* ctx,
             r.bytes.swap(table);
             r.source = "its sound table, for the sounds above";
             replOf[i] = (S32)repls.size();
-            repls.push_back(r);
+            repls.push_back(std::move(r));
         }
     }
 
