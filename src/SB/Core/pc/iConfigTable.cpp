@@ -305,6 +305,18 @@ const iConfigSetting kConfigSettings[] = {
       "; SpongeBob or Patrick has on foot (3 to 6, with health upgrades) instead of\n"
       "; 3. Applies when a level starts or restarts.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: the enemy options of "Gameplay changes" (iEnemyTweaks.h).
+    { "gameplay", "popper_sneak", "off",
+      "Poppers don't notice SpongeBob sneaking up behind them (tiptoeing or\n"
+      "; walking slowly, as the sneak sound plays). From the front, or running, they\n"
+      "; notice you as in the original. Once one has noticed you, nothing changes.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "gameplay", "spinner_dizzy", "off",
+      "Spinners get dizzy after spinning for 10 seconds without a break: they stop\n"
+      "; with stars over their head, as when Patrick stuns them, and start again\n"
+      "; when they recover. Off: they spin for as long as you stay near them, as in\n"
+      "; the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "input", "controller", "auto",
       "Controller to use: auto (the first one found) or 1 to 4 for a specific slot.",
       ICONFIG_INT, "auto", 1.0f, 4.0f },
