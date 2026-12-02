@@ -12,6 +12,9 @@
 //   - the draw distance (iDrawDist.h): video.draw_distance in the table with its
 //     six words, written as original, read as each word, an unknown word as
 //     Original, and the far plane and alpha list it gives.
+//   - replaying finished tasks (iReplay.h): replay.tasks in the table, off and written
+//     off, on once set; which levels and tasks are replayed and how; the best-time rule;
+//     the token ledger (no second token, a new task's token in either order).
 //   - Patrick's belly flop button (iPlayerMoves.h): game.patrick_flop_button in
 //     the table as attack|r, written as attack, on R only with the midair spin
 //     on and the value r, saved; and the one frame an R press is kept from it.
@@ -24,6 +27,7 @@
 #include "iDrawDist.h"
 #include "iPadBind.h"
 #include "iPlayerMoves.h"
+#include "iReplay.h"
 #include "iTweaks.h"
 
 #include <stdio.h>
@@ -317,6 +321,86 @@ static void TestDrawDistance(const char* scratch)
     CHECK(iConfigSave());
 }
 
+// After TestConfig: replay.tasks (iReplay.h) in the table, off, and what it replays; the
+// best-time rule and the token ledger.
+static void TestReplay(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+
+    const iConfigSetting* row = iConfigTableFind("replay.tasks");
+    CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+          row->comment != NULL);
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "[replay]") != NULL && strstr(text, "tasks = off") != NULL);
+    CHECK(!iReplayTasksOn());
+    iConfigSet("replay.tasks", "on");
+    CHECK(iReplayTasksOn());
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "tasks = on") != NULL);
+    iConfigSet("replay.tasks", "off");
+    CHECK(!iReplayTasksOn());
+    CHECK(iConfigSave());
+
+    // Mindy's seven levels, tasks 1 to 4; the bosses and sub-scenes; nothing else.
+    static const char* const kMindy[] = { "BB01", "GG02", "PT02", "TT02", "DE02", "SC02", "TR01" };
+    for (size_t i = 0; i < sizeof(kMindy) / sizeof(kMindy[0]); i++)
+    {
+        for (S32 t = 1; t <= 4; t++)
+        {
+            CHECK(iReplayKindOf(kMindy[i], t) == iREPLAY_MINDY);
+        }
+        CHECK(iReplayKindOf(kMindy[i], 5) == iREPLAY_NONE);
+        CHECK(iReplayKindOf(kMindy[i], 0) == iREPLAY_NONE);
+    }
+    static const char* const kEmpty[] = { "B101", "B201", "B301", "B401", "B402", "FB01",
+                                          "FB02", "FB03", "BL01", "BL02", "BL03", "BL04",
+                                          "AM01", "AM02", "AM03", "AM04" };
+    for (size_t i = 0; i < sizeof(kEmpty) / sizeof(kEmpty[0]); i++)
+    {
+        CHECK(iReplayKindOf(kEmpty[i], 1) == iREPLAY_EMPTY);
+    }
+    static const char* const kStory[] = { "BB02", "BB03", "DE01", "TT01", "TR02", "TR03",
+                                          "JK01", "JK02", "PT01", "PT03", "MNU3" };
+    for (size_t i = 0; i < sizeof(kStory) / sizeof(kStory[0]); i++)
+    {
+        CHECK(iReplayKindOf(kStory[i], 1) == iREPLAY_NONE);
+    }
+    CHECK(iReplayKindOf(NULL, 1) == iREPLAY_NONE);
+    CHECK(strcmp(iReplayMindyBox(1), "MINDY_1_MAINCHAL_TASKBOX") == 0);
+    CHECK(strcmp(iReplayMindyBox(4), "MINDY_4_MANTIME_TASKBOX") == 0);
+    CHECK(iReplayMindyBox(0) == NULL && iReplayMindyBox(6) == NULL);
+
+    // Counting up, less is better; counting down, more time left is.
+    CHECK(iReplayBestTimeBetter(false, 100.0f, 145.0f) &&
+          !iReplayBestTimeBetter(false, 150.0f, 145.0f));
+    CHECK(iReplayBestTimeBetter(false, 13.5f, 32768.0f));
+    CHECK(iReplayBestTimeBetter(true, 20.0f, 10.0f) && !iReplayBestTimeBetter(true, 0.0f, 0.0f));
+
+    // A replayed task: its pickup with no rise gives nothing.
+    iReplayLedger l;
+    iReplayLedgerReset(&l);
+    CHECK(!iReplayLedgerPickup(&l, 1.0f));
+    CHECK(l.granted == 0);
+    // A new task, its counter first (SC02's end scripts): the pickup 3 s later gives it.
+    iReplayLedgerReset(&l);
+    CHECK(!iReplayLedgerRise(&l, 10.0f));
+    CHECK(iReplayLedgerPickup(&l, 13.0f) && l.granted == 1);
+    // The pickup first, the counter in the same frame (BB01's).
+    iReplayLedgerReset(&l);
+    CHECK(!iReplayLedgerPickup(&l, 5.0f));
+    CHECK(iReplayLedgerRise(&l, 5.0f) && l.granted == 1);
+    // A replayed task's pickup long before does not pay for a later rise; that rise waits for
+    // its own pickup.
+    iReplayLedgerReset(&l);
+    CHECK(!iReplayLedgerPickup(&l, 5.0f));
+    CHECK(!iReplayLedgerRise(&l, 5.0f + iREPLAY_PICKUP_WAIT + 1.0f));
+    CHECK(iReplayLedgerPickup(&l, 50.0f) && l.granted == 1);
+    CHECK(!iReplayLedgerPickup(&l, 51.0f) && l.granted == 1);
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -335,6 +419,7 @@ int main(int argc, char** argv)
     TestConfig(argv[1]);
     TestFlopButton(argv[1]);
     TestDrawDistance(argv[1]);
+    TestReplay(argv[1]);
 
     if (sFailures != 0)
     {
