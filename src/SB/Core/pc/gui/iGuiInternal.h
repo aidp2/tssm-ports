@@ -65,6 +65,7 @@ namespace iGui
     void SettingsDisplay();
     void SettingsExtras();
     void SettingsGameplayChanges();
+    void SettingsChallenges();
     void SettingsAudio();
     void SettingsGame();
     void SettingsInterface();

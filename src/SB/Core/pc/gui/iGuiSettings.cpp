@@ -1147,6 +1147,75 @@ void iGui::SettingsGameplayChanges()
     ImGui::EndTable();
 }
 
+// Options for Mindy's challenges and the ring challenges ([rings], [time],
+// iChallengeConfig.h), each off by default.
+void iGui::SettingsChallenges()
+{
+    ImGui::SeparatorText("Challenges");
+    if (!BeginRows("challenges"))
+    {
+        return;
+    }
+
+    static const Choice kNextRings[] = { { "1", "1 (original)" }, { "2", "2" }, { "3", "3" } };
+#ifdef __3DS__
+    Row("Rings shown");
+#else
+    Row("Rings shown at once");
+#endif
+    ChoiceCombo("##nextrings", "rings.next_rings", kNextRings, 3, "1");
+    HelpMarker("How many rings of a ring challenge you see at once: the one to go through, "
+               "bright, and the next ones, darker. 1 is the original. It applies when a ring "
+               "challenge starts.");
+
+    Row("Ring checkpoints");
+#ifdef __3DS__
+    BoolSetting("On##ringcp", "rings.checkpoints", false);
+#else
+    BoolSetting("Restart ring challenges at checkpoints##ringcp", "rings.checkpoints", false);
+#endif
+    HelpMarker("Mindy's ring challenges in the Patty Wagon and sliding levels start again from "
+               "the last checkpoint you passed, with the ring and the time you had there, "
+               "instead of from the start. The checkpoints are the ones the level's other "
+               "challenges use: the checkpoint flags of the sliding levels, and the six points "
+               "around the Patty Wagon's course. The Sonic Wave Guitar's ring challenges have "
+               "none: the wave always starts from SpongeBob.");
+
+    Row("No time limit");
+#ifdef __3DS__
+    BoolSetting("Rings##ringnolimit", "rings.no_time_limit", false);
+#else
+    BoolSetting("Rings never run out##ringnolimit", "rings.no_time_limit", false);
+#endif
+    HelpMarker("Rings never flash red or run out, and the Sonic Wave Guitar's wave keeps going "
+               "during its ring challenge, so a ring challenge can't be lost on time. A clock "
+               "shows how long you take, and your best time in each level shows at the finish. "
+               "Best times are kept in a file beside your save slot, not in the save.");
+
+    Row("Time challenges");
+#ifdef __3DS__
+    BoolSetting("Both times##timeboth", "time.show_both", false);
+#else
+    BoolSetting("Show the Time and Macho Time times##timeboth", "time.show_both", false);
+#endif
+    HelpMarker("Mindy's Time Challenge also shows the Macho Time Challenge's time below its own "
+               "timer, and the Macho Time Challenge the Time Challenge's.");
+
+    Row("Both tokens");
+#ifdef __3DS__
+    BoolSetting("One run##timetokens", "time.both_tokens", false);
+#else
+    BoolSetting("Both tokens from one run##timetokens", "time.both_tokens", false);
+#endif
+    HelpMarker("Finishing the Time Challenge within the Macho Time Challenge's time wins both. "
+               "Macho Time's token is held until you have done the Ring Challenge, because "
+               "Mindy gives the challenges in that order: when Macho Time would come up, she "
+               "hands it over. The win is kept in a file beside your save slot until then. "
+               "Patty Wagon and sliding levels.");
+
+    ImGui::EndTable();
+}
+
 void iGui::SettingsGame()
 {
     ImGui::SeparatorText("Game");
@@ -1569,6 +1638,8 @@ void iGui::DrawEnhancements()
     SettingsExtras();
     ImGui::Spacing();
     SettingsGameplayChanges();
+    ImGui::Spacing();
+    SettingsChallenges();
 }
 
 void iGui::DrawSettings()
