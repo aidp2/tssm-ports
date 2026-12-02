@@ -1147,6 +1147,33 @@ void iGui::SettingsGameplayChanges()
     ImGui::EndTable();
 }
 
+// Replaying finished tasks ([replay], iReplay.h). Read when a task is chosen, so a change
+// applies to the next one.
+void iGui::SettingsReplay()
+{
+    ImGui::SeparatorText("Replay");
+    if (!BeginRows("replay"))
+    {
+        return;
+    }
+
+#ifdef __3DS__
+    Row("Replay tasks");
+    BoolSetting("On##replaytasks", "replay.tasks", false);
+#else
+    Row("Replay finished tasks");
+    BoolSetting("Start a finished task fresh##replaytasks", "replay.tasks", false);
+#endif
+    HelpMarker("Choose a task you already have the token for in the pause menu's task select "
+               "to play it again from its start: Mindy's driving and sliding challenges begin "
+               "with her talk for that task, and the bosses and small side levels as on your "
+               "first visit. Afterwards the level is as you left it. Only new progress and "
+               "better best times are kept: no second token, and shinies and chests found in "
+               "a replay give nothing. Story levels work as before for now.");
+
+    ImGui::EndTable();
+}
+
 void iGui::SettingsGame()
 {
     ImGui::SeparatorText("Game");
@@ -1569,6 +1596,8 @@ void iGui::DrawEnhancements()
     SettingsExtras();
     ImGui::Spacing();
     SettingsGameplayChanges();
+    ImGui::Spacing();
+    SettingsReplay();
 }
 
 void iGui::DrawSettings()
