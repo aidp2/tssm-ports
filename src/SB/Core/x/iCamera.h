@@ -61,6 +61,12 @@ void iCameraClear(RwCamera* camera, xColor_tag color);
 // distance (iDrawDist.h) has that plane farther out. FALSE when it has not, or while another
 // camera is the current one.
 S32 iCameraPastGameFarClip(const xSphere* sphere);
+
+// The sky keeps the console's far plane (iDrawDistIsSky). Begin puts the main camera's plane back
+// to the game's for a model whose owner (xModelInstance::Object, an entity or NULL) is sky, and
+// says whether it did; End puts the draw distance's back. Nothing while the plane is the game's.
+S32 iCameraSkyClipBegin(const void* owner);
+void iCameraSkyClipEnd();
 #endif
 
 #endif

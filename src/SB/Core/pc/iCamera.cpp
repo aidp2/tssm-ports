@@ -1,5 +1,6 @@
 #include "iCamera.h"
 #include "iDrawDist.h"
+#include "xBase.h"
 #include "iMemMgr.h"
 #include "iSystem.h"
 #include "iScreen.h"
@@ -15,6 +16,9 @@ F32 sCameraFarClip = 400.0f;
 // The far plane the game set for the main camera while the draw distance has it farther out,
 // else 0.
 static F32 sGameFarClip = 0.0f;
+
+// The draw distance's far plane while iCameraSkyClipBegin has the game's in its place.
+static F32 sSkyClipFar = 0.0f;
 
 S32 iCameraPastGameFarClip(const xSphere* sphere)
 {
@@ -32,6 +36,29 @@ S32 iCameraPastGameFarClip(const xSphere* sphere)
                       ltm->at.y * (sphere->center.y - ltm->pos.y) +
                       ltm->at.z * (sphere->center.z - ltm->pos.z);
     return depth - sGameFarClip > sphere->r;
+}
+
+S32 iCameraSkyClipBegin(const void* owner)
+{
+    if (sGameFarClip == 0.0f || owner == NULL || RwCameraGetCurrentCamera() != sMainGameCamera ||
+        !iDrawDistIsSky(((const xBase*)owner)->id))
+    {
+        return FALSE;
+    }
+
+    // As xSkyDome_Render changes it: the projection is set when the camera begins.
+    sSkyClipFar = RwCameraGetFarClipPlane(sMainGameCamera);
+    RwCameraEndUpdate(sMainGameCamera);
+    RwCameraSetFarClipPlane(sMainGameCamera, sGameFarClip);
+    RwCameraBeginUpdateWrapper(sMainGameCamera);
+    return TRUE;
+}
+
+void iCameraSkyClipEnd()
+{
+    RwCameraEndUpdate(sMainGameCamera);
+    RwCameraSetFarClipPlane(sMainGameCamera, sSkyClipFar);
+    RwCameraBeginUpdateWrapper(sMainGameCamera);
 }
 
 // RenderWare world plugin data attached to every camera (baworobj.c, rpWorldCameraExt).

@@ -304,6 +304,10 @@ static void TestDrawDistance(const char* scratch)
     iConfigSet("video.draw_distance", "farther");
     CHECK(iDrawDistCurrent() == iDRAWDIST_ORIGINAL && iDrawDistScale() == 1.0f);
 
+    // The sky objects: PT02_CLOUD_SIMP and SKYDOME_MECH_01 (FB01 to FB03), at any setting.
+    CHECK(iDrawDistIsSky(0xDCF40E44) && iDrawDistIsSky(0xAD0A1F90));
+    CHECK(!iDrawDistIsSky(0) && !iDrawDistIsSky(0x26CDD304));
+
     iConfigSet("video.draw_distance", "2x");
     CHECK(iConfigSave());
     CHECK(ReadFile(path, text, sizeof(text)));

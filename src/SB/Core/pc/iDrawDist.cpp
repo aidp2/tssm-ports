@@ -26,6 +26,13 @@ namespace
         { "far", "Far", 1000.0f },
     };
 
+    // Sky the game draws as scenery, by asset ID (a hash of the name, the same in every
+    // release's files). The far plane and these distances showed more of it than the console.
+    const U32 kSkyObjects[] = {
+        0xDCF40E44, // PT02_CLOUD_SIMP: PT02's cloud dome, drawn within 360 units of its middle
+        0xAD0A1F90, // SKYDOME_MECH_01: the sky ball of FB01 to FB03, which is no sky dome there
+    };
+
     // The far plane grows with the distances up to 4x: the levels without fog
     // (the bosses' arenas, the sliding and flying levels) hold nothing past that.
     const F32 kFarClipMaxScale = 4.0f;
@@ -109,6 +116,18 @@ iDrawDistLevel iDrawDistCurrent()
 F32 iDrawDistScale()
 {
     return kLevels[iDrawDistCurrent()].scale;
+}
+
+bool iDrawDistIsSky(U32 id)
+{
+    for (U32 i = 0; i < sizeof(kSkyObjects) / sizeof(kSkyObjects[0]); i++)
+    {
+        if (id == kSkyObjects[i])
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 F32 iDrawDistFarClip(F32 farClip)

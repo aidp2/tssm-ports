@@ -35,7 +35,8 @@ struct zLODManagerPC
 {
     xEnt* ent;
     F32 fadeEnd;
-    // The draw distance scale squared, or 1 for an entity whose game code reads flag 0x400.
+    // The draw distance scale squared, or 1 for an entity whose game code reads flag 0x400
+    // or the sky.
     F32 scale2;
 };
 static zLODManagerPC sManagerPC[2048];
@@ -45,9 +46,11 @@ static F32 sAppliedScale = 1.0f;
 // antennae, and an NPC stops thinking where it stops drawing: they keep the console's distances.
 // So does a simple object that animates: zEntSimpleObj_Update advances its bones (its collision,
 // with moreFlags 0x20) only without the flag, and a destructible can take an animation later.
+// The sky keeps them too (iDrawDistIsSky).
 static bool zLOD_KeepsDistance(const xEnt* ent)
 {
-    if (ent->baseType == eBaseTypeNPC || ent->baseType == eBaseTypePickup)
+    if (ent->baseType == eBaseTypeNPC || ent->baseType == eBaseTypePickup ||
+        iDrawDistIsSky(ent->id))
     {
         return true;
     }

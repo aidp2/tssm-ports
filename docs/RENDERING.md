@@ -473,9 +473,8 @@ What it scales:
 | `xModelBucket.cpp` | the alpha model list holds 512; more are dropped, however near | the list is 8 times as long; past 512 only above `original`. On the 3DS it is the console's 512 unless the level loads with `1.5x`, and then 1152 (2.25 times, the area 1.5x covers) |
 
 The far plane is the one part that changes more than objects: in a level running without fog at
-the time, scenery past 400 units is drawn too. At PT02's start, for one (once the opening talks
-are over), the sky's cloud layer, which the 400-unit plane cut off, shows over the brown haze; the
-level's fog asset (`CLIPPING_PLANE_WORK`, 200 to 2000) would put the plane at 2000 when it is on.
+the time (B401, B402, BL01 to BL04, FB01 to FB03), scenery past 400 units is drawn too. The sky is
+not: it looks as on the console at every setting (below).
 
 What it leaves alone, and why:
 
@@ -500,6 +499,34 @@ What it leaves alone, and why:
 - **Particles and effects with a cull distance of their own** (`xParEmitter` emitters, entity
   trails in `zFX.cpp`, lightning at 200 units in `zLightning.cpp`): their culling is in their
   update and draws random numbers.
+- **The sky.** The sky domes (`xSkyDome.cpp`) are drawn first, with their own far plane (10000)
+  and no distance, so the setting never reached them. Two levels draw sky as scenery instead, and
+  there the setting showed more of it than the console:
+  - PT02's cloud dome (`PT02_CLOUD_SIMP`, model `pt02_cloud`, about 2250 units across, around the
+    whole level). Its LODT row draws it only within 360 units of its middle, so from most of the
+    level the console does not draw it. At a larger setting it was drawn: bright clouds over the
+    sky and a brighter picture all over. PT02's fog (`CLIPPING_PLANE_WORK`, 200 to 2000) is on
+    once the opening talks are over, so this was the distance, not the far plane.
+  - The sky ball of FB01 to FB03 (`SKYDOME_MECH_01`, model `fb01_sky`), a platform those levels
+    never make a sky dome: 262 units around (175 in FB02) a course that stays within about 100
+    of its middle. The 400-unit plane cuts off its far side only when the camera is near its wall.
+
+  `iDrawDistIsSky` names the two by asset ID (a hash of the name, the same in every release's
+  files). Their distances stay the console's (`zLOD_KeepsDistance`, `zEntSimpleObj_MgrUpdateRender`),
+  and while the far plane is moved out, `xModelRenderSingle` and the simple-object manager's own
+  draw put the main camera's plane back to the game's around them (`iCameraSkyClipBegin` and
+  `iCameraSkyClipEnd`), as `xSkyDome_Render` changes it around the domes, the culling with it. The
+  rest of the frame keeps the longer plane, so far scenery still shows in front of the sky. A sky
+  object's depth is then written against the game's plane and the scenery's against the longer
+  one, which would let scenery just behind it show through; nothing in either level stands
+  behind its sky.
+
+  Why a list: nothing in the files marks these two as sky, and no size or distance rule tells them
+  from scenery (TR01's track is 1370 units across and should reach farther). The other sky-like
+  objects in the 34 scenes are domes, have no distance (B101's, B201's, JK01's and JK02's clouds,
+  TR01's particle cloud) or one that is never reached (TT02's clouds, 10000), all in fogged
+  levels, so the setting changes nothing there. At `original` the plane is never moved, so nothing
+  is switched.
 - **Fog.** In a fogged level the far plane is the fog's end (`iCameraSetFogRenderStates`): RenderWare's
   linear fog runs from the fog plane to the far plane, so moving it would thin the fog. Past it the
   picture is all fog colour anyway. Of the 34 scenes, all but B401, B402, BL01 to BL04, FB01 to FB03
@@ -524,7 +551,7 @@ frame:
 | Level | `original` | `4x` | `far` |
 |---|---|---|---|
 | TR01 (2048 LOD models, the table's limit) | 1.24 | 1.38 (+0.13) | 1.40 (+0.15) |
-| PT02 (no fog at the start; after the opening talks) | 1.26 | 1.35 (+0.09) | 1.36 (+0.10) |
+| PT02 (after the opening talks) | 1.26 | 1.35 (+0.09) | 1.36 (+0.10) |
 | GG02 | 2.03 | 2.28 (+0.25) | 2.30 (+0.27) |
 | TT02 | 1.31 | 1.35 (+0.04) | 1.33 (+0.02) |
 | DE01 | 1.27 | 1.28 (+0.01) | 1.26 (-0.02) |

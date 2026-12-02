@@ -368,7 +368,8 @@ void zEntSimpleObj_MgrUpdateRender(RpWorld* world, F32 dt)
         {
             zReactiveDeactivate(*smgr->ent, true);
         }
-        const F32 drawdist2 = camdist2 / drawScale2;
+        // The sky is drawn at the console's distances.
+        const F32 drawdist2 = iDrawDistIsSky(smgr->ent->id) ? camdist2 : camdist2 / drawScale2;
         if (drawdist2 > smgr->noRenderDist)
         {
             continue;
@@ -463,6 +464,11 @@ void zEntSimpleObj_MgrUpdateRender(RpWorld* world, F32 dt)
 
             xLightKit_Enable(smgr->lkit, xglobals->currWorld);
 
+#ifdef PLATFORM_PC
+            // The sky keeps the console's far plane (iDrawDist.h).
+            const S32 skyClip = iCameraSkyClipBegin(ent);
+#endif
+
             if (smgr->model->Flags & 0x4000)
             {
                 iModelMaterialMul(smgr->model->Data, smgr->model->RedMultiplier,
@@ -474,6 +480,13 @@ void zEntSimpleObj_MgrUpdateRender(RpWorld* world, F32 dt)
             {
                 iModelRender(thisAtomic, smgr->mat);
             }
+
+#ifdef PLATFORM_PC
+            if (skyClip)
+            {
+                iCameraSkyClipEnd();
+            }
+#endif
         }
 
 #ifdef PLATFORM_PC
