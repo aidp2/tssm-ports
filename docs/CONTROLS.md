@@ -56,6 +56,11 @@ Notes on the table:
 | **Left stick** | Move: the further you push, the faster you go. Slides: push forward or back to speed up or slow down. | Car, boulder and bungee: steer. Menus: works as the D-pad, repeating every 0.35 s. |
 | **Right stick** | Camera: orbit and tilt. | |
 
+**Movies** skip as on the GameCube: the company logos with Start or A, the story movies and the
+Extras screen's movies with Start, A or B, and every one that can be skipped with X or Back too. A
+skip needs a new press while the movie plays: a button already held when it starts does nothing
+(`gc/iFMV.cpp`).
+
 **Cheat codes** work as on the consoles. Pause, hold LT and RT, then enter the code with X and Y.
 `docs/CHEATS.md` lists them; the overlay's Cheats tab has each one as a switch.
 
