@@ -814,7 +814,7 @@ as the player set it up, and `config.ini` is never changed by a test. For exampl
 |---|---|
 | `TSSM_BOOT=<level>`, `TSSM_INTRO_MOVIES=on/off` | start in a level, skip the logo movies (`TSSM_BOOT=` empty starts at the menu) |
 | `TSSM_EXIT_AFTER=<frames>`, `TSSM_TEST_CLOSE=<frame>` | quit after that many frames; close at a frame as HOME's Close does |
-| `TSSM_TEST_CHAIN=<level>,<level>,...[@frames]` (with `TSSM_BOOT` the first one and `TSSM_INPUT` set) | play each level for that many frames (450 by default, at least 120), skipping cutscenes, then go on to the next by a portal and quit after the last (up to 40 entries; `MNUS` is the title screen, reached by the game's own quit to it); each load and each stretch of play is logged with its time, frames a second and the C heap (`src/SB/Core/pc/iTestEvents.h`) |
+| `TSSM_TEST_CHAIN=<level>,<level>,...[@frames]` (with `TSSM_BOOT` the first one and `TSSM_INPUT` set) | play each level for that many frames (450 by default, at least 120), skipping cutscenes, then go on to the next by a portal and quit after the last (up to 40 entries; `MNUS` is the title screen, reached by the game's own quit to it); each load and each stretch of play is logged with its time, frames a second and the C heap: in use, and "obtained", which with the chain on is the most malloc has held at any moment, loads included (the chain has it keep the top of its heap; `src/SB/Core/pc/iTestEvents.h`) |
 | `TSSM_INPUT`, `TSSM_CAPTURE_FRAMES`, `TSSM_CAPTURE_DIR`, `TSSM_FIXED_STEP=30` | the PC's scripted input, frame captures (the `captures/` folder must exist) and a fixed time step, so frame N of a 3DS run and a PC run show the same moment |
 | `TSSM_3DS_LOG_SERVER=on` | serve `last_run.log` on TCP port 28772 while the game runs |
 | `TSSM_SND_METER=1` | a line a second with the level of each sound source |
@@ -852,7 +852,11 @@ the C heap's own figures stay the game's. With `TSSM_TEST_CHAIN`, each level's s
 the heap by level and the callers still holding blocks from earlier levels
 (`tssm: alloctrace: ...`); `arm-none-eabi-addr2line -f -C -e tssm.elf <address>` names
 them. A level's blocks should be gone once the next level is up: what stays is what a
-level leaves behind (`src/SB/Core/pc/3ds/i3DSAllocTrace.h`). Never a release build.
+level leaves behind. Each level's start also logs the most in use since the level before
+(its load included) and a map of the heap: the gaps between blocks, the blocks at the top
+and who holds the top half; when "obtained" is well over the most in use, the heap's room
+has fallen apart into gaps. An allocation that fails logs the whole map before the abort
+(`src/SB/Core/pc/3ds/i3DSAllocTrace.h`). Never a release build.
 
 ### Console probes (`TSSM_3DS_PROBE`)
 
@@ -931,7 +935,8 @@ take about 25, 35 and 50 minutes; in an emulator, which cannot restart them, a f
 - **Memory.** 32-bit pointers, as in the Windows x86 build. The New 3DS mode gives about
   83 MB of heap and 32 MB of linear (GPU) memory, so the pools are smaller than on the PC:
   the game arena 28 MB (+2 MB pad; `TSSM_ARENA_MB`), the sound cache 6 MB
-  (`TSSM_SNDCACHE`), the main thread's stack 1 MB.
+  (`TSSM_SNDCACHE`; emptied at each scene's end, as the console's sound memory is), the
+  main thread's stack 1 MB.
 - **Files.** Paths are `sdmc:/3ds/tssm/...`. The SD card's rename does not replace a file
   atomically, so saves are replaced through a `.bak` (put back at the next start if the
   power went in between). libctru's SD layer has no read cache, so every file the game
@@ -1111,12 +1116,24 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
   (the console's game leaves it open: there the handle holds nothing), and with it stayed
   its converted package: each boss level's intro kept about 12 MB of the heap until the
   game quit, so a run of eight levels (B101 among them) ran out of memory loading JK01
-  after BB03. Now it is closed with the cutscene. In Azahar a run of 21 loads (four visits
-  to DE01, B101 twice, B301, SC02 and the title screen) holds at most 64 MB with the
-  GameCube files (BB02), 52 MB with the Xbox files and 57 MB with the PS2 files; what
-  still grows from level to level is the sound cache, up to its 6 MB (DE01: 53, 56, 58,
-  59 MB on the four visits with the GameCube files; 40, 43, 46, 46 with the Xbox files).
-  Until 0.9.7 the font was drawn too widely spaced
+  after BB03. Now it is closed with the cutscene. Long sessions still ran short: a boss
+  package's conversion asks for its cutscene in one piece (B101's is 6 MB, B402's 7), and
+  by then the heap's free room had come apart into gaps. Each converted asset was copied
+  once more into the package's list, leaving a gap its size behind the copy, and the sound
+  cache's decoded effects (up to 6 MB) stayed from scene to scene, scattered among the next
+  loads' blocks. What was in use stayed under 64 MB, but what malloc had taken rose with
+  each boss visit until one did not fit (in Azahar, B101's third visit in 17 loads). Now
+  the converted assets are moved into the list, not copied, and a scene's decoded sounds go
+  at its end with its sound tables, as the console's go from its sound memory (one played
+  again is decoded again). In Azahar (78 MB of heap; a console has about 84), counting the
+  most malloc holds at any moment, loads included: 40 loads with 18 boss levels and the
+  title three times hold at most 62 MB with the GameCube files (they ran out at the 17th
+  before), 50 MB with the Xbox files and 52 MB with the PS2 files; with the GameCube files
+  a new game with its save screens, movie and 11 loads holds 66 MB (it stalled at the 11th
+  before), 11 lost chances in boss levels 66 MB, and the final boss six times in 12 loads
+  65 MB (at least 75 before). A boss's cutscene can still raise that once by about its own
+  size where no gap fits it (B402's third visit), and it stays there after. Not yet
+  measured on a console. Until 0.9.7 the font was drawn too widely spaced
   with them: the game measures each letter by reading the font's texture back
   (`xFont.cpp`), and librw's GameCube reader turns the disc's paletted fonts into 32-bit
   pixels, which the 3DS halves. Now the three font atlases are kept whole with a copy to
