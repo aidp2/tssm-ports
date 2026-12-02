@@ -1146,7 +1146,15 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
   a new game with its save screens, movie and 11 loads holds 66 MB (it stalled at the 11th
   before), 11 lost chances in boss levels 66 MB, and the final boss six times in 12 loads
   65 MB (at least 75 before). A boss's cutscene can still raise that once by about its own
-  size where no gap fits it (B402's third visit), and it stays there after. Not yet
+  size where no gap fits it (B402's third visit), and it stays there after. The cost is
+  time on a level's second visit, which now decodes its sounds again as the first did: in
+  Azahar (the same 40 loads, three runs each), B101 and B301 visited again play their first
+  10 seconds at 23 fps, as on their first visit, where with the sounds kept they played at
+  26 and 29; the slow part is the update (sounds decoded as they are first played) and it
+  ends 5 to 25 seconds in, when the level's sounds have all played once. Their load and
+  first 150 frames take about 1.3 (B101) and 3.5 seconds (B301) longer; the drawing is the
+  same. Kept, the sounds
+  took 70 to 72 MB of the heap at the most instead of 61 to 62. Not yet
   measured on a console. Until 0.9.7 the font was drawn too widely spaced
   with them: the game measures each letter by reading the font's texture back
   (`xFont.cpp`), and librw's GameCube reader turns the disc's paletted fonts into 32-bit
