@@ -1524,6 +1524,14 @@ bool iSaveStoreDelete(S32 target, S32 game, char* err, size_t errsize)
     }
 
     iSS_removeStill(target, game);
+
+    // The challenge records beside it (iChallengeConfig.h) belong to the slot too.
+    char records[540];
+    snprintf(records, sizeof(records), "%s.challenges", path);
+    if (iHostPathExists(records))
+    {
+        iHostRemoveFile(records);
+    }
     return true;
 }
 

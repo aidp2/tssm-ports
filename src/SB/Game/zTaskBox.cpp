@@ -10,6 +10,9 @@
 #include "zTalkBox.h"
 
 #include <types.h>
+#ifdef PLATFORM_PC
+#include "iChallenges.h"
+#endif
 
 ztaskbox::talk_callback* ztaskbox::tcb;
 
@@ -121,6 +124,11 @@ void ztaskbox::start_talk(zNPC::base* npc)
     {
         return;
     }
+
+#ifdef PLATFORM_PC
+    // time.both_tokens: Macho Time already won starts at Mindy's success talk.
+    iTimeTaskTalk(*this);
+#endif
 
     const char* text = get_text(this->asset->stages[this->state]);
     if (text == NULL)

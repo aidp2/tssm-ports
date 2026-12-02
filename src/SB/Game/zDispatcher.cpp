@@ -35,6 +35,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifdef PLATFORM_PC
+#include "iChallenges.h"
+#endif
 
 static S32 g_zdsp_init;
 static st_ZDISPATCH_DEPOT g_zdsp_depot = { 0 };
@@ -630,6 +633,14 @@ void ZDSP_elcb_event(xBase* from, xBase* xb, U32 toEvent, const F32* toParam, xB
         }
         else
         {
+#ifdef PLATFORM_PC
+            // rings.checkpoints: the ring challenge's checkpoint is kept over its restart.
+            if (iRingsSkipStoreCheckPoint(from, pointerAsset->loc,
+                                          (PI / 180.0f) * pointerAsset->yaw))
+            {
+                break;
+            }
+#endif
             zSceneStoreCheckPoint(pointerAsset->loc, (PI / 180.0f) * pointerAsset->yaw, 0);
             zSceneDiskSpin(1.0f);
         }

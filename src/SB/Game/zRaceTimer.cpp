@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #ifdef PLATFORM_PC
+#include "iChallenges.h"
 #include "iTweaks.h"
 #endif
 
@@ -43,6 +44,10 @@ void zRaceTimer::EventHandler(xBase* from, xBase* to, U32 event, const F32* argf
         raceTimer.Reset();
         break;
     case eEventStop:
+#ifdef PLATFORM_PC
+        // time.both_tokens: the Time Challenge's finish, checked against Macho Time.
+        iTimeRaceTimerStop(raceTimer);
+#endif
         raceTimer.state = eRaceTimerIdle;
         break;
     case eEventRaceTimerSetBestTime:

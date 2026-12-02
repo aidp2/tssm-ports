@@ -894,7 +894,8 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iEnemyHealth.cpp
   # The Enhancements tab's "Gameplay changes" ([gameplay], iGameplay.h).
   ${PC_DIR}/iGameplay.cpp
-  # The Enhancements tab's "Challenges" ([rings], [time]; iChallengeConfig.h).
+  # The Enhancements tab's "Challenges" ([rings], [time]; iChallenges.h).
+  ${PC_DIR}/iChallenges.cpp
   ${PC_DIR}/iChallengeConfig.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
