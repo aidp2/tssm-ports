@@ -1,0 +1,60 @@
+#ifndef ICHALLENGECONFIG_H
+#define ICHALLENGECONFIG_H
+
+#include <types.h>
+
+// The Enhancements tab's challenge options ([rings] and [time] in config.ini),
+// each off by default. This part only reads the settings, formats times and
+// keeps the records file; the game hooks are in iChallenges.h. No game code
+// here, so the settings test links it alone.
+
+// rings.next_rings: how many rings show at once, the one to pass and those
+// after it: 1 (the original) to 3.
+S32 iChallengeNextRings();
+
+// rings.checkpoints: the Patty Wagon and sliding ring challenges restart at the
+// last checkpoint passed instead of the start.
+bool iChallengeRingCheckpoints();
+
+// rings.no_time_limit: rings never run out or flash red, and a clock shows the
+// challenge's time, with a best time per level.
+bool iChallengeNoTimeLimit();
+
+// time.show_both: the time challenges show the other challenge's time too.
+bool iChallengeShowBoth();
+
+// time.both_tokens: a Time Challenge run under Macho Time's time also earns
+// Macho Time's token, given when Macho Time comes up after the ring challenge.
+bool iChallengeBothTokens();
+
+// A time as the race timer shows it: "M:SS" or "SS" under a minute, or with
+// video.race_timer_60ths on "M:SS:FF".
+void iChallengeFormatTime(F32 seconds, char* out, S32 size);
+
+// --- the records file beside a save slot -------------------------------------------
+
+// One level's records. A ring best of 0 is none yet.
+struct iChallengeRecord
+{
+    char scene[5];
+    F32 ringBest;
+    bool machoHeld;
+};
+
+#define ICHALLENGE_MAX_RECORDS 32
+
+struct iChallengeRecords
+{
+    S32 count;
+    iChallengeRecord rec[ICHALLENGE_MAX_RECORDS];
+};
+
+// The level's record, made empty when there is none yet; NULL when full.
+iChallengeRecord* iChallengeRecordFor(iChallengeRecords& r, const char* scene, bool make);
+
+// Text file: a [SCENE] header per level, then ring_best and macho_held lines.
+// A missing or damaged file reads as no records.
+void iChallengeRecordsRead(const char* path, iChallengeRecords& r);
+bool iChallengeRecordsWrite(const char* path, const iChallengeRecords& r);
+
+#endif

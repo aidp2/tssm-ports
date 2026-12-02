@@ -15,10 +15,16 @@
 //   - Patrick's belly flop button (iPlayerMoves.h): game.patrick_flop_button in
 //     the table as attack|r, written as attack, on R only with the midair spin
 //     on and the value r, saved; and the one frame an R press is kept from it.
+//   - the challenge options (iChallengeConfig.h): rings.next_rings (1 to 3, 1 by
+//     default, out-of-range values clamped), rings.checkpoints, rings.no_time_limit,
+//     time.show_both and time.both_tokens in the table and off; the time text
+//     with and without 60ths; and the records file written, read back, kept
+//     whole when a write fails, and a damaged or missing file read as empty.
 //
 // The pad table is a stand-in here (below), as in tssm_cheattest; the config
 // layer is the game's own, over a config.ini in the scratch folder.
 
+#include "iChallengeConfig.h"
 #include "iConfig.h"
 #include "iConfigTable.h"
 #include "iDrawDist.h"
@@ -317,6 +323,139 @@ static void TestDrawDistance(const char* scratch)
     CHECK(iConfigSave());
 }
 
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestChallenges(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+    CHECK(ReadFile(path, text, sizeof(text)));
+
+    const iConfigSetting* rings = iConfigTableFind("rings.next_rings");
+    CHECK(rings != NULL && rings->kind == ICONFIG_INT && strcmp(rings->value, "1") == 0 &&
+          rings->min == 1.0f && rings->max == 3.0f && rings->comment != NULL);
+    CHECK(strstr(text, "next_rings = 1") != NULL);
+    const char* keys[] = { "rings.checkpoints", "rings.no_time_limit", "time.show_both",
+                           "time.both_tokens" };
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
+    {
+        const iConfigSetting* row = iConfigTableFind(keys[i]);
+        CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+              row->comment != NULL);
+        char line[96];
+        snprintf(line, sizeof(line), "%s = off", strchr(keys[i], '.') + 1);
+        CHECK(strstr(text, line) != NULL);
+    }
+
+    // Off: the original.
+    CHECK(iChallengeNextRings() == 1);
+    CHECK(!iChallengeRingCheckpoints() && !iChallengeNoTimeLimit());
+    CHECK(!iChallengeShowBoth() && !iChallengeBothTokens());
+
+    iConfigSet("rings.next_rings", "3");
+    CHECK(iChallengeNextRings() == 3);
+    iConfigSet("rings.next_rings", "9");
+    CHECK(iChallengeNextRings() == 3);
+    iConfigSet("rings.next_rings", "0");
+    CHECK(iChallengeNextRings() == 1);
+    iConfigSet("rings.next_rings", "2");
+    CHECK(iChallengeNextRings() == 2);
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
+    {
+        iConfigSet(keys[i], "on");
+    }
+    CHECK(iChallengeRingCheckpoints() && iChallengeNoTimeLimit());
+    CHECK(iChallengeShowBoth() && iChallengeBothTokens());
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "next_rings = 2") != NULL && strstr(text, "both_tokens = on") != NULL);
+
+    // The time text: as the race timer's tag, or in 60ths.
+    char t[32];
+    iChallengeFormatTime(7.9f, t, sizeof(t));
+    CHECK(strcmp(t, "07") == 0);
+    iChallengeFormatTime(83.5f, t, sizeof(t));
+    CHECK(strcmp(t, "1:23") == 0);
+    iChallengeFormatTime(-2.0f, t, sizeof(t));
+    CHECK(strcmp(t, "00") == 0);
+    iConfigSet("video.race_timer_60ths", "on");
+    iChallengeFormatTime(83.5f, t, sizeof(t));
+    CHECK(strcmp(t, "1:23:30") == 0);
+    iConfigSet("video.race_timer_60ths", "off");
+
+    // The records file.
+    char file[1100];
+    snprintf(file, sizeof(file), "%s/SpongeBobMovie01.challenges", scratch);
+    remove(file);
+    iChallengeRecords r;
+    iChallengeRecordsRead(file, r);
+    CHECK(r.count == 0);
+    CHECK(iChallengeRecordFor(r, "BB01", false) == NULL);
+    iChallengeRecord* bb = iChallengeRecordFor(r, "BB01", true);
+    CHECK(bb != NULL && bb->ringBest == 0.0f && !bb->machoHeld);
+    bb->ringBest = 83.25f;
+    iChallengeRecord* de = iChallengeRecordFor(r, "DE02", true);
+    de->machoHeld = true;
+    iChallengeRecordFor(r, "TT02", true); // empty: not written
+    CHECK(iChallengeRecordFor(r, "BB01", true) == bb && r.count == 3);
+    CHECK(iChallengeRecordsWrite(file, r));
+
+    iChallengeRecords back;
+    iChallengeRecordsRead(file, back);
+    CHECK(back.count == 2);
+    const iChallengeRecord* b1 = iChallengeRecordFor(back, "BB01", false);
+    const iChallengeRecord* d2 = iChallengeRecordFor(back, "DE02", false);
+    CHECK(b1 != NULL && b1->ringBest > 83.24f && b1->ringBest < 83.26f && !b1->machoHeld);
+    CHECK(d2 != NULL && d2->ringBest == 0.0f && d2->machoHeld);
+    CHECK(iChallengeRecordFor(back, "TT02", false) == NULL);
+
+    // A write that cannot happen leaves the file as it was.
+    char badDir[1200];
+    snprintf(badDir, sizeof(badDir), "%s/no such folder/x.challenges", scratch);
+    CHECK(!iChallengeRecordsWrite(badDir, r));
+    iChallengeRecordsRead(file, back);
+    CHECK(back.count == 2);
+
+    // Damaged lines are skipped; a missing file is no records.
+    FILE* f = fopen(file, "wb");
+    CHECK(f != NULL);
+    if (f != NULL)
+    {
+        fprintf(f, "ring_best = 5\n[BB01]\nring_best = -4\nmacho_held = 2\n[TOOLONG]\n"
+                   "[GG02]\nring_best = 61.5\nnonsense\n");
+        fclose(f);
+    }
+    iChallengeRecordsRead(file, back);
+    CHECK(back.count == 2);
+    b1 = iChallengeRecordFor(back, "BB01", false);
+    const iChallengeRecord* g2 = iChallengeRecordFor(back, "GG02", false);
+    CHECK(b1 != NULL && b1->ringBest == 0.0f && !b1->machoHeld);
+    CHECK(g2 != NULL && g2->ringBest == 61.5f);
+    remove(file);
+    iChallengeRecordsRead(file, back);
+    CHECK(back.count == 0);
+    iChallengeRecordsRead(NULL, back);
+    CHECK(back.count == 0);
+
+    // A full table takes no more.
+    iChallengeRecords full;
+    full.count = 0;
+    for (S32 i = 0; i < ICHALLENGE_MAX_RECORDS; i++)
+    {
+        char scene[8];
+        snprintf(scene, sizeof(scene), "S%03d", (int)i);
+        CHECK(iChallengeRecordFor(full, scene, true) != NULL);
+    }
+    CHECK(iChallengeRecordFor(full, "ZZ99", true) == NULL);
+
+    iConfigSet("rings.next_rings", "1");
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
+    {
+        iConfigSet(keys[i], "off");
+    }
+    CHECK(iConfigSave());
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -335,6 +474,7 @@ int main(int argc, char** argv)
     TestConfig(argv[1]);
     TestFlopButton(argv[1]);
     TestDrawDistance(argv[1]);
+    TestChallenges(argv[1]);
 
     if (sFailures != 0)
     {

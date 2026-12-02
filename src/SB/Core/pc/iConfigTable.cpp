@@ -305,6 +305,35 @@ const iConfigSetting kConfigSettings[] = {
       "; SpongeBob or Patrick has on foot (3 to 6, with health upgrades) instead of\n"
       "; 3. Applies when a level starts or restarts.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: the Enhancements tab's "Challenges" (iChallengeConfig.h). Each off by
+    // default; off, the challenges are as the original.
+    { "rings", "next_rings", "1",
+      "How many rings of a ring challenge show at once: 1 (the original), 2 or 3.\n"
+      "; The ring to go through is bright, the ones after it darker. Applies when a\n"
+      "; ring challenge starts.",
+      ICONFIG_INT, NULL, 1.0f, 3.0f },
+    { "rings", "checkpoints", "off",
+      "Mindy's ring challenges in the Patty Wagon and sliding levels restart at the\n"
+      "; last checkpoint passed, with the ring and the time it had there, instead of\n"
+      "; the start. The checkpoints are the ones the level's other challenges use: the\n"
+      "; sliding levels' checkpoint flags, and in the Patty Wagon levels the six\n"
+      "; points of the lap. The Sonic Wave Guitar's rings have none.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "rings", "no_time_limit", "off",
+      "Rings never run out or flash red, and the Sonic Wave Guitar's wave does not\n"
+      "; run out during its ring challenge: a ring challenge cannot be lost on time. A\n"
+      "; clock shows how long it takes, and the best time for each level is kept in a\n"
+      "; file beside the save slot (not in the save).",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "time", "show_both", "off",
+      "Mindy's Time Challenge also shows Macho Time's time, and Macho Time the Time\n"
+      "; Challenge's, below the two timer boxes.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "time", "both_tokens", "off",
+      "A Time Challenge finished in Macho Time's time also wins Macho Time. Its token\n"
+      "; is given when Macho Time would come up, after the Ring Challenge, as the game\n"
+      "; orders the tasks. Kept in a file beside the save slot until then.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "input", "controller", "auto",
       "Controller to use: auto (the first one found) or 1 to 4 for a specific slot.",
       ICONFIG_INT, "auto", 1.0f, 4.0f },

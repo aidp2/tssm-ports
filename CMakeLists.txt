@@ -894,6 +894,8 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iEnemyHealth.cpp
   # The Enhancements tab's "Gameplay changes" ([gameplay], iGameplay.h).
   ${PC_DIR}/iGameplay.cpp
+  # The Enhancements tab's "Challenges" ([rings], [time]; iChallengeConfig.h).
+  ${PC_DIR}/iChallengeConfig.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
   ${PC_DIR}/iConfigEdit.cpp
@@ -1653,8 +1655,8 @@ endif()
 #   build-*/tssm_tweaktest <scratch folder>
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
-    ${PC_DIR}/iDrawDist.cpp ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp
-    ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
+    ${PC_DIR}/iDrawDist.cpp ${PC_DIR}/iChallengeConfig.cpp ${PC_DIR}/iConfig.cpp
+    ${PC_DIR}/iConfigEdit.cpp ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
   target_include_directories(tssm_tweaktest PRIVATE ${TSSM_INCLUDES})
   target_compile_options(tssm_tweaktest PRIVATE ${TSSM_NO_WARNINGS})
   if(WIN32)
