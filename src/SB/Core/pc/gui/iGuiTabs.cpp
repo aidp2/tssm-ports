@@ -315,7 +315,8 @@ void iGui::DrawAbout()
         "panned fully to one side, as on the PS2.",
         "Water, glow and the other effects look the same with all three: the 3DS draws "
         "them the GameCube way.",
-        "The HOME Menu banner is made from Xbox or GameCube files only.",
+        "The HOME Menu banner can be made from all three; with PlayStation 2 files the icon "
+        "stays the standard one.",
     };
     for (size_t i = 0; i < sizeof(kFileNotes) / sizeof(kFileNotes[0]); i++)
     {
