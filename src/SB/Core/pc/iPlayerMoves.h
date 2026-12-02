@@ -7,7 +7,10 @@
 //   game.patrick_air_spin   Patrick's spin attack in the air: the attack button's
 //                           first press in a jump spins, the next one belly flops.
 //   game.springboard_boost  percent (5 to 50; 0 = off) a springboard that throws
-//                           you straight up bounces you higher while jump is held.
+//                           you straight up bounces you higher when jump is down
+//                           at any time from landing on it until the game lets
+//                           you jump again, and for at least 0.2 s (zEntPlayer.cpp,
+//                           sPCSpringboardLate).
 
 #include "iConfig.h"
 

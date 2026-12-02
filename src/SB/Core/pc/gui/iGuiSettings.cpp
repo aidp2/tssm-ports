@@ -1097,9 +1097,10 @@ void iGui::SettingsGameplayChanges()
     {
         iGui::CommitInt("game.springboard_boost", 5 * steps, true);
     }
-    HelpMarker("Hold jump as you land on a springboard to bounce this much higher. Only "
-               "springboards that send you straight up; the ones that throw you toward a "
-               "ledge keep their aim. Off: the original height.");
+    HelpMarker("Press or hold jump when you hit a springboard, or at any time after that until "
+               "you can jump again, to bounce this much higher. Only springboards that send you "
+               "straight up; the ones that throw you toward a ledge keep their aim. Off: the "
+               "original height.");
 
     ImGui::EndTable();
 }

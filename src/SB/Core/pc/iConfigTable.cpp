@@ -121,9 +121,9 @@ const iConfigSetting kConfigSettings[] = {
       "; button in the air belly flops, as in the original game.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "game", "springboard_boost", "0",
-      "Percent higher (5 to 50) a springboard bounces you while you hold jump as you\n"
-      "; land on it. Only springboards that send you straight up. 0: off, the\n"
-      "; original height.",
+      "Percent higher (5 to 50) a springboard bounces you when you press or hold\n"
+      "; jump as you hit it, or at any time after that until you can jump again.\n"
+      "; Only springboards that send you straight up. 0: off, the original height.",
       ICONFIG_INT, NULL, 0.0f, 50.0f },
     { "video", "mode", "borderless",
       "Window mode: borderless, fullscreen (exclusive) or windowed. Alt+Enter\n"

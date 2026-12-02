@@ -186,8 +186,12 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Patrick spins in midair** (`[game] patrick_air_spin`): once a jump, Patrick's attack
       button spins in the air; the next press belly flops, during the spin or after it. Applies
       at once.
-    - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
-      as you land on a springboard that sends you straight up bounces you that much higher; the
+    - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): pressing or
+      holding jump as you hit a springboard that sends you straight up, or at any time after that
+      until you can jump again (the moment the game allows the double jump after it, and at least
+      a fifth of a second: a low springboard allows it at once, and then the double jump waits
+      for that fifth of a second unless jump boosted the bounce), bounces you that much higher; a
+      later press takes you to the same height from where you are. The
       springboards that throw you toward a ledge keep their aim. Applies at once.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
@@ -297,7 +301,7 @@ saves then, so they are changed there.
 | `[camera] frogfish_cam_off`, `dennis1_cam_off`, `dennis2_cam_off`, `neptune_cam_off` | `off` | **Camera** in the Enhancements tab: `on` keeps your own camera in that boss fight. |
 | `[input] dpad_move_off` | `off` | **Turn off D-pad movement** in the Controls tab: `on` and the D-pad no longer moves you. |
 | `[game] patrick_air_spin` | `off` | **Patrick spins in midair** in Enhancements > Gameplay changes: `on` lets the attack button spin in the air once a jump, then belly flop. |
-| `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
+| `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you when jump is pressed or held from hitting it until you can jump again. `0` is off. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
