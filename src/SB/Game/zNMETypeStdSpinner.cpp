@@ -1,6 +1,10 @@
 #include "zNMETypeStdSpinner.h"
 #include "iCollide.h"
 
+#ifdef PLATFORM_PC
+#include "iEnemyTweaks.h"
+#endif
+
 namespace Spinner
 {
     namespace Config
@@ -941,6 +945,9 @@ S32 zNMEGoalSpinBattle::Enter(F32 dt, void* updCtxt)
     npc->flg_vuln &= ~0x82010000;
 
     tmr_minAttack = 0.75f;
+#ifdef PLATFORM_PC
+    tmr_spunPC = 0.0f;
+#endif
 
     npc->SndPlayFromTable(2); // eNMESound_Attack
 
@@ -1008,6 +1015,9 @@ S32 zNMEGoalSpinBattle::Resume(F32 dt, void* updCtxt)
     NMEHelpRib::RibData* ribhelp;
 
     tmr_minAttack = 0.75f;
+#ifdef PLATFORM_PC
+    tmr_spunPC = 0.0f;
+#endif
 
     npc->flg_vuln &= ~0x100000;
     npc->flg_vuln &= ~0x40000000;
@@ -1060,6 +1070,35 @@ static inline void SpinBattle_DustLoop(zNMEGoalSpinBattle* goal, zNMESpinner* np
     }
 }
 
+#ifdef PLATFORM_PC
+// gameplay.spinner_dizzy: after kEnemySpinnerDizzySeconds in the spin loop without a break, the
+// Spinner gets dizzy the way Patrick's stun makes it (zNMEGoalEvilPat, then zNMEGoalStunned with
+// the dazed stars) and recovers as it does from that. The wind-down (the finish animation) is a
+// break. The time is counted with the setting off too; only the switch to dizzy asks it.
+static bool SpinDizzyNow(zNMEGoalSpinBattle* goal, zNMESpinner* npc, F32 dt)
+{
+    U32 anid_cur = npc->AnimCurStateID();
+    if (anid_cur == npc->AnimPick(goal->GetID(), NME_GSPOT_LOOP, goal))
+    {
+        goal->tmr_spunPC += dt;
+    }
+    else if (anid_cur == npc->AnimPick(goal->GetID(), NME_GSPOT_FINISH, goal))
+    {
+        goal->tmr_spunPC = 0.0f;
+    }
+
+    if (goal->tmr_spunPC < kEnemySpinnerDizzySeconds || !iEnemySpinnerDizzy())
+    {
+        return false;
+    }
+
+    goal->tmr_spunPC = 0.0f;
+    // Above zero, or zNMEGoalEvilPat recovers at once; zNMEGoalStunned sets the real time.
+    npc->tmr_stunned = 5.0f;
+    return true;
+}
+#endif
+
 S32 zNMEGoalSpinBattle::Process(en_trantype* trantype, F32 dt, void* ctxt)
 {
     S32 nextgoal = 0;
@@ -1074,6 +1113,14 @@ S32 zNMEGoalSpinBattle::Process(en_trantype* trantype, F32 dt, void* ctxt)
         npc->GoalPick(this, nextgoal, *trantype);
         return nextgoal;
     }
+
+#ifdef PLATFORM_PC
+    if (SpinDizzyNow(this, npc, dt))
+    {
+        *trantype = GOAL_TRAN_SET;
+        return NME_GOAL_EVILPAT;
+    }
+#endif
 
     vis = npc->VisionTarget(xglobals->___player_ent_dont_use_directly, NME_DEFCON_BATTLE, 0);
 
