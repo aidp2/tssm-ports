@@ -1144,6 +1144,29 @@ void iGui::SettingsGameplayChanges()
                "springboards that send you straight up; the ones that throw you toward a "
                "ledge keep their aim. Off: the original height.");
 
+    // iEnemyTweaks.h. Read as the enemies use them, so they apply at once.
+#ifdef __3DS__
+    Row("Poppers");
+    BoolSetting("Sneak past##poppersneak", "gameplay.popper_sneak", false);
+#else
+    Row("Poppers");
+    BoolSetting("Don't notice sneaking from behind##poppersneak", "gameplay.popper_sneak", false);
+#endif
+    HelpMarker("A Popper that hasn't noticed you yet doesn't notice SpongeBob sneaking up behind "
+               "it (tiptoeing or walking slowly, while the sneak sound plays). From the front, "
+               "or running, it notices you as in the original.");
+
+#ifdef __3DS__
+    Row("Spinners");
+    BoolSetting("Dizzy after 10 s##spinnerdizzy", "gameplay.spinner_dizzy", false);
+#else
+    Row("Spinners");
+    BoolSetting("Get dizzy after 10 seconds##spinnerdizzy", "gameplay.spinner_dizzy", false);
+#endif
+    HelpMarker("A Spinner that has spun for 10 seconds without a break gets dizzy, with stars "
+               "over its head, as when Patrick stuns it, and spins again once it recovers. Off: "
+               "it spins for as long as you stay near it, as in the original.");
+
     ImGui::EndTable();
 }
 
