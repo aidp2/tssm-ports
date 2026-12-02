@@ -69,9 +69,12 @@ that no row of `cheatList` uses (names as in the source): AddShiny, AddSpatulas,
 CruiseBubble, MonsterGallery, ArtTheatre, TestCheats, Manliness, GoofyGoober, BubbleBash,
 MachoBowl, SonicGuitar, BellyFlop, PickupThrow, TenSkillPoints and TenTreasureChests. Entering
 one does nothing, so the tab does not list them. The PlayStation 2 demo has the same nine cheat
-callbacks and no others. Two more leftovers: the Sonic Wave
-Guitar has a second set of steering values for a cheat bit (0x20000000) that no code sets, and the
-game works out a set of "holiday" flags from the date that nothing reads.
+callbacks and no others. Two more leftovers: the Sonic Wave Guitar has a complete second, stronger
+version behind a cheat bit (0x20000000) that no code sets, and the game works out a set of
+"holiday" flags from the date that nothing reads. The stronger guitar is BfBB's "Cruise Control"
+cheat carried over: its own settings (`load_cheat_tweak` in `zEntCruiseBubble.cpp`: faster, sharper
+turns, a wider hit, a bigger blast) and two textures already in `boot.HIP`. The Enhancements tab's
+**Developer extras** can switch it on (`[developer] super_guitar`; `docs/GUI.md`).
 
 ### Extras screen
 
@@ -143,9 +146,13 @@ The BfBB PC port's cheats were the starting point. Of those that fit this game:
 - **All tokens** is left out: the Goofy Goober tokens only buy moves and health upgrades, which the
   codes above already give, and the count is saved with the game.
 - **A warp or level select** is left out: the game's own warp is the pause menu's task list, and
-  *All tasks* opens every task there. The BfBB port's warp cheat sets a developers' switch
-  (`CheatAlwaysPortal`) that nothing in this game reads. `[game] boot` in `config.ini` still starts
-  the game in any level, for testing.
+  *All tasks* opens every task there. The BfBB port's warp cheat sets a developers' switch,
+  `CheatAlwaysPortal`. This game reads it too, as the level variable "Always Portal"
+  (`zVarEntryCB_AlwaysPortal`, `zVar.cpp`), and the pause menu's task warp is the only thing that
+  tests it: with it on, the warp is always allowed, even where the level would refuse it. It is
+  not a port cheat: it is in the Enhancements tab's **Developer extras**
+  (`[developer] always_portal`; `docs/GUI.md`). `[game] boot` in `config.ini` still starts the game
+  in any level, for testing.
 
 ## For developers
 
