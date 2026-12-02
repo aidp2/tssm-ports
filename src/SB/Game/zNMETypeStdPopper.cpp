@@ -2,6 +2,11 @@
 #include "xAntenna.h"
 #include "zScene.h"
 
+#ifdef PLATFORM_PC
+#include "iEnemyTweaks.h"
+#include "zEntPlayer.h"
+#endif
+
 extern _tagGameVidMode gVidMode;
 
 namespace Popper
@@ -932,6 +937,33 @@ static inline U32 PopAutoAnim(zNMEGoalCommon* goal, zNMECommon* npc, en_npcgspot
     return anid;
 }
 
+#ifdef PLATFORM_PC
+// gameplay.popper_sneak: SpongeBob sneaking behind a Popper is not noticed. Only here, where a
+// Popper notices the player; once it has, it turns to face the player as before.
+static bool PopSneakUnseen(const zNMEPopper* npc)
+{
+    xEnt* plyr = xglobals->___player_ent_dont_use_directly;
+    if (plyr == NULL || plyr->model == NULL || plyr->model->Anim == NULL ||
+        plyr->model->Anim->Single == NULL || plyr->model->Anim->Single->State == NULL)
+    {
+        return false;
+    }
+    if (!iEnemySneakAnim(plyr->model->Anim->Single->State->UserFlags,
+                         gCurrentPlayer == eCurrentPlayerSpongeBob))
+    {
+        return false;
+    }
+
+    const xVec3* pos_plyr = xEntGetPos(plyr);
+    const xMat4x3* mat = (xMat4x3*)npc->model->Mat;
+    if (!iEnemyIsBehind(pos_plyr->x - mat->pos.x, pos_plyr->z - mat->pos.z, mat->at.x, mat->at.z))
+    {
+        return false;
+    }
+    return iEnemyPopperSneak();
+}
+#endif
+
 S32 zNMEGoalPopNormal::Process(en_trantype* trantype, F32 dt, void* ctxt)
 {
     zNMEPopper* npc = (zNMEPopper*)psyche->clt_owner;
@@ -942,6 +974,12 @@ S32 zNMEGoalPopNormal::Process(en_trantype* trantype, F32 dt, void* ctxt)
     {
         iseeplyr =
             npc->VisionTarget(xglobals->___player_ent_dont_use_directly, NME_DEFCON_NORMAL, 0);
+#ifdef PLATFORM_PC
+        if (iseeplyr <= VIS_I_SEEE_YOUUU && PopSneakUnseen(npc))
+        {
+            iseeplyr = VIS_NOBODY_AROUND;
+        }
+#endif
         if (iseeplyr <= VIS_I_SEEE_YOUUU)
         {
             *trantype = GOAL_TRAN_SET;
