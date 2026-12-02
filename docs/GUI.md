@@ -210,6 +210,24 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
       as you land on a springboard that sends you straight up bounces you that much higher; the
       springboards that throw you toward a ledge keep their aim. Applies at once.
+    - **Poppers: Don't notice sneaking from behind** (`[gameplay] popper_sneak`; on the 3DS
+      **Sneak past**): a Popper that has not noticed you yet does not notice SpongeBob while he
+      sneaks behind it. Sneaking is the game's own: the slow walk (a slight push of the stick, the
+      D-pad, or a move key with the walk key held), the steps the sneak sound plays with (the
+      player's animation flags 2 or 4, `zEntPlayer.cpp`). Behind is the half of the ground behind
+      the line across the Popper's facing. Running, standing still, jumping, being hit, or being
+      in front of it, it notices you as in the original; once it has, nothing changes (it turns
+      to you and attacks as before). Patrick has no sneak in this game, so it is SpongeBob's only.
+      Applies at once (`zNMETypeStdPopper.cpp`, `zNMEGoalPopNormal::Process`).
+    - **Spinners: Get dizzy after 10 seconds** (`[gameplay] spinner_dizzy`; on the 3DS **Dizzy
+      after 10 s**): a Spinner that has spun at you for 10 seconds without a break gets dizzy: the
+      stunned state Patrick's stun puts it in (`zNMEGoalEvilPat`, then `zNMEGoalStunned`: the dizzy
+      stars over its head, its Stun animations, its recover sound), and like that it can be hit
+      or picked up by Patrick. It recovers as from a stun (after 13 to 17 seconds, the game's own
+      time) and goes for you again. A break is anything that stops the spin: its wind-down, a hit
+      on you (it stops to laugh), you leaving its area. The time is the game's clock, so it is 10
+      seconds at any frame rate. Applies at once (`zNMETypeStdSpinner.cpp`,
+      `zNMEGoalSpinBattle::Process`).
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
@@ -323,6 +341,7 @@ saves then, so they are changed there.
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
+| `[gameplay] popper_sneak`, `spinner_dizzy` | `off` | **Poppers** and **Spinners** in Enhancements > Gameplay changes, above: `on` and a Popper does not notice SpongeBob sneaking behind it; `on` and a Spinner gets dizzy after spinning for 10 seconds |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 
 `auto` scale takes the display's own scaling (150%, 200%), raises it for a big window so the text can be
