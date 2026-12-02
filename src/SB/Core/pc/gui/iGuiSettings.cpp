@@ -1000,7 +1000,8 @@ void iGui::SettingsExtras()
         {
             iExtrasApply();
         }
-        Note("Xbox: the screen swirls while you steer the wave. GameCube: no swirl.");
+        Note("Xbox: the screen swirls while you steer the wave. GameCube and PlayStation 2: no "
+             "swirl. The swirl needs the Xbox files.");
         ExtrasStatusNote(iEXTRAS_GUITAR_DISTORTION);
     }
 
@@ -1031,17 +1032,35 @@ void iGui::SettingsGameplayChanges()
         return;
     }
 
+    // Two settings, either alone (iGameplay.h): the cap, and the counter's sound.
+#if defined(__3DS__)
+    Row("Manliness cap");
+    BoolSetting("Raise to max##manlinessmax", "gameplay.manliness_max", false);
+#elif defined(__ANDROID__) || defined(__SWITCH__)
     Row("Manliness Points");
-#ifdef __3DS__
-    BoolSetting("To the max##manlinessmax", "gameplay.manliness_max", false);
+    BoolSetting("Raise cap to max##manlinessmax", "gameplay.manliness_max", false);
 #else
-    BoolSetting("Manliness Points to the max##manlinessmax", "gameplay.manliness_max", false);
+    Row("Manliness Points");
+    BoolSetting("Raise Manliness Point cap to max##manlinessmax", "gameplay.manliness_max",
+                false);
 #endif
     HelpMarker("Raises the Manliness Points cap from 99,999 to 4,294,967,295, the most the "
-               "game's counter can hold, and new points show at once instead of counting up with "
-               "a sound for every point. This changes the save's point count: a save keeps the "
-               "bigger number. With this off it goes back down to 99,999: when the save loads, "
-               "or, if you turn it off while playing, at the next point you get.");
+               "game's counter can hold. Past 99,999, new points show at once instead of "
+               "counting up. This changes the save's point count: a save keeps the bigger "
+               "number. With this off it goes back down to 99,999: when the save loads, or, if "
+               "you turn it off while playing, at the next point you get.");
+
+    Row("Manliness sound");
+#if defined(__3DS__)
+    BoolSetting("Mute##manlinessquiet", "gameplay.manliness_quiet", false);
+#elif defined(__ANDROID__) || defined(__SWITCH__)
+    BoolSetting("Mute point sound##manlinessquiet", "gameplay.manliness_quiet", false);
+#else
+    BoolSetting("Mute Manliness Point sound##manlinessquiet", "gameplay.manliness_quiet", false);
+#endif
+    HelpMarker("The Manliness Points counter on the screen makes no sound as it counts new "
+               "points up (or down). The points, the upgrade sound and every other sound are "
+               "unchanged. Applies at once.");
 
     Row("Slide/drive health");
 #ifdef __3DS__
@@ -1139,9 +1158,10 @@ void iGui::SettingsGameplayChanges()
     {
         iGui::CommitInt("game.springboard_boost", 5 * steps, true);
     }
-    HelpMarker("Hold jump as you land on a springboard to bounce this much higher. Only "
-               "springboards that send you straight up; the ones that throw you toward a "
-               "ledge keep their aim. Off: the original height.");
+    HelpMarker("Press or hold jump when you hit a springboard, or at any time after that until "
+               "you can jump again, to bounce this much higher. Only springboards that send you "
+               "straight up; the ones that throw you toward a ledge keep their aim. Off: the "
+               "original height.");
 
     ImGui::EndTable();
 }

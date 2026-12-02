@@ -172,12 +172,19 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     them either (its defaults are the GameCube versions until each is timed on the console).
   - **Gameplay changes**, at the end of the tab: settings that change how the game plays, each off
     by default (off, the game plays as the original):
-    - **Manliness Points to the max** (`[gameplay] manliness_max`) raises the cap from 99,999 to
-      4,294,967,295, the most the game's 32-bit counter holds, and the HUD's number goes straight
-      to the new total with one start sound instead of counting up with a sound per point. It
-      changes the save's point count: a save keeps the bigger number, and with this off it is cut
-      back to 99,999 (the game's own cap) when the save loads, or at the next point change if it
-      is turned off in play. Upgrades still stop at the original 14. Applies at once.
+    - **Raise Manliness Point cap to max** (`[gameplay] manliness_max`; "Raise cap to max" on
+      Android and the Switch, "Raise to max" on the 3DS) raises the cap from 99,999 to
+      4,294,967,295, the most the game's 32-bit counter holds. Up to 99,999 the HUD counts as in
+      the original; past it, its number goes straight to the new total with one start sound
+      instead of counting up with a sound per point. It changes the save's point count: a save
+      keeps the bigger number, and with this off it is cut back to 99,999 (the game's own cap)
+      when the save loads, or at the next point change if it is turned off in play. Upgrades
+      still stop at the original 14. Applies at once.
+    - **Mute Manliness Point sound** (`[gameplay] manliness_quiet`; "Mute point sound" on Android
+      and the Switch, "Mute" on the 3DS): the Manliness Points counter on the HUD plays none of
+      its sounds (the start of a count up or down and the sound for each point counted). The
+      points, the upgrade sound, SpongeBob's and Patrick's lines and every other sound are
+      unchanged. Separate from the cap: either can be on alone. Applies at once.
     - **Full health on sliding and driving levels** (`[gameplay] slide_drive_health`): on the
       sliding levels and in the Patty Wagon the health is the most that SpongeBob or Patrick has
       on foot (3 plus their health upgrades, up to 6, the health cheat included) instead of 3. The
@@ -198,8 +205,12 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       warp), it does that and Patrick does not flop; picking up and throwing, the bus stops and
       the Sonic Wave are on the ground or SpongeBob's, so they never meet the flop. With the spin
       off this changes nothing. Applies at once.
-    - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
-      as you land on a springboard that sends you straight up bounces you that much higher; the
+    - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): pressing or
+      holding jump as you hit a springboard that sends you straight up, or at any time after that
+      until you can jump again (the moment the game allows the double jump after it, and at least
+      a fifth of a second: a low springboard allows it at once, and then the double jump waits
+      for that fifth of a second unless jump boosted the bounce), bounces you that much higher; a
+      later press takes you to the same height from where you are. The
       springboards that throw you toward a ledge keep their aim. Applies at once.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
@@ -310,9 +321,9 @@ saves then, so they are changed there.
 | `[input] dpad_move_off` | `off` | **Turn off D-pad movement** in the Controls tab: `on` and the D-pad no longer moves you. |
 | `[game] patrick_air_spin` | `off` | **Patrick spins in midair** in Enhancements > Gameplay changes: `on` lets the attack button spin in the air (once a jump, then belly flop, unless `patrick_flop_button` is `r`). |
 | `[game] patrick_flop_button` | `attack` | **Belly flop button** in Enhancements > Gameplay changes, with the spin on: `attack` (after the spin) or `r` (RT, the mod kit's R, belly flops; the attack button then spins again each time a spin ends). |
-| `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
+| `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you when jump is pressed or held from hitting it until you can jump again. `0` is off. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
-| `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
+| `[gameplay] manliness_max`, `manliness_quiet`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 
 `auto` scale takes the display's own scaling (150%, 200%), raises it for a big window so the text can be
