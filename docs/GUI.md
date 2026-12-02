@@ -210,6 +210,29 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
       as you land on a springboard that sends you straight up bounces you that much higher; the
       springboards that throw you toward a ledge keep their aim. Applies at once.
+  - **Developer extras**, after Gameplay changes: switches the original developers left in the
+    game, whose code and data are all in the GameCube release; the port only turns them on
+    (`[developer]`, `src/SB/Core/pc/iDevExtras.h`). Each is off by default (off, the game plays as
+    the original), none is part of a save, and each applies at once:
+    - **Super Sonic Wave Guitar** (`[developer] super_guitar`): the stronger guitar behind the
+      unused cheat bit 0x20000000 (BfBB's "Cruise Control" carried over): the wave flies faster
+      and turns more sharply, hits a wider area, and has a different look, bubble trail and a
+      bigger blast, from its own settings (`load_cheat_tweak`) and two textures in `boot.HIP`.
+      Only the low 16 bits of the cheat word are saved, so saves do not change. In co-op a joiner
+      takes the host's cheat word, this bit with it.
+    - **Always Portal** (`[developer] always_portal`): the developers' "Always Portal" switch
+      (`CheatAlwaysPortal`), which the pause menu's task warp tests: the warp is always allowed,
+      even where the level would refuse it.
+    - **Character switch** (`[developer] character_switch`): the developers' D-pad character
+      switch (`CheatPlayerSwitch`): up SpongeBob, left Patrick, right SpongePat, down the Patty
+      Wagon, in a level that has that character, not while carrying something. While it is on the
+      D-pad no longer walks (the game's own rule). **It may break a level**: the original team
+      never tried every character in every level, so a task may not start or finish, or you can
+      get stuck. Save first. It takes all four D-pad directions, so a port option that puts
+      something else on the D-pad gives way to it while it is on.
+    - **TV safe area** (`[developer] safe_area`): the developers' thin red frame around the part
+      of the picture an old TV could cut off (85% of the screen, `xScrFxDrawSafeArea`), in the
+      menus and in play. Handy for checking the HUD at the screen's edges.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
@@ -323,6 +346,7 @@ saves then, so they are changed there.
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
+| `[developer] super_guitar`, `always_portal`, `character_switch`, `safe_area` | `off` | **Developer extras** in the Enhancements tab, above: the developers' own switches. `character_switch` may break a level. |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 
 `auto` scale takes the display's own scaling (150%, 200%), raises it for a big window so the text can be

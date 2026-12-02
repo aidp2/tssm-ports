@@ -12,6 +12,9 @@
 //   - the draw distance (iDrawDist.h): video.draw_distance in the table with its
 //     six words, written as original, read as each word, an unknown word as
 //     Original, and the far plane and alpha list it gives.
+//   - the developer extras (iDevExtras.h): every [developer] key in the table as
+//     an on/off setting that is off, written off into a new file, answered off,
+//     each on by itself, and saved.
 //   - Patrick's belly flop button (iPlayerMoves.h): game.patrick_flop_button in
 //     the table as attack|r, written as attack, on R only with the midair spin
 //     on and the value r, saved; and the one frame an R press is kept from it.
@@ -21,6 +24,7 @@
 
 #include "iConfig.h"
 #include "iConfigTable.h"
+#include "iDevExtras.h"
 #include "iDrawDist.h"
 #include "iPadBind.h"
 #include "iPlayerMoves.h"
@@ -317,6 +321,49 @@ static void TestDrawDistance(const char* scratch)
     CHECK(iConfigSave());
 }
 
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestDevExtras(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "[developer]") != NULL);
+
+    CHECK(iDevExtraKey(iDEVEXTRA_COUNT) == NULL && !iDevExtraOn(iDEVEXTRA_COUNT));
+    for (S32 i = 0; i < iDEVEXTRA_COUNT; i++)
+    {
+        const char* key = iDevExtraKey((iDevExtra)i);
+        CHECK(key != NULL && strncmp(key, "developer.", 10) == 0);
+        const iConfigSetting* row = key != NULL ? iConfigTableFind(key) : NULL;
+        CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+              row->comment != NULL);
+        char line[96];
+        snprintf(line, sizeof(line), "%s = off", key != NULL ? key + 10 : "?");
+        CHECK(strstr(text, line) != NULL);
+        CHECK(!iDevExtraOn((iDevExtra)i));
+    }
+
+    // Each on by itself.
+    for (S32 i = 0; i < iDEVEXTRA_COUNT; i++)
+    {
+        iConfigSet(iDevExtraKey((iDevExtra)i), "on");
+        for (S32 j = 0; j < iDEVEXTRA_COUNT; j++)
+        {
+            CHECK(iDevExtraOn((iDevExtra)j) == (i == j));
+        }
+        iConfigSet(iDevExtraKey((iDevExtra)i), "off");
+    }
+
+    iConfigSet("developer.character_switch", "on");
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "character_switch = on") != NULL);
+    iConfigSet("developer.character_switch", "off");
+    CHECK(!iDevExtraOn(iDEVEXTRA_CHARACTER_SWITCH));
+    CHECK(iConfigSave());
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -333,6 +380,7 @@ int main(int argc, char** argv)
 
     TestFormat();
     TestConfig(argv[1]);
+    TestDevExtras(argv[1]);
     TestFlopButton(argv[1]);
     TestDrawDistance(argv[1]);
 

@@ -1147,6 +1147,67 @@ void iGui::SettingsGameplayChanges()
     ImGui::EndTable();
 }
 
+// The developers' own switches, left in the game and off in every release (iDevExtras.h).
+// Each is held every frame of play, so it applies at once.
+void iGui::SettingsDeveloper()
+{
+    ImGui::SeparatorText("Developer extras");
+    if (!BeginRows("developer"))
+    {
+        return;
+    }
+
+    Row("Sonic Wave Guitar");
+#ifdef __3DS__
+    BoolSetting("Super##superguitar", "developer.super_guitar", false);
+#else
+    BoolSetting("Super Sonic Wave Guitar##superguitar", "developer.super_guitar", false);
+#endif
+    HelpMarker("The stronger Sonic Wave Guitar the developers left in the game: the wave flies "
+               "faster and turns more sharply, hits a wider area, and has a different look, "
+               "bubble trail and a bigger blast. Its settings and both its textures are already "
+               "in the game's files, but no button code ever switched it on. Not part of a "
+               "save. Applies the next time you play the guitar.");
+
+    Row("Always Portal");
+#ifdef __3DS__
+    BoolSetting("On##alwaysportal", "developer.always_portal", false);
+#else
+    BoolSetting("Task warp always allowed##alwaysportal", "developer.always_portal", false);
+#endif
+    HelpMarker("The developers' \"Always Portal\" switch: the pause menu's task warp always "
+               "works, even where the level would normally refuse it. That warp is the only "
+               "thing in the game that reads it. Warping out of a place the level did not "
+               "expect can leave a task unfinished: save first. Not part of a save.");
+
+    Row("Character switch");
+#ifdef __3DS__
+    BoolSetting("D-pad##charswitch", "developer.character_switch", false);
+#else
+    BoolSetting("Switch characters with the D-pad##charswitch", "developer.character_switch",
+                false);
+#endif
+    HelpMarker("The developers' character switch: D-pad up plays SpongeBob, left Patrick, right "
+               "SpongePat and down the Patty Wagon, in a level that has that character (not "
+               "while carrying something). While it is on, the D-pad no longer walks. Warning: "
+               "this may break a level. The original team never tried every character in "
+               "every level, so a task may not start or finish, or you can get stuck: save "
+               "first. Not part of a save.");
+
+    Row("TV safe area");
+#ifdef __3DS__
+    BoolSetting("Frame##safearea", "developer.safe_area", false);
+#else
+    BoolSetting("Show the safe-area frame##safearea", "developer.safe_area", false);
+#endif
+    HelpMarker("The developers' thin red frame around the part of the picture an old TV could "
+               "cut off (85% of the screen), for checking that the HUD stays inside it.");
+
+    ImGui::EndTable();
+    Note("Switches the original developers left in the game. Off, the game plays as the "
+         "original.");
+}
+
 void iGui::SettingsGame()
 {
     ImGui::SeparatorText("Game");
@@ -1569,6 +1630,8 @@ void iGui::DrawEnhancements()
     SettingsExtras();
     ImGui::Spacing();
     SettingsGameplayChanges();
+    ImGui::Spacing();
+    SettingsDeveloper();
 }
 
 void iGui::DrawSettings()
