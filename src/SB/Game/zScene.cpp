@@ -158,6 +158,7 @@
 #include "iXboxDistort.h"
 #include "iLoadFrame.h"
 #include "iEnemyHealth.h"
+#include "iReplay.h"
 #endif
 
 #include <stdlib.h>
@@ -1346,6 +1347,9 @@ void zSceneExit(S32 beginReload)
     if (globals.sceneCur->sceneID != SCENE_ID_MNU_START)
     {
         zSceneSave(s);
+#ifdef PLATFORM_PC
+        iReplaySceneExit();
+#endif
     }
 
     zSurfaceExit();
@@ -1585,6 +1589,9 @@ void zSceneSave(zScene* ent)
 
         if (b && (b->baseFlags & 0x2))
         {
+#ifdef PLATFORM_PC
+            iReplayNoteSaved(b, s);
+#endif
             switch (b->baseType)
             {
             case eBaseTypeTrigger:

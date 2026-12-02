@@ -33,6 +33,10 @@
 #include "xMath.h"
 #include "xDynAsset.h"
 
+#ifdef PLATFORM_PC
+#include "iReplay.h"
+#endif
+
 #include <stdio.h>
 #include <string.h>
 
@@ -717,6 +721,10 @@ void ZDSP_elcb_event(xBase* from, xBase* xb, U32 toEvent, const F32* toParam, xB
                                   (worlds[currentWorld].tasks[currentTask].id[2] << 8) |
                                   worlds[currentWorld].tasks[currentTask].id[3];
         }
+#ifdef PLATFORM_PC
+        iReplayOnWarpGo(currentWorld, currentTask, portalAsset.sceneID,
+                        worlds[currentWorld].tasks[0].id);
+#endif
         zMusicKill();
         zPortalInit(&portal, &portalAsset);
         zSceneSwitch(&portal, 1);

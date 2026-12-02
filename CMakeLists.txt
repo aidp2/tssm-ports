@@ -894,6 +894,8 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iEnemyHealth.cpp
   # The Enhancements tab's "Gameplay changes" ([gameplay], iGameplay.h).
   ${PC_DIR}/iGameplay.cpp
+  # Replaying finished tasks ([replay], iReplay.h): the settings and rules.
+  ${PC_DIR}/iReplayRules.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
   ${PC_DIR}/iConfigEdit.cpp
@@ -1041,6 +1043,8 @@ target_compile_definitions(tssm_game PRIVATE NON_MATCHING)
 # TSSM_TEST_SEND, an event to a scene object at a frame (iTestSend.h): a game
 # unit too, for the same reason.
 target_sources(tssm_game PRIVATE ${PC_DIR}/iTestSend.cpp)
+# Replaying finished tasks (iReplay.h): its hooks, a game unit too.
+target_sources(tssm_game PRIVATE ${PC_DIR}/iReplay.cpp)
 # The HUD at the screen's real edges (iHudAnchor.h): a game unit too.
 target_sources(tssm_game PRIVATE ${PC_DIR}/iHudAnchor.cpp)
 # The Xbox release's water (iXboxWater.h): a game unit too. Its arithmetic

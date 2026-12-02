@@ -305,6 +305,14 @@ const iConfigSetting kConfigSettings[] = {
       "; SpongeBob or Patrick has on foot (3 to 6, with health upgrades) instead of\n"
       "; 3. Applies when a level starts or restarts.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: replaying finished tasks (iReplay.h, docs/REPLAY.md). Off: as the original.
+    { "replay", "tasks", "off",
+      "Replay finished tasks: a task you already have the token for, chosen in the\n"
+      "; pause menu's task select, starts fresh (Mindy's challenges, the bosses and the\n"
+      "; small side levels; story levels as before). Afterwards the level is as you\n"
+      "; left it: only new progress and better best times are kept, and shinies and\n"
+      "; chests found in a replay give nothing.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "input", "controller", "auto",
       "Controller to use: auto (the first one found) or 1 to 4 for a specific slot.",
       ICONFIG_INT, "auto", 1.0f, 4.0f },
