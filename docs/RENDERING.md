@@ -510,16 +510,23 @@ What it leaves alone, and why:
   - The sky ball of FB01 to FB03 (`SKYDOME_MECH_01`, model `fb01_sky`), a platform those levels
     never make a sky dome: 262 units around (175 in FB02) a course that stays within about 100
     of its middle. The 400-unit plane cuts off its far side only when the camera is near its wall.
+    The same asset is a real sky dome in BL01 to BL04, GG02, TR02 and TR03, where it sends itself
+    SetSkyDome on SceneBegin; the FB levels lack that link, which is why it is listed. As a dome
+    it is drawn by `xSkyDome_Render`, which the list does not reach.
 
   `iDrawDistIsSky` names the two by asset ID (a hash of the name, the same in every release's
   files). Their distances stay the console's (`zLOD_KeepsDistance`, `zEntSimpleObj_MgrUpdateRender`),
   and while the far plane is moved out, `xModelRenderSingle` and the simple-object manager's own
   draw put the main camera's plane back to the game's around them (`iCameraSkyClipBegin` and
-  `iCameraSkyClipEnd`), as `xSkyDome_Render` changes it around the domes, the culling with it. The
-  rest of the frame keeps the longer plane, so far scenery still shows in front of the sky. A sky
-  object's depth is then written against the game's plane and the scenery's against the longer
-  one, which would let scenery just behind it show through; nothing in either level stands
-  behind its sky.
+  `iCameraSkyClipEnd`), as `xSkyDome_Render` changes it around the domes, with the per-model cull
+  (`xModelCullSingle`). The whole-object culls before it (`xModelCullGroup` in `xEntRender`,
+  `xModelSphereCull` in the manager) still use the longer plane: a sky object wholly past the
+  game's plane is then removed by that cull and the plane, but `_isCulled` stays 0 where the
+  console sets 1. Neither sky object can be wholly past it today. The rest of the frame keeps the
+  longer plane, so far scenery still shows in front of the sky. A sky object's depth is then
+  written against the game's plane and the scenery's against the longer one, so scenery behind
+  the sky can show through: at Far, up to about half as far again behind a sky 200 units away,
+  and farther for sky nearer the game's plane. Nothing in either level stands behind its sky.
 
   Why a list: nothing in the files marks these two as sky, and no size or distance rule tells them
   from scenery (TR01's track is 1370 units across and should reach farther). The other sky-like

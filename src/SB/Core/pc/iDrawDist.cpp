@@ -30,7 +30,9 @@ namespace
     // release's files). The far plane and these distances showed more of it than the console.
     const U32 kSkyObjects[] = {
         0xDCF40E44, // PT02_CLOUD_SIMP: PT02's cloud dome, drawn within 360 units of its middle
-        0xAD0A1F90, // SKYDOME_MECH_01: the sky ball of FB01 to FB03, which is no sky dome there
+        // SKYDOME_MECH_01: the sky ball of FB01 to FB03. Elsewhere (BL01 to BL04, GG02, TR02,
+        // TR03) a SetSkyDome link on SceneBegin makes it a sky dome; the FB levels lack that link.
+        0xAD0A1F90,
     };
 
     // The far plane grows with the distances up to 4x: the levels without fog

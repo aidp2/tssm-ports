@@ -50,7 +50,8 @@ iDrawDistLevel iDrawDistParse(const char* value, bool* ok);
 
 // Whether an entity (by its asset ID) is sky the game draws as scenery: drawn at the console's
 // distances and clipped at the console's far plane at every setting. The sky domes
-// (xSkyDome.cpp) have their own far plane and no distance, so they are left out.
+// (xSkyDome.cpp) have their own far plane and no distance, so they are left out. Its depth is
+// written against the game's plane, so scenery somewhat behind it can show through (RENDERING.md).
 bool iDrawDistIsSky(U32 id);
 
 // The farthest this platform offers: 1.5x on the 3DS, Far elsewhere.
