@@ -279,10 +279,14 @@ const iConfigSetting kConfigSettings[] = {
     // TSSM: the Enhancements tab's "Gameplay changes" (iGameplay.h). Each off by
     // default; off, the game plays as the original.
     { "gameplay", "manliness_max", "off",
-      "Manliness Points to the max: the cap is 4,294,967,295 (the most the game's\n"
-      "; counter holds) instead of 99,999, and new points show at once instead of\n"
-      "; counting up with a sound per point. A save keeps the bigger count; loaded\n"
-      "; with this off, it is cut back to 99,999.",
+      "Raise Manliness Point cap to max: the cap is 4,294,967,295 (the most the\n"
+      "; game's counter holds) instead of 99,999. Past 99,999 the HUD shows new\n"
+      "; points at once instead of counting up to them. A save keeps the bigger\n"
+      "; count; loaded with this off, it is cut back to 99,999.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "gameplay", "manliness_quiet", "off",
+      "Mute Manliness Point sound: the HUD's Manliness Points counter makes no\n"
+      "; sound as it counts new points up (or down). Every other sound plays.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "gameplay", "slide_drive_health", "off",
       "Full health on sliding and driving levels: their health is the most\n"

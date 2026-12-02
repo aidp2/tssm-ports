@@ -35,6 +35,11 @@ BOOL iGameplayManlinessMax()
     return iConfigGetBool("gameplay.manliness_max", FALSE) ? TRUE : FALSE;
 }
 
+BOOL iGameplayManlinessQuiet()
+{
+    return iConfigGetBool("gameplay.manliness_quiet", FALSE) ? TRUE : FALSE;
+}
+
 U32 iGameplayManlinessCap()
 {
     return iGameplayManlinessMax() ? kManlinessCapMax : kManlinessCapOriginal;
