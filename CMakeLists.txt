@@ -1032,7 +1032,9 @@ add_library(tssm_game STATIC ${TSSM_GAME_SOURCES}
   # Port-only, but they call game code, so they are compiled as game units: the
   # debug events of unattended runs (iTestEvents.h), the mouse's camera orbit
   # (iCameraOrbit.h) and its pointer in the game's menus (iMenuMouse.h).
-  ${PC_DIR}/iTestEvents.cpp ${PC_DIR}/iCameraOrbit.cpp ${PC_DIR}/iMenuMouse.cpp)
+  ${PC_DIR}/iTestEvents.cpp ${PC_DIR}/iCameraOrbit.cpp ${PC_DIR}/iMenuMouse.cpp
+  # The Popper and Spinner log for the enemy options (iEnemyTest.h).
+  ${PC_DIR}/iEnemyTest.cpp)
 target_link_libraries(tssm_game PUBLIC tssm_platform tssm_rw)
 # The platform layer calls back into this library too: iCapture.cpp calls
 # iTestEventsFrame and iTestSendFrame, which are game units. lld and link.exe
