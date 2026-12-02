@@ -128,6 +128,19 @@
 //                           switches, the Extras items that are on, the task
 //                           counters and the port's cheats in force.
 //
+//   TSSM_TEST_REPLAY=<list> the pause menu's task select (iReplay.h), a comma-
+//                           separated list of "frame:world:task" (1-based, as the
+//                           menu sends them): Warp Set World, Warp Set Task and
+//                           Warp Go to PAUSE STATE DISP, as the Transport screen
+//                           does. Logged.
+//
+//   TSSM_TEST_REPLAYLOG=<n> logs what replay.tasks looks at even with it off: the
+//                           world's task counters at each warp, and Mindy's task
+//                           boxes (state, which box the chain reaches) and the
+//                           level's start dispatchers after each scene load; with
+//                           n above 1 also every n frames, with the token, point
+//                           and chest counts.
+//
 //   TSSM_TEST_HUDLOG=<n>    every n frames, logs the HUD widgets drawn
 //                           (iHudAnchor.h): each one's name, the rectangle it
 //                           was authored at and is at now (640x480 units), the
