@@ -130,9 +130,9 @@ const iConfigSetting kConfigSettings[] = {
       "; to Mindy or answers a prompt, it does that and Patrick does not flop.",
       ICONFIG_ENUM, "attack|r", kNone, kNone },
     { "game", "springboard_boost", "0",
-      "Percent higher (5 to 50) a springboard bounces you while you hold jump as you\n"
-      "; land on it. Only springboards that send you straight up. 0: off, the\n"
-      "; original height.",
+      "Percent higher (5 to 50) a springboard bounces you when you press or hold\n"
+      "; jump as you hit it, or at any time after that until you can jump again.\n"
+      "; Only springboards that send you straight up. 0: off, the original height.",
       ICONFIG_INT, NULL, 0.0f, 50.0f },
     { "video", "mode", "borderless",
 #ifdef __SWITCH__
@@ -295,8 +295,9 @@ const iConfigSetting kConfigSettings[] = {
       ICONFIG_ENUM, "xbox|gamecube", kNone, kNone },
     { "extras", "guitar_distortion", TSSM_EXTRAS_DEFAULT,
       "The Sonic Wave Guitar: xbox (the screen swirls while you steer the wave, as\n"
-      "; on the Xbox) or gamecube (no swirl). Without the Xbox files, on Direct3D\n"
-      "; 9's fixed path or on Vulkan, gamecube is used.",
+      "; on the Xbox) or gamecube (no swirl, as on the GameCube and the PlayStation\n"
+      "; 2). Without the Xbox files (the GameCube and PS2 files have no swirl), on\n"
+      "; Direct3D 9's fixed path or on Vulkan, gamecube is used.",
       ICONFIG_ENUM, "xbox|gamecube", kNone, kNone },
     // TSSM: the port's own cheats (iCheats.h, docs/CHEATS.md). The game's own cheats
     // are not settings: they are entered, and saved, as in the original.
@@ -336,10 +337,14 @@ const iConfigSetting kConfigSettings[] = {
     // TSSM: the Enhancements tab's "Gameplay changes" (iGameplay.h). Each off by
     // default; off, the game plays as the original.
     { "gameplay", "manliness_max", "off",
-      "Manliness Points to the max: the cap is 4,294,967,295 (the most the game's\n"
-      "; counter holds) instead of 99,999, and new points show at once instead of\n"
-      "; counting up with a sound per point. A save keeps the bigger count; loaded\n"
-      "; with this off, it is cut back to 99,999.",
+      "Raise Manliness Point cap to max: the cap is 4,294,967,295 (the most the\n"
+      "; game's counter holds) instead of 99,999. Past 99,999 the HUD shows new\n"
+      "; points at once instead of counting up to them. A save keeps the bigger\n"
+      "; count; loaded with this off, it is cut back to 99,999.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "gameplay", "manliness_quiet", "off",
+      "Mute Manliness Point sound: the HUD's Manliness Points counter makes no\n"
+      "; sound as it counts new points up (or down). Every other sound plays.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "gameplay", "slide_drive_health", "off",
       "Full health on sliding and driving levels: their health is the most\n"

@@ -170,9 +170,11 @@ takes no input from the buttons.
 - **Boss cameras** (since 0.9.8): Enhancements, Camera, *Own camera* for the Frogfish,
   Dennis (first and second) and King Neptune keeps your own camera in that fight
   (`[camera]`, each off by default).
-- **Gameplay changes** (since 0.9.8, each off by default): *Manliness Points: To the max*,
-  *Slide/drive health: Full health*, *Patrick air spin: On* and *Springboards* (5% to 50%
-  higher while jump is held).
+- **Gameplay changes** (since 0.9.8, each off by default): *Manliness cap: Raise to max*,
+  *Manliness sound: Mute* (the Manliness Points counter makes no sound; separate from the
+  cap), *Slide/drive health: Full health*, *Patrick air spin: On* and *Springboards* (5% to
+  50% higher when jump is pressed or held from hitting the springboard until you can jump
+  again).
 - **No D-pad moving** (since 0.9.8): Controls, Settings: the D-pad no longer moves you
   (`[input] dpad_move_off`, off by default); the Circle Pad still does.
 - **HUD when paused** (since 0.9.7): *Stay at the edges* keeps the HUD at the screen's
@@ -1085,7 +1087,7 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
   of eight loads (*PlayStation 2 disc files*, above); no console has played them yet, and
   the sound was decoded but not heard (the emulator had no DSP firmware).
 - **0.9.8** brings the 0.9.8 settings of the other ports (the race timer in 60ths, D-pad
-  movement off, the boss cameras, Manliness Points to the max, full sliding and driving
+  movement off, the boss cameras, the Manliness Point cap and sound, full sliding and driving
   health, Patrick's midair spin, the springboard bounce), the HOME Menu banner maker, the
   3D rows on the Enhancements tab, and the hashes of the standard icon (the sponge and
   sea star), so a release build updates itself again. A test copy of the banner maker was
