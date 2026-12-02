@@ -237,8 +237,9 @@ const iConfigSetting kConfigSettings[] = {
       ICONFIG_ENUM, "xbox|gamecube", kNone, kNone },
     { "extras", "guitar_distortion", TSSM_EXTRAS_DEFAULT,
       "The Sonic Wave Guitar: xbox (the screen swirls while you steer the wave, as\n"
-      "; on the Xbox) or gamecube (no swirl). Without the Xbox files, on Direct3D\n"
-      "; 9's fixed path or on Vulkan, gamecube is used.",
+      "; on the Xbox) or gamecube (no swirl, as on the GameCube and the PlayStation\n"
+      "; 2). Without the Xbox files (the GameCube and PS2 files have no swirl), on\n"
+      "; Direct3D 9's fixed path or on Vulkan, gamecube is used.",
       ICONFIG_ENUM, "xbox|gamecube", kNone, kNone },
     // TSSM: the port's own cheats (iCheats.h, docs/CHEATS.md). The game's own cheats
     // are not settings: they are entered, and saved, as in the original.

@@ -1000,7 +1000,8 @@ void iGui::SettingsExtras()
         {
             iExtrasApply();
         }
-        Note("Xbox: the screen swirls while you steer the wave. GameCube: no swirl.");
+        Note("Xbox: the screen swirls while you steer the wave. GameCube and PlayStation 2: no "
+             "swirl. The swirl needs the Xbox files.");
         ExtrasStatusNote(iEXTRAS_GUITAR_DISTORTION);
     }
 
