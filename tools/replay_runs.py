@@ -32,6 +32,9 @@ third not (the 83% test save; a run whose task is not finished in the save fails
   first_<scene>    a boss or side level (FIRST_VISIT; b101 and am01 by default, "all" for every
                    one): chosen, played as a first visit, left for DE01 and autosaved there: its
                    block as it was, tokens, points, chests and counters unchanged.
+  sc02_lose_chance SC02's Time Race replayed and a chance lost in it (zSceneReset saves and
+                   loads the block): still a replay, task 2's restart dispatcher on and task 1's
+                   off, box 1 never talks, and nothing written to the slot.
   off_same         with it off, the same save made by this build and by --base (a build without
                    the setting): SC02's third talk ended by its end script, whose token pickup
                    autosaves. The two files must be the same but for the leader's date.
@@ -66,6 +69,8 @@ RUNS = {
     "sc02_leave": dict(on=True, warp=[(WARP_AT, 15, 2), (3500, 4, 1)],
                        input=presses(1500, 3400), send="2600:RACE_2_END_SCRIPT_W",
                        save=4200, exit=4500),
+    "sc02_lose_chance": dict(on=True, warp=[(WARP_AT, 15, 2)], input=presses(1500, 2200, 60),
+                             send="", cheat="2700:losechance", exit=3400),
     "off_same": dict(on=False, warp=[], input="", send="1300:MINDY_3_END_SCRIPT", exit=1900),
 }
 
@@ -88,7 +93,8 @@ for _scene, (_w, _t) in MINDY.items():
     RUNS["mindy_" + _scene.lower()] = dict(on=True, warp=[(WARP_AT, _w, _t), (2800, 4, 1)],
                                            input="", send="", save=3600, exit=3900,
                                            scene=_scene, box=_t, capture="1700,2200,2700")
-DEFAULT_RUNS = ["bb01_task2", "bb01_task2_off", "sc02_new_task", "sc02_leave", "off_same",
+DEFAULT_RUNS = ["bb01_task2", "bb01_task2_off", "sc02_new_task", "sc02_leave",
+                "sc02_lose_chance", "off_same",
                 "first_b101", "first_am01"]
 
 
@@ -182,6 +188,8 @@ def run_game(exe, assets, saves, folder, spec, timeout):
         env["TSSM_TEST_REPLAY"] = ",".join(tests)
     if spec["send"]:
         env["TSSM_TEST_SEND"] = spec["send"]
+    if spec.get("cheat"):
+        env["TSSM_TEST_CHEAT"] = spec["cheat"]
     t0 = time.time()
     with open(os.path.join(folder, "stdout.txt"), "wb") as out:
         p = subprocess.Popen([exe], cwd=folder, env=env, stdout=out, stderr=subprocess.STDOUT)
@@ -293,6 +301,17 @@ def check(name, spec, code, text, folder, saves, rows):
         rows.add("%s's block as before the replay" % scene, before.get(scene) == after.get(scene))
         rows.add("tokens, points and chests unchanged", pa == pb, "%s -> %s" % (pb, pa))
         rows.add("task counters unchanged", before["CNTR"] == after["CNTR"])
+    elif name == "sc02_lose_chance":
+        rows.add("replay started", "SC02 task 2 starts from its first visit" in text)
+        m = [int(x) for x in re.findall(r"replay: frame (\d+) SC02: tokens \d+ manliness \d+ "
+                                         r"chests \d+ replay 1", text)]
+        rows.add("still a replay after the lost chance", any(f >= 3000 for f in m),
+                 "replay logged at %s" % m[-3:])
+        rows.add("box 1 never talks again", not box_running(text, WARP_AT + 100, 1))
+        rows.add("box 2's restart dispatcher on, box 1's off after the lost chance",
+                 re.search(r"frame 3[0-3]00 SC02: MINDY_2_ON_DEATH_DISP enabled 1", text) and
+                 re.search(r"frame 3[0-3]00 SC02: MINDY_1_ON_DEATH_DISP enabled 0", text))
+        rows.add("nothing saved to the slot", before == after)
     elif name == "sc02_leave":
         rows.add("DE01 not replayed (a story level)", "not replayed yet" in text)
         rows.add("SC02's real block put back on leaving", "its real block is back" in text)
