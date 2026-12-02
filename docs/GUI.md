@@ -285,8 +285,10 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     config.ini, each off by default, never in a save, applied at once), **Turn all port cheats off**
     and **Refill health**. Flight says what it can do to a level.
 - **Game files:** the differences between the Xbox, GameCube and PlayStation 2 files, including button pictures, movies, sound and water.
-- **About:** the version, the renderer and library versions in use, and the full license text of
-  every third-party component.
+- **About:** the version, the renderer and library versions in use, the original build stamp
+  the GameCube program still carries ("SpongeBob: Naught Four", Build 127, Sep 5 2004; shown
+  exactly as written there, `timestamp` in `xTimestamp.cpp`; the screen that once showed it is gone
+  from the release), and the full license text of every third-party component.
 
 ### The launcher
 
