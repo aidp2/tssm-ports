@@ -1968,8 +1968,7 @@ model `iCoopLook.cpp` gives it.
   while for a stalled guest the host ends it during the stall and the guest's
   copy ends when the guest runs again.
 
-Results (`E:/Claude/TSSM decomp/scratch/coop_m4`, because the system drive
-was full; `ct/*.txt` and the frames):
+Results (`scratch/coop_m4`; `ct/*.txt` and the frames):
 
 - `--variant levels`: 43 of 43 on the final build, and in two runs of the
   build before it; with the 32-bit guest 43 of 43 (twice). Both games start
@@ -2048,7 +2047,7 @@ Results of the fix round (after a tester's review; scratch `coop/m4/fix1`,
   (zSaveLoad.cpp's changes are `PLATFORM_PC` only).
 
 Results of the second fix round (a tester's review; scratch `coop/m4/fix2`,
-runs and frames in `E:/Claude/TSSM decomp/scratch/coop_m4/fix2`):
+runs and frames in `scratch/coop_m4/fix2`):
 
 - **The newest look was dropped** after a stall (the receiver took 8 looks a
   second and dropped the rest, and the sender does not send again). Now every
@@ -2107,7 +2106,7 @@ runs and frames in `E:/Claude/TSSM decomp/scratch/coop_m4/fix2`):
   on port/fix11.audio; co-op takes the fix when it reaches port/pc.
 
 After the security review (2026-10-31; scratch `coop/m4/review`, runs in
-`E:/Claude/TSSM decomp/scratch/coop_m4/review`). Every line M4 added was read
+`scratch/coop_m4/review`). Every line M4 added was read
 for the guest's claims the host acts on, state-machine abuse, amplification
 and denial of service. The new events are parsed strictly and range-checked,
 each only from its own side; nothing from the network indexes memory
