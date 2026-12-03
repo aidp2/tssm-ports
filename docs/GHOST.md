@@ -105,7 +105,7 @@ matrix callbacks), sets the run's root and animation state, evaluates the model 
 draws each visible part, and puts everything back. The player's own drawing that frame is already
 done, and nothing after it sees a difference.
 
-The look: 45% opaque, tinted blue (red 0.70, green 0.85), fainter (down to 30% of that) when it is
+The look: 50% opaque, tinted blue (red 0.70, green 0.85), fainter (down to 30% of that) when it is
 right on the player, and fading out over half a second a second after its own finish or the
 player's. It is drawn in two passes where the backend has the colour write mask: depth only, then
 the colour with depth writes off and the depth test on, so only the ghost's nearest surfaces show

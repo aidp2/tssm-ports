@@ -53,7 +53,7 @@ namespace
     const U32 kWriteAlpha = 8;
 
     // How the ghost looks: see-through, a little blue.
-    const F32 kAlpha = 0.45f;
+    const F32 kAlpha = 0.5f;
     const F32 kTint[3] = { 0.70f, 0.85f, 1.0f };
     // Drawn this long after its own finish, and after the player's.
     const F32 kLinger = 1.0f;
@@ -542,7 +542,10 @@ namespace
         iGhost::QuatFromRows(right, up, at, f->quat);
         f->modelId = m->modelID;
         f->modelKind = ModelKind(m);
-        f->hidden = !globals.player.Visible;
+        // Not drawn, or no root yet (a slide's frozen start leaves it all zero).
+        f->hidden = !globals.player.Visible ||
+                    (right[0] == 0.0f && right[1] == 0.0f && right[2] == 0.0f && up[1] == 0.0f &&
+                     at[2] == 0.0f);
         xAnimPlay* play = m->Anim;
         if (play != NULL && play->Single != NULL && play->Single->State != NULL)
         {
