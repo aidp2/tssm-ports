@@ -775,7 +775,7 @@ namespace iGhost
         mLastClock = clock;
     }
 
-    bool Recorder::Finish(F32 finish, Run* out)
+    bool Recorder::Finish(F32 finish, Run* out, F32 scale)
     {
         const bool ok = mActive && mHaveLast && !mOverflow && Finite(finish) && finish > 0.0f &&
                         finish <= kMaxTime;
@@ -808,6 +808,7 @@ namespace iGhost
         }
 
         mRun.finish = finish;
+        mRun.scale = (Finite(scale) && scale >= 0.01f && scale <= 100.0f) ? scale : 1.0f;
         *out = mRun;
         return Check(*out) == NULL;
     }

@@ -13,6 +13,7 @@
 #include "xAnim.h"
 #include "xDebug.h"
 #include "xEnt.h"
+#include "xLightKit.h"
 #include "xMath3.h"
 #include "xModel.h"
 #include "xString.h"
@@ -341,6 +342,7 @@ namespace
         F32 finishAt;
         F32 clock;
         F32 showUntil;      // after the player's finish
+        F32 scale;
     } sRun;
 
     iGhost::Recorder sRec;
@@ -605,7 +607,7 @@ namespace
         iGhostSceneName(sRun.scene, name);
         sRun.racing = false;
         sRun.showUntil = sRun.clock + kLinger;
-        if (!sRec.Finish(sRun.finishAt, &run))
+        if (!sRec.Finish(sRun.finishAt, &run, sRun.scale))
         {
             printf("tssm: ghost: %s task %d finished in %.3f s; not kept (%s)\n", name,
                    (int)sRun.task, sRun.finishAt,
@@ -742,11 +744,16 @@ namespace
 
     void Draw(xModelInstance* m, const iGhost::Run& run, const iGhost::Pose& pose, F32 alpha)
     {
-        // Everything the pose touches, kept to put back.
+        // Everything the pose touches, kept to put back. A model of more parts
+        // than that is not drawn (no player model comes near).
         S32 count = 0;
         size_t mats = 0;
-        for (xModelInstance* p = m; p != NULL && count < kMaxParts; p = p->Next, count++)
+        for (xModelInstance* p = m; p != NULL; p = p->Next, count++)
         {
+            if (count >= kMaxParts || p->Mat == NULL)
+            {
+                return;
+            }
             mats += (size_t)p->BoneCount + 1 + ((p->Flags >> 6) & 1);
         }
         if (sMatSave.size() < mats)
@@ -849,6 +856,7 @@ namespace
         // its own insides. Alpha (the glow's channel) is never written.
         void* zwrite = NULL;
         RwRenderStateGet(rwRENDERSTATEZWRITEENABLE, &zwrite);
+        xLightKit* kitBefore = xLightKit_GetCurrent(globals.currWorld);
         const U32 mask = rwGetColorWriteMask();
         bool depthPass = false;
 #ifndef __3DS__
@@ -870,6 +878,8 @@ namespace
         DrawParts(count, false, alpha);
         rwSetColorWriteMask(mask);
         RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, zwrite);
+        // As zSceneRender leaves it after the player.
+        xLightKit_Enable(kitBefore, globals.currWorld);
 
         // Everything back as it was.
         if (nsingle != 0)
@@ -992,6 +1002,10 @@ void iGhostFrame(F32 dt)
     if (sRun.justStarted)
     {
         sRun.justStarted = false;
+        // The model's scale as drawn (the rows' length), kept with the run.
+        const xVec3& right = rendermat.right;
+        const F32 scale = sqrtf(right.x * right.x + right.y * right.y + right.z * right.z);
+        sRun.scale = (scale > 0.01f && scale < 100.0f) ? scale : 1.0f;
     }
     else
     {

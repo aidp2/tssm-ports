@@ -193,7 +193,7 @@ namespace iGhost
         void Push(F32 clock, const Frame& f);
         // Ends the run at `finish` (the last frame pushed is its end) into
         // `out`. FALSE when the run is too long, too short or never began.
-        bool Finish(F32 finish, Run* out);
+        bool Finish(F32 finish, Run* out, F32 scale = 1.0f);
         bool Active() const
         {
             return mActive;
