@@ -92,6 +92,19 @@ bool udp_open_v4(UdpSocket* s, const uint8_t ip[4], uint16_t port, bool broadcas
 // skipped) is readable. 0 polls.
 bool udp_wait_any(const UdpSocket* const* s, size_t n, int timeout_ms);
 
+#if defined(__SWITCH__)
+// The applet hook's flags (switch/iSwitch.cpp, on the game thread). Nothing
+// is sent from the hook: the co-op I/O thread looks at its sockets at its
+// next wait, every socket after a sleep (Wi-Fi drops while the console
+// sleeps), and only broken ones after the HOME menu or an applet.
+void net_note_away(bool away);
+void net_note_wake();
+
+// Why there is no home network, for the Co-op tab: 0 there is one, 1 Wi-Fi
+// is switched off (flight mode), 2 not connected. Local queries only.
+int net_offline_reason();
+#endif
+
 } // namespace iNet
 
 #endif

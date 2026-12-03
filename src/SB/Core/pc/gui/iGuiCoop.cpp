@@ -22,6 +22,9 @@
 #include "iCoop.h"
 #include "iCoopLocal.h"
 #include "iNetProto.h"
+#ifdef __SWITCH__
+#include "iNetSock.h"
+#endif
 #include "iScreen.h"
 
 #include <math.h>
@@ -1147,6 +1150,29 @@ namespace
             ImGui::TextDisabled("not searching");
         }
 
+#ifdef __SWITCH__
+        // Why the console has no home network, asked of the system (a local
+        // query) every two seconds.
+        static U64 sOfflineAt;
+        static int sOffline;
+        if (sOfflineAt == 0 || now - sOfflineAt >= 2000)
+        {
+            sOfflineAt = now;
+            sOffline = iNet::net_offline_reason();
+        }
+        if (sOffline != 0)
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, kYellow);
+            ImGui::TextWrapped("%s",
+                               sOffline == 1 ?
+                                   "Wi-Fi is off (Airplane Mode, or Flight Mode, may be on). Turn "
+                                   "it on in System Settings to play on your home network." :
+                                   "This Switch is not connected to a network. Connect it to your "
+                                   "home Wi-Fi in System Settings.");
+            ImGui::PopStyleColor();
+        }
+#endif
+
         if (n > 0)
         {
             sListHadGames = true;
@@ -2204,8 +2230,13 @@ namespace
     {
         ImGui::SeparatorText("Online co-op");
         ImGui::PushTextWrapPos(0.0f);
+#ifdef __SWITCH__
+        ImGui::TextDisabled("Hosting and joining start in the game: press Play, then open this tab there (- "
+                            "and +).");
+#else
         ImGui::TextDisabled("Hosting and joining start in the game: press Play, then open this tab there (F1 "
                             "or Back+Start).");
+#endif
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
 
