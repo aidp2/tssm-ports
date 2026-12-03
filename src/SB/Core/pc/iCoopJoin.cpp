@@ -43,7 +43,7 @@
 #include "iCoopInternal.h"
 #include "iCoopWorldInternal.h"
 
-#include "xSaveGame.h"
+#include "xsavegame.h"
 #include "zDispatcher.h"
 #include "zGame.h"
 #include "zGameState.h"
