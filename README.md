@@ -73,12 +73,13 @@ This repository contains **no game data**. The port reads the files of the **Xbo
 need your own copy of one of those discs and its files copied off it (about 1 GB). Never
 put those files in the repository.
 
-**Xbox files are recommended for the best experience.** They load fastest, have the
-sharpest textures, movies and sound, and are the only files with every Xbox extra (the
+**Xbox files are recommended for the best experience.** They loaded fastest in every
+timing test so far, have the sharpest textures, movies and sound, and are the only files with every Xbox extra (the
 Xbox water and the Sonic Wave Guitar swirl among them). GameCube and PlayStation 2 files
 work too, and the game and your saves are the same with all three. GameCube files are
-converted as each level loads and PlayStation 2 files partly so; on a PC that adds about a
-twentieth of a second, which you will not notice. [`docs/GAME-FILES.md`](docs/GAME-FILES.md)
+converted as each level loads and PlayStation 2 files partly so; on a PC with the files on
+an SSD that adds about a twentieth of a second, which you will not notice (from a hard
+disk, reading the bigger Xbox files may take about as long). [`docs/GAME-FILES.md`](docs/GAME-FILES.md)
 ("Which game files should I use?") compares the three point by point, with the load times,
 and says why each difference is there.
 
@@ -98,9 +99,9 @@ Tables on Plankton's spotlights and No Cheese!'s crowd work as on the Xbox; the 
 Sandwich Driving 101's crowd and Bubble Blowing Baby Hunt's disco lights are not in them,
 so those keep the GameCube version, and the settings window says so (`docs/EXTRAS.md`).
 With PlayStation 2 files the game has the PS2 release's wording, movies, sound and sound
-mix, and distant objects switch to simpler models sooner, as on a PS2. Their crowds and
-lights work as on the Xbox; the Xbox water and the guitar swirl are not in them (pick the
-PS2 water instead).
+mix, and distant objects switch to simpler models sooner, as on a PS2. Their files have
+the Xbox's crowds and lights (not all of them seen in play yet); the Xbox water and the
+guitar swirl are not in them (pick the PS2 water instead).
 
 Building on Windows
 -------------------
