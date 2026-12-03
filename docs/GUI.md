@@ -290,7 +290,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     `ICHEATS_SHARED_DEV_*`; a host that sends neither has them off). The joiner's three boxes
     show the host's and are greyed; its own settings are not changed, and are in force again
     when the session ends.
-- **Game files:** the differences between the Xbox, GameCube and PlayStation 2 files, including button pictures, movies, sound and water.
+- **Game files:** which files are recommended (Xbox) and the differences between the Xbox, GameCube and PlayStation 2 files: loading, textures, the Xbox extras, water, movies, trailers, sound and wording (`docs/GAME-FILES.md` has the figures).
 - **About:** the version, the renderer and library versions in use, the original build stamp
   the GameCube program still carries ("SpongeBob: Naught Four", Build 127, Sep 5 2004; shown
   exactly as written there, `timestamp` in `xTimestamp.cpp`; the screen that once showed it is gone
