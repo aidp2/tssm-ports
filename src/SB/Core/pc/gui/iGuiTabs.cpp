@@ -75,20 +75,24 @@ namespace
     // Which files to use and how they differ (docs/GAME-FILES.md has the figures).
     void GameFilesTab()
     {
-        ImGui::TextWrapped("Xbox files are recommended for the best experience. They load fastest, "
-                           "have the sharpest textures, movies and sound, and are the only files "
-                           "with every Xbox extra. The game, its controls and your saves are the "
-                           "same with all three.");
+        ImGui::TextWrapped("Xbox files are recommended for the best experience. They loaded fastest "
+                           "in every timing test so far, have the sharpest textures, movies and "
+                           "sound, and are the only files with every Xbox extra. The game, its "
+                           "controls and your saves are the same with all three.");
 
         ImGui::SeparatorText("Loading");
         ImGui::TextWrapped("Xbox files are read as they are. GameCube files are converted as each "
-                           "level loads, and PlayStation 2 files partly so. On a PC that adds about "
-                           "a twentieth of a second, which you will not notice. Android and the "
-                           "Switch convert the same way; their load times have not been measured.");
+                           "level loads, and PlayStation 2 files partly so. On a PC with the files on "
+                           "an SSD that adds about a twentieth of a second, which you will not "
+                           "notice; from a hard disk, reading the bigger Xbox files may take about "
+                           "as long. Android and the Switch convert the same way; their load times "
+                           "have not been measured.");
 
         ImGui::SeparatorText("Xbox");
         ImGui::TextWrapped("Every Xbox extra: the Xbox water in Google-Eyes and Smelly Knick Knacks "
-                           "and Dennis Strikes Back, the Sonic Wave Guitar swirl, both moving fish "
+                           "and Dennis Strikes Back, the Sonic Wave Guitar swirl (these two not on "
+                           "Vulkan or Direct3D 9's fixed mode, and the swirl not yet on Android or "
+                           "the Switch), both moving fish "
                            "crowds and all the spotlights and disco lights. The sharpest textures, "
                            "640x480 movies, the clearest sound effects and stereo music. The most "
                            "tested files. The Enhancements tab can still give any extra the "
@@ -109,7 +113,8 @@ namespace
                            "switch to simpler models at about half the Xbox distance. No Xbox water "
                            "(these files lack its extra textures): pick the PS2 water, or Dennis "
                            "Strikes Back's sea is a flat lavender-grey surface. No guitar swirl. "
-                           "Both fish crowds and all the spotlights and disco lights work. Movies "
+                           "Both fish crowds and all the spotlights and disco lights are in these "
+                           "files (not all of them seen in play yet). Movies "
                            "are 512x448 with thin black bands. Music is mono and sound effects are "
                            "11,025 to 22,050 Hz. PS2 memory card messages, and two promo trailers "
                            "the Xbox disc lacks.");
