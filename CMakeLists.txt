@@ -899,6 +899,10 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iGameplay.cpp
   # Enhancements > Gameplay changes: the Popper and Spinner options (iEnemyTweaks.h).
   ${PC_DIR}/iEnemyTweaks.cpp
+  # Enhancements > Time trials: the time trial ghost's data and co-op exchange
+  # (iGhostData.h, iGhostNet.h).
+  ${PC_DIR}/iGhostData.cpp
+  ${PC_DIR}/iGhostNet.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
   ${PC_DIR}/iConfigEdit.cpp
@@ -1674,6 +1678,21 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   enable_testing()
   add_test(NAME tssm_tweaktest
            COMMAND tssm_tweaktest ${CMAKE_CURRENT_BINARY_DIR}/tssm_tweaktest_run)
+endif()
+
+# --- tssm_ghosttest --------------------------------------------------------------
+# tssm_ghosttest: the time trial ghost's data and co-op exchange (src/SB/Core/pc/
+# iGhostData.h, iGhostNet.h) without the game: the fixed-clock recorder at several
+# frame rates, the blob's round trip, malformed and mutated blobs and messages
+# (fuzz-style), and a host and a guest exchanging a ghost through a loopback.
+#   build-*/tssm_ghosttest [seed]
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_ghosttest ${PC_DIR}/tests/ghosttest.cpp ${PC_DIR}/iGhostData.cpp
+    ${PC_DIR}/iGhostNet.cpp)
+  target_include_directories(tssm_ghosttest PRIVATE ${TSSM_INCLUDES})
+  target_compile_options(tssm_ghosttest PRIVATE ${TSSM_NO_WARNINGS})
+  enable_testing()
+  add_test(NAME tssm_ghosttest COMMAND tssm_ghosttest)
 endif()
 
 # --- tssm_modtest ----------------------------------------------------------------
