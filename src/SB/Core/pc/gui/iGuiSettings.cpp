@@ -1190,8 +1190,8 @@ void iGui::SettingsGameplayChanges()
         {
             iGui::SaveNow();
         }
-        HelpMarker("How long a Spinner spins before it gets dizzy: 1 to 60 seconds, tenths "
-                   "count. 10 by default.");
+        HelpMarker("How long a Spinner spins, from the moment it starts, before it gets "
+                   "dizzy: 1 to 60 seconds, tenths count. 10 by default.");
     }
 
     // TSSM_GUI_SCROLL_TO=spinners: the tab kept scrolled to here, for a capture (docs/GUI.md).

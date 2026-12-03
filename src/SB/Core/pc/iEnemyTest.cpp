@@ -188,12 +188,14 @@ void iEnemyTestFrame(S32 frame)
         {
             snprintf(goal + strlen(goal), sizeof(goal) - strlen(goal), "+stars");
         }
+        // What the level forces (0 never, 1 normal, 2 always): a forced notice is kept.
         printf("tssm: test: frame %d: t %.3f %s %08X %s%s at (%.2f, %.2f, %.2f) facing (%.2f, "
-               "%.2f) player %.2f away %s\n",
+               "%.2f) player %.2f away %s detect %d attack %d\n",
                (int)frame, sClock, kind, (unsigned)npc->id, goal, changed ? " (new)" : "",
                mat->pos.x, mat->pos.y, mat->pos.z, mat->at.x, mat->at.z,
                xsqrt(dx * dx + dz * dz),
-               iEnemyIsBehind(dx, dz, mat->at.x, mat->at.z) ? "behind" : "in front");
+               iEnemyIsBehind(dx, dz, mat->at.x, mat->at.z) ? "behind" : "in front",
+               (int)npc->runtimeData.overrideDetect, (int)npc->runtimeData.overrideAttack);
     }
     fflush(stdout);
 }

@@ -5,6 +5,14 @@
 #ifdef PLATFORM_PC
 #include "iEnemyTweaks.h"
 #include "zEntPlayer.h"
+// A build with co-op (iCoop.h): PopSneakUnseen asks whether the player entity is standing in
+// for the guest.
+#if defined(__has_include)
+#if __has_include("iCoop.h")
+#include "iCoop.h"
+#define POPPER_SNEAK_COOP 1
+#endif
+#endif
 #endif
 
 extern _tagGameVidMode gVidMode;
@@ -942,6 +950,26 @@ static inline U32 PopAutoAnim(zNMEGoalCommon* goal, zNMECommon* npc, en_npcgspot
 // Popper notices the player; once it has, it turns to face the player as before.
 static bool PopSneakUnseen(const zNMEPopper* npc)
 {
+    if (!iEnemyPopperSneak())
+    {
+        return false;
+    }
+    // A notice the level forces (eEventNPCDetectAlways, or the spawn data) stays forced. Not
+    // overrideAttack: levels set it to always when the player comes near (PT01's Poppers do),
+    // which would leave the option nothing to do.
+    if (npc->runtimeData.overrideDetect == ALLOW_ALWAYS)
+    {
+        return false;
+    }
+#ifdef POPPER_SNEAK_COOP
+    // Standing in for the guest, the player entity keeps the host's animation and character,
+    // so the guest's sneak cannot be told from it: noticed as in the original.
+    if (iCoopStandInActive())
+    {
+        return false;
+    }
+#endif
+
     xEnt* plyr = xglobals->___player_ent_dont_use_directly;
     if (plyr == NULL || plyr->model == NULL || plyr->model->Anim == NULL ||
         plyr->model->Anim->Single == NULL || plyr->model->Anim->Single->State == NULL)
@@ -956,11 +984,8 @@ static bool PopSneakUnseen(const zNMEPopper* npc)
 
     const xVec3* pos_plyr = xEntGetPos(plyr);
     const xMat4x3* mat = (xMat4x3*)npc->model->Mat;
-    if (!iEnemyIsBehind(pos_plyr->x - mat->pos.x, pos_plyr->z - mat->pos.z, mat->at.x, mat->at.z))
-    {
-        return false;
-    }
-    return iEnemyPopperSneak();
+    return iEnemyIsBehind(pos_plyr->x - mat->pos.x, pos_plyr->z - mat->pos.z, mat->at.x,
+                          mat->at.z);
 }
 #endif
 

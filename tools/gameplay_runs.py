@@ -34,10 +34,11 @@ ends Mindy's start-of-level talk whenever it comes, then the player is put down 
   popper_front on, held 12 units in front of it, sneaking: noticed within a second.
   spinner_on   TT01, [gameplay] spinner_dizzy = on: Patrick held flying (the fly cheat, started
                with z and c) just above the ground next to the Spinner A1462DBC: it spins at him
-               without hitting him (a hit is a break: it stops to laugh) and, after its wind-up
-               and 10 seconds of spinning, is stunned (dizzy); later it recovers.
-  spinner_secs on with [gameplay] spinner_dizzy_seconds = 4.5: stunned after the wind-up and
-               4.5 seconds.
+               without hitting him (a hit from further than 3.2 units is a break: it stops to
+               laugh) and, 10 seconds after its wind-up starts, is stunned (dizzy); later it
+               recovers.
+  spinner_secs on with [gameplay] spinner_dizzy_seconds = 4.5: stunned 4.5 seconds after the
+               wind-up starts.
   spinner_off  the same with it off: it is never stunned.
 
 Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
@@ -304,12 +305,12 @@ def check_spinner(text, rows, seconds, code):
     rows.add("dizzy (stunned) at least once", bool(stunned))
     if not stunned:
         return
-    # From the spin's last start before the stun: its wind-up (about 0.8 s) and the seconds.
+    # From the spin's last start (its wind-up) before the stun; a frame or two either way.
     f0, t0 = stunned[0]
     start = [t for f, t in battles if f < f0]
     spun = t0 - start[-1] if start else -1.0
-    rows.add("dizzy %g s after the spin's wind-up" % seconds,
-             seconds <= spun <= seconds + 1.5, "%.3f s" % spun)
+    rows.add("dizzy %g s after the spin started" % seconds,
+             seconds - 0.1 <= spun <= seconds + 0.1, "%.3f s" % spun)
     after = [goal for f, _, goal in changes if f > f0]
     rows.add("recovers and spins again", "battle" in after, "then: %s" % " ".join(after[:4]))
 

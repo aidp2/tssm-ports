@@ -218,6 +218,11 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       the line across the Popper's facing. Running, standing still, jumping, being hit, or being
       in front of it, it notices you as in the original; once it has, nothing changes (it turns
       to you and attacks as before). Patrick has no sneak in this game, so it is SpongeBob's only.
+      Where the level forces a Popper to notice you (an event, or its spawn settings), it still
+      does; the "attack when near" a level turns on as you come close (PT01's Poppers) does not
+      count, or the option would do nothing there. In co-op the host runs the enemies, so the
+      host's setting is the one in force, and a Popper watching the joiner notices as in the
+      original (the host's game cannot tell the joiner's sneak).
       Applies at once (`zNMETypeStdPopper.cpp`, `zNMEGoalPopNormal::Process`).
     - **Spinners: Get dizzy** (`[gameplay] spinner_dizzy`), and under it while it is ticked
       **Seconds spinning** (`[gameplay] spinner_dizzy_seconds`, 1 to 60, tenths count, 10 by
@@ -226,11 +231,16 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       in (`zNMEGoalEvilPat`, then `zNMEGoalStunned`: the dizzy stars over its head, its Stun
       animations, its recover sound), and like that it can be hit or picked up by Patrick. It
       recovers as from a stun (after 13 to 17 seconds, the game's own time) and goes for you
-      again. A break is anything that stops the spin: its wind-down, a hit on you (it stops to
-      laugh), you leaving its area. The time is the game's clock, so it is the same at any frame
-      rate. The seconds are a number box: its - and + buttons (1 second a press, 5 with Ctrl)
-      work with a mouse, touch or a controller; typing a value needs a keyboard. A hand-typed value in config.ini outside 1 to 60 is used as the
-      nearest end. Applies at once (`zNMETypeStdSpinner.cpp`, `zNMEGoalSpinBattle::Process`).
+      again. The seconds run from its wind-up, where the spin starts. A break is its wind-down,
+      or the laugh it stops for when it has hit you and you are more than 3.2 units away. Closer
+      than that it backs off still spinning, and when you leave its area it spins on its way
+      home until the wind-down there, so both count on (it can get dizzy on the way home). The
+      time is the game's clock, so it is the same at any frame rate. The seconds are a number
+      box: its - and + buttons (1 second a press, 5 with Ctrl) work with a mouse, touch or a
+      controller; typing a value needs a keyboard. A hand-typed value in config.ini outside 1 to
+      60 is used as the nearest end. In co-op the host runs the enemies, so the host's setting
+      is the one in force. Applies at once (`zNMETypeStdSpinner.cpp`,
+      `zNMEGoalSpinBattle::Process`).
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
