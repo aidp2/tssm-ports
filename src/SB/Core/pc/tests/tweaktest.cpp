@@ -22,6 +22,11 @@
 //   - Patrick's belly flop button (iPlayerMoves.h): game.patrick_flop_button in
 //     the table as attack|r, written as attack, on R only with the midair spin
 //     on and the value r, saved; and the one frame an R press is kept from it.
+//   - the enemy options (iEnemyTweaks.h): gameplay.popper_sneak and
+//     gameplay.spinner_dizzy in the table as on/off settings that are off,
+//     written off, each on by itself and saved; gameplay.spinner_dizzy_seconds
+//     (10, 1 to 60, read held to that, decimals kept); which player
+//     animations are the sneak, and which side of an enemy is behind it.
 //
 // The pad table is a stand-in here (below), as in tssm_cheattest; the config
 // layer is the game's own, over a config.ini in the scratch folder.
@@ -31,6 +36,7 @@
 #include "iConfigTable.h"
 #include "iDevExtras.h"
 #include "iDrawDist.h"
+#include "iEnemyTweaks.h"
 #include "iPadBind.h"
 #include "iPlayerMoves.h"
 #include "iTweaks.h"
@@ -460,6 +466,83 @@ static void TestDevExtrasCoop()
     CHECK(iConfigSave());
 }
 
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestEnemyTweaks(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+    CHECK(ReadFile(path, text, sizeof(text)));
+
+    const char* keys[2] = { "gameplay.popper_sneak", "gameplay.spinner_dizzy" };
+    for (S32 i = 0; i < 2; i++)
+    {
+        const iConfigSetting* row = iConfigTableFind(keys[i]);
+        CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+              row->comment != NULL);
+        char line[96];
+        snprintf(line, sizeof(line), "%s = off", strchr(keys[i], '.') + 1);
+        CHECK(strstr(text, line) != NULL);
+    }
+    CHECK(!iEnemyPopperSneak() && !iEnemySpinnerDizzy());
+
+    iConfigSet("gameplay.popper_sneak", "on");
+    CHECK(iEnemyPopperSneak() && !iEnemySpinnerDizzy());
+    iConfigSet("gameplay.popper_sneak", "off");
+    iConfigSet("gameplay.spinner_dizzy", "on");
+    CHECK(!iEnemyPopperSneak() && iEnemySpinnerDizzy());
+    iConfigSet("gameplay.popper_sneak", "on");
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "popper_sneak = on") != NULL);
+    CHECK(strstr(text, "spinner_dizzy = on") != NULL);
+    iConfigSet("gameplay.popper_sneak", "off");
+    iConfigSet("gameplay.spinner_dizzy", "off");
+    CHECK(!iEnemyPopperSneak() && !iEnemySpinnerDizzy());
+    CHECK(iConfigSave());
+
+    // The seconds: a float row of 1 to 60 that is 10, written 10; read held to the range.
+    const iConfigSetting* secs = iConfigTableFind("gameplay.spinner_dizzy_seconds");
+    CHECK(secs != NULL && secs->kind == ICONFIG_FLOAT && strcmp(secs->value, "10") == 0 &&
+          secs->min == 1.0f && secs->max == 60.0f);
+    CHECK(strstr(text, "spinner_dizzy_seconds = 10") != NULL);
+    CHECK(iEnemySpinnerDizzySeconds() == 10.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "7.5");
+    CHECK(iEnemySpinnerDizzySeconds() == 7.5f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "0.25");
+    CHECK(iEnemySpinnerDizzySeconds() == 1.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "0");
+    CHECK(iEnemySpinnerDizzySeconds() == 1.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "-3");
+    CHECK(iEnemySpinnerDizzySeconds() == 1.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "nan");
+    CHECK(iEnemySpinnerDizzySeconds() == 10.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "600");
+    CHECK(iEnemySpinnerDizzySeconds() == 60.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "ten");
+    CHECK(iEnemySpinnerDizzySeconds() == 10.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "12.50");
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "spinner_dizzy_seconds = 12.50") != NULL);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "10");
+    CHECK(iConfigSave());
+
+    // SpongeBob's walk (Walk01, 0x44) and the tiptoe's flag (2) are the sneak; idle (0x1), the
+    // run (Run01, 0x46), a fall (0xa), a hit (0x80) are not, nor is anyone else's walk.
+    CHECK(iEnemySneakAnim(0x44, true) && iEnemySneakAnim(0x2, true));
+    CHECK(!iEnemySneakAnim(0x1, true) && !iEnemySneakAnim(0x46, true));
+    CHECK(!iEnemySneakAnim(0xa, true) && !iEnemySneakAnim(0x80, true));
+    CHECK(!iEnemySneakAnim(0x44, false));
+
+    // Facing +z: behind is z below it; the line across is not behind.
+    CHECK(iEnemyIsBehind(0.0f, -1.0f, 0.0f, 1.0f) && iEnemyIsBehind(5.0f, -0.1f, 0.0f, 1.0f));
+    CHECK(!iEnemyIsBehind(0.0f, 1.0f, 0.0f, 1.0f) && !iEnemyIsBehind(5.0f, 0.0f, 0.0f, 1.0f));
+    // The Popper of the PT01 runs, facing (0.36, 0.93), with the player 12 units each way.
+    CHECK(iEnemyIsBehind(-4.32f, -11.16f, 0.36f, 0.93f));
+    CHECK(!iEnemyIsBehind(4.37f, 11.26f, 0.36f, 0.93f));
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -480,6 +563,7 @@ int main(int argc, char** argv)
     TestDevExtrasCoop();
     TestFlopButton(argv[1]);
     TestDrawDistance(argv[1]);
+    TestEnemyTweaks(argv[1]);
 
     if (sFailures != 0)
     {

@@ -23,6 +23,7 @@
 #include "iConfig.h"
 #include "iDevExtras.h"
 #include "iDrawDist.h"
+#include "iEnemyTweaks.h"
 #include "iExtras.h"
 #include "iHDRGlow.h"
 #include "iHost.h"
@@ -31,6 +32,7 @@
 #include "iScreenWarp.h"
 #include "iWindow.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1145,6 +1147,64 @@ void iGui::SettingsGameplayChanges()
     HelpMarker("Hold jump as you land on a springboard to bounce this much higher. Only "
                "springboards that send you straight up; the ones that throw you toward a "
                "ledge keep their aim. Off: the original height.");
+
+    // iEnemyTweaks.h. Read as the enemies use them, so they apply at once.
+#ifdef __3DS__
+    Row("Poppers");
+    BoolSetting("Sneak past##poppersneak", "gameplay.popper_sneak", false);
+#else
+    Row("Poppers");
+    BoolSetting("Don't notice sneaking from behind##poppersneak", "gameplay.popper_sneak", false);
+#endif
+    HelpMarker("A Popper that hasn't noticed you yet doesn't notice SpongeBob sneaking up behind "
+               "it (tiptoeing or walking slowly, while the sneak sound plays). From the front, "
+               "or running, it notices you as in the original.");
+
+    Row("Spinners");
+    BoolSetting("Get dizzy##spinnerdizzy", "gameplay.spinner_dizzy", false);
+    HelpMarker("A Spinner that spins for the seconds below without a break gets dizzy, with "
+               "stars over its head, as when Patrick stuns it, and spins again once it "
+               "recovers. Off: it spins for as long as you stay near it, as in the original.");
+
+    // Only while ticked. A number box: + and - work with a controller or touch, typing
+    // needs a keyboard. Shown as the game reads it (iEnemySpinnerDizzySeconds).
+    if (iEnemySpinnerDizzy())
+    {
+#ifdef __3DS__
+        Row("Seconds");
+#else
+        Row("Seconds spinning");
+#endif
+        float seconds = iEnemySpinnerDizzySeconds();
+        ControlWidth();
+        bool changed = ImGui::InputFloat("##spinnerdizzysecs", &seconds, 1.0f, 5.0f, "%.1f");
+        if (changed)
+        {
+            seconds = seconds < kEnemySpinnerDizzyMin ? kEnemySpinnerDizzyMin : seconds;
+            seconds = seconds > kEnemySpinnerDizzyMax ? kEnemySpinnerDizzyMax : seconds;
+            seconds = floorf(seconds * 10.0f + 0.5f) / 10.0f;
+            iGui::CommitFloat("gameplay.spinner_dizzy_seconds", seconds, false);
+        }
+        // Saved once a held + or - is let go, or when a typed value is applied.
+        if ((changed && !ImGui::IsItemActive()) || ImGui::IsItemDeactivatedAfterEdit())
+        {
+            iGui::SaveNow();
+        }
+        HelpMarker("How long a Spinner spins, from the moment it starts, before it gets "
+                   "dizzy: 1 to 60 seconds, tenths count. 10 by default.");
+    }
+
+    // TSSM_GUI_SCROLL_TO=spinners: the tab kept scrolled to here, for a capture (docs/GUI.md).
+    static int sScrollToSpinners = -1;
+    if (sScrollToSpinners < 0)
+    {
+        const char* to = getenv("TSSM_GUI_SCROLL_TO");
+        sScrollToSpinners = to != NULL && strcmp(to, "spinners") == 0;
+    }
+    if (sScrollToSpinners)
+    {
+        ImGui::SetScrollHereY(0.5f);
+    }
 
     ImGui::EndTable();
 }
