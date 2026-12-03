@@ -22,6 +22,8 @@
 //   - Patrick's belly flop button (iPlayerMoves.h): game.patrick_flop_button in
 //     the table as attack|r, written as attack, on R only with the midair spin
 //     on and the value r, saved; and the one frame an R press is kept from it.
+//   - the bash's momentum (iPlayerMoves.h): game.bash_momentum in the table as an
+//     on/off setting that is off, written off, answered off, on once set, saved.
 //   - the enemy options (iEnemyTweaks.h): gameplay.popper_sneak and
 //     gameplay.spinner_dizzy in the table as on/off settings that are off,
 //     written off, each on by itself and saved; gameplay.spinner_dizzy_seconds
@@ -265,6 +267,34 @@ static void TestFlopButton(const char* scratch)
     iConfigSet("game.patrick_flop_button", "attack");
     CHECK(!iPlayerMovesFlopOnR());
     CHECK(iConfigSave());
+}
+
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestBashMomentum(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+
+    const iConfigSetting* row = iConfigTableFind("game.bash_momentum");
+    CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+          row->comment != NULL);
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "bash_momentum = off") != NULL);
+
+    // Off by default: the original bash.
+    CHECK(!iPlayerMovesBashMomentum());
+    iConfigSet("game.bash_momentum", "on");
+    CHECK(iPlayerMovesBashMomentum());
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "bash_momentum = on") != NULL);
+
+    iConfigSet("game.bash_momentum", "off");
+    CHECK(!iPlayerMovesBashMomentum());
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "bash_momentum = off") != NULL);
 }
 
 // After TestConfig: the config layer is loaded, over the scratch folder's file.
@@ -562,6 +592,7 @@ int main(int argc, char** argv)
     TestDevExtras(argv[1]);
     TestDevExtrasCoop();
     TestFlopButton(argv[1]);
+    TestBashMomentum(argv[1]);
     TestDrawDistance(argv[1]);
     TestEnemyTweaks(argv[1]);
 
