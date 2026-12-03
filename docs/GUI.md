@@ -210,6 +210,37 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
       as you land on a springboard that sends you straight up bounces you that much higher; the
       springboards that throw you toward a ledge keep their aim. Applies at once.
+    - **Poppers: Don't notice sneaking from behind** (`[gameplay] popper_sneak`; on the 3DS
+      **Sneak past**): a Popper that has not noticed you yet does not notice SpongeBob while he
+      sneaks behind it. Sneaking is the game's own: the slow walk (a slight push of the stick, the
+      D-pad, or a move key with the walk key held), the steps the sneak sound plays with (the
+      player's animation flags 2 or 4, `zEntPlayer.cpp`). Behind is the half of the ground behind
+      the line across the Popper's facing. Running, standing still, jumping, being hit, or being
+      in front of it, it notices you as in the original; once it has, nothing changes (it turns
+      to you and attacks as before). Patrick has no sneak in this game, so it is SpongeBob's only.
+      Where the level forces a Popper to notice you (an event, or its spawn settings), it still
+      does; the "attack when near" a level turns on as you come close (PT01's Poppers) does not
+      count, or the option would do nothing there. In co-op the host runs the enemies, so the
+      host's setting is the one in force, and a Popper watching the joiner notices as in the
+      original (the host's game cannot tell the joiner's sneak).
+      Applies at once (`zNMETypeStdPopper.cpp`, `zNMEGoalPopNormal::Process`).
+    - **Spinners: Get dizzy** (`[gameplay] spinner_dizzy`), and under it while it is ticked
+      **Seconds spinning** (`[gameplay] spinner_dizzy_seconds`, 1 to 60, tenths count, 10 by
+      default; on the 3DS **Seconds**): a Spinner that has spun at you for that long without a
+      break gets dizzy: the stunned state the shockwave of Patrick's upgraded belly flop puts it
+      in (`zNMEGoalEvilPat`, then `zNMEGoalStunned`: the dizzy stars over its head, its Stun
+      animations, its recover sound), and like that it can be hit or picked up by Patrick. It
+      recovers as from a stun (after 13 to 17 seconds, the game's own time) and goes for you
+      again. The seconds run from its wind-up, where the spin starts. A break is its wind-down,
+      or the laugh it stops for when it has hit you and you are more than 3.2 units away. Closer
+      than that it backs off still spinning, and when you leave its area it spins on its way
+      home until the wind-down there, so both count on (it can get dizzy on the way home). The
+      time is the game's clock, so it is the same at any frame rate. The seconds are a number
+      box: its - and + buttons (1 second a press, 5 with Ctrl) work with a mouse, touch or a
+      controller; typing a value needs a keyboard. A hand-typed value in config.ini outside 1 to
+      60 is used as the nearest end. In co-op the host runs the enemies, so the host's setting
+      is the one in force. Applies at once (`zNMETypeStdSpinner.cpp`,
+      `zNMEGoalSpinBattle::Process`).
   - **Challenges**, after Gameplay changes: options for Mindy's challenges and the ring
     challenges, each off by default (off, the challenges are as the original; `docs/CHALLENGES.md`
     has how each works):
@@ -312,7 +343,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     `ICHEATS_SHARED_DEV_*`; a host that sends neither has them off). The joiner's three boxes
     show the host's and are greyed; its own settings are not changed, and are in force again
     when the session ends.
-- **Game files:** the differences between the Xbox, GameCube and PlayStation 2 files, including button pictures, movies, sound and water.
+- **Game files:** which files are recommended (Xbox) and the differences between the Xbox, GameCube and PlayStation 2 files: loading, textures, the Xbox extras, water, movies, trailers, sound and wording (`docs/GAME-FILES.md` has the figures).
 - **About:** the version, the renderer and library versions in use, the original build stamp
   the GameCube program still carries ("SpongeBob: Naught Four", Build 127, Sep 5 2004; shown
   exactly as written there, `timestamp` in `xTimestamp.cpp`; the screen that once showed it is gone
@@ -376,6 +407,8 @@ saves then, so they are changed there.
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
+| `[gameplay] popper_sneak`, `spinner_dizzy` | `off` | **Poppers** and **Spinners** in Enhancements > Gameplay changes, above: `on` and a Popper does not notice SpongeBob sneaking behind it; `on` and a Spinner gets dizzy after spinning for `spinner_dizzy_seconds` |
+| `[gameplay] spinner_dizzy_seconds` | `10` | **Seconds spinning** under **Spinners**, above: 1 to 60, tenths count; read only while `spinner_dizzy` is on |
 | `[rings] next_rings` | `1` | **Rings shown at once** in Enhancements > Challenges: 1 to 3 |
 | `[rings] checkpoints`, `no_time_limit`, `[time] show_both`, `both_tokens` | `off` | **Challenges** in the Enhancements tab, above |
 | `[developer] super_guitar`, `always_portal`, `character_switch`, `safe_area` | `off` | the **Developer** tab, above: the developers' own switches. `character_switch` may break a level. In co-op the host's first three are in force for a joiner. |
@@ -631,6 +664,7 @@ All of these are environment variables.
 | `TSSM_GUI_OPEN_AT=<n>` | open the overlay at the n-th present instead of at startup, so a capture shows it over the game (with `TSSM_INPUT` to get there) |
 | `TSSM_GUI_IMPORT=<file>` | open the Saves tab's import dialog for that file the first time the tab is drawn, as if it had been picked |
 | `TSSM_GUI_SAVES_SCROLL=<0..1>` | keep the Saves tab scrolled that far down (1 is the bottom), so a capture shows the sections below the first screenful |
+| `TSSM_GUI_SCROLL_TO=spinners` | keep the Enhancements tab scrolled to the Spinners rows of Gameplay changes, for a capture of them |
 | `TSSM_GUI_ENHANCEMENTS_SCROLL=<0..1>` | the same for the Enhancements tab (its Gameplay changes and Challenges rows are below the first screenful) |
 | `TSSM_GUI_CAPTURE=<file.png>` | write the window's back buffer, with the game's picture and the overlay exactly as presented, after the overlay has been open for N frames. A `%s` in the name becomes the tab's name, or `launcher` (`launcher_<tab>` with `TSSM_GUI_TAB`). Also opens the overlay. |
 | `TSSM_GUI_CAPTURE_FRAMES=<n>` | N for the capture above. Default 30. |

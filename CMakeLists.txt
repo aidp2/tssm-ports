@@ -897,6 +897,8 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iEnemyHealth.cpp
   # The Enhancements tab's "Gameplay changes" ([gameplay], iGameplay.h).
   ${PC_DIR}/iGameplay.cpp
+  # Enhancements > Gameplay changes: the Popper and Spinner options (iEnemyTweaks.h).
+  ${PC_DIR}/iEnemyTweaks.cpp
   # The Enhancements tab's "Challenges" ([rings], [time]; iChallenges.h).
   ${PC_DIR}/iChallenges.cpp
   ${PC_DIR}/iChallengeConfig.cpp
@@ -1036,7 +1038,9 @@ add_library(tssm_game STATIC ${TSSM_GAME_SOURCES}
   # Port-only, but they call game code, so they are compiled as game units: the
   # debug events of unattended runs (iTestEvents.h), the mouse's camera orbit
   # (iCameraOrbit.h) and its pointer in the game's menus (iMenuMouse.h).
-  ${PC_DIR}/iTestEvents.cpp ${PC_DIR}/iCameraOrbit.cpp ${PC_DIR}/iMenuMouse.cpp)
+  ${PC_DIR}/iTestEvents.cpp ${PC_DIR}/iCameraOrbit.cpp ${PC_DIR}/iMenuMouse.cpp
+  # The Popper and Spinner log for the enemy options (iEnemyTest.h).
+  ${PC_DIR}/iEnemyTest.cpp)
 target_link_libraries(tssm_game PUBLIC tssm_platform tssm_rw)
 # The platform layer calls back into this library too: iCapture.cpp calls
 # iTestEventsFrame and iTestSendFrame, which are game units. lld and link.exe
@@ -1661,6 +1665,7 @@ endif()
 #   build-*/tssm_tweaktest <scratch folder>
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
+    ${PC_DIR}/iEnemyTweaks.cpp
     ${PC_DIR}/iDevExtras.cpp ${PC_DIR}/iCheats.cpp ${PC_DIR}/iChallengeConfig.cpp
     ${PC_DIR}/iDrawDist.cpp ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp
     ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
