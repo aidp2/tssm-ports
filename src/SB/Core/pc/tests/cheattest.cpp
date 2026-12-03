@@ -361,6 +361,12 @@ static void TestShared()
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES - 1, &c));
     wire[0] = 2;
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    // A port no host may send: a springboard percent of 3, or a bit outside the shared ones.
+    wire[0] = 1;
+    wire[7] = 3;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[7] = 0x40;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
     CHECK(c.port == 0x55555555u);
 
     // A joiner: its own settings say fly, the host says no damage and extras.

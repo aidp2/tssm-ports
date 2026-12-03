@@ -293,7 +293,8 @@ void iCheatsSharedPack(const iCheatsShared* in, U8* out)
 
 bool iCheatsSharedUnpack(const U8* in, size_t size, iCheatsShared* out)
 {
-    if (size < ICHEATS_SHARED_BYTES || Get32(in) != ICHEATS_SHARED_VERSION)
+    if (size < ICHEATS_SHARED_BYTES || Get32(in) != ICHEATS_SHARED_VERSION ||
+        !iCheatsSharedPortValid(Get32(in + 4)))
     {
         return false;
     }
