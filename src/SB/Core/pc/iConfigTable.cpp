@@ -120,7 +120,7 @@ const iConfigSetting kConfigSettings[] = {
       "Patrick can do his spin attack in the air. With patrick_flop_button = attack,\n"
       "; once a jump: the attack button's first press in the air spins, the next does\n"
       "; the belly flop. Off: the attack button in the air belly flops, as in the\n"
-      "; original game.",
+      "; original game. In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "game", "patrick_flop_button", "attack",
       "With patrick_air_spin on, the button that belly flops in the air. attack: the\n"
@@ -128,13 +128,15 @@ const iConfigSetting kConfigSettings[] = {
       "; a Switch or 3DS, R2 on a PlayStation pad, R on a GameCube pad, E on the\n"
       "; keyboard, R on the touch controls) belly flops, during a spin or without\n"
       "; one, and the attack button spins again each time a spin ends. Where R talks\n"
-      "; to Mindy or answers a prompt, it does that and Patrick does not flop.",
+      "; to Mindy or answers a prompt, it does that and Patrick does not flop.\n"
+      "; In co-op the host decides.",
       ICONFIG_ENUM, "attack|r", kNone, kNone },
     { "game", "springboard_boost", "0",
       "Percent higher (5 to 50) a springboard bounces you when you press or hold\n"
       "; jump as you hit it, or at any time after that until you can jump again,\n"
       "; and for at least a fifth of a second (the double jump waits for that).\n"
-      "; Only springboards that send you straight up. 0: off, the original height.",
+      "; Only springboards that send you straight up. 0: off, the original height.\n"
+      "; In co-op the host decides.",
       ICONFIG_INT, NULL, 0.0f, 50.0f },
     { "video", "mode", "borderless",
       "Window mode: borderless, fullscreen (exclusive) or windowed. Alt+Enter\n"
@@ -300,7 +302,8 @@ const iConfigSetting kConfigSettings[] = {
       "Raise Manliness Point cap to max: the cap is 4,294,967,295 (the most the\n"
       "; game's counter holds) instead of 99,999. Past 99,999 the HUD shows new\n"
       "; points at once instead of counting up to them. A save keeps the bigger\n"
-      "; count; loaded with this off, it is cut back to 99,999.",
+      "; count; loaded with this off, it is cut back to 99,999. In co-op the host\n"
+      "; decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "gameplay", "manliness_quiet", "off",
       "Mute Manliness Point sound: the HUD's Manliness Points counter makes no\n"
@@ -309,7 +312,7 @@ const iConfigSetting kConfigSettings[] = {
     { "gameplay", "slide_drive_health", "off",
       "Full health on sliding and driving levels: their health is the most\n"
       "; SpongeBob or Patrick has on foot (3 to 6, with health upgrades) instead of\n"
-      "; 3. Applies when a level starts or restarts.",
+      "; 3. Applies when a level starts or restarts. In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     // TSSM: the Developer tab (iDevExtras.h): switches the original developers left in
     // the game, each off by default; off, the game plays as the original. None is part
