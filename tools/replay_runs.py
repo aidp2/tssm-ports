@@ -85,6 +85,11 @@ for _scene, (_w, _t) in FIRST_VISIT.items():
     RUNS["first_" + _scene.lower()] = dict(on=True, warp=[(WARP_AT, _w, _t), (2800, 4, 1)],
                                            input="", send="", save=3600, exit=3900,
                                            scene=_scene, capture="1700,2200,2700")
+# B101 is left once its intro is over: the Frogfish makes its fight camera on its first update
+# after the intro, and its Destroy removes that camera unchecked (zNMETypeBossFrogfish.cpp), so
+# leaving during the intro, which a player cannot do, reads through a null pointer.
+RUNS["first_b101"].update(warp=[(WARP_AT, 8, 1), (4800, 4, 1)], save=5600, exit=5900,
+                          capture="1700,2700,3700,4700")
 # Each Mindy level's last finished task in the test save: chosen, her talk for it must come up
 # (that box talking), then left for DE01 and autosaved there: its block as it was.
 MINDY = {"BB01": (3, 4), "DE02": (5, 3), "TT02": (7, 2), "TR01": (9, 1), "GG02": (14, 3),
