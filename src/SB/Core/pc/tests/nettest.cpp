@@ -3126,11 +3126,24 @@ static void test_discovery()
                    !strcmp(disc_platform_name(p), "other device"),
                "an unknown platform %u is kept as \"other device\"", p);
     }
+#if defined(_WIN32)
+    const uint8_t kThis = PLAT_WINDOWS;
+#elif defined(__ANDROID__)
+    const uint8_t kThis = PLAT_ANDROID;
+#elif defined(__SWITCH__)
+    const uint8_t kThis = PLAT_SWITCH;
+#elif defined(__APPLE__)
+    const uint8_t kThis = PLAT_MACOS;
+#elif defined(__linux__)
+    const uint8_t kThis = PLAT_LINUX;
+#else
+    const uint8_t kThis = PLAT_OTHER;
+#endif
     EXPECT(!strcmp(disc_platform_name(PLAT_WINDOWS), "Windows") &&
                !strcmp(disc_platform_name(PLAT_ANDROID), "Android") &&
                !strcmp(disc_platform_name(PLAT_SWITCH), "Switch") &&
-               disc_this_platform() == PLAT_WINDOWS,
-           "platform names, and this build says Windows");
+               !strcmp(disc_platform_name(PLAT_LINUX), "Linux") && disc_this_platform() == kThis,
+           "platform names, and this build says its own (%s)", disc_platform_name(disc_this_platform()));
     uint8_t newer[40] = { 'T', 'S', 'D', 'R', 2, 9, 0, 7, 7, 7, 7, 7, 7, 7, 7, 0xEE };
     EXPECT(parse_offer(newer, 16, &back) == OFFER_NEWER && back.disc_version == 2 &&
                back.proto == 9 && back.nonce[0] == 7,
