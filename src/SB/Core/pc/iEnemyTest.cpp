@@ -9,6 +9,7 @@
 #include "zEntPlayer.h"
 #include "zGlobals.h"
 #include "zNMECommon.h"
+#include "zNMETypeStandard.h"
 #include "zNPCMgr.h"
 #include "zNPCTypes.h"
 
@@ -176,11 +177,16 @@ void iEnemyTestFrame(S32 frame)
         const xMat4x3* mat = (xMat4x3*)npc->model->Mat;
         const F32 dx = pp->x - mat->pos.x;
         const F32 dz = pp->z - mat->pos.z;
-        char goal[16];
+        char goal[32];
         snprintf(goal, sizeof(goal), "%s", GoalName(gid));
         if (strcmp(goal, "other") == 0)
         {
             snprintf(goal, sizeof(goal), "goal%08X", (unsigned)gid);
+        }
+        // Both kinds are standard enemies; a dazed one says whether its stars are up.
+        if (((zNMEStandard*)npc)->haz_dazed != NULL)
+        {
+            snprintf(goal + strlen(goal), sizeof(goal) - strlen(goal), "+stars");
         }
         printf("tssm: test: frame %d: t %.3f %s %08X %s%s at (%.2f, %.2f, %.2f) facing (%.2f, "
                "%.2f) player %.2f away %s\n",
