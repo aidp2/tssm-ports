@@ -72,7 +72,7 @@ repository.
 and use the least memory: No Cheese! loads in 11.5 s with Xbox files, 15.4 s with
 PlayStation 2 files and 20.1 s with GameCube files (measured in an emulator), because
 GameCube files are converted as each level loads and PlayStation 2 files partly so, and
-the 3DS's processor and SD card are slow. Xbox files also have the sharpest textures,
+the 3DS's processor is slow. Xbox files also have the sharpest textures,
 movies and sound; PlayStation 2 textures are halved on the 3DS. The 3DS leaves the Xbox
 extras out whatever the files. GameCube and PlayStation 2 files work too, and the game and
 your saves are the same with all three; with PlayStation 2 files the banner maker keeps
