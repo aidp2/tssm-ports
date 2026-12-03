@@ -1148,6 +1148,18 @@ void iGui::SettingsGameplayChanges()
                "springboards that send you straight up; the ones that throw you toward a "
                "ledge keep their aim. Off: the original height.");
 
+    // iPlayerMoves.h. Read as each bash starts.
+    Row("Bash");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    BoolSetting("Keep momentum##bashmomentum", "game.bash_momentum", false);
+#else
+    BoolSetting("Keep momentum into bash##bashmomentum", "game.bash_momentum", false);
+#endif
+    HelpMarker("SpongeBob's bash started in midair (running off a ledge) keeps the speed he "
+               "was moving at as he rises, instead of stopping dead, for movement tricks. The "
+               "stick takes over as he falls back, and the height is the original's. Off: the "
+               "original bash.");
+
     // iEnemyTweaks.h. Read as the enemies use them, so they apply at once.
 #ifdef __3DS__
     Row("Poppers");
