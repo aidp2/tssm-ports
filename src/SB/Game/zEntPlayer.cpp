@@ -70,6 +70,7 @@
 #include "iTweaks.h"
 #include "iPlayerMoves.h"
 #include "iGameplay.h"
+#include "iReplay.h"
 #endif
 
 struct zNMEHazard;
@@ -14354,17 +14355,42 @@ void zEntPlayerEventCB(xBase* from, xBase* to, U32 toEvent, const F32* toParam,
         }
         break;
     case eEventGiveCurrLevelSocks:
+#ifdef PLATFORM_PC
+        // As a chest picked up: nothing in a replay of a finished task (iReplay.h).
+        if (!iReplayGiveChest())
+        {
+            break;
+        }
+#endif
         zEntPlayer_GivePatsSocksCurrentLevel((S32)toParam[0]);
         break;
     case eEventGiveCurrLevelPickup:
+#ifdef PLATFORM_PC
+        if (!iReplayGiveChest())
+        {
+            break;
+        }
+#endif
         zEntPlayer_GiveLevelPickupCurrentLevel((S32)toParam[0]);
         break;
     case eEventSetCurrLevelSocks:
+#ifdef PLATFORM_PC
+        if (!iReplayGiveChest())
+        {
+            break;
+        }
+#endif
         p = globals.player.InvTreasureChest[zSceneGetLevelIndex()];
         globals.player.InvTreasureChestTotal += (U32)toParam[0] - p;
         globals.player.InvTreasureChest[zSceneGetLevelIndex()] = (U32)toParam[0];
         break;
     case eEventSetCurrLevelPickup:
+#ifdef PLATFORM_PC
+        if (!iReplayGiveChest())
+        {
+            break;
+        }
+#endif
         globals.player.InvLevelPickups[zSceneGetLevelIndex()] = (U32)toParam[0];
         break;
     case eEventKill:

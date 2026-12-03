@@ -13,9 +13,11 @@ namespace
     const char* const kMindyScenes[] = { "BB01", "GG02", "PT02", "TT02", "DE02", "SC02", "TR01" };
 
     // Levels whose first visit is the task's start: the bosses and the one-task sub-scenes.
-    const char* const kEmptyScenes[] = { "B101", "B201", "B301", "B401", "B402", "FB01",
-                                         "FB02", "FB03", "BL01", "BL02", "BL03", "BL04",
-                                         "AM01", "AM02", "AM03", "AM04" };
+    // Not B402: it has no Menu entry (B401's 100% ending leads there) and no persistent
+    // object, so its block holds nothing a replay would have to set aside.
+    const char* const kEmptyScenes[] = { "B101", "B201", "B301", "B401", "FB01", "FB02",
+                                         "FB03", "BL01", "BL02", "BL03", "BL04", "AM01",
+                                         "AM02", "AM03", "AM04" };
 
     const char* const kMindyBoxes[] = { "MINDY_1_MAINCHAL_TASKBOX", "MINDY_2_TIMERACE_TASKBOX",
                                         "MINDY_3_RINGRACE_TASKBOX", "MINDY_4_MANTIME_TASKBOX",
@@ -72,17 +74,20 @@ void iReplayLedgerReset(iReplayLedger* l)
     l->pickups = 0;
     l->pickupAt = 0.0f;
     l->rises = 0;
+    l->riseAt = 0.0f;
     l->granted = 0;
 }
 
 bool iReplayLedgerPickup(iReplayLedger* l, F32 now)
 {
-    if (l->rises > 0)
+    // A rise long before, with no pickup of its own, is not this pickup's.
+    if (l->rises > 0 && now - l->riseAt <= iREPLAY_PICKUP_WAIT)
     {
         l->rises--;
         l->granted++;
         return true;
     }
+    l->rises = 0;
     l->pickups++;
     l->pickupAt = now;
     return false;
@@ -99,5 +104,6 @@ bool iReplayLedgerRise(iReplayLedger* l, F32 now)
     }
     l->pickups = 0;
     l->rises++;
+    l->riseAt = now;
     return false;
 }

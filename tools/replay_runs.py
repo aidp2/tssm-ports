@@ -22,8 +22,18 @@ third not (the 83% test save; a run whose task is not finished in the save fails
   bb01_task2_off   the same choice with it off: the original, Best Time's talk (box 5).
   sc02_new_task    SC02's Time Race replayed, won, then its Ring Race, never finished before, won
                    in the same visit: one token (the new task's), task 3 at 3 and task 4 at 2,
-                   and SC02's block is the old one with only the better best time and box 3's
-                   new state in it, at the bits the game logged for them.
+                   and SC02's block is the old one with only the better best time and Mindy's
+                   chain (her task boxes, the tasks' restart dispatchers) as the replay left
+                   it, at the bits the game logged for them.
+  sc02_after_new   the save sc02_new_task wrote (run it first, same --out), with the setting
+                   off: SC02's task 4 chosen, Mindy offers task 4 (box 4 talks, box 3 never),
+                   and a chance lost in it restarts task 4 (its restart dispatcher on, task
+                   3's off).
+  sc02_task3_off   with it off, SC02's task 3 (its Ring Race, current in the save) chosen and won
+                   with the same end script as in sc02_new_task: the original's first finish,
+                   one token, its autosave.
+  sc02_after_off   as sc02_after_new on the save sc02_task3_off wrote: the reference the rows
+                   above must match.
   sc02_leave       SC02's Time Race replayed and won, then a story level chosen (DE01, not
                    replayed: the original) and an autosave there: SC02's block is the old one
                    with only the better best time in it.
@@ -35,6 +45,13 @@ third not (the 83% test save; a run whose task is not finished in the save fails
   sc02_lose_chance SC02's Time Race replayed and a chance lost in it (zSceneReset saves and
                    loads the block): still a replay, task 2's restart dispatcher on and task 1's
                    off, box 1 never talks, and nothing written to the slot.
+  b401_end         B401 replayed and played to its end with its own end scripts (the token's
+                   script, then the one that picks the ending): the token held back, the
+                   autosave keeps B401's block as it was, nothing else changes.
+  b401_end_100     B401 replayed and left through its 100% ending into B402 (B402 has no task
+                   and no persistent object, so it is never replayed): the replay ends at
+                   B401's exit, B402 is played as the original, and an autosave there keeps
+                   B401's block as it was.
   off_same         with it off, the same save made by this build and by --base (a build without
                    the setting): SC02's third talk ended by its end script, whose token pickup
                    autosaves. The two files must be the same but for the leader's date.
@@ -72,6 +89,27 @@ RUNS = {
     "sc02_lose_chance": dict(on=True, warp=[(WARP_AT, 15, 2)], input=presses(1500, 2200, 60),
                              send="", cheat="2700:losechance", exit=3400),
     "off_same": dict(on=False, warp=[], input="", send="1300:MINDY_3_END_SCRIPT", exit=1900),
+    # The next visit after a replay that finished a task for the first time, and the same
+    # after the original's own finish (off_same): Mindy's task 4, then a lost chance in it.
+    "sc02_after_new": dict(on=False, warp=[(WARP_AT, 15, 4)], input=presses(1500, 2600, 60),
+                           send="", cheat="2900:losechance", exit=3600,
+                           saves_from="sc02_new_task"),
+    "sc02_task3_off": dict(on=False, warp=[(WARP_AT, 15, 3)], input=presses(1500, 2500),
+                           send="2600:RACE_3_END_SCRIPT", exit=3600),
+    "sc02_after_off": dict(on=False, warp=[(WARP_AT, 15, 4)], input=presses(1500, 2600, 60),
+                           send="", cheat="2900:losechance", exit=3600,
+                           saves_from="sc02_task3_off"),
+    # B401 to its end: the token's script (enabled first: its dispatcher disables it at every
+    # scene start, the fight enables it), then the one that picks the ending.
+    # Presses after the ending starts skip its movie, as a player may.
+    "b401_end": dict(on=True, warp=[(WARP_AT, 19, 1)], input=presses(4200, 6000, 300),
+                     send="3000:END_BATTLE_SCRIPT_01:1,3001:END_BATTLE_SCRIPT_01,"
+                          "3800:END_BATTLE_SCRIPT_02:1,3801:END_BATTLE_SCRIPT_02",
+                     exit=6500, scene="B401", capture="2900,3300,3900,4500,5100,5700,6400"),
+    "b401_end_100": dict(on=True, warp=[(WARP_AT, 19, 1)], input=presses(3300, 5000, 300),
+                         send="3000:END_SCRIPT_100PERCENT:1,3001:END_SCRIPT_100PERCENT",
+                         save=6000, exit=6400, scene="B401",
+                         capture="2900,3500,4200,4800,5400,6300"),
 }
 
 # The bosses and one-task side levels finished in the test save (world, task in sb04.ini's Menu
@@ -99,8 +137,8 @@ for _scene, (_w, _t) in MINDY.items():
                                            input="", send="", save=3600, exit=3900,
                                            scene=_scene, box=_t, capture="1700,2200,2700")
 DEFAULT_RUNS = ["bb01_task2", "bb01_task2_off", "sc02_new_task", "sc02_leave",
-                "sc02_lose_chance", "off_same",
-                "first_b101", "first_am01"]
+                "sc02_lose_chance", "off_same", "sc02_after_new", "sc02_task3_off", "sc02_after_off",
+                "b401_end", "b401_end_100", "first_b101", "first_am01"]
 
 
 # --- the save payload (docs/SAVES.md section 1) ---------------------------------------------
@@ -237,10 +275,25 @@ def warp_counters(text, world):
 
 def noted_bits(text):
     return {int(m.group(1)): m.group(2) for m in
-            re.finditer(r"replay: block bit (\d+): (race timer|task box)", text)}
+            re.finditer(r"replay: block bit (\d+): (race timer|task box|chain dispatcher)", text)}
+
+
+def noted_ranges(text):
+    """[first, end) of each object the game logged (race timers, task boxes, Mindy's chain)."""
+    return {int(m.group(1)): (int(m.group(3)), m.group(2)) for m in
+            re.finditer(r"replay: block bit (\d+): (race timer|task box|chain dispatcher) "
+                        r"[0-9A-F]{8} \(to bit (-?\d+)\)", text)}
+
+
+def in_noted(run, ranges, kinds):
+    # The block's last object has no next one: a race timer's best time is 32 bits.
+    return any(k <= run[0] and run[1] < (end if end >= 0 else k + 32) and kind in kinds
+               for k, (end, kind) in ranges.items())
 
 
 def check(name, spec, code, text, folder, saves, rows):
+    if spec.get("saves_from"):
+        saves = os.path.join(os.path.dirname(folder), spec["saves_from"], "save")
     rows.add("exited by itself", code == 0, "exit %s" % code)
     before = blocks(os.path.join(saves, "SpongeBobMovie01"))
     path = os.path.join(folder, "save", "SpongeBobMovie01")
@@ -278,17 +331,15 @@ def check(name, spec, code, text, folder, saves, rows):
                  pa["chests"] == pb["chests"], "%s -> %s" % (pb, pa))
         rows.add("autosaved", saved)
         runs = bit_runs(before["SC02"], after["SC02"])
-        noted = noted_bits(text)
-        timers = [k for k, v in noted.items() if v == "race timer"]
-        boxes = [k for k, v in noted.items() if v == "task box"]
-        # A best time is 32 bits from its noted bit; a box's state 8.
-        ok = len(runs) == 2 and all(
-            any(k <= r[0] and r[1] < k + 32 for k in timers) or
-            any(k <= r[0] and r[1] < k + 8 for k in boxes) for r in runs)
-        rows.add("SC02's block: only a best time and a task box changed", ok,
-                 "bits %s; timers at %s, boxes at %s" % (runs, timers, boxes))
+        ranges = noted_ranges(text)
+        timer_runs = [r for r in runs if in_noted(r, ranges, ("race timer",))]
+        chain_runs = [r for r in runs if in_noted(r, ranges, ("task box", "chain dispatcher"))]
+        ok = runs and len(timer_runs) == 1 and len(timer_runs) + len(chain_runs) == len(runs)
+        rows.add("SC02's block: only a best time and Mindy's chain changed", ok,
+                 "bits %s; objects %s" % (runs, sorted(ranges.items())))
         rows.add("the better best time kept", "best time" in text)
         rows.add("box 3 kept finished", "task box 3 newly finished, kept" in text)
+        rows.add("Mindy's chain kept as the replay left it", "Mindy's chain kept" in text)
     elif name.startswith("first_") or name.startswith("mindy_"):
         scene = spec["scene"]
         if name.startswith("mindy_"):
@@ -304,6 +355,41 @@ def check(name, spec, code, text, folder, saves, rows):
         rows.add("its real block put back on leaving", "its real block is back" in text)
         rows.add("autosaved in DE01", saved and "autosave (TSSM_TEST_REPLAY)" in text)
         rows.add("%s's block as before the replay" % scene, before.get(scene) == after.get(scene))
+        rows.add("tokens, points and chests unchanged", pa == pb, "%s -> %s" % (pb, pa))
+        rows.add("task counters unchanged", before["CNTR"] == after["CNTR"])
+    elif name == "sc02_task3_off":
+        rows.add("not a replay", "replay.tasks off" in text and "first visit" not in text)
+        rows.add("Mindy's talk for task 3 (box 3)", box_running(text, WARP_AT + 100, 3))
+        rows.add("one token more", pa and pb and pa["tokens"] == pb["tokens"] + 1,
+                 "%s -> %s" % (pb, pa))
+        rows.add("autosaved", saved)
+    elif name in ("sc02_after_new", "sc02_after_off"):
+        c = warp_counters(text, 15)
+        rows.add("SC02: tasks 1 to 3 finished, 4 not", c is not None and c[:4] == [3, 3, 3, 2],
+                 "counters %s" % c)
+        rows.add("not a replay", "first visit" not in text)
+        rows.add("Mindy offers task 4 (box 4 talks)", box_running(text, WARP_AT + 100, 4))
+        rows.add("task 3 is not offered again (box 3 never talks)",
+                 not box_running(text, WARP_AT + 100, 3))
+        rows.add("a lost chance restarts task 4: its restart dispatcher on, task 3's off",
+                 re.search(r"frame 3[0-5]00 SC02: MINDY_4_ON_DEATH_DISP enabled 1", text) and
+                 re.search(r"frame 3[0-5]00 SC02: MINDY_3_ON_DEATH_DISP enabled 0", text))
+        rows.add("the chance was lost", "losechance" in text)
+    elif name in ("b401_end", "b401_end_100"):
+        rows.add("B401 chosen as a first-visit replay", "replay, first-visit level" in text)
+        rows.add("B401 started from its first visit", "B401 task 1 starts from its first visit" in text)
+        rows.add("no token given", "its token is given" not in text and
+                 "token picked up: given" not in text)
+        if name == "b401_end":
+            rows.add("its token held back", "token picked up: held back" in text)
+            rows.add("the token's script autosaved", saved)
+        else:
+            rows.add("B401's real block put back on leaving for B402",
+                     "B401 task 1 ends (left the level; its real block is back)" in text)
+            rows.add("B402 played as the original (no replay there)",
+                     "B402 task" not in text and re.search(r"frame \d+ B402: tokens", text))
+            rows.add("autosaved in B402", saved and "autosave (TSSM_TEST_REPLAY)" in text)
+        rows.add("B401's block as before the replay", before.get("B401") == after.get("B401"))
         rows.add("tokens, points and chests unchanged", pa == pb, "%s -> %s" % (pb, pa))
         rows.add("task counters unchanged", before["CNTR"] == after["CNTR"])
     elif name == "sc02_lose_chance":
@@ -348,7 +434,15 @@ def main():
         spec = RUNS[name]
         rows = Rows(name)
         folder = os.path.join(args.out, name)
-        code, text, secs = run_game(os.path.abspath(args.exe), args.assets, args.saves, folder,
+        saves = args.saves
+        if spec.get("saves_from"):
+            saves = os.path.join(args.out, spec["saves_from"], "save")
+            if not os.path.isdir(saves):
+                rows.add("%s ran first" % spec["saves_from"], False, saves)
+                all_rows += rows.rows
+                print("%s: no save from %s" % (name, spec["saves_from"]))
+                continue
+        code, text, secs = run_game(os.path.abspath(args.exe), args.assets, saves, folder,
                                     spec, args.timeout)
         if name == "off_same":
             rows.add("exited by itself", code == 0, "exit %s" % code)

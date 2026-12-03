@@ -14,7 +14,17 @@
 #include "zSaveLoad.h"
 #include "zScene.h"
 #include "zTaskBox.h"
+#include "iCheats.h"
 #include "iTime.h"
+
+// A build with co-op (iCoop.h, docs/MULTIPLAYER.md): the host decides replays.
+#if defined(__has_include)
+#if __has_include("iCoop.h") && __has_include("iCoopLocal.h")
+#include "iCoop.h"
+#include "iCoopLocal.h"
+#define IREPLAY_COOP 1
+#endif
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -25,7 +35,7 @@ namespace
     // A scene's serializer client (xSER_init_buffers).
     const S32 kBlockBytes = 400;
     const S32 kBlockWords = kBlockBytes / 4;
-    const S32 kMaxNoted = 64;
+    const S32 kMaxNoted = 512;
     const S32 kMaxTaskCounters = 128;
     const S32 kTokenCount = 3;
 
@@ -46,7 +56,8 @@ namespace
 
     struct Replay
     {
-        bool on;
+        bool on; // armed (the real block held aside, the buffer's emptied) or running
+        bool loaded; // the scene was loaded for it: running
         Request req;
         S32 real[kBlockWords]; // the scene's block as the player left it
         bool realExists;
@@ -190,11 +201,23 @@ namespace
     }
 
     // A best time read from the real block is used only when it is one a race timer can
-    // hold: count-up timers start at 32768 (no time yet), count-down ones at 0.
-    bool PlausibleTime(F32 t)
+    // hold: count-up timers start at 32768 (no time yet) and only go down from there, never
+    // to 0; count-down ones start at 0 (no time left yet).
+    bool PlausibleTime(F32 t, bool countDown)
     {
-        return t == t && t >= 0.0f && t <= 32768.0f;
+        return t == t && t <= 32768.0f && (countDown ? t >= 0.0f : t > 0.0f);
     }
+
+    // A task box's state as zSceneSave writes it (one byte): STATE_BEGIN..STATE_END, or
+    // 0xFF (STATE_INVALID, finished).
+    bool PlausibleBoxState(U8 v)
+    {
+        return v <= (U8)ztaskbox::STATE_END || v == 0xFF;
+    }
+
+    // Copies object i's bits (from its start to the next object's) from `from` to `to`. The
+    // last object's end is not known: it is left alone (false).
+    bool CopyObjectBits(S32 i, const S32* from, S32* to);
 
     void ApplyBestTime(zRaceTimer* timer, F32 best)
     {
@@ -338,15 +361,47 @@ namespace
         SetDispatcher("MINDY_CONVER_DISP", true);
     }
 
+    // Mindy's chain in a block: her five task boxes and each task's restart dispatchers.
+    bool IsChainObject(const xBase* b)
+    {
+        if (b->baseType == eBaseTypeTaskBox)
+        {
+            return MindyStep(b) != 0;
+        }
+        if (b->baseType != eBaseTypeDispatcher)
+        {
+            return false;
+        }
+        for (S32 k = 1; k <= 5; k++)
+        {
+            char name[40];
+            snprintf(name, sizeof(name), "MINDY_%d_ON_DEATH_DISP", (int)k);
+            if (b->id == xStrHash(name))
+            {
+                return true;
+            }
+            snprintf(name, sizeof(name), "MINDY_%d_ON_FORCERESET_DISP", (int)k);
+            if (b->id == xStrHash(name))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // The player's real block with this replay's progress put in: better best times, and
-    // Mindy task boxes finished for a task whose counter is now 3.
-    void BuildMerged()
+    // when a Mindy task was finished for the first time in the replay, her chain as the
+    // replay has it (`live`: the scene's block as the game last saved the replay), so the
+    // next visit goes on from there as after a first-time finish: the task boxes and the
+    // tasks' restart dispatchers (those of a finished task off once the next talk ran).
+    void BuildMerged(const S32* live)
     {
         memcpy(sReplay.merged, sReplay.real, sizeof(sReplay.merged));
         if (!sReplay.realExists || !sReplay.posKnown)
         {
             return;
         }
+        bool newTask = false;
         for (S32 i = 0; i < sReplay.nNoted; i++)
         {
             xBase* b = sReplay.noted[i].b;
@@ -356,7 +411,8 @@ namespace
                 zRaceTimer* timer = (zRaceTimer*)b;
                 const F32 before = ReadF32(sReplay.merged, bit);
                 const bool down = (timer->raceTimerAsset->countDown & 1) != 0;
-                if (PlausibleTime(before) && iReplayBestTimeBetter(down, timer->bestTime, before))
+                if (PlausibleTime(before, down) &&
+                    iReplayBestTimeBetter(down, timer->bestTime, before))
                 {
                     WriteF32(sReplay.merged, bit, timer->bestTime);
                     if (Logging())
@@ -373,8 +429,9 @@ namespace
                 if (k >= 1 && k <= 4 && box->state == ztaskbox::STATE_INVALID &&
                     sReplay.chainCounters[k] != NULL &&
                     sReplay.chainCounters[k]->count >= kTokenCount &&
-                    ReadU8(sReplay.merged, bit) != 0xFF)
+                    ReadU8(sReplay.real, bit) != 0xFF)
                 {
+                    newTask = true;
                     WriteU8(sReplay.merged, bit, 0xFF);
                     if (Logging())
                     {
@@ -383,7 +440,80 @@ namespace
                 }
             }
         }
+        if (newTask && live != NULL)
+        {
+            S32 copied = 0;
+            for (S32 i = 0; i < sReplay.nNoted; i++)
+            {
+                if (IsChainObject(sReplay.noted[i].b) && CopyObjectBits(i, live, sReplay.merged))
+                {
+                    copied++;
+                }
+            }
+            if (Logging())
+            {
+                printf("tssm: replay: Mindy's chain kept as the replay left it (%d objects)\n",
+                       (int)copied);
+            }
+        }
         fflush(stdout);
+    }
+
+    // Before the scene is loaded for a replay (and before co-op's level-start barrier, so a
+    // joined game is sent the replay's empty block): the scene's real block held aside, the
+    // buffer's emptied.
+    bool Arm(const Request& req)
+    {
+        S32 bytes = 0;
+        S32* block = xSerialClientBlock(req.scene, &bytes);
+        if (block == NULL || bytes != kBlockBytes)
+        {
+            printf("tssm: replay: the scene's save block is not there; no replay\n");
+            fflush(stdout);
+            return false;
+        }
+        memset(&sReplay, 0, sizeof(sReplay));
+        sReplay.req = req;
+        memcpy(sReplay.real, block, kBlockBytes);
+        sReplay.realExists = BlockExists(sReplay.real);
+        // An empty block: zSceneLoad builds the level from its assets, as on a first visit.
+        memset(block, 0, kBlockBytes);
+        sReplay.on = true;
+        return true;
+    }
+
+    // The real block back in the buffer, untouched (a replay armed, then another scene).
+    void Disarm()
+    {
+        S32 bytes = 0;
+        S32* block = xSerialClientBlock(sReplay.req.scene, &bytes);
+        if (block != NULL && bytes == kBlockBytes)
+        {
+            memcpy(block, sReplay.real, kBlockBytes);
+        }
+    }
+
+    // Co-op: a joined game (or local co-op's Player 2) plays the host's level as the host
+    // has it and starts no replay of its own; the host decides.
+    bool CoopGuest()
+    {
+#ifdef IREPLAY_COOP
+        if (iCoopLocalPlayer2())
+        {
+            return true;
+        }
+#endif
+        return iCheatsFollowing();
+    }
+
+    // Co-op is running (hosting or joined).
+    bool CoopRunning()
+    {
+#ifdef IREPLAY_COOP
+        return iCoopHudActive();
+#else
+        return false;
+#endif
     }
 
     void End(const char* why)
@@ -398,13 +528,30 @@ namespace
             fflush(stdout);
         }
         sReplay.on = false;
+        sReplay.loaded = false;
         sReplay.recording = false;
+    }
+
+    bool CopyObjectBits(S32 i, const S32* from, S32* to)
+    {
+        if (i < 0 || i + 1 >= sReplay.nNoted)
+        {
+            return false;
+        }
+        const S32 first = sReplay.noted[i].bit;
+        const S32 end = sReplay.noted[i + 1].bit;
+        for (S32 k = first; k < end && k < kBlockBytes * 8; k++)
+        {
+            const U32 mask = 1u << (k % 32);
+            to[k / 32] = (S32)(((U32)to[k / 32] & ~mask) | ((U32)from[k / 32] & mask));
+        }
+        return true;
     }
 } // namespace
 
 bool iReplayActive()
 {
-    return sReplay.on;
+    return sReplay.on && sReplay.loaded;
 }
 
 void iReplayOnWarpGo(S32 world, S32 task, U32 sceneID, const char* worldName)
@@ -432,6 +579,11 @@ void iReplayOnWarpGo(S32 world, S32 task, U32 sceneID, const char* worldName)
     {
         what = "replay.tasks off";
     }
+    else if (CoopGuest())
+    {
+        what = "in co-op the host decides; a joined game starts no replay of its own, as the "
+               "original";
+    }
     else if (count != kTokenCount)
     {
         what = "not finished, as the original";
@@ -439,6 +591,12 @@ void iReplayOnWarpGo(S32 world, S32 task, U32 sceneID, const char* worldName)
     else if (kind == iREPLAY_NONE)
     {
         what = "this level is not replayed yet, as the original";
+    }
+    else if (kind == iREPLAY_MINDY && CoopRunning())
+    {
+        // The joined game loads the level from the host's block before the host's load can
+        // set up Mindy's chain, so it would start her first talk: not in co-op for now.
+        what = "co-op is on: Mindy's challenges are not replayed in co-op yet, as the original";
     }
     else
     {
@@ -456,19 +614,25 @@ void iReplayOnWarpGo(S32 world, S32 task, U32 sceneID, const char* worldName)
 
 void iReplayBeforeSceneLoad(U32 sceneID)
 {
-    const Request req = sPending;
-    sPending.set = false;
-    if (!req.set)
+    // Armed at the last scene's exit (iReplaySceneExit); a request with no scene exit in
+    // between (none from the pause menu) is armed here.
+    if (sPending.set)
+    {
+        const Request req = sPending;
+        sPending.set = false;
+        if (req.scene == sceneID && !iReplayActive())
+        {
+            Arm(req);
+        }
+    }
+    if (!sReplay.on || sReplay.loaded)
     {
         return;
     }
-    if (req.scene != sceneID)
+    if (sReplay.req.scene != sceneID)
     {
-        if (Logging())
-        {
-            printf("tssm: replay: another scene was loaded instead; no replay\n");
-            fflush(stdout);
-        }
+        Disarm();
+        End("another scene was loaded instead; its block is as it was");
         return;
     }
 
@@ -476,31 +640,24 @@ void iReplayBeforeSceneLoad(U32 sceneID)
     S32* block = xSerialClientBlock(sceneID, &bytes);
     if (block == NULL || bytes != kBlockBytes)
     {
-        printf("tssm: replay: the scene's save block is not there; no replay\n");
-        fflush(stdout);
+        End("the scene's save block is not there");
         return;
     }
-
-    memset(&sReplay, 0, sizeof(sReplay));
-    sReplay.req = req;
-    memcpy(sReplay.real, block, kBlockBytes);
-    sReplay.realExists = BlockExists(sReplay.real);
-    // An empty block: zSceneLoad builds the level from its assets, as on a first visit.
     memset(block, 0, kBlockBytes);
-    sReplay.on = true;
+    sReplay.loaded = true;
     iReplayLedgerReset(&sReplay.ledger);
     sStartedAt = iTimeGet();
 
     char name[5];
     SceneName(sceneID, name);
     printf("tssm: replay: %s task %d starts from its first visit (real block held aside, %s)\n",
-           name, (int)req.task, sReplay.realExists ? "visited" : "never saved");
+           name, (int)sReplay.req.task, sReplay.realExists ? "visited" : "never saved");
     fflush(stdout);
 }
 
 void iReplayAfterSceneLoad()
 {
-    if (!sReplay.on)
+    if (!iReplayActive())
     {
         if (Detail() && globals.sceneCur != NULL)
         {
@@ -525,45 +682,68 @@ void iReplayAfterSceneLoad()
     }
     LogChain("replay");
 
-    // A save of the fresh level finds where each race timer and task box sits in the block;
-    // the real block has the same layout, so its best times are read from there.
+    // A save of the fresh level finds where each persistent object sits in the block; the
+    // real block has the same layout (the same objects, each written at a fixed size), so
+    // its best times are read from there.
     sReplay.recording = true;
     sReplay.nNoted = 0;
     zSceneSave(globals.sceneCur);
     sReplay.recording = false;
-    sReplay.posKnown = true;
     if (Detail())
     {
         for (S32 i = 0; i < sReplay.nNoted; i++)
         {
-            printf("tssm: replay: block bit %d: %s %08X\n", (int)sReplay.noted[i].bit,
-                   sReplay.noted[i].b->baseType == eBaseTypeRaceTimer ? "race timer" : "task box",
-                   (unsigned)sReplay.noted[i].b->id);
+            xBase* b = sReplay.noted[i].b;
+            const char* kind = b->baseType == eBaseTypeRaceTimer ? "race timer" :
+                               b->baseType == eBaseTypeTaskBox   ? "task box" :
+                               IsChainObject(b)                  ? "chain dispatcher" :
+                                                                   NULL;
+            if (kind != NULL)
+            {
+                printf("tssm: replay: block bit %d: %s %08X (to bit %d)\n",
+                       (int)sReplay.noted[i].bit, kind, (unsigned)b->id,
+                       i + 1 < sReplay.nNoted ? (int)sReplay.noted[i + 1].bit : -1);
+            }
         }
+        printf("tssm: replay: %d persistent objects noted\n", (int)sReplay.nNoted);
     }
 
-    if (sReplay.realExists)
+    // Only a real block that reads back as one at those places is merged into: every race
+    // timer's best time one it can hold, every task box's state one it can have. Otherwise
+    // the real block is kept as it is (task counters and tokens still carry over).
+    sReplay.posKnown = sReplay.realExists && sReplay.nNoted < kMaxNoted;
+    for (S32 i = 0; i < sReplay.nNoted && sReplay.posKnown; i++)
+    {
+        xBase* b = sReplay.noted[i].b;
+        const S32 bit = sReplay.noted[i].bit;
+        if (b->baseType == eBaseTypeRaceTimer)
+        {
+            const bool down = (((zRaceTimer*)b)->raceTimerAsset->countDown & 1) != 0;
+            if (!PlausibleTime(ReadF32(sReplay.real, bit), down))
+            {
+                sReplay.posKnown = false;
+            }
+        }
+        else if (b->baseType == eBaseTypeTaskBox && !PlausibleBoxState(ReadU8(sReplay.real, bit)))
+        {
+            sReplay.posKnown = false;
+        }
+        if (!sReplay.posKnown)
+        {
+            printf("tssm: replay: the real block's %08X does not read back at bit %d; progress "
+                   "other than counters and tokens is not merged\n",
+                   (unsigned)b->id, (int)bit);
+            fflush(stdout);
+        }
+    }
+    if (sReplay.posKnown)
     {
         for (S32 i = 0; i < sReplay.nNoted; i++)
         {
             xBase* b = sReplay.noted[i].b;
-            if (b->baseType != eBaseTypeRaceTimer)
+            if (b->baseType == eBaseTypeRaceTimer)
             {
-                continue;
-            }
-            const F32 best = ReadF32(sReplay.real, sReplay.noted[i].bit);
-            if (PlausibleTime(best))
-            {
-                ApplyBestTime((zRaceTimer*)b, best);
-            }
-            else
-            {
-                // A layout that does not match: keep the real block as it is.
-                sReplay.posKnown = false;
-                printf("tssm: replay: the real block's best time %08X does not read back; "
-                       "progress other than counters and tokens is not merged\n",
-                       (unsigned)b->id);
-                fflush(stdout);
+                ApplyBestTime((zRaceTimer*)b, ReadF32(sReplay.real, sReplay.noted[i].bit));
             }
         }
     }
@@ -575,28 +755,34 @@ void iReplayNoteSaved(xBase* b, const xSerial* s)
     {
         return;
     }
-    if (b->baseType == eBaseTypeRaceTimer || b->baseType == eBaseTypeTaskBox)
-    {
-        sReplay.noted[sReplay.nNoted].b = b;
-        sReplay.noted[sReplay.nNoted].bit = s->bittally;
-        sReplay.nNoted++;
-    }
+    sReplay.noted[sReplay.nNoted].b = b;
+    sReplay.noted[sReplay.nNoted].bit = s->bittally;
+    sReplay.nNoted++;
 }
 
 void iReplaySceneExit()
 {
-    if (!sReplay.on || globals.sceneCur == NULL || globals.sceneCur->sceneID != sReplay.req.scene)
+    if (iReplayActive() && globals.sceneCur != NULL &&
+        globals.sceneCur->sceneID == sReplay.req.scene)
     {
-        return;
+        S32 bytes = 0;
+        S32* block = xSerialClientBlock(sReplay.req.scene, &bytes);
+        if (block != NULL && bytes == kBlockBytes)
+        {
+            // zSceneSave has just written the replay's level into the buffer.
+            BuildMerged(block);
+            memcpy(block, sReplay.merged, kBlockBytes);
+        }
+        End("left the level; its real block is back");
     }
-    S32 bytes = 0;
-    S32* block = xSerialClientBlock(sReplay.req.scene, &bytes);
-    if (block != NULL && bytes == kBlockBytes)
+    // A task chosen in the pause menu: its scene's block is set aside now, before the next
+    // level's load (co-op's level-start barrier comes before zSceneLoad).
+    if (sPending.set)
     {
-        BuildMerged();
-        memcpy(block, sReplay.merged, kBlockBytes);
+        const Request req = sPending;
+        sPending.set = false;
+        Arm(req);
     }
-    End("left the level; its real block is back");
 }
 
 const char* iReplaySaveData(U32 idtag, const char* data, S32 size)
@@ -605,7 +791,8 @@ const char* iReplaySaveData(U32 idtag, const char* data, S32 size)
     {
         return data;
     }
-    BuildMerged();
+    // Armed, not loaded yet: the real block as it is.
+    BuildMerged(sReplay.loaded ? (const S32*)data : NULL);
     if (Logging())
     {
         printf("tssm: replay: saved with the level as the player left it\n");
@@ -616,7 +803,7 @@ const char* iReplaySaveData(U32 idtag, const char* data, S32 size)
 
 bool iReplayCounterEvent(xBase* to, U32 toEvent, const F32* toParam, xBase* toParamWidget)
 {
-    if (!sReplay.on || !IsTaskCounter(to))
+    if (!iReplayActive() || !IsTaskCounter(to))
     {
         return false;
     }
@@ -693,7 +880,7 @@ bool iReplayCounterEvent(xBase* to, U32 toEvent, const F32* toParam, xBase* toPa
 
 bool iReplayGiveToken()
 {
-    if (!sReplay.on)
+    if (!iReplayActive())
     {
         return true;
     }
@@ -709,13 +896,13 @@ bool iReplayGiveToken()
 
 bool iReplayGiveChest()
 {
-    return !sReplay.on;
+    return !iReplayActive();
 }
 
 bool iReplayGiveManliness(U32 points)
 {
     // A negative amount (an S32 passed through) is a cost, which still applies.
-    return !sReplay.on || (S32)points <= 0;
+    return !iReplayActive() || (S32)points <= 0;
 }
 
 // --- TSSM_TEST_REPLAY ------------------------------------------------------------------------
@@ -818,7 +1005,7 @@ void iReplayTestFrame(S32 frame)
         LogChain(at);
         printf("tssm: replay: %s: tokens %u manliness %u chests %u replay %d\n", at,
                (unsigned)globals.player.InvGoofyGoober, (unsigned)globals.player.InvManlinessPoints,
-               (unsigned)globals.player.InvTreasureChestTotal, (int)sReplay.on);
+               (unsigned)globals.player.InvTreasureChestTotal, (int)iReplayActive());
         fflush(stdout);
     }
 }

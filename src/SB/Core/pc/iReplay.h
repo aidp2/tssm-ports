@@ -14,9 +14,11 @@
 // held aside and is what every save and the scene's exit keep, so after a replay the level
 // is as the player left it. Only progress carries over, and only upwards: task counters
 // (never lowered while a replay runs), a token for a task newly finished in the replay,
-// a Mindy task box newly finished, and the race timers' best times. Shinies and treasure
-// chests collected in a replay give nothing; a token already owned is not given again.
-// Other tasks, story levels among them, keep the original behaviour.
+// a Mindy task newly finished (her chain as the replay left it), and the race timers' best
+// times. Shinies and treasure chests collected in a replay give nothing; a token already
+// owned is not given again. Other tasks, story levels among them, keep the original
+// behaviour. In co-op the host decides: a joined game starts no replay of its own and is
+// sent the replay's empty block; Mindy's challenges are not replayed while co-op runs.
 
 struct xBase;
 struct xSerial;
@@ -47,15 +49,15 @@ bool iReplayBestTimeBetter(bool countDown, F32 now, F32 before);
 // The token ledger of a replay. A token pickup only counts when a task counter rises to 3
 // (token collected) in the same replay, so a task finished before gives nothing again and
 // one finished for the first time in the replay gives its token. The levels' end scripts
-// do the two within a few seconds, in either order: a rise waits for its pickup for the
-// rest of the replay, a pickup held back waits iREPLAY_PICKUP_WAIT seconds for its rise.
-// `now` is in seconds.
+// do the two within a few seconds, in either order: each waits iREPLAY_PICKUP_WAIT seconds
+// for the other, then is dropped. `now` is in seconds.
 #define iREPLAY_PICKUP_WAIT 30.0f
 struct iReplayLedger
 {
     S32 pickups; // token pickups held back, waiting for a rise
     F32 pickupAt; // when the last of them was
     S32 rises; // rises to 3 waiting for a pickup
+    F32 riseAt; // when the last of them was
     S32 granted; // tokens given in this replay
 };
 void iReplayLedgerReset(iReplayLedger* l);
@@ -70,15 +72,19 @@ bool iReplayLedgerRise(iReplayLedger* l, F32 now);
 // target scene, and the world's name in sb04.ini (its task counters' suffix).
 void iReplayOnWarpGo(S32 world, S32 task, U32 sceneID, const char* worldName);
 
-// zGameSetup, around zSceneLoad.
+// zGameSetup, around zSceneLoad: the replay starts (its scene's block emptied once more),
+// or, when another scene was loaded, the real block goes back; after the load, the level's
+// recipe and where each persistent object sits in the block.
 void iReplayBeforeSceneLoad(U32 sceneID);
 void iReplayAfterSceneLoad();
 
 // zSceneSave, for every persistent object of the scene block before it is written: where
-// it starts in the block, while a replay runs.
+// it starts in the block, during a replay's one save of the fresh level.
 void iReplayNoteSaved(xBase* b, const xSerial* s);
 
-// zSceneExit, after its zSceneSave: a replay's scene puts its real block back.
+// zSceneExit, after its zSceneSave: a replay's scene puts its real block back (with the
+// progress merged in); a task just chosen for a replay has its scene's real block set aside
+// and emptied, before the next scene's load (and co-op's level-start barrier).
 void iReplaySceneExit();
 
 // The serializer's save to a slot (xSER_xsgclt_svproc_clt): what to write for a client.
@@ -90,14 +96,15 @@ const char* iReplaySaveData(U32 idtag, const char* data, S32 size);
 // replay runs). Also notes a task counter rising to 3 for the token ledger.
 bool iReplayCounterEvent(xBase* counter, U32 toEvent, const F32* toParam, xBase* toParamWidget);
 
-// zEntPickup_GivePickup: whether a token or a treasure chest counts.
+// zEntPickup_GivePickup: whether a token or a treasure chest counts. iReplayGiveChest also
+// answers zEntPlayer's events that give or set the current level's chests and pickups.
 bool iReplayGiveToken();
 bool iReplayGiveChest();
 
 // zRewardsMgr::IncManlinessPoints: whether points added (not set) count.
 bool iReplayGiveManliness(U32 points);
 
-// Whether a replay is running.
+// Whether a replay is running (its scene loaded for it).
 bool iReplayActive();
 
 // iTestEvents' frame hook: TSSM_TEST_REPLAY (iTestEvents.h).

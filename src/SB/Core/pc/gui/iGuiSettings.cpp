@@ -1318,12 +1318,10 @@ void iGui::SettingsReplay()
     Row("Replay finished tasks");
     BoolSetting("Start a finished task fresh##replaytasks", "replay.tasks", false);
 #endif
-    HelpMarker("Choose a task you already have the token for in the pause menu's task select "
-               "to play it again from its start: Mindy's driving and sliding challenges begin "
-               "with her talk for that task, and the bosses and small side levels as on your "
-               "first visit. Afterwards the level is as you left it. Only new progress and "
-               "better best times are kept: no second token, and shinies and chests found in "
-               "a replay give nothing. Story levels work as before for now.");
+    HelpMarker("Pick a task you already have the token for in the pause menu's task select "
+               "to play it again from its start (Mindy's challenges, bosses, side levels). "
+               "Afterwards the level is as you left it, and only new progress and better "
+               "times are kept.");
 
     ImGui::EndTable();
 }

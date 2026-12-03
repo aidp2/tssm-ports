@@ -3,7 +3,7 @@
 `[replay] tasks` (Enhancements > Replay > **Start a finished task fresh**), off by default. With it
 off the game plays exactly as the original. The code is `src/SB/Core/pc/iReplay.h`,
 `iReplay.cpp` and `iReplayRules.cpp`; the hooks in the game's files are all `PLATFORM_PC`, so the
-GameCube build is unchanged.
+GameCube build is unchanged. Every platform has it (one build); the 3DS names it **Replay tasks**.
 
 ## What the player sees
 
@@ -18,9 +18,12 @@ task again from its own beginning:
   SC02, TR01, tasks 1 to 4): the level starts with Mindy's talk for the chosen task, skippable as
   usual, and the challenge runs as it did the first time. When it ends, the chain goes on to the
   next task, as it did then.
-- **The bosses and the one-task side levels** (B101, B201, B301, B401, B402; the Patty Wagon chases
+- **The bosses and the one-task side levels** (B101, B201, B301, B401; the Patty Wagon chases
   FB01 to FB03; the bonus areas BL01 to BL04; the arenas AM01 to AM04): the level starts as on your
-  first visit, its cutscenes included (skippable).
+  first visit, its cutscenes included (skippable). B402 is not on the list: it has no task of its
+  own (B401's 100% ending, `END_SCRIPT_100PERCENT`, leads there, and it leads on to BB02) and no
+  persistent object, so its save block holds nothing of the level. A replay of B401 ends when B401
+  is left, whichever ending it takes, and B402 then plays as the original.
 - **Story levels** (BB02, BB03, DE01, TT01, TR02/TR03, JK01/JK02, PT01): as the original for now
   (below).
 - A task that is not finished (counter 2) is chosen as in the original.
@@ -32,10 +35,10 @@ dispatchers come back as they were before the replay. Only progress is kept, and
 |---|---|
 | task counters | never go down (the levels' scripts set the next task's counter to 2, and first visits set task 1's) |
 | tokens | a task finished before gives no second token; a task finished for the first time in the replay (in a Mindy level the chain can go on to one) gives its token |
-| Mindy's task boxes | a box finished for the first time in the replay stays finished, so the level and the counters agree |
-| best times | a better race-timer best time is kept (the timers' own field in the level's save block) |
+| Mindy's chain | when a task is finished for the first time in the replay, her task boxes and the tasks' restart dispatchers (`MINDY_k_ON_DEATH_DISP`, `MINDY_k_ON_FORCERESET_DISP`) are kept as the replay left them, so the next visit goes on from there as after a first-time finish (her next task offered, a lost chance restarting that one) |
+| best times | a better race-timer best time is kept, in the timers' own field in the level's save block. The owner's decision 9 ("side file") is for a best time that has no timer of its own (the ring race's); none is kept yet, so there is no side file yet |
 | shinies (Manliness Points) | give nothing (no farming); a cost still applies. Owner's call, easy to change: `iReplayGiveManliness` |
-| treasure chests | give nothing and stay in the real level, to be counted there |
+| treasure chests | give nothing and stay in the real level, to be counted there. The player's events that give or set the current level's chests ("socks") and pickups are dropped too, though no replayable level sends them (only the menu and player files have links that read as such, and those are sound and texture data, not links) |
 
 ## How it works
 
@@ -46,12 +49,19 @@ skips a client whose first bit is 0, and the level is then built from its assets
    sent (never derived from the scene: TR03 and DE01 hold several tasks), reads the task's counter
    `COUNTER_ww_tt_<world>` and keeps a request when the setting is on, the counter is 3 and the
    level is one `iReplayKindOf` knows.
-2. **The load** (`zGame.cpp`, `zGameSetup`): before `zSceneLoad`, `iReplayBeforeSceneLoad` copies
-   the scene's block aside (the *real* block) and empties it. After it, `iReplayAfterSceneLoad`
-   applies the level's recipe, then saves the fresh level once to learn where each race timer and
-   task box sits in the block (`iReplayNoteSaved`, in `zSceneSave`'s object loop). The real block
-   has the same layout (a scene's block is written object by object, each at a fixed size), so the
-   real best times are read from it into the live timers.
+2. **The load**: as the level being left exits (`zScene.cpp`, `zSceneExit`, after its own save),
+   `iReplaySceneExit` copies the chosen scene's block aside (the *real* block) and empties it, so
+   the block is the replay's before anything reads it (co-op's level-start barrier among them).
+   `iReplayBeforeSceneLoad` (`zGame.cpp`, `zGameSetup`, before `zSceneLoad`) starts the replay, or
+   puts the real block back untouched when another scene was loaded instead. After the load,
+   `iReplayAfterSceneLoad` applies the level's recipe, then saves the fresh level once to learn
+   where each persistent object sits in the block (`iReplayNoteSaved`, in `zSceneSave`'s object
+   loop). The real block has the same layout (a scene's block is written object by object, each
+   at a fixed size). It is checked before anything is read from or merged into it: it must exist
+   (its first bit), every race timer's best time must be one the timer can hold (a count-up
+   timer's above 0 and at most 32768, a count-down timer's 0 to 32768) and every task box's state
+   one a box can have (0 to 5, or 255 when finished). Then the real best times are read into the
+   live timers; otherwise the real block is kept as it is, and only counters and tokens carry over.
 3. **The Mindy recipe**: what a revisit after tasks 1..n-1 has. Boxes 1..n-1 are finished as
    `zSceneLoad`'s read of a finished box does (`set_state(STATE_INVALID)`, which moves the chain on);
    `MINDY_k_ON_DEATH_DISP` and `MINDY_k_ON_FORCERESET_DISP` for k < n are turned off (each talk box
@@ -64,26 +74,58 @@ skips a client whose first bit is 0, and the level is then built from its assets
    drops one that would lower it. Tokens go through a ledger (`iReplayLedger*`): a token pickup
    counts only together with a task counter rising to 3 in the same replay. The end scripts do the
    two a few seconds apart in either order (BB01: the pickup, then `Count3`, at the same moment;
-   SC02: `Count3`, then the pickup 3 s later), so a rise waits for its pickup and a pickup held back
-   waits 30 s for its rise.
+   SC02: `Count3`, then the pickup 3 s later), so each waits 30 s for the other and is then
+   dropped (a finished task's token picked up long after a new task's rise gives nothing).
 5. **Saving** (`xserializer.cpp`, the slot write): the replayed scene's client is written as the real
-   block with the progress merged in (`BuildMerged`: a better best time, a newly finished Mindy box
-   whose counter is 3). Every other client is written as it is, so counters, tokens and the rest of
-   the game carry over.
+   block with the progress merged in (`BuildMerged`: a better best time; when a Mindy box whose
+   counter is now 3 was not finished in the real block, Mindy's chain objects copied bit for bit
+   from the replay's own block, each from its start to the next object's). Every other client is
+   written as it is, so counters, tokens and the rest of the game carry over.
 6. **Leaving** (`zScene.cpp`, `zSceneExit`, after its save): the merged real block goes back into
    the buffer and the replay ends.
 
 A crash or quit in the middle of a replay loses only the replay: the slot is written only by the
 game's own saves, through step 5.
 
+## Co-op
+
+Co-op uses the host's settings, and the host decides whether a replay happens:
+
+- A joined game (and local co-op's Player 2) starts no replay of its own: its `[replay] tasks` is not
+  read while it follows a host (`iCheatsFollowing`, `iCoopLocalPlayer2`). It plays the host's level.
+- The host's replay of a boss or a side level: the block is emptied at the scene exit, before the
+  level-start barrier where the guest asks for the level's block, so the guest is sent the replay's
+  own (an empty block: both start the first visit). Later requests in the level are answered from
+  the host's live level, which is the replay's. The guest never keeps a session's block in its save.
+- Mindy's challenges are not replayed while co-op runs (hosting or joined): her talk for the chosen
+  task is set up after the host's load, past the barrier, so the guest would start her first talk.
+  The choice is the original's then, on both. Doing it needs co-op to answer that level's block
+  from the host's loaded level instead of at the barrier (a hook in `iCoopState.cpp`'s
+  `HostServe`), left for later.
+- The co-op calls are compiled only in a build that has `iCoop.h` (`__has_include`); with
+  `TSSM_COOP=OFF` they are co-op's "off" answers.
+
 ## The levels
 
-| Level | Kind | Tested (`tools/replay_runs.py` and the runs below) |
+| Level | Kind | Runs in `tools/replay_runs.py` (Xbox files; GameCube files where marked GC) |
 |---|---|---|
-| BB01, GG02, PT02, TT02 | Mindy, Patty Wagon | see the report of the work |
-| DE02, SC02, TR01 | Mindy, sliding | see the report of the work |
-| B101, B201, B301, B401, B402 | first visit (bosses) | see the report of the work |
-| FB01-03, BL01-04, AM01-04 | first visit (side levels) | see the report of the work |
+| BB01 | Mindy, Patty Wagon | `bb01_task2` (GC), `bb01_task2_off` (GC), `mindy_bb01` |
+| GG02, TT02 | Mindy, Patty Wagon | `mindy_gg02`, `mindy_tt02` |
+| PT02 | Mindy, Patty Wagon | `mindy_pt02` (GC) |
+| DE02, TR01 | Mindy, sliding | `mindy_de02` (GC), `mindy_tr01` |
+| SC02 | Mindy, sliding | `sc02_new_task`, `sc02_after_new` against `sc02_task3_off` and `sc02_after_off` (the next visit after a first-time finish in a replay, and after the original's), `sc02_leave`, `sc02_lose_chance`, `mindy_sc02`, `off_same` (all GC) |
+| B101 | first visit (boss) | `first_b101` (GC), left after its intro (below) |
+| B201, B301 | first visit (bosses) | `first_b201`, `first_b301` |
+| B401 | first visit (boss) | `first_b401`; `b401_end` (to the normal ending and its credits) and `b401_end_100` (the 100% ending into B402), both GC |
+| FB01-03, BL01-04, AM01-04 | first visit (side levels) | `first_<scene>` each; `first_fb01`, `first_bl04`, `first_am01` GC |
+
+B101's intro cannot be left: the Frogfish makes its fight camera on its first update after the
+intro, and its Destroy removes that camera unchecked (`zNMETypeBossFrogfish.cpp`), so leaving
+the level during the intro reads through a null pointer. That is the original's code and happens
+with the setting off too (a warp out of a first visit during the intro, Xbox and GameCube files);
+a player cannot reach it, as the start button opens no pause menu during the intro. A replay's
+B101 plays as a first visit does, frame for frame up to the fight's own timing, the dark frames
+of the fight's camera included. `first_b101` leaves after the intro.
 
 ### Story levels: what each needs before it can be replayed
 

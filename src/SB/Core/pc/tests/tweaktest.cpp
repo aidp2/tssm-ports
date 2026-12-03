@@ -504,15 +504,16 @@ static void TestReplay(const char* scratch)
         CHECK(iReplayKindOf(kMindy[i], 5) == iREPLAY_NONE);
         CHECK(iReplayKindOf(kMindy[i], 0) == iREPLAY_NONE);
     }
-    static const char* const kEmpty[] = { "B101", "B201", "B301", "B401", "B402", "FB01",
-                                          "FB02", "FB03", "BL01", "BL02", "BL03", "BL04",
-                                          "AM01", "AM02", "AM03", "AM04" };
+    static const char* const kEmpty[] = { "B101", "B201", "B301", "B401", "FB01", "FB02",
+                                          "FB03", "BL01", "BL02", "BL03", "BL04", "AM01",
+                                          "AM02", "AM03", "AM04" };
     for (size_t i = 0; i < sizeof(kEmpty) / sizeof(kEmpty[0]); i++)
     {
         CHECK(iReplayKindOf(kEmpty[i], 1) == iREPLAY_EMPTY);
     }
+    // B402 has no task of its own (B401's 100% ending) and nothing a save keeps.
     static const char* const kStory[] = { "BB02", "BB03", "DE01", "TT01", "TR02", "TR03",
-                                          "JK01", "JK02", "PT01", "PT03", "MNU3" };
+                                          "JK01", "JK02", "PT01", "PT03", "MNU3", "B402" };
     for (size_t i = 0; i < sizeof(kStory) / sizeof(kStory[0]); i++)
     {
         CHECK(iReplayKindOf(kStory[i], 1) == iREPLAY_NONE);
@@ -548,6 +549,16 @@ static void TestReplay(const char* scratch)
     CHECK(!iReplayLedgerRise(&l, 5.0f + iREPLAY_PICKUP_WAIT + 1.0f));
     CHECK(iReplayLedgerPickup(&l, 50.0f) && l.granted == 1);
     CHECK(!iReplayLedgerPickup(&l, 51.0f) && l.granted == 1);
+    // A rise with no pickup expires too: a finished task's token picked up long after
+    // gives nothing.
+    iReplayLedgerReset(&l);
+    CHECK(!iReplayLedgerRise(&l, 10.0f));
+    CHECK(!iReplayLedgerPickup(&l, 10.0f + iREPLAY_PICKUP_WAIT + 1.0f) && l.granted == 0);
+    CHECK(l.rises == 0 && l.pickups == 1);
+    // Two new tasks in one replay, each with its pickup: two tokens.
+    iReplayLedgerReset(&l);
+    CHECK(!iReplayLedgerRise(&l, 10.0f) && iReplayLedgerPickup(&l, 12.0f));
+    CHECK(!iReplayLedgerRise(&l, 100.0f) && iReplayLedgerPickup(&l, 103.0f) && l.granted == 2);
 }
 
 // After TestConfig: the config layer is loaded, over the scratch folder's file.

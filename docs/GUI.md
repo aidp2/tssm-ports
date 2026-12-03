@@ -251,7 +251,9 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       task counters never go down, a task finished for the first time during a replay gives its
       token, a better best time is kept, and nothing else changes; shinies and treasure chests
       found in a replay give nothing and stay in your real level. Story levels work as before for
-      now. Read when a task is chosen. `docs/REPLAY.md` has the details.
+      now. In co-op the host decides (a joined game starts no replay of its own), and Mindy's
+      challenges are not replayed in co-op yet. Read when a task is chosen. `docs/REPLAY.md` has
+      the details.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
