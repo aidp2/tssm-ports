@@ -20,7 +20,7 @@ build=$(CDPATH= cd -- "$1" && pwd -P)
 ffl=$(CDPATH= cd -- "$2" && pwd -P)
 name=$3
 icon=${4:-}
-version=${TSSM_VERSION:-0.9.6}
+version=${TSSM_VERSION:-0.9.8}
 title="TSSM Dehydrated"
 out="$build/$name"
 app="$out/$title.app"
