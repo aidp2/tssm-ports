@@ -23,6 +23,24 @@ frames: health, maximum health, the points, the HUD's number and the car's damag
   slide_on     DE02 with it on: 3 at first, the health cheat, three hits lose a chance, then 6.
   slide_off    the same with it off: 3 after the lost chance.
 
+The enemy options (src/SB/Core/pc/iEnemyTweaks.h) are read from TSSM_TEST_NMELOG instead. A
+test keyboard (TSSM_TEST_KEYS) presses backspace (the game's B, "quit") until frame 1350, which
+ends Mindy's start-of-level talk whenever it comes, then the player is put down and held.
+
+  popper_on    PT01, [gameplay] popper_sneak = on: SpongeBob, sneaking (the walk: w with the
+               walk key), held 12 units behind the Popper 24D4CEB9 from frame 1450: it is not
+               noticed through frame 1640.
+  popper_off   the same with it off: the Popper notices him within a second, as the original.
+  popper_front on, held 12 units in front of it, sneaking: noticed within a second.
+  spinner_on   TT01, [gameplay] spinner_dizzy = on: Patrick held flying (the fly cheat, started
+               with z and c) just above the ground next to the Spinner A1462DBC: it spins at him
+               without hitting him (a hit from further than 3.2 units is a break: it stops to
+               laugh) and, 10 seconds after its wind-up starts, is stunned (dizzy); later it
+               recovers.
+  spinner_secs on with [gameplay] spinner_dizzy_seconds = 4.5: stunned 4.5 seconds after the
+               wind-up starts.
+  spinner_off  the same with it off: it is never stunned.
+
 Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
 Python standard library is used.
 """
@@ -78,7 +96,8 @@ SLIDE_EVENTS = [(300, "code:max_health"), (400, "hit:666"), (500, "losechance"),
 SLIDE_EXIT = 1000
 
 
-def run_game(exe, assets, folder, scene, config, events, exit_after, capture, timeout):
+def run_game(exe, assets, folder, scene, config, events, exit_after, capture, timeout,
+             extra_env=None):
     """One process of our own build with everything it writes in `folder`."""
     for sub in ("save", "mods-none", "frames"):
         os.makedirs(os.path.join(folder, sub), exist_ok=True)
@@ -103,6 +122,11 @@ def run_game(exe, assets, folder, scene, config, events, exit_after, capture, ti
     })
     if capture:
         env["TSSM_CAPTURE_FRAMES"] = capture
+    if extra_env:
+        env.update(extra_env)
+        if "TSSM_TEST_KEYS" in extra_env:
+            # A scripted controller would shut the test keyboard out.
+            del env["TSSM_INPUT"]
     t0 = time.time()
     with open(os.path.join(folder, "stdout.txt"), "wb") as out:
         p = subprocess.Popen([exe], cwd=folder, env=env, stdout=out, stderr=subprocess.STDOUT)
@@ -227,6 +251,70 @@ def check_vehicle(s, rows, on, drive, code):
         got = [s[f]["health"] for f in (810, 910)]
         rows.add("two hits: one less each", got == [after - 1, after - 2], "health %s" % got)
 
+# The enemy options: TSSM_TEST_NMELOG lines.
+NME = re.compile(r"tssm: test: frame (\d+): t ([\d.]+) (popper|spinner) ([0-9A-F]{8}) "
+                 r"(\S+)( \(new\))?")
+QUIT_KEYS = ",".join("%d:backspace/3" % f for f in range(650, 1360, 25))
+POPPER = "24D4CEB9"
+SPINNER = "A1462DBC"
+
+
+def nme_env(place, hold, keys):
+    return {"TSSM_TEST_NMELOG": "10", "TSSM_TEST_PLACE": place, "TSSM_TEST_HOLD": hold,
+            "TSSM_TEST_KEYS": QUIT_KEYS + ("," + keys if keys else "")}
+
+
+POPPER_BEHIND = nme_env("1450:-3.67:8.16:-75.41:21", "1450-1650", "1410:w+lctrl/240")
+POPPER_FRONT = nme_env("1450:5.02:7.41:-52.99:-159", "1450-1650", "1410:w+lctrl/240")
+SPINNER_HOLD = nme_env("1450:13.7:12.6:47:180", "1450-4400", "1440:z/40,1460:c/4")
+SPINNER_CHEATS = "[cheats]\nno_damage = on\nfly = on\n"
+
+
+def nme_goals(text, who):
+    """(frame, seconds, goal) of every line about that enemy."""
+    return [(int(m.group(1)), float(m.group(2)), m.group(5)) for m in NME.finditer(text)
+            if m.group(4) == who]
+
+
+def check_popper(text, rows, noticed, code):
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    g = [x for x in nme_goals(text, POPPER) if x[0] >= 1450]
+    rows.add("the Popper logged after the player is put down", bool(g))
+    if not g:
+        return
+    first = next((f for f, _, goal in g if not goal.startswith("normal")), None)
+    if noticed:
+        rows.add("noticed within a second", first is not None and first <= 1510,
+                 "first change at frame %s" % first)
+    else:
+        rows.add("not noticed through frame 1640", first is None or first > 1640,
+                 "first change at frame %s" % first)
+
+
+def check_spinner(text, rows, seconds, code):
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    # Each change of goal: (frame, seconds, goal).
+    changes = [(int(m.group(1)), float(m.group(2)), m.group(5)) for m in NME.finditer(text)
+               if m.group(4) == SPINNER and m.group(6)]
+    stunned = [(f, t) for f, t, goal in changes if goal.startswith("stunned")]
+    battles = [(f, t) for f, t, goal in changes if goal == "battle"]
+    rows.add("it spun at the player", bool(battles), "%d spins started" % len(battles))
+    if seconds is None:
+        rows.add("never dizzy", not stunned, "stunned at %s" % (stunned[:1],))
+        return
+    rows.add("dizzy (stunned) at least once", bool(stunned))
+    if not stunned:
+        return
+    # From the spin's last start (its wind-up) before the stun; a frame or two either way.
+    f0, t0 = stunned[0]
+    start = [t for f, t in battles if f < f0]
+    spun = t0 - start[-1] if start else -1.0
+    rows.add("dizzy %g s after the spin started" % seconds,
+             seconds - 0.1 <= spun <= seconds + 0.1, "%.3f s" % spun)
+    after = [goal for f, _, goal in changes if f > f0]
+    rows.add("recovers and spins again", "battle" in after, "then: %s" % " ".join(after[:4]))
+
+
 RUNS = {
     "points_on": ("PT03", "[gameplay]\nmanliness_max = on\n", POINTS_EVENTS, POINTS_EXIT,
                   "310,370,460,490"),
@@ -239,6 +327,14 @@ RUNS = {
     "slide_on": ("DE02", "[gameplay]\nslide_drive_health = on\n", SLIDE_EVENTS, SLIDE_EXIT,
                  "1090"),
     "slide_off": ("DE02", "", SLIDE_EVENTS, SLIDE_EXIT, "1090"),
+    "popper_on": ("PT01", "[gameplay]\npopper_sneak = on\n", [], 1650, "1600", POPPER_BEHIND),
+    "popper_off": ("PT01", "", [], 1650, "1600", POPPER_BEHIND),
+    "popper_front": ("PT01", "[gameplay]\npopper_sneak = on\n", [], 1650, "", POPPER_FRONT),
+    "spinner_on": ("TT01", "[gameplay]\nspinner_dizzy = on\n" + SPINNER_CHEATS, [], 4400, "",
+                   SPINNER_HOLD),
+    "spinner_secs": ("TT01", "[gameplay]\nspinner_dizzy = on\nspinner_dizzy_seconds = 4.5\n" +
+                     SPINNER_CHEATS, [], 4400, "", SPINNER_HOLD),
+    "spinner_off": ("TT01", SPINNER_CHEATS, [], 4400, "", SPINNER_HOLD),
 }
 
 
@@ -253,10 +349,11 @@ def main():
 
     all_rows = []
     for name in args.runs.split(","):
-        scene, config, events, exit_after, capture = RUNS[name]
+        scene, config, events, exit_after, capture = RUNS[name][:5]
+        extra = RUNS[name][5] if len(RUNS[name]) > 5 else None
         folder = os.path.join(args.out, name)
         code, text, secs = run_game(os.path.abspath(args.exe), args.assets, folder, scene, config,
-                                    events, exit_after, capture, args.timeout)
+                                    events, exit_after, capture, args.timeout, extra)
         s = states(text)
         rows = Rows(name)
         if name == "points_switch":
@@ -266,6 +363,11 @@ def main():
                      got == [CAP, 99999, 99999, 99999], "points %s" % got)
             rows.add("the HUD shows 99999 at the end", s.get(470, {}).get("hud") == "99999",
                      "HUD '%s'" % s.get(470, {}).get("hud"))
+        elif name.startswith("popper"):
+            check_popper(text, rows, name != "popper_on", code)
+        elif name.startswith("spinner"):
+            seconds = {"spinner_on": 10.0, "spinner_secs": 4.5}.get(name)
+            check_spinner(text, rows, seconds, code)
         elif name.startswith("points"):
             rows.add("exited by itself", code == 0, "exit %s" % code)
             check_points(s, rows, name.endswith("_on"))

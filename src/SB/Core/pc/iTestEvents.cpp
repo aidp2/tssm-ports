@@ -4,6 +4,7 @@
 #include "iTestEvents.h"
 
 #include "iCheats.h"
+#include "iEnemyTest.h"
 #include "iExtras.h"
 #include "iHost.h"
 #include "iLightVolume.h"
@@ -759,6 +760,9 @@ void iTestEventsFrame(S32 frame)
     iCheatsTestFrame(frame);
     // TSSM_TEST_REPLAY, TSSM_TEST_REPLAYLOG (iReplay.h).
     iReplayTestFrame(frame);
+
+    // TSSM_TEST_NMELOG (iEnemyTest.h).
+    iEnemyTestFrame(frame);
 
     if (sUILogEvery > 0 && frame % sUILogEvery == 0)
     {
