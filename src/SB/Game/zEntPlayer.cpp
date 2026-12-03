@@ -11207,9 +11207,12 @@ static void zEntPlayerJumpUpdate(xEnt* ent, xScene* sc, F32 dt)
         {
             sPCSpringboardLate = NULL;
         }
-        // Not while a springboard has player control off: the game's double jump (DblJumpCheck)
-        // ignores jump then too.
-        if (sPCSpringboardLate != NULL && !globals.player.ControlOff &&
+        // Not while a springboard of springflags 0x4 has player control off (its bounce is the
+        // game's to steer). Control held off by another owner (in BB03 an event's, for most of
+        // the window) does not stop it: the window is for the frames the game does not take
+        // jump on.
+        if (sPCSpringboardLate != NULL &&
+            !(globals.player.ControlOff & CONTROL_OWNER_SPRINGBOARD) &&
             (globals.pad0->on & XPAD_BUTTON_X))
         {
             const F32 rest = sPCSpringboardLatePeak - (ent->frame->mat.pos.y - startBounce);
