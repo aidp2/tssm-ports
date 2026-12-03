@@ -67,16 +67,28 @@ Every branch builds from source; you bring your own game files.
 You need your own copy of the game
 ----------------------------------
 
-This repository contains **no game data**. The port reads the files of the **Xbox** or
-the **GameCube** release of *The SpongeBob SquarePants Movie*, so you need your own copy
-of one of those discs and its files copied off it (about 1 GB). Never put those files in
-the repository.
+This repository contains **no game data**. The port reads the files of the **Xbox**, the
+**GameCube** or the **PlayStation 2** release of *The SpongeBob SquarePants Movie*, so you
+need your own copy of one of those discs and its files copied off it (about 1 GB). Never
+put those files in the repository.
 
+**Xbox files are recommended for the best experience.** They load fastest, have the
+sharpest textures, movies and sound, and are the only files with every Xbox extra (the
+Xbox water and the Sonic Wave Guitar swirl among them). GameCube and PlayStation 2 files
+work too, and the game and your saves are the same with all three. GameCube files are
+converted as each level loads and PlayStation 2 files partly so; on a PC that adds about a
+twentieth of a second, which you will not notice. [`docs/GAME-FILES.md`](docs/GAME-FILES.md)
+("Which game files should I use?") compares the three point by point, with the load times,
+and says why each difference is there.
+
+- **Xbox:** extract the files from your Xbox disc image (XISO) with an XISO extractor;
+  point the game at the folder that directly holds `boot.HIP`, `font.HIP` and `FMV\`.
 - **GameCube:** in Dolphin, right-click the game and choose *Extract Entire Disc*. It
   writes a `files` and a `sys` folder; point the game at either `files` or the folder
   holding both. Only the USA disc (GGVE78) has been tested.
-- **Xbox:** extract the files from your Xbox disc image (XISO) with an XISO extractor;
-  point the game at the folder that directly holds `boot.HIP`, `font.HIP` and `FMV\`.
+- **PlayStation 2:** open your disc image with 7-Zip and extract its files; point the game
+  at the folder that holds `SYSTEM.CNF` and `BOOT.HIP`. Only the USA disc (SLUS-209.04) has
+  been tested.
 
 A disc image (`.iso`, `.rvz`) is not read directly: extract it first. With GameCube files
 the game is the GameCube release: its wording, its button pictures, its sound and its
@@ -84,6 +96,10 @@ movies. The Xbox extras come from what the GameCube files hold: No Cheese!'s and
 Tables on Plankton's spotlights and No Cheese!'s crowd work as on the Xbox; the water,
 Sandwich Driving 101's crowd and Bubble Blowing Baby Hunt's disco lights are not in them,
 so those keep the GameCube version, and the settings window says so (`docs/EXTRAS.md`).
+With PlayStation 2 files the game has the PS2 release's wording, movies, sound and sound
+mix, and distant objects switch to simpler models sooner, as on a PS2. Their crowds and
+lights work as on the Xbox; the Xbox water and the guitar swirl are not in them (pick the
+PS2 water instead).
 
 Building on Windows
 -------------------
@@ -123,8 +139,8 @@ Playing
 -------
 
 1. Start `bin\tssm.exe`. On the first run it writes `config.ini` beside itself.
-2. Point the game at your game files, Xbox or GameCube: on the first run a window asks
-   for the folder; or set `path` under `[assets]` in `config.ini` (or the `TSSM_ASSETS`
+2. Point the game at your game files, Xbox, GameCube or PlayStation 2: on the first run a
+   window asks for the folder; or set `path` under `[assets]` in `config.ini` (or the `TSSM_ASSETS`
    environment variable) to the folder that holds `boot.HIP` (for a GameCube disc
    extracted with Dolphin, its `files` folder or the one above it).
 3. F1, or Back + Start on a controller, opens the settings window.
@@ -136,6 +152,7 @@ More documentation:
 
 | File | What |
 |---|---|
+| `docs/GAME-FILES.md` | which game files to use: Xbox, GameCube or PlayStation 2, and how they differ |
 | `docs/CONTROLS.md` | the controls, and how each was worked out |
 | `docs/GUI.md` | the settings window and the launcher |
 | `docs/SAVES.md` | save files, and moving them to and from Dolphin or a GameCube |
