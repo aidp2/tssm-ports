@@ -35,6 +35,8 @@ ends Mindy's start-of-level talk whenever it comes, then the player is put down 
   spinner_on   TT01, [gameplay] spinner_dizzy = on: Patrick held next to the Spinner A1462DBC
                (no_damage on): it spins at him and, after its wind-up and 10 seconds of spinning
                without a break, is stunned (dizzy); later it recovers.
+  spinner_secs on with [gameplay] spinner_dizzy_seconds = 4.5: stunned after the wind-up and
+               4.5 seconds.
   spinner_off  the same with it off: it is never stunned.
 
 Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
@@ -286,7 +288,7 @@ def check_popper(text, rows, noticed, code):
                  "first change at frame %s" % first)
 
 
-def check_spinner(text, rows, on, code):
+def check_spinner(text, rows, seconds, code):
     rows.add("exited by itself", code == 0, "exit %s" % code)
     # Each change of goal: (frame, seconds, goal).
     changes = [(int(m.group(1)), float(m.group(2)), m.group(5)) for m in NME.finditer(text)
@@ -294,17 +296,18 @@ def check_spinner(text, rows, on, code):
     stunned = [(f, t) for f, t, goal in changes if goal.startswith("stunned")]
     battles = [(f, t) for f, t, goal in changes if goal == "battle"]
     rows.add("it spun at the player", bool(battles), "%d spins started" % len(battles))
-    if not on:
+    if seconds is None:
         rows.add("never dizzy", not stunned, "stunned at %s" % (stunned[:1],))
         return
     rows.add("dizzy (stunned) at least once", bool(stunned))
     if not stunned:
         return
-    # From the spin's last start before the stun: its wind-up (about 0.8 s) and 10 s.
+    # From the spin's last start before the stun: its wind-up (about 0.8 s) and the seconds.
     f0, t0 = stunned[0]
     start = [t for f, t in battles if f < f0]
     spun = t0 - start[-1] if start else -1.0
-    rows.add("dizzy 10 s after the spin's wind-up", 10.0 <= spun <= 11.5, "%.3f s" % spun)
+    rows.add("dizzy %g s after the spin's wind-up" % seconds,
+             seconds <= spun <= seconds + 1.5, "%.3f s" % spun)
     after = [goal for f, _, goal in changes if f > f0]
     rows.add("recovers and spins again", "battle" in after, "then: %s" % " ".join(after[:4]))
 
@@ -326,6 +329,8 @@ RUNS = {
     "popper_front": ("PT01", "[gameplay]\npopper_sneak = on\n", [], 1650, "", POPPER_FRONT),
     "spinner_on": ("TT01", "[gameplay]\nspinner_dizzy = on\n[cheats]\nno_damage = on\n", [],
                    4400, "", SPINNER_HOLD),
+    "spinner_secs": ("TT01", "[gameplay]\nspinner_dizzy = on\nspinner_dizzy_seconds = 4.5\n"
+                     "[cheats]\nno_damage = on\n", [], 4400, "", SPINNER_HOLD),
     "spinner_off": ("TT01", "[cheats]\nno_damage = on\n", [], 4400, "", SPINNER_HOLD),
 }
 
@@ -358,7 +363,8 @@ def main():
         elif name.startswith("popper"):
             check_popper(text, rows, name != "popper_on", code)
         elif name.startswith("spinner"):
-            check_spinner(text, rows, name == "spinner_on", code)
+            seconds = {"spinner_on": 10.0, "spinner_secs": 4.5}.get(name)
+            check_spinner(text, rows, seconds, code)
         elif name.startswith("points"):
             rows.add("exited by itself", code == 0, "exit %s" % code)
             check_points(s, rows, name.endswith("_on"))

@@ -24,7 +24,8 @@
 //     on and the value r, saved; and the one frame an R press is kept from it.
 //   - the enemy options (iEnemyTweaks.h): gameplay.popper_sneak and
 //     gameplay.spinner_dizzy in the table as on/off settings that are off,
-//     written off, each on by itself and saved; the 10 seconds; which player
+//     written off, each on by itself and saved; gameplay.spinner_dizzy_seconds
+//     (10, 1 to 60, read held to that, decimals kept); which player
 //     animations are the sneak, and which side of an enemy is behind it.
 //
 // The pad table is a stand-in here (below), as in tssm_cheattest; the config
@@ -500,7 +501,32 @@ static void TestEnemyTweaks(const char* scratch)
     CHECK(!iEnemyPopperSneak() && !iEnemySpinnerDizzy());
     CHECK(iConfigSave());
 
-    CHECK(kEnemySpinnerDizzySeconds == 10.0f);
+    // The seconds: a float row of 1 to 60 that is 10, written 10; read held to the range.
+    const iConfigSetting* secs = iConfigTableFind("gameplay.spinner_dizzy_seconds");
+    CHECK(secs != NULL && secs->kind == ICONFIG_FLOAT && strcmp(secs->value, "10") == 0 &&
+          secs->min == 1.0f && secs->max == 60.0f);
+    CHECK(strstr(text, "spinner_dizzy_seconds = 10") != NULL);
+    CHECK(iEnemySpinnerDizzySeconds() == 10.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "7.5");
+    CHECK(iEnemySpinnerDizzySeconds() == 7.5f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "0.25");
+    CHECK(iEnemySpinnerDizzySeconds() == 1.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "0");
+    CHECK(iEnemySpinnerDizzySeconds() == 1.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "-3");
+    CHECK(iEnemySpinnerDizzySeconds() == 1.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "nan");
+    CHECK(iEnemySpinnerDizzySeconds() == 10.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "600");
+    CHECK(iEnemySpinnerDizzySeconds() == 60.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "ten");
+    CHECK(iEnemySpinnerDizzySeconds() == 10.0f);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "12.50");
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "spinner_dizzy_seconds = 12.50") != NULL);
+    iConfigSet("gameplay.spinner_dizzy_seconds", "10");
+    CHECK(iConfigSave());
 
     // SpongeBob's walk (Walk01, 0x44) and the tiptoe's flag (2) are the sneak; idle (0x1), the
     // run (Run01, 0x46), a fall (0xa), a hit (0x80) are not, nor is anyone else's walk.
