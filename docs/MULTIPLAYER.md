@@ -261,6 +261,14 @@ Both games must give the same identifier to the same thing.
   target and check the sha1 after every change to a game file.
 - With co-op off, single-player behaviour is unchanged and
   `tools/regress.py` passes.
+- A build without co-op (`-DTSSM_COOP=OFF`, always the 3DS, which has no
+  co-op) leaves out every `iNet*` and `iCoop*` file and `gui/iGuiCoop.cpp`.
+  `iCoopNull.cpp` and `gui/iGuiCoopNull.cpp` take their place: each call the
+  shared code makes gives co-op's "off" answer, and there is no Co-op tab.
+  `iGameplayShared.cpp` is not a co-op file and stays in every build (the
+  Gameplay changes and the cheats read through it). A new hook in shared code
+  needs its "off" answer in `iCoopNull.cpp` too; the PC build with
+  `-DTSSM_COOP=OFF` shows a missing one as a link error.
 - Sockets are the operating system's own (Winsock2 on Windows, POSIX on
   Linux/Android, libnx's BSD sockets on the Switch, IPv4 only there) behind a
   small `iNetSock` interface. The random source is the system's too:

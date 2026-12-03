@@ -26,10 +26,11 @@ endif()
 # Covered: these trees whole, and in src/SB/Core/pc the files matching
 # kPcFiles but not kPcSkip. Local co-op's files are left out: they are the
 # pipe between two copies of one program on one PC, never between devices.
+# So is iCoopNull.cpp, a build without co-op (which has no partner).
 set(kTrees src/SB/Game src/SB/Core/x src/SB/Core/gc include src/rwsdk src/dolphin)
 set(kPcDir src/SB/Core/pc)
 set(kPcFiles "^src/SB/Core/pc/(iCoop[A-Za-z0-9_]*\\.(cpp|h)|iCheats(Game)?\\.(cpp|h)|iNetProto\\.(cpp|h)|iNetSession\\.(cpp|h)|iNetWire\\.h|iNetDisc\\.(cpp|h)|iCutscene\\.cpp)$")
-set(kPcSkip "^src/SB/Core/pc/iCoopLocal")
+set(kPcSkip "^src/SB/Core/pc/iCoop(Local|Null)")
 
 function(coop_covered path out)
   set(hit FALSE)

@@ -326,6 +326,17 @@ endif()
 # SHA-256 is optimised even in a debug build: the game-files hash reads the
 # whole asset folder once, and the handshake's PBKDF2 runs 100,000 rounds.
 set_source_files_properties(${PC_DIR}/iNetCrypto.cpp PROPERTIES COMPILE_OPTIONS "-O2")
+# TSSM_COOP=OFF, always on the 3DS: a build without co-op, online or local.
+# iCoopNull.cpp then stands in for every co-op file the shared code calls
+# into, each call answering "no session", so the game plays as single-player.
+option(TSSM_COOP "Online and local co-op (docs/MULTIPLAYER.md)" ON)
+if(TSSM_3DS)
+  set(TSSM_COOP OFF)
+endif()
+if(NOT TSSM_COOP)
+  # No Co-op tab (gui/iGuiTabs.cpp).
+  add_compile_definitions(TSSM_NO_COOP=1)
+endif()
 # The co-op version both players must share (iCoop.cpp, docs/MULTIPLAYER.md
 # 14.1): tools/coop_id.cmake fingerprints the shared game and co-op code from
 # git at every build, the same on every platform's branch, and rewrites
@@ -338,6 +349,20 @@ add_custom_target(tssm_coop_id ALL
   BYPRODUCTS ${TSSM_COOP_ID_DIR}/coop_id.h
   COMMENT "The co-op version"
   VERBATIM)
+
+if(TSSM_COOP)
+  # Online co-op (docs/MULTIPLAYER.md): the service and its I/O thread, the
+  # asset hash, and the network core under them. The game-side half (the
+  # puppet) is iCoopPuppet.cpp in tssm_game. Local co-op (docs/MULTIPLAYER.md
+  # 12): a second copy of the game on this PC.
+  set(TSSM_COOP_PLATFORM_SOURCES
+    ${PC_DIR}/iCoop.cpp
+    ${PC_DIR}/iCoopAssets.cpp
+    ${PC_DIR}/iCoopLocal.cpp
+    ${NET_SOURCES})
+else()
+  set(TSSM_COOP_PLATFORM_SOURCES ${PC_DIR}/iCoopNull.cpp)
+endif()
 
 # --- window ----------------------------------------------------------------------
 if(TSSM_BACKEND_D3D9 OR TSSM_BACKEND_D3D11 OR TSSM_BACKEND_GL3 OR TSSM_BACKEND_VULKAN)
@@ -738,7 +763,6 @@ if(TSSM_GUI)
     ${PC_DIR}/gui/iGui.cpp
     ${PC_DIR}/gui/iGuiCheats.cpp
     ${PC_DIR}/gui/iGuiControls.cpp
-    ${PC_DIR}/gui/iGuiCoop.cpp
     ${PC_DIR}/gui/iGuiLauncher.cpp
     ${PC_DIR}/gui/iGuiMods.cpp
     ${PC_DIR}/gui/iGuiRender.cpp
@@ -748,6 +772,11 @@ if(TSSM_GUI)
     ${PC_DIR}/gui/iGuiTabs.cpp
     ${PC_DIR}/gui/iGuiUtil.cpp
   )
+  if(TSSM_COOP)
+    list(APPEND GUI_SOURCES ${PC_DIR}/gui/iGuiCoop.cpp)
+  else()
+    list(APPEND GUI_SOURCES ${PC_DIR}/gui/iGuiCoopNull.cpp)
+  endif()
 
   # The About tab's version line: TSSM_VERSION_LINE when given (a release
   # build's version), else the branch at configure time and the build stamp's
@@ -970,14 +999,8 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iModPackage.cpp
   ${PC_DIR}/iModTexture.cpp
 
-  # Online co-op (docs/MULTIPLAYER.md): the service and its I/O thread, the
-  # asset hash, and the network core under them. The game-side half (the
-  # puppet) is iCoopPuppet.cpp in tssm_game.
-  ${PC_DIR}/iCoop.cpp
-  ${PC_DIR}/iCoopAssets.cpp
-  # Local co-op (docs/MULTIPLAYER.md 12): a second copy of the game on this PC.
-  ${PC_DIR}/iCoopLocal.cpp
-  ${NET_SOURCES}
+  # Online and local co-op (TSSM_COOP_PLATFORM_SOURCES, above).
+  ${TSSM_COOP_PLATFORM_SOURCES}
   # GameCube packages: which console wrote a package (iGCPackage.h), and the
   # per-type byte swaps into the Xbox layout (iGCSwap.h, tools/gcswap).
   ${PC_DIR}/iGCPackage.cpp
@@ -1082,34 +1105,39 @@ list(LENGTH TSSM_GAME_SOURCES _n_game)
 list(LENGTH TSSM_GC_UNITS _n_gc)
 message(STATUS "tssm: ${_n_game} game units from configure.py (+ ${_n_gc} gc units, replaced by src/SB/Core/pc)")
 
+# Port-only, game-side half of co-op: reads the local player, drives and
+# draws the partner's puppet (iCoop.h), and shares the level's enemies,
+# platforms and destructibles (iCoopWorld.cpp, docs/MULTIPLAYER.md 5), and
+# the fights, the damage, the guest's respawn and the pickups (iCoopCombat.cpp,
+# docs/MULTIPLAYER.md 6), and playing through together: level changes,
+# cutscenes, saving (iCoopFlow.cpp), characters, costumes and the partner's
+# models (iCoopLook.cpp, docs/MULTIPLAYER.md 7), the counters a level's
+# texts show with the texts their logic writes (iCoopHud.cpp, 13), and one
+# world for both: the host's level block at every load and the level's state
+# table (iCoopState.cpp, 15), the guest's button presses with the
+# partner's scope on the host (iCoopPress.cpp, 15.5), and Join level from
+# the title (iCoopJoin.cpp, 15.6), and one set of Xbox extras for both games
+# (iCoopExtras.cpp, 16). With TSSM_COOP=OFF, none (iCoopNull.cpp).
+set(TSSM_COOP_GAME_SOURCES)
+if(TSSM_COOP)
+  set(TSSM_COOP_GAME_SOURCES
+    ${PC_DIR}/iCoopPuppet.cpp
+    ${PC_DIR}/iCoopWorld.cpp
+    ${PC_DIR}/iCoopCombat.cpp
+    ${PC_DIR}/iCoopFlow.cpp
+    ${PC_DIR}/iCoopLook.cpp
+    ${PC_DIR}/iCoopHud.cpp
+    ${PC_DIR}/iCoopState.cpp
+    ${PC_DIR}/iCoopPress.cpp
+    ${PC_DIR}/iCoopJoin.cpp
+    ${PC_DIR}/iCoopExtras.cpp)
+endif()
 add_library(tssm_game STATIC ${TSSM_GAME_SOURCES}
   # Port-only, but they call game code, so they are compiled as game units: the
   # debug events of unattended runs (iTestEvents.h), the mouse's camera orbit
   # (iCameraOrbit.h) and its pointer in the game's menus (iMenuMouse.h).
   ${PC_DIR}/iTestEvents.cpp ${PC_DIR}/iCameraOrbit.cpp ${PC_DIR}/iMenuMouse.cpp
-  # Port-only, game-side half of co-op: reads the local player, drives and
-  # draws the partner's puppet (iCoop.h), and shares the level's enemies,
-  # platforms and destructibles (iCoopWorld.cpp, docs/MULTIPLAYER.md 5), and
-  # the fights, the damage, the guest's respawn and the pickups (iCoopCombat.cpp,
-  # docs/MULTIPLAYER.md 6), and playing through together: level changes,
-  # cutscenes, saving (iCoopFlow.cpp), characters, costumes and the partner's
-  # models (iCoopLook.cpp, docs/MULTIPLAYER.md 7), the counters a level's
-  # texts show with the texts their logic writes (iCoopHud.cpp, 13), and one
-  # world for both: the host's level block at every load and the level's state
-  # table (iCoopState.cpp, 15), the guest's button presses with the
-  # partner's scope on the host (iCoopPress.cpp, 15.5), and Join level from
-  # the title (iCoopJoin.cpp, 15.6).
-  ${PC_DIR}/iCoopPuppet.cpp
-  ${PC_DIR}/iCoopWorld.cpp
-  ${PC_DIR}/iCoopCombat.cpp
-  ${PC_DIR}/iCoopFlow.cpp
-  ${PC_DIR}/iCoopLook.cpp
-  ${PC_DIR}/iCoopHud.cpp
-  ${PC_DIR}/iCoopState.cpp
-  ${PC_DIR}/iCoopPress.cpp
-  ${PC_DIR}/iCoopJoin.cpp
-  # ... and one set of Xbox extras for both games (iCoopExtras.cpp, 16).
-  ${PC_DIR}/iCoopExtras.cpp)
+  ${TSSM_COOP_GAME_SOURCES})
 target_link_libraries(tssm_game PUBLIC tssm_platform tssm_rw)
 # The platform layer calls back into this library too: iCapture.cpp calls
 # iTestEventsFrame and iTestSendFrame, which are game units. lld and link.exe
