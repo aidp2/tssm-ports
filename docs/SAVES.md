@@ -206,6 +206,7 @@ leaves the CRC to the load.
 | `<folder>/SpongeBobMovie01.tga` | the still shown beside a save (PC menus on) |
 | `<folder>/SpongeBobMovie01.gchead` | the directory entry and 0x4000-byte head a save was imported with, plus the size and CRC of the payload they belong to |
 | `<folder>/backup/SpongeBobMovie01.1`..`.3` | the three versions before the current one, `.1` the newest |
+| `<folder>/SpongeBobMovie01-BB01-2.ghost` | the time trial ghost's best run of one challenge (here BB01's task 2) for that slot, written only while Enhancements > Time trials > Time trial ghost is on; the save itself never changes (`docs/GHOST.md`). Deleting, restoring or importing a save leaves these files as they are. |
 
 `<root>` is `--save-dir` if given; else `TSSM_SAVE_DIR` if set; else config.ini's
 `[game] save_folder`; else the per-user data folder's `tssm/saves`

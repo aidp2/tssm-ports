@@ -1,0 +1,222 @@
+# The time trial ghost
+
+Enhancements > **Time trials** > **Time trial ghost** (`[ghost] time_trial`, off by default). In
+Mindy's timed challenges the player's run is recorded; a finish faster than the best so far becomes
+the new best, kept in a file beside the save; on the next attempts the best run is drawn as a
+see-through copy of the same model (the Patty Wagon, SpongeBob or Patrick) to race against. The
+ghost has no collision, makes no sound and changes nothing in the game. With the setting off
+nothing is recorded, read, written or drawn, and every hook returns on its first line.
+
+Code: `src/SB/Core/pc/iGhost.h` (game side), `iGhostData.h` (the run and its file form, pure),
+`iGhostNet.h` (the co-op exchange, pure), `iGhostSettings.h` (settings and files). Tests:
+`tssm_ghosttest` (`src/SB/Core/pc/tests/ghosttest.cpp`) and the ghost keys of `tssm_tweaktest`.
+
+## Which challenges
+
+The seven Mindy levels, each with five tasks (`plans/reports/replay-challenges.md`, 2.4, has the
+whole chain):
+
+| Level | Kind | Tasks |
+|---|---|---|
+| BB01, GG02, PT02, TT02 | Patty Wagon | 1 main race, 2 time race, 3 ring race, 4 Macho Time, 5 best time |
+| DE02, SC02, TR01 | sliding | the same five |
+
+All five tasks are races from a start to a finish line, so every one gets a ghost; tasks 2, 4 and 5
+are the ones the game times on screen (`TIMERACE_TIMER`, `MANTIME_TIMER`, `BESTTIME_TIMER`). The
+ring race has no timer of the game's (only the rings' own time-outs), so its ghost is timed by the
+port's clock alone.
+
+Not included: the FB01-FB03 timed chases (a countdown to collect things, no course to follow), the
+Sonic Wave Guitar rings of BB03, JK01 and TT01 (the player stands still while the missile flies)
+and the story levels' tasks.
+
+### Start, finish and failure
+
+The levels' own scripts say when a challenge starts and ends; the hook is `zScriptEventCB`'s
+`eEventRun` (`src/SB/Game/zScript.cpp`), which hands the script's ID to `iGhostScriptRun`. IDs are
+`xStrHash` of the names, computed once:
+
+| Script | Means |
+|---|---|
+| `MINDY_n_START_SCRIPT` (run from its start) | task n starts: the clock is 0, recording begins, the best run (if any) is drawn. A death in a Patty Wagon level runs it again (`MINDY_n_ON_DEATH_DISP`): a fresh attempt. |
+| `MINDY_n_CONTINUE_SCRIPT` | a sliding level's continue after a fall: the run goes on, the jump to the checkpoint is marked so the ghost does not slide across it |
+| `RACE_n_END_SCRIPT`, `RACE_n_END_SCRIPT_W` (sliding), `RACE_n_END_SCRIPT_01` (GG02's time race) | the finish of task n (its win trigger ran it) |
+| `RACE_n_END_SCRIPT_L` (sliding) | lost: the run is dropped |
+| `CHALLENGE_FAIL_SCRIPT`, `PLAYERDEATH_FAIL_SCRIPT`, `GOOFY_CLOSE_FAIL_SCRIPT`, `MAINCHALLENGE_FAIL_SCRIPT_1/_2` | failed: the run is dropped |
+
+Leaving the level (`zSceneExit`) drops a run too. Only scripts of the seven levels count.
+
+The clock starts at the start script, not when the player gets control (4.5 s later in the Patty
+Wagon levels, 1 s on the slides): the start script's countdown takes the same time in every attempt,
+so both runs line up. The time kept is that clock at the finish, which is the game's race time plus
+the countdown. The finish is the frame the win trigger fired: the clock at the script's run plus that
+frame's time (`xglobals->update_dt`).
+
+## The run
+
+`iGhostFrame` runs right after the player's update in `zGameLoop` (`src/SB/Game/zGame.cpp`), only
+while the game is not paused, so a pause stops the clock. Each frame it adds the frame's time to
+the clock and reads the player as it is drawn: the root matrix (`rendermat`, zEntPlayer.cpp),
+the model (`xModelInstance::modelID` and which of SpongeBob, Patrick, SpongePat or the car it is),
+the animation state (`xAnimState::ID`) and its time, and the state it is blending from, with the
+weight. Whether the player is drawn at all is kept too.
+
+**A fixed clock.** Samples are taken at 20 a second of the challenge's clock, not per frame: each
+sample is the frame before and the frame after it, blended at the sample's time (position linearly,
+rotation along the shorter arc, animation time within one state). So 30, 60, 120 or 144 frames a
+second record the same samples (`tssm_ghosttest` records one path at four rates: they agree to
+under 0.05 units). Playback blends the two samples around the clock in the same way. A move of more
+than 25 units between frames (a checkpoint, a reset) is marked as a cut, and playback does not blend
+across it.
+
+## The file
+
+One file per challenge, beside the save the game autosaves to:
+`<folder>/SpongeBobMovie01-BB01-2.ghost` is BB01's task 2 for slot A1 (`docs/SAVES.md`). Before
+the game has saved or loaded a save there is no slot: ghosts are then kept for the session, and at
+the first save they are written beside it unless that slot's own files are better. The save itself
+never changes.
+
+The format is in `iGhostData.h`: a 48-byte header ("TGST", version 1, the scene, task, samples a
+second, counts, finish time, the model's scale, the game files it was recorded with, a CRC-32), a
+model table (model IDs and what each is), a table of animation state IDs, then 30 bytes a sample
+(position, a 16-bit quaternion, state and blend indices with their times and weight, the model,
+flags). A 5.5-minute run, the longest time limit, is about 200 KB; the cap is 7 minutes (8400
+samples, 253 KB). A longer run is not kept.
+
+Everything is checked when a file is read: the size against the counts, the CRC, floats finite and
+inside the world, every index inside its table, the rotations of unit length, reserved bytes zero.
+A blob that passes encodes back to the same bytes. A file that fails is not used (the log says
+why) and is replaced at the next better finish.
+
+**Other game files, other settings.** A ghost names its models and animation states by their IDs,
+so a ghost recorded with the Xbox files plays with the GameCube files and the other way round: a
+model of the same ID is used, else the same character (another costume, other files), else the
+player's own model; a state the model does not have leaves the model's own pose and only the root
+moves. The frame rate, the frame lock, draw distance and the other settings do not change a run.
+
+## Drawing
+
+`iGhostRender` runs in `zSceneRender` (`src/SB/Game/zScene.cpp`) after the see-through model
+layers and before the model blur and the player's effects. It borrows the player's own model of
+that kind (no new model or animation is loaded): it puts aside everything it will touch (each part's
+matrices, flags, light kit, colour, bounds; the animation's singles and their blends and the two
+matrix callbacks), sets the run's root and animation state, evaluates the model (`xModelEval`),
+draws each visible part, and puts everything back. The player's own drawing that frame is already
+done, and nothing after it sees a difference.
+
+The look: 45% opaque, tinted blue (red 0.70, green 0.85), fainter (down to 30% of that) when it is
+right on the player, and fading out over half a second a second after its own finish or the
+player's. It is drawn in two passes where the backend has the colour write mask: depth only, then
+the colour with depth writes off and the depth test on, so only the ghost's nearest surfaces show
+(no wheels through the body); alpha (the glow's channel, `docs/RENDERING.md`) is never written.
+The port tells whether the mask works by setting it and reading it back.
+
+| Backend / platform | Ghost |
+|---|---|
+| Direct3D 9, Direct3D 11, OpenGL 3 (Windows, Linux, macOS, Android's GLES), Vulkan (Switch, Windows) | see-through, nearest surfaces only (two passes) |
+| A backend without the colour write mask | see-through in one pass, depth writes off: its own back parts can show through |
+| 3DS (citro3d) | one pass, depth writes off, as the row above; the 3DS renderer is not on this branch, so this is the code path, not a console result. Its material alpha is the one the game's own fading models use. |
+
+No shadow is drawn for the ghost, and the Xbox water's refraction pass (which draws the player a
+second time) does not draw it.
+
+**Cost.** One extra evaluation of the player's skeleton and two draws of one model per frame, only
+while a challenge with a ghost runs; nothing at all otherwise. Measured: see "Tests" below.
+
+## Settings
+
+| Key | Default | |
+|---|---|---|
+| `[ghost] time_trial` | `off` | **Time trial ghost**: record and draw. On the 3DS, Switch and Android the row is **Ghost**, **Race my best**. |
+| `[ghost] coop` | `fastest` | **Co-op ghost**: `fastest` (Fastest player) or `mine` (My own), below. |
+
+The row **Saved ghosts** (**Saved** on the small screens) shows how many ghosts the save in use
+has, and deletes them after a second press (**Yes, delete**). In the launcher it says they are shown
+in the game. Turning the ghost off in play hides a ghost at once; turning it on counts from the next
+start of a challenge.
+
+## Co-op
+
+**What players see.** In a session both players race the ghost of whichever of them has the faster
+best for that challenge (**Co-op ghost: Fastest player**, the default). With **My own** each races
+their own best. The host's choice is the session's: a guest follows the host's, whatever its own
+setting says. A partner's ghost is held in memory for the session and never saved; each player's
+own files stay on their own computer, and each records and keeps their own runs as in single
+player.
+
+**The code on this branch.** The exchange is `iGhostNet.h`'s `Exchange` (pure; `tssm_ghosttest`
+runs a host and a guest through a loopback and feeds it random messages). The game side
+(`iGhost.cpp`) includes `iCoop.h` when the build has it (`__has_include`, as v099-enemies'
+`zNMETypeStdPopper.cpp` does), asks `iCoopGetStatus` every frame whether a session is up and who
+hosts, and pumps the exchange. What is left for the merge of v099-coop is carrying the messages:
+
+```cpp
+// iGhost.h
+typedef bool (*iGhostCoopSendFn)(const U8* data, size_t n, void* ctx);
+void iGhostCoopSetTransport(iGhostCoopSendFn send, void* ctx); // co-op gives its sender
+void iGhostCoopReceive(const U8* data, size_t n);               // co-op passes each message in
+```
+
+Without a transport nothing is sent and each player sees their own ghost.
+
+**The messages** (`iGhostNet.h`; little-endian, first byte the type):
+
+| Message | From | Body | When |
+|---|---|---|---|
+| BEST (1) | both | scene u32, task u8, flags u8 (has a ghost; from the host; the host's "My own"), time f32, size u32, crc u32: 19 bytes | once at each challenge start, again after a new best, and when the host's choice changes |
+| WANT (2) | both | scene, task, crc: 10 bytes | the partner is faster (or this side has no best) and Fastest player is the session's choice; again at most every 5 s while nothing comes |
+| PART (3) | both | scene, task, crc, offset u32 (a multiple of 960), length u16, then the bytes: at most 976 bytes | answering a WANT for the ghost just announced |
+
+**Limits.** Every message is decoded strictly (exact size, reserved flags zero, the task 1-5, the
+time finite and 0-3600 s, the size 48 bytes to the 253 KB cap; whatever decodes encodes back to the
+same bytes). A WANT is answered only for the ghost this side announced last, one transfer at a
+time, at most three times per ghost per session. Parts are sent at most 64 KB a second (16 KB
+bursts), eight a frame. A part is taken only for a ghost that was asked for, at its exact offset
+and length, once; parts that stop for 30 s are thrown away and asked for again. The finished ghost
+must decode (`iGhost::Decode`) and match the scene, task and CRC announced; one that does not is
+dropped and not asked for again. The partner's bests are kept for at most 40 challenges. Bad input
+is counted and dropped, never a crash.
+
+**Integration step (the merge of v099-coop):**
+
+1. Protocol 13 (`iNetProto.h` `kProtoVersion`): a new message `MSG_GHOST = 17`, both directions,
+   whose body is one `iGhostNet` message as it is (1 to 976 bytes, under `kMaxPayload`). It must
+   arrive whole and in order: carry it on the reliable channel the M3 EVENTs use (resent until
+   acknowledged), or give it its own small acknowledgement as `SAVE_PART` has. Its parser accepts
+   only a body `iGhostNet` can decode (BEST, WANT or PART at their exact sizes); the fuzz targets
+   (`tests/netfuzz.cpp`) get the type; the version comment gets the line "13: the time trial
+   ghost's bests and ghosts (docs/GHOST.md)".
+2. In `iCoop.cpp`, at session start: `iGhostCoopSetTransport(send, ctx)` with a function that
+   queues a `MSG_GHOST` on the game thread's outgoing mailbox (FALSE when the queue is full; the
+   exchange tries again next frame); every `MSG_GHOST` taken from the incoming mailbox on the game
+   thread goes to `iGhostCoopReceive`. At session end, `iGhostCoopSetTransport(NULL, NULL)`.
+3. The bandwidth: a ghost of a 4-minute race is about 145 KB, about 150 datagrams at 64 KB/s,
+   two and a half seconds, once per challenge and only when the partner is faster. If co-op's
+   congestion control wants less, lower `kSendBytesPerSec` in `iGhostNet.h`.
+4. The Co-op tab can show "Co-op ghost: the host's choice" for a guest (`iGhostNet::Exchange::
+   HostModeMine`); the Enhancements row's help already says the host decides.
+5. Tests: a loopback co-op run (`TSSM_COOP_*`, docs/MULTIPLAYER.md) in BB01 with both players'
+   ghosts saved beforehand (TSSM_TEST_GHOSTSLOT, below): with Fastest player both logs say
+   "drawing the partner's best" on the slower side and "this player's" on the faster; with the
+   host's My own, each draws its own.
+
+Both players' levels must be the same challenge for the ghost to make sense; a partner's ghost for
+another challenge is kept (for 40) but only drawn in its own.
+
+## Tests
+
+- `tssm_ghosttest`: rotations; the recorder at 30, 60, 120 and 144 frames a second; the blob's round
+  trip; every cut-short length and every flipped byte refused; 20,000 mutations with the CRC made
+  good (refused, or decoded and canonical); 5,000 random blobs refused; the pose between samples and
+  across a cut; the co-op choice; the messages (strict, 100,000 random ones canonical); a host and a
+  guest exchanging bests and a ghost through a loopback within the rate limit; a ghost that does
+  not decode; 200,000 random messages into an exchange.
+- `tssm_tweaktest`: `[ghost] time_trial` and `coop` in the table, written, read, changed, saved.
+- Scripted runs (`TSSM_TEST_SEND`, `TSSM_TEST_KEYS`), with two test switches of the ghost's own:
+  - `TSSM_TEST_GHOSTLOG=<n>`: every n frames while a challenge runs or its ghost is shown, a log
+    line: the clock, whether it is racing, the samples so far, the player's position, the ghost's
+    position, whose ghost, whether it was drawn that frame, how many parts, its alpha and whether
+    the depth pass ran. The start, the finish and the files read and written are always logged.
+  - `TSSM_TEST_GHOSTSLOT=A1`: a run that boots straight into a level (no save loaded) keeps its
+    ghosts beside that slot, so the next run reads them.
