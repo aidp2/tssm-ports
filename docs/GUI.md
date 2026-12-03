@@ -244,13 +244,17 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   - **Challenges**, after Gameplay changes: options for Mindy's challenges and the ring
     challenges, each off by default (off, the challenges are as the original; `docs/CHALLENGES.md`
     has how each works):
-    - **Rings shown at once** (`[rings] next_rings`, 1 to 3; on the 3DS **Rings shown**): the ring
-      to go through and up to two after it, darker. Applies when a ring challenge starts.
+    - **Rings shown at once** (`[rings] next_rings`, a slider from 1, the original, to 5, the most
+      the game can draw; on the 3DS, Switch and Android **Rings shown**): the ring to go through and
+      up to four after it, each a little darker. Applies when a ring challenge starts.
     - **Restart ring challenges at checkpoints** (`[rings] checkpoints`): Mindy's ring challenges
       in the Patty Wagon and sliding levels start again from the last checkpoint passed, with the
       ring and the time it had there. The checkpoints are the ones the level's other challenges
       use: the sliding levels' checkpoint flags, and the six lap triggers around a Patty Wagon
-      course. The Sonic Wave Guitar's ring challenges have none (the wave starts from SpongeBob).
+      course. The first ring after a restart gets 2 seconds more with the Patty Wagon and 4 more
+      sliding, measured for starting from a standstill. The Sonic Wave Guitar's ring challenges
+      have none (the wave starts from SpongeBob). On the 3DS, Switch and Android: **Checkpoints**,
+      **On**.
     - **Rings never run out** (`[rings] no_time_limit`): no ring flashes red or runs out, and the
       Sonic Wave's wave keeps flying during its ring challenge, so a ring challenge cannot be lost
       on time. A clock in the level's timer box shows the time, and the best time in each level
@@ -262,7 +266,9 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Both tokens from one run** (`[time] both_tokens`): a Time Challenge finished inside Macho
       Time's time wins Macho Time too. Its token is held until the Ring Challenge is done (Mindy's
       order of tasks): when Macho Time would come up, Mindy says "You did it!" and gives it. Until
-      then the win is kept in the slot's `.challenges` file. Patty Wagon and sliding levels.
+      then the win is kept in the slot's `.challenges` file. Patty Wagon and sliding levels. The
+      other short labels on the 3DS, Switch and Android: **Rings**, **Time: Both times**,
+      **Tokens: One run**.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
@@ -409,7 +415,7 @@ saves then, so they are changed there.
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
 | `[gameplay] popper_sneak`, `spinner_dizzy` | `off` | **Poppers** and **Spinners** in Enhancements > Gameplay changes, above: `on` and a Popper does not notice SpongeBob sneaking behind it; `on` and a Spinner gets dizzy after spinning for `spinner_dizzy_seconds` |
 | `[gameplay] spinner_dizzy_seconds` | `10` | **Seconds spinning** under **Spinners**, above: 1 to 60, tenths count; read only while `spinner_dizzy` is on |
-| `[rings] next_rings` | `1` | **Rings shown at once** in Enhancements > Challenges: 1 to 3 |
+| `[rings] next_rings` | `1` | **Rings shown at once** in Enhancements > Challenges: 1 to 5; a hand-typed value above 5 is used as 5 |
 | `[rings] checkpoints`, `no_time_limit`, `[time] show_both`, `both_tokens` | `off` | **Challenges** in the Enhancements tab, above |
 | `[developer] super_guitar`, `always_portal`, `character_switch`, `safe_area` | `off` | the **Developer** tab, above: the developers' own switches. `character_switch` may break a level. In co-op the host's first three are in force for a joiner. |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |

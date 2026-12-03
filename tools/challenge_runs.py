@@ -2,21 +2,24 @@
 """Scripted runs of Enhancements > Challenges (src/SB/Core/pc/iChallenges.h).
 
     python tools/challenge_runs.py --exe build-pc/tssm.exe --assets DIR --out DIR [--runs LIST]
-        [--lock DIR]
+        [--lock DIR] [--rescore]
 
 Each run boots tssm.exe straight into a level with a config.ini, save folder and log of its own
 in --out. TSSM_TEST_CHALLENGE drives it: task:<n> finishes Mindy's tasks before n and starts her
 talk for task n, ring puts the player through the ring to pass, goto:<name> puts the player at a
-scene object (a lap trigger, a checkpoint, a finish line), spongebob makes the player SpongeBob.
-A presses go through Mindy's talk.
-TSSM_TEST_CHALLENGELOG logs every 10 frames: the ring control's state, the ring to pass, how many
-show, the clock, the checkpoint, the lap triggers and counter, Mindy's five tasks, the two race
-timers, the level's records and the token count. The rows below are checked from that log.
+scene object (a lap trigger, a checkpoint, a finish line), after:<name> makes the ring right after
+a scene object the one to pass, fail fails the running ring challenge as a ring running out does,
+spongebob makes the player SpongeBob. A presses go through Mindy's talk.
+TSSM_TEST_CHALLENGELOG logs every 10 frames (5 in the rs_* runs): the ring control's state, the
+ring to pass, how many show, the clock, the checkpoint, the lap triggers and counter, Mindy's five
+tasks, the two race timers, the level's records, the token count, the player's speed along the
+ground and the ring's time. The rows below are checked from that log. --rescore checks the logs
+already in --out again without running the game.
 
   off          BB01's ring challenge with every option off: one ring shows, it turns red and runs
                out, and nothing of the options is logged.
-  next3        rings.next_rings = 3: three rings show; ten rings passed. Frame 890 is taken
-               between the first two rings, facing the second and third (the third far right).
+  next5        rings.next_rings = 5, the most: five rings show; ten rings passed. Frame 890 is
+               taken between the first two rings, facing the ones after.
   nolimit      rings.no_time_limit: the first ring waits 12 s without turning red, the clock runs,
                then all 68 rings are passed: the finish and a best time. Frames 1500 and 1960.
   cp_bb01      rings.checkpoints: seven rings, then the first lap trigger; the next ring runs out
@@ -30,14 +33,19 @@ timers, the level's records and the token count. The rows below are checked from
                two timer boxes.
   tokens       time.both_tokens: BB01's Time Challenge won in a few seconds (the lap triggers, then
                the finish), Macho Time marked won; then Mindy's Macho Time talk gives its token.
-  tokens_de02  the same in DE02 (sliding): SpongeBob and Patrick held at the finish for a few
-               frames, its trigger switched on first (a talk with Mindy that the A presses start
-               again switches it off), then Macho Time's token.
+  tokens_de02  the same in DE02 (sliding): the finish line's own script (RACE_2_END_SCRIPT_W,
+               which its trigger runs) a few seconds into the Time Challenge, then Macho Time's
+               token.
+  rs_bb01, rs_tt02, rs_de02, rs_sc02, rs_tr01
+               rings.checkpoints' restart in each level type: the ring after the level's first
+               checkpoint becomes the one to pass, the player goes through the checkpoint, the
+               ring fails; the restart is at that ring, which gets its extra time on top of its
+               own, and the time lost getting going after the restart (measure()) is within it.
   sonic        rings.no_time_limit in BB03's Sonic Wave ring challenge (SpongeBob, the guitar
                given, the challenge's start script run): the wave is still flying after 10 s (its
                own time is 6 s), and the clock runs.
 
---gc-assets runs next3, cp_bb01, both and tokens again with the GameCube files (suffix _gc).
+--gc-assets runs next5, cp_bb01, rs_de02, both and tokens again with the GameCube files (suffix _gc).
 Run it under the GPU lock when other jobs use the GPU (--lock: a folder made while a run holds
 it). Exits 0 when every row passed. Only the Python standard library is used.
 """
@@ -54,7 +62,7 @@ LOG = re.compile(
     r"clock ([\d.]+)( running)? cp (\d+)/([\d.]+) player \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) "
     r"checkpoint \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) laps ([0-9A-F]+) counter (-?\d+) "
     r"tasks (\S+) timers ([-\d.]+)/(-?\d+) ([-\d.]+)/(-?\d+) best ([\d.]+) held (\d) "
-    r"tokens (\d+) cruise (\d) char (\d+)")
+    r"tokens (\d+) cruise (\d) char (\d+)(?: speed ([\d.]+) ringtime ([\d.]+)/([\d.]+))?")
 
 A_TALK = ",".join("%d:a/4" % f for f in range(400, 760, 40))
 
@@ -70,7 +78,7 @@ def rings(first, count, step=3):
 RUNS = {
     "off": dict(scene="BB01", config="", events=["200:task:3"], input=A_TALK, exit=1500,
                 capture="1000"),
-    "next3": dict(scene="BB01", config="[rings]\nnext_rings = 3\n",
+    "next5": dict(scene="BB01", config="[rings]\nnext_rings = 5\n",
                   events=["200:task:3"] + rings(900, 10), input=A_TALK, exit=1000,
                   capture="890",
                   env={"TSSM_TEST_PLACE": "860:-80:6:386:-121", "TSSM_TEST_HOLD": "860-895"}),
@@ -99,16 +107,32 @@ RUNS = {
                         events=["200:task:2", "2000:task:4"],
                         input=A_TALK + "," + presses(1100, 1500) + "," + presses(2100, 2500),
                         exit=2900, capture="1010",
-                        env={"TSSM_TEST_PLACE": "1000:24.7:34.0:25.4:0",
-                             "TSSM_TEST_HOLD": "1000-1006",
-                             "TSSM_TEST_SEND": "995:RACE_2_WIN_TRIG_W:1"}),
+                        env={"TSSM_TEST_SEND": "1000:RACE_2_END_SCRIPT_W"}),
     "sonic": dict(scene="BB03", config="[rings]\nno_time_limit = on\n",
                   events=["600:spongebob"], input=presses(200, 600, 60), exit=1900,
                   capture="1000,1500",
                   env={"TSSM_TEST_POWERUP": "650:1", "TSSM_TEST_SEND": "700:CHALLENGE_START_SCRIPT"}),
 }
 
-GC_RUNS = ["next3", "cp_bb01", "both", "tokens"]
+# rings.checkpoints' restart measurement and check, one per level: the ring after the
+# level's first checkpoint (a lap trigger, a sliding flag) to pass, the player put through
+# the checkpoint, then the ring fails. After the restart the Patty Wagon is driven with A
+# held (the sliding levels need no input). measure() reads the time lost against going at
+# speed (iChallenges.cpp, kRestartBonus*).
+# GG02 is left out: its first lap trigger is at the start line, by ring 1, and the car put
+# there drops off the road. PT02 too: the scripted run stops in Mindy's talk there
+# (docs/CHALLENGES.md, Testing). The car is the same in every Patty Wagon level.
+RESTART_CP = {"BB01": "LAPCOUNTER_TRIG_01", "TT02": "LAPCOUNTER_TRIG_01",
+              "DE02": "CHECKPOINT_TRIG_00", "SC02": "CHECKPOINT_TRIG_01",
+              "TR01": "CHECKPOINT_TRIG_01"}
+for _scene, _cp in RESTART_CP.items():
+    _car = _cp.startswith("LAP")
+    RUNS["rs_" + _scene.lower()] = dict(
+        scene=_scene, config="[rings]\ncheckpoints = on\n", every=5,
+        events=["200:task:3", "900:after:" + _cp, "903:goto:" + _cp, "960:fail"],
+        input=A_TALK + (",1000:a/1500" if _car else ""), exit=2500, capture="1300,1530")
+
+GC_RUNS = ["next5", "cp_bb01", "rs_de02", "both", "tokens"]
 
 
 def take_lock(lock):
@@ -152,7 +176,7 @@ def run_game(exe, assets, folder, spec, timeout, lock):
         "TSSM_LOG": os.path.join(folder, "tssm.log"),
         "TSSM_CAPTURE_DIR": os.path.join(folder, "frames"),
         "TSSM_CAPTURE_FRAMES": spec["capture"],
-        "TSSM_TEST_CHALLENGELOG": "10",
+        "TSSM_TEST_CHALLENGELOG": str(spec.get("every", 10)),
         "TSSM_TEST_CHALLENGE": ",".join(spec["events"]),
         "TSSM_EXIT_AFTER": str(spec["exit"]),
         "TSSM_INPUT": spec["input"],
@@ -194,7 +218,8 @@ def states(text):
             "laps": int(g[16], 16), "counter": int(g[17]), "tasks": g[18],
             "timerace": float(g[19]), "mantime": float(g[21]), "best": float(g[23]),
             "held": int(g[24]), "tokens": int(g[25]), "cruise": int(g[26]),
-            "char": int(g[27])}
+            "char": int(g[27]), "speed": float(g[28] or 0.0),
+            "ringtime": float(g[29] or 0.0), "timeout": float(g[30] or 0.0)}
     return out
 
 
@@ -203,6 +228,95 @@ def first(s, pred, after=0):
         if f >= after and pred(s[f]):
             return f
     return None
+
+
+# The Patty Wagon's top speed on the road (zCar::CarUpdate: speed / 25 is its "top speed
+# percentage"; the throttle's push is 0.6 * (1 - that) a step, so from a standstill it
+# closes on 25 units/s exponentially).
+CAR_TOP = 25.0
+
+
+def measure(s, lines):
+    """After the restart's run event: the seconds until the player moves, the cruising
+    speed, and the seconds lost against going at that speed from the run event.
+
+    Sliding: the cruising speed is the 95th percentile of the next 10 s (the slide keeps
+    gaining for about 4 s), and the loss is counted until 95% of it is first reached. The Patty Wagon, driven straight with
+    A held, meets a wall before it is at speed, so its loss is the time to move plus the
+    time constant of its climb to CAR_TOP (the whole loss of an exponential approach),
+    worked out from the last rising sample before the wall."""
+    car = any(" lap trigger" in l for l in lines)
+    if car:
+        return measure_car(s)
+    restart = None
+    for f in sorted(s):
+        if s[f]["rc"] == 1 and s[f]["cp"] > 0 and f > 1000:
+            restart = f
+            break
+    if restart is None:
+        return None
+    run = first(s, lambda x: x["rc"] == 2, restart)
+    if run is None:
+        return None
+    frames = [f for f in sorted(s) if run < f <= run + 600]
+    if len(frames) < 10:
+        return None
+    speeds = sorted(s[f]["speed"] for f in frames)
+    cruise = speeds[int(len(speeds) * 0.95)]
+    if cruise <= 0.0:
+        return None
+    moving = None
+    lost = 0.0
+    prev = run
+    for f in frames:
+        dt = (f - prev) / 60.0
+        prev = f
+        v = s[f]["speed"]
+        if moving is None and v > 0.5:
+            moving = (f - run) / 60.0
+        if v >= 0.95 * cruise:
+            break
+        lost += dt * (1.0 - v / cruise)
+    to = max(s[f]["timeout"] for f in frames[:24])
+    return run, moving if moving is not None else -1.0, cruise, lost, to
+
+
+def restart_run(s):
+    restart = None
+    for f in sorted(s):
+        if s[f]["rc"] == 1 and s[f]["cp"] > 0 and f > 1000:
+            restart = f
+            break
+    return first(s, lambda x: x["rc"] == 2, restart) if restart is not None else None
+
+
+def measure_car(s):
+    import math
+    run = restart_run(s)
+    if run is None:
+        return None
+    frames = [f for f in sorted(s) if run < f <= run + 480]
+    if len(frames) < 10:
+        return None
+    moving = None
+    last = None
+    prev_v = -1.0
+    for f in frames:
+        v = s[f]["speed"]
+        if moving is None and v > 0.5:
+            moving = (f - run) / 60.0
+            start = f
+        if moving is not None:
+            if v < prev_v or v >= 0.95 * CAR_TOP:
+                break
+            last = (f, v)
+        prev_v = v
+    if moving is None or last is None or last[1] <= 1.0:
+        return None
+    t = (last[0] - start) / 60.0
+    tau = -t / math.log(1.0 - last[1] / CAR_TOP)
+    to = max(s[f]["timeout"] for f in frames[:24])
+    return run, moving, CAR_TOP, moving + tau, to
 
 
 def near(a, b, d):
@@ -233,9 +347,9 @@ def check(name, s, text, rows):
         rows.add("it runs out (the challenge fails)",
                  warn is not None and first(s, lambda x: x["rc"] == 0, warn) is not None)
         rows.add("nothing of the options in the log", not lines, "; ".join(lines[:2]))
-    elif base == "next3":
+    elif base == "next5":
         run = first(s, lambda x: x["rc"] == 2)
-        rows.add("three rings shown", run is not None and s[run]["shown"] == 3,
+        rows.add("five rings shown", run is not None and s[run]["shown"] == 5,
                  "frame %s" % run)
         rows.add("ten rings passed", any(x["active"] >= 10 for x in s.values()))
     elif base == "nolimit":
@@ -258,6 +372,8 @@ def check(name, s, text, rows):
                  cp[0] if cp else "; ".join(lines[:3]))
         rs = [l for l in lines if "restart at the checkpoint: ring 8" in l]
         rows.add("the challenge restarts at it", bool(rs), rs[0] if rs else "")
+        bonus = [l for l in lines if "ring 8 gets" in l]
+        rows.add("ring 8 gets its extra time", bool(bonus), bonus[0] if bonus else "")
         again = first(s, lambda x: x["rc"] == 2, 1300 if base == "cp_bb01" else 1200)
         if again is None:
             rows.add("it runs again", False)
@@ -288,6 +404,27 @@ def check(name, s, text, rows):
             rows.add("SpongeBob and Patrick at the flag", near(s[again]["player"],
                                                                (-25.1, 9.2, -17.5), 8.0),
                      "%s" % (s[again]["player"],))
+    elif base.startswith("rs_"):
+        cp = [l for l in lines if "checkpoint: ring" in l]
+        rows.add("the checkpoint is taken", bool(cp), cp[0] if cp else "; ".join(lines[:3]))
+        m = re.search(r"checkpoint: ring (\d+) ", cp[0]) if cp else None
+        ring = int(m.group(1)) if m else -1
+        rs = [l for l in lines if "restart at the checkpoint: ring %d," % ring in l]
+        rows.add("the challenge restarts at it", bool(rs), rs[0] if rs else "")
+        bonus = [l for l in lines if "ring %d gets" % ring in l]
+        rows.add("the ring gets its extra time", bool(bonus), bonus[0] if bonus else "")
+        res = measure(s, lines)
+        if res is None:
+            rows.add("the restart's speed is logged", False)
+            return
+        run, moving, cruise, lost, to = res
+        b = re.search(r"gets ([\d.]+) s more after the restart \(([\d.]+) s\)",
+                      bonus[0]) if bonus else None
+        extra = float(b.group(1)) if b else 0.0
+        rows.add("its time is its own plus the extra (logged %.2f s)" % to,
+                 b is not None and abs(to - float(b.group(2))) < 0.01)
+        rows.add("the extra covers the time lost (%.2f s lost: %.2f s to move, cruise "
+                 "%.1f units/s)" % (lost, moving, cruise), extra >= lost, "extra %.1f s" % extra)
     elif base == "both":
         rows.add("the Time Challenge runs", any(x["timerace"] > 1.0 for x in s.values()))
     elif base in ("tokens", "tokens_de02"):
@@ -325,6 +462,8 @@ def main():
     ap.add_argument("--runs", default=",".join(RUNS))
     ap.add_argument("--timeout", type=int, default=240)
     ap.add_argument("--lock")
+    ap.add_argument("--rescore", action="store_true",
+                    help="check the logs already in --out again, without running the game")
     args = ap.parse_args()
 
     todo = [(n, args.assets) for n in args.runs.split(",")]
@@ -334,8 +473,14 @@ def main():
     for name, assets in todo:
         spec = RUNS[name[:-3] if name.endswith("_gc") else name]
         folder = os.path.abspath(os.path.join(args.out, name))
-        code, text, secs = run_game(os.path.abspath(args.exe), assets, folder, spec,
-                                    args.timeout, args.lock)
+        if args.rescore:
+            log = os.path.join(folder, "tssm.log")
+            with open(log, encoding="latin-1") as f:
+                text = f.read()
+            code, secs = 0, 0.0
+        else:
+            code, text, secs = run_game(os.path.abspath(args.exe), assets, folder, spec,
+                                        args.timeout, args.lock)
         rows = Rows(name)
         rows.add("exited by itself", code == 0, "exit %s" % code)
         check(name, states(text), text, rows)

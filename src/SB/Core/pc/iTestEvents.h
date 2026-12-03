@@ -130,7 +130,10 @@
 //                           talk for task n started), ring (the player put through
 //                           the ring to pass, over two frames), goto:<name> (the
 //                           player put at a scene object's place, facing the ring to
-//                           pass) and spongebob (the player made SpongeBob).
+//                           pass), after:<name> (the ring right after a scene object
+//                           made the one to pass, those before it passed), fail (the
+//                           running ring challenge failed, as a ring running out does)
+//                           and spongebob (the player made SpongeBob).
 //
 //   TSSM_TEST_CHALLENGELOG=<n>
 //                           every n frames, logs the ring control, the ring to pass,

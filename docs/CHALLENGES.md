@@ -14,20 +14,30 @@ levels (BB01, GG02, PT02, TT02) and the sliding levels (DE02, SC02, TR01), and t
 ring challenges in BB03, JK01 and TT01. Each ring has its own time from the moment it becomes the one
 to pass; when it runs out the challenge fails (`zRing::Update`, `zRingControl::Update`).
 
-### Rings shown at once (`rings.next_rings`, 1 to 3)
+### Rings shown at once (`rings.next_rings`, a slider from 1 to 5)
 
-The controller could always show up to five rings (`numNextRingsToShow`, five model instances), but
-every level's asset says 1. The setting raises it when a ring challenge starts
-(`zRingControl::Reset` and the `RingChallengeStart` event).
+The controller could always show up to five rings (`numNextRingsToShow`), but every level's asset
+says 1. The setting raises it when a ring challenge starts (`zRingControl::Reset` and the
+`RingChallengeStart` event).
 
-All rings share one pair of bubble arrays (`zRing::bubblePos`/`bubbleVel`), filled in world space when
-a ring is first shown. With more than one ring shown the last one shown fills them, so the active
-ring's warning bubbles and the burst when it is passed would come out at the ring two ahead. The fix
-(`iRingsAfterShow`): when the active ring changes, its offsets are worked out again, and its model
-instance gets the normal colour back (the instance may still carry the red of the ring before). The
-rings after it are drawn darker (colour times 0.55; the ring model is drawn opaque, so a lower
-alpha does not show) so the one to pass stands out. With the setting at 1 none of
-this runs.
+**Why 5 is the most.** `zRingControl` has five ring model instances (`modelInstances[5]`): ring
+`activeRing + i` is drawn with instance `i` (`ShowNextRings`, `Render`), so a sixth ring would read
+past the array. The game clamps the asset's own count to 5 for the same reason
+(`zRingControl::Reset`). Nothing else caps it: the ring list holds 200 rings (the largest level, GG02,
+has 113); the rings go into the model buckets as linked lists with no fixed size (`xModelBucket_Add`);
+and the particle tank's bubbles are shared out by `CalculateBubbleOffsets`, which asks how many are
+free (`zParPTankBubblesAvailable`) before it fills a ring's bubbles, so more rings shown at once only
+means fewer bubbles each, never too many. A hand-typed `next_rings` above 5 in `config.ini` is used
+as 5.
+
+**The bubble arrays.** All rings share one pair of bubble arrays (`zRing::bubblePos[300]`/`bubbleVel`),
+filled in world space when a ring is first shown. With more than one ring shown the last one shown
+fills them, so the active ring's warning bubbles and the burst when it is passed would come out at the
+last ring ahead. The fix (`iRingsAfterShow`): when the active ring changes, its offsets are worked out
+again, and its model instance gets the normal colour back (the instance may still carry the red of the
+ring before). The rings after it are drawn darker, a little more each (colour times 0.6, 0.5, 0.42,
+0.36; the ring model is drawn opaque, so a lower alpha does not show) so the one to pass stands out.
+With the setting at 1 none of this runs.
 
 ### Rings never run out (`rings.no_time_limit`)
 
@@ -65,6 +75,25 @@ challenges.
 - A checkpoint is only taken while the ring to pass is still ahead of it, so a restart never leaves a
   ring behind. When the challenge is won the level's checkpoint is put back to what it was, so the next
   challenge restarts where it always did.
+- **Extra time for the first ring after a restart.** Each ring's time runs from the moment it becomes
+  the one to pass, and the level sets it for arriving at speed from the ring before. After a restart
+  that moment is the challenge's run event, with the player standing at the checkpoint, so that ring
+  gets extra time on top of its own; once it is passed (or the run fails) it has its own time again.
+  The amounts were measured with the `rs_*` runs of `tools/challenge_runs.py` (below): the time from
+  the run event until the player moves, plus the time lost getting up to speed, against going through
+  the checkpoint at speed.
+  - **Patty Wagon: 2 seconds.** The car moves at the run event (the 3-2-1 comes before it) and, with
+    accelerate held, closes on its top speed of 25 units/s exponentially (`zCar::CarUpdate`: a push of
+    0.6 × (1 − speed/25) a step), with a time constant of 0.7 s, which is the whole time lost: 0.69 s
+    measured in BB01, 0.75 s in TT02. Half a second more for a player who presses accelerate at the
+    "Go" rather than before it, and the rest to spare.
+  - **Sliding: 4 seconds.** After the respawn at the flag the slide does not move for 1.5 s after the
+    run event, then takes about 4 s to reach its 13 to 14 units/s: 2.52 s lost in DE02, 2.56 s in SC02,
+    2.36 s in TR01. Rounded up with more than a second to spare.
+
+  For example BB01's ring 8 has 7 s, 9 s after a restart; DE02's ring 4 has 5 s, 9 s after a
+  restart. The amounts are seconds of the game's own clock, so they are the same at 30, 60 or 120
+  frames a second.
 - **Sonic Wave rings: none.** BB03, JK01 and TT01 have checkpoints only for walking through the level;
   in the ring challenge SpongeBob stands on the pad and steers the wave, and a wave can only start
   from him. The retry is already the pad.

@@ -9,7 +9,12 @@
 // here, so the settings test links it alone.
 
 // rings.next_rings: how many rings show at once, the one to pass and those
-// after it: 1 (the original) to 3.
+// after it: 1 (the original) to ICHALLENGE_MAX_NEXT_RINGS. 5 is the most the game
+// can draw: zRingControl has five ring model instances (modelInstances[5], one per
+// ring shown) and clamps the asset's numNextRingsToShow to 5 itself. The shared
+// bubble arrays (zRing::bubblePos[300]) hold one ring's bubbles whatever the count;
+// iRingsAfterShow refills them for the ring to pass.
+#define ICHALLENGE_MAX_NEXT_RINGS 5
 S32 iChallengeNextRings();
 
 // rings.checkpoints: the Patty Wagon and sliding ring challenges restart at the

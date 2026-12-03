@@ -103,6 +103,20 @@ namespace
     const S32 kLaps = 6;
     const S32 kMaxPassed = 32;
 
+    // rings.checkpoints: the time the first ring after a checkpoint restart gets on top
+    // of its own, per level type. The ring's time runs from the challenge's run event,
+    // but the player starts from a standstill there (the ring's time is set for
+    // arriving at speed from the ring before). Measured with tools/challenge_runs.py's
+    // restart runs (rs_*, docs/CHALLENGES.md): the time from the run event to moving,
+    // plus the time lost getting back up to speed, against passing the checkpoint at
+    // speed. Patty Wagon: 0.7 s (BB01, TT02; it moves at once and nears its top speed
+    // of 25 units/s with a time constant of 0.7 s), plus about half a second for a
+    // player who presses accelerate at the "Go", rounded up to 2 s. Sliding: 2.4 to
+    // 2.6 s (DE02, SC02, TR01; 1.5 s before the slide moves after the respawn, then
+    // about 4 s to reach 13 to 14 units/s), rounded up to 4 s.
+    const F32 kRestartBonusPattyWagon = 2.0f;
+    const F32 kRestartBonusSliding = 4.0f;
+
     struct Checkpoint
     {
         bool valid;
@@ -141,6 +155,12 @@ namespace
         xGroup* cpGroup;
 
         S32 bubbleRing;
+
+        // The first ring after a checkpoint restart: its extra time, given once it
+        // runs, and its own time, put back once it is passed or the run ends.
+        bool bonusPending;
+        S32 bonusRing;
+        F32 bonusOrig;
 
         // The finish, shown for a while.
         F32 finishShow;
@@ -263,8 +283,25 @@ namespace
         }
     }
 
+    // The extra time of the first ring after a restart goes again.
+    void EndBonus(zRingControl& rc)
+    {
+        s.bonusPending = false;
+        if (s.bonusRing >= 0 && s.bonusRing < (S32)rc.ringCount && rc.ringList[s.bonusRing] != NULL)
+        {
+            rc.ringList[s.bonusRing]->timeOut = s.bonusOrig;
+        }
+        s.bonusRing = -1;
+    }
+
+    F32 RestartBonus(const zRingControl& rc)
+    {
+        return rc.player == ePattyWagon ? kRestartBonusPattyWagon : kRestartBonusSliding;
+    }
+
     void Finish(zRingControl& rc)
     {
+        EndBonus(rc);
         s.clockRunning = false;
         if (iChallengeNoTimeLimit())
         {
@@ -505,6 +542,7 @@ U32 iRingsShowCount(U32 assetCount)
     {
         return assetCount;
     }
+    // Five at most: zRingControl's five model instances, one per ring shown.
     const U32 n = assetCount > want ? assetCount : want;
     return n > 5 ? 5 : n;
 }
@@ -522,11 +560,12 @@ void iRingsAfterShow(const zRingControl& rc)
     // its burst when passed need its own.
     rc.ringList[rc.activeRing]->CalculateBubbleOffsets();
 
-    // The ring to pass in full, the ones after it darker. The active ring may
-    // have been shown, in another instance, before it came first.
+    // The ring to pass in full, the ones after it darker, each a little more. The
+    // active ring may have been shown, in another instance, before it came first.
+    static const F32 kShade[5] = { 1.0f, 0.6f, 0.5f, 0.42f, 0.36f };
     for (U32 i = 0; i < rc.numNextRingsToShow && rc.activeRing + i < rc.ringCount; i++)
     {
-        NormalColour(rc.modelInstances[i], i == 0 ? 1.0f : 0.55f);
+        NormalColour(rc.modelInstances[i], kShade[i]);
     }
 }
 
@@ -549,8 +588,13 @@ void iRingsEvent(zRingControl& rc, U32 event)
             s.rc = &rc;
             FindLevelObjects();
         }
+        if (s.rc == &rc)
+        {
+            EndBonus(rc);
+        }
         s.restart = s.active && s.cp.valid && CheckpointsOn(rc);
         s.startRing = s.restart ? s.cp.ring : 0;
+        s.bonusPending = s.restart;
         s.clock = s.restart ? s.cp.clock : 0.0f;
         s.clockRunning = false;
         s.counterPending = false;
@@ -594,6 +638,10 @@ void iRingsEvent(zRingControl& rc, U32 event)
         }
         break;
     case eEventRingChallengeFailed:
+        if (s.rc == &rc)
+        {
+            EndBonus(rc);
+        }
         s.clockRunning = false;
         break;
     }
@@ -606,12 +654,32 @@ void iRingsRunUpdate(zRingControl& rc, F32 dt)
         return;
     }
 
+    // The challenge's time, shown with rings.no_time_limit and kept with a checkpoint.
+    if (s.clockRunning)
+    {
+        s.clock += dt;
+    }
+
+    // rings.checkpoints: the first ring after a restart, with its extra time; back to
+    // its own once passed.
+    if (s.bonusRing >= 0 && s.bonusRing != rc.activeRing)
+    {
+        EndBonus(rc);
+    }
+    if (s.bonusPending && rc.activeRing == s.startRing)
+    {
+        zRing& ring = *rc.ringList[rc.activeRing];
+        s.bonusPending = false;
+        s.bonusRing = rc.activeRing;
+        s.bonusOrig = ring.timeOut;
+        ring.timeOut += RestartBonus(rc);
+        printf("tssm: challenges: ring %d gets %.1f s more after the restart (%.1f s)\n",
+               (int)rc.activeRing + 1, RestartBonus(rc), ring.timeOut);
+        fflush(stdout);
+    }
+
     if (iChallengeNoTimeLimit())
     {
-        if (s.clockRunning)
-        {
-            s.clock += dt;
-        }
         if (rc.player == eCruiseBubble)
         {
             cruise_bubble::reset_life();
@@ -665,6 +733,7 @@ void iRingsLoad()
 {
     memset(&s, 0, sizeof(s));
     s.bubbleRing = -1;
+    s.bonusRing = -1;
 }
 
 bool iRingsNoTimeLimit()
@@ -897,6 +966,53 @@ namespace
             PutPlayer(from, sPassYaw);
             sPassFrame = frame + 1;
         }
+        else if (strncmp(what, "after:", 6) == 0)
+        {
+            // The ring right after a scene object (a checkpoint) becomes the one to pass,
+            // the rings before it passed: the nearest ring, or the next one when the
+            // object lies between the two.
+            xEnt* e = (xEnt*)Find(what + 6);
+            if (rc == NULL || rc->state != eRingControlRun || rc->activeRing < 0 || e == NULL ||
+                e->asset == NULL)
+            {
+                printf("tssm: test: no running ring challenge or no %s here\n", what + 6);
+                return;
+            }
+            const xVec3& at = e->asset->pos;
+            S32 k = -1;
+            F32 best = 0.0f;
+            for (S32 i = rc->activeRing; i < (S32)rc->ringCount; i++)
+            {
+                const F32 d = xVec3Dist2(&rc->ringList[i]->matrix.pos, &at);
+                if (k < 0 || d < best)
+                {
+                    k = i;
+                    best = d;
+                }
+            }
+            if (k + 1 < (S32)rc->ringCount &&
+                xVec3Dist2(&rc->ringList[k + 1]->matrix.pos, &at) <
+                    xVec3Dist2(&rc->ringList[k + 1]->matrix.pos, &rc->ringList[k]->matrix.pos))
+            {
+                k++;
+            }
+            while (rc->activeRing < k)
+            {
+                rc->ringList[rc->activeRing]->Hide();
+                rc->activeRing++;
+            }
+            rc->ShowNextRings();
+            printf("tssm: test: ring %d of %u to pass, after %s\n", (int)k + 1,
+                   (unsigned)rc->ringCount, what + 6);
+        }
+        else if (strcmp(what, "fail") == 0)
+        {
+            // The ring challenge failed, as a ring running out sends it.
+            if (rc != NULL && rc->state == eRingControlRun)
+            {
+                zEntEvent((xBase*)rc, eEventRingChallengeFailed);
+            }
+        }
         else if (strcmp(what, "spongebob") == 0)
         {
             // The swap stations' event: SpongeBob, who fires the Sonic Wave.
@@ -941,9 +1057,25 @@ namespace
         zRaceTimer* tr = Timer("TIMERACE_TIMER");
         zRaceTimer* mt = Timer("MANTIME_TIMER");
         const iChallengeRecord* rec = SceneRecord(false);
+        // How fast the player goes along the ground, from the last log line's place.
+        static xVec3 sLastPos;
+        static S32 sLastFrame = -1;
+        F32 speed = 0.0f;
+        if (sLastFrame >= 0 && frame > sLastFrame)
+        {
+            const F32 dx = p.x - sLastPos.x;
+            const F32 dz = p.z - sLastPos.z;
+            speed = xsqrt(dx * dx + dz * dz) * 60.0f / (F32)(frame - sLastFrame);
+        }
+        sLastPos = p;
+        sLastFrame = frame;
+        const zRing* ring = rc != NULL && rc->activeRing >= 0 && rc->activeRing < (S32)rc->ringCount ?
+                                rc->ringList[rc->activeRing] :
+                                NULL;
         printf("tssm: test: frame %d: rings %d active %d of %u shown %u ring %s clock %.2f%s "
                "cp %d/%.2f player (%.1f, %.1f, %.1f) checkpoint (%.1f, %.1f, %.1f) laps %02X "
-               "counter %d tasks %s timers %.2f/%d %.2f/%d best %.2f held %d tokens %u cruise %d char %d\n",
+               "counter %d tasks %s timers %.2f/%d %.2f/%d best %.2f held %d tokens %u cruise %d char %d "
+               "speed %.2f ringtime %.2f/%.2f\n",
                (int)frame, rc != NULL ? (int)rc->state : -1, rc != NULL ? (int)rc->activeRing : -1,
                rc != NULL ? (unsigned)rc->ringCount : 0,
                rc != NULL ? (unsigned)rc->numNextRingsToShow : 0,
@@ -960,7 +1092,8 @@ namespace
                mt != NULL ? mt->elapsedTime : -1.0f, mt != NULL ? (int)mt->state : -1,
                rec != NULL ? rec->ringBest : 0.0f, rec != NULL && rec->machoHeld ? 1 : 0,
                (unsigned)globals.player.InvGoofyGoober, (int)cruise_bubble::active(),
-               (int)gCurrentPlayer);
+               (int)gCurrentPlayer, speed, ring != NULL ? ring->elapsedTime : 0.0f,
+               ring != NULL ? ring->timeOut : 0.0f);
         fflush(stdout);
     }
 } // namespace

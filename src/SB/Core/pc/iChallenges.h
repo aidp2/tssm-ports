@@ -9,7 +9,7 @@
 // the settings). The game files call these under PLATFORM_PC; with every option off each
 // one returns at once and the game runs as the original.
 //
-//   rings.next_rings     zRingControl::Reset/ShowNextRings: up to 3 rings shown. The
+//   rings.next_rings     zRingControl::Reset/ShowNextRings: up to 5 rings shown. The
 //                        rings share one bubble array (zRing::bubblePos), so the active
 //                        ring's bubbles are worked out again once later rings are shown.
 //   rings.no_time_limit  zRing::Update: the active ring never runs out or turns red; the
@@ -21,7 +21,9 @@
 //                        script switches off), in the Patty Wagon levels the lap
 //                        triggers (LAPCOUNTER_TRIG_01..06), the only course points the
 //                        time races have. The ring, the lap count and the clock are put
-//                        back to what they were there.
+//                        back to what they were there; the first ring after a restart gets
+//                        2 s (Patty Wagon) or 4 s (sliding) more, measured for starting
+//                        from a standstill.
 //   time.show_both       the time challenges show the other challenge's time below
 //                        their own two boxes.
 //   time.both_tokens     a Time Challenge finished under Macho Time's time marks Macho

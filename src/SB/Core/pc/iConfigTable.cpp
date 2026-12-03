@@ -324,16 +324,18 @@ const iConfigSetting kConfigSettings[] = {
     // TSSM: the Enhancements tab's "Challenges" (iChallengeConfig.h). Each off by
     // default; off, the challenges are as the original.
     { "rings", "next_rings", "1",
-      "How many rings of a ring challenge show at once: 1 (the original), 2 or 3.\n"
-      "; The ring to go through is bright, the ones after it darker. Applies when a\n"
-      "; ring challenge starts.",
-      ICONFIG_INT, NULL, 1.0f, 3.0f },
+      "How many rings of a ring challenge show at once: 1 (the original) to 5, the\n"
+      "; most the game can draw. The ring to go through is bright, the ones after it\n"
+      "; darker. Applies when a ring challenge starts.",
+      ICONFIG_INT, NULL, 1.0f, 5.0f },
     { "rings", "checkpoints", "off",
       "Mindy's ring challenges in the Patty Wagon and sliding levels restart at the\n"
       "; last checkpoint passed, with the ring and the time it had there, instead of\n"
       "; the start. The checkpoints are the ones the level's other challenges use: the\n"
       "; sliding levels' checkpoint flags, and in the Patty Wagon levels the six\n"
-      "; points of the lap. The Sonic Wave Guitar's rings have none.",
+      "; points of the lap. The first ring after a restart gets 2 s more with the\n"
+      "; Patty Wagon and 4 s more sliding, for starting from a standstill. The Sonic\n"
+      "; Wave Guitar's rings have none.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "rings", "no_time_limit", "off",
       "Rings never run out or flash red, and the Sonic Wave Guitar's wave does not\n"

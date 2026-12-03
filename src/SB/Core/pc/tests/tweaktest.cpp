@@ -554,7 +554,8 @@ static void TestChallenges(const char* scratch)
 
     const iConfigSetting* rings = iConfigTableFind("rings.next_rings");
     CHECK(rings != NULL && rings->kind == ICONFIG_INT && strcmp(rings->value, "1") == 0 &&
-          rings->min == 1.0f && rings->max == 3.0f && rings->comment != NULL);
+          rings->min == 1.0f && rings->max == 5.0f && rings->comment != NULL);
+    CHECK(ICHALLENGE_MAX_NEXT_RINGS == 5);
     CHECK(strstr(text, "next_rings = 1") != NULL);
     const char* keys[] = { "rings.checkpoints", "rings.no_time_limit", "time.show_both",
                            "time.both_tokens" };
@@ -575,8 +576,11 @@ static void TestChallenges(const char* scratch)
 
     iConfigSet("rings.next_rings", "3");
     CHECK(iChallengeNextRings() == 3);
+    iConfigSet("rings.next_rings", "5");
+    CHECK(iChallengeNextRings() == 5);
+    // A hand-typed value past the most the game draws is held to it.
     iConfigSet("rings.next_rings", "9");
-    CHECK(iChallengeNextRings() == 3);
+    CHECK(iChallengeNextRings() == 5);
     iConfigSet("rings.next_rings", "0");
     CHECK(iChallengeNextRings() == 1);
     iConfigSet("rings.next_rings", "2");

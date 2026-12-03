@@ -12,7 +12,7 @@
 S32 iChallengeNextRings()
 {
     const S32 n = iConfigGetInt("rings.next_rings", 1);
-    return n < 1 ? 1 : (n > 3 ? 3 : n);
+    return n < 1 ? 1 : (n > ICHALLENGE_MAX_NEXT_RINGS ? ICHALLENGE_MAX_NEXT_RINGS : n);
 }
 
 bool iChallengeRingCheckpoints()
