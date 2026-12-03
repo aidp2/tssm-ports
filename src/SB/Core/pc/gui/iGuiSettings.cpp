@@ -23,6 +23,7 @@
 #include "iConfig.h"
 #include "iDevExtras.h"
 #include "iDrawDist.h"
+#include "iEnemyTweaks.h"
 #include "iExtras.h"
 #include "iHDRGlow.h"
 #include "iHost.h"
@@ -31,6 +32,7 @@
 #include "iScreenWarp.h"
 #include "iWindow.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1158,16 +1160,39 @@ void iGui::SettingsGameplayChanges()
                "it (tiptoeing or walking slowly, while the sneak sound plays). From the front, "
                "or running, it notices you as in the original.");
 
+    Row("Spinners");
+    BoolSetting("Get dizzy##spinnerdizzy", "gameplay.spinner_dizzy", false);
+    HelpMarker("A Spinner that spins for the seconds below without a break gets dizzy, with "
+               "stars over its head, as when Patrick stuns it, and spins again once it "
+               "recovers. Off: it spins for as long as you stay near it, as in the original.");
+
+    // Only while ticked. A number box: + and - work with a controller or touch, typing
+    // needs a keyboard. Shown as the game reads it (iEnemySpinnerDizzySeconds).
+    if (iEnemySpinnerDizzy())
+    {
 #ifdef __3DS__
-    Row("Spinners");
-    BoolSetting("Dizzy after 10 s##spinnerdizzy", "gameplay.spinner_dizzy", false);
+        Row("Seconds");
 #else
-    Row("Spinners");
-    BoolSetting("Get dizzy after 10 seconds##spinnerdizzy", "gameplay.spinner_dizzy", false);
+        Row("Seconds spinning");
 #endif
-    HelpMarker("A Spinner that has spun for 10 seconds without a break gets dizzy, with stars "
-               "over its head, as when Patrick stuns it, and spins again once it recovers. Off: "
-               "it spins for as long as you stay near it, as in the original.");
+        float seconds = iEnemySpinnerDizzySeconds();
+        ControlWidth();
+        bool changed = ImGui::InputFloat("##spinnerdizzysecs", &seconds, 1.0f, 5.0f, "%.1f");
+        if (changed)
+        {
+            seconds = seconds < kEnemySpinnerDizzyMin ? kEnemySpinnerDizzyMin : seconds;
+            seconds = seconds > kEnemySpinnerDizzyMax ? kEnemySpinnerDizzyMax : seconds;
+            seconds = floorf(seconds * 10.0f + 0.5f) / 10.0f;
+            iGui::CommitFloat("gameplay.spinner_dizzy_seconds", seconds, false);
+        }
+        // Saved once a held + or - is let go, or when a typed value is applied.
+        if ((changed && !ImGui::IsItemActive()) || ImGui::IsItemDeactivatedAfterEdit())
+        {
+            iGui::SaveNow();
+        }
+        HelpMarker("How long a Spinner spins before it gets dizzy: 1 to 60 seconds, tenths "
+                   "count. 10 by default.");
+    }
 
     ImGui::EndTable();
 }
