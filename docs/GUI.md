@@ -210,6 +210,17 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
       as you land on a springboard that sends you straight up bounces you that much higher; the
       springboards that throw you toward a ledge keep their aim. Applies at once.
+  - **Replay**, after Gameplay changes, off by default (off, the game plays as the original):
+    - **Start a finished task fresh** (`[replay] tasks`; on the 3DS **Replay tasks**, **On**): a
+      task you already have the token for, chosen in the pause menu's task select, starts again
+      from its own beginning instead of where the level was left. Mindy's driving and sliding
+      challenges start with her talk for that task (skippable as usual); the bosses and the small
+      side levels (Patty Wagon chases, bonus areas, arenas) start as on a first visit, cutscenes
+      included. Afterwards the level is as you left it. Only progress is kept, and only upwards:
+      task counters never go down, a task finished for the first time during a replay gives its
+      token, a better best time is kept, and nothing else changes; shinies and treasure chests
+      found in a replay give nothing and stay in your real level. Story levels work as before for
+      now. Read when a task is chosen. `docs/REPLAY.md` has the details.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
@@ -323,6 +334,7 @@ saves then, so they are changed there.
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
+| `[replay] tasks` | `off` | **Replay** in the Enhancements tab, above: `on` starts a finished task fresh when it is chosen in the pause menu (`docs/REPLAY.md`). |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 
 `auto` scale takes the display's own scaling (150%, 200%), raises it for a big window so the text can be

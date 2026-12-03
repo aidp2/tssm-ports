@@ -177,8 +177,11 @@ out in the host's order. Two things put it in the console's:
 1. **The bit stream** (shared code, `src/SB/Core/x/xserializer.cpp`,
    `XSER_ELEMENT_BYTE`, PLATFORM_PC only): `xSerial` takes a multi-byte value's
    bytes most significant first on a little-endian host, as the console does,
-   so the stream carries the same bits on both. This is the only shared change;
-   the GameCube build compiles the original lines.
+   so the stream carries the same bits on both. This is the only shared change
+   to the format; the GameCube build compiles the original lines. (The other
+   PLATFORM_PC lines there are for `[replay] tasks`, `docs/REPLAY.md`: while a
+   finished task is replayed, the slot gets the replayed scene's real block, the
+   same 400 bytes in the same layout.)
 2. **The rest, at the platform edge** (`iSavePayloadConvert` in
    `iSaveFormat.cpp`): `iSGSaveFile` converts the game's buffer to the
    console's order before writing it, and `iSGLoadFile`/`iSGReadLeader` convert
