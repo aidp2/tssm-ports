@@ -219,16 +219,18 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       in front of it, it notices you as in the original; once it has, nothing changes (it turns
       to you and attacks as before). Patrick has no sneak in this game, so it is SpongeBob's only.
       Applies at once (`zNMETypeStdPopper.cpp`, `zNMEGoalPopNormal::Process`).
-    - **Spinners: Get dizzy after 10 seconds** (`[gameplay] spinner_dizzy`; on the 3DS **Dizzy
-      after 10 s**): a Spinner that has spun at you for 10 seconds without a break gets dizzy: the
-      stunned state the shockwave of Patrick's upgraded belly flop puts it in (`zNMEGoalEvilPat`,
-      then `zNMEGoalStunned`: the dizzy
-      stars over its head, its Stun animations, its recover sound), and like that it can be hit
-      or picked up by Patrick. It recovers as from a stun (after 13 to 17 seconds, the game's own
-      time) and goes for you again. A break is anything that stops the spin: its wind-down, a hit
-      on you (it stops to laugh), you leaving its area. The time is the game's clock, so it is 10
-      seconds at any frame rate. Applies at once (`zNMETypeStdSpinner.cpp`,
-      `zNMEGoalSpinBattle::Process`).
+    - **Spinners: Get dizzy** (`[gameplay] spinner_dizzy`), and under it while it is ticked
+      **Seconds spinning** (`[gameplay] spinner_dizzy_seconds`, 1 to 60, tenths count, 10 by
+      default; on the 3DS **Seconds**): a Spinner that has spun at you for that long without a
+      break gets dizzy: the stunned state the shockwave of Patrick's upgraded belly flop puts it
+      in (`zNMEGoalEvilPat`, then `zNMEGoalStunned`: the dizzy stars over its head, its Stun
+      animations, its recover sound), and like that it can be hit or picked up by Patrick. It
+      recovers as from a stun (after 13 to 17 seconds, the game's own time) and goes for you
+      again. A break is anything that stops the spin: its wind-down, a hit on you (it stops to
+      laugh), you leaving its area. The time is the game's clock, so it is the same at any frame
+      rate. The seconds are a number box: its - and + buttons (1 second a press, 5 with Ctrl)
+      work with a mouse, touch or a controller; typing a value needs a keyboard. A hand-typed value in config.ini outside 1 to 60 is used as the
+      nearest end. Applies at once (`zNMETypeStdSpinner.cpp`, `zNMEGoalSpinBattle::Process`).
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
@@ -373,7 +375,8 @@ saves then, so they are changed there.
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
-| `[gameplay] popper_sneak`, `spinner_dizzy` | `off` | **Poppers** and **Spinners** in Enhancements > Gameplay changes, above: `on` and a Popper does not notice SpongeBob sneaking behind it; `on` and a Spinner gets dizzy after spinning for 10 seconds |
+| `[gameplay] popper_sneak`, `spinner_dizzy` | `off` | **Poppers** and **Spinners** in Enhancements > Gameplay changes, above: `on` and a Popper does not notice SpongeBob sneaking behind it; `on` and a Spinner gets dizzy after spinning for `spinner_dizzy_seconds` |
+| `[gameplay] spinner_dizzy_seconds` | `10` | **Seconds spinning** under **Spinners**, above: 1 to 60, tenths count; read only while `spinner_dizzy` is on |
 | `[developer] super_guitar`, `always_portal`, `character_switch`, `safe_area` | `off` | the **Developer** tab, above: the developers' own switches. `character_switch` may break a level. In co-op the host's first three are in force for a joiner. |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 
