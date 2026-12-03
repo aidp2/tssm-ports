@@ -47,10 +47,13 @@ namespace iNet {
 // platforms' collision (WF_SOLID), the level's state table (LEVEL_STATE), the guest's button presses
 // (EV_PRESS, EV_PRESS_ACK), and Join level from the title (SAVE_PART, EV_JOIN_REQ, EV_JOIN_ACK, PS_TITLE);
 // 10: the port's 0.9.4 game (the Xbox extras, GameCube files), and the host's choices for the extras that
-// change what a level does or when, which the guest takes for the session (EV_EXTRAS)
+// change what a level does or when, which the guest takes for the session (EV_EXTRAS); 11: EV_EXTRAS
+// carries the host's cheats (iCheatsShared), which the guest gives back when the session ends; 12: the
+// 0.9.9 game, and the record's port word carries the Developer tab's two switches and Enhancements >
+// Gameplay changes (kCheatsPortBits)
 enum : uint16_t
 {
-    kProtoVersion = 11
+    kProtoVersion = 12
 };
 extern const uint8_t kMagic[4]; // "TSCP"
 
@@ -415,6 +418,26 @@ enum : uint8_t
     XB_CROWDS = 1 << 2,     // set: the crowds move
     XB_MASK = 0x07,
 };
+
+// EV_EXTRAS's `cheats`: iCheats.h's iCheatsShared record (version 1), whose port
+// word may have only these bits (ICHEATS_SHARED_PORT_BITS; iCoopExtras.cpp holds
+// the two equal): the port's three cheats, the Developer tab's two switches
+// (bits 16, 17), Enhancements > Gameplay changes' four (bits 18 to 21, protocol 12)
+// and the springboard bounce's percent from bit 24, 0 or 5 to 50.
+enum : uint32_t
+{
+    kCheatsVersion = 1,
+    kCheatsPortCheats = 0x7u,
+    kCheatsPortDev = 0x3u << 16,
+    kCheatsPortGameplay = 0xFu << 18,
+    kCheatsSpringShift = 24,
+    kCheatsSpringMask = 0x3Fu << 24,
+    kCheatsSpringMax = 50,
+    kCheatsPortBits = kCheatsPortCheats | kCheatsPortDev | kCheatsPortGameplay | kCheatsSpringMask,
+    kCheatsMultiplierMax = 2,
+};
+// TRUE for a record's port word within those bits and percents.
+bool cheats_port_valid(uint32_t port);
 
 // EV_PRESS's `bits`: the attacks a button is pressed with, as the game's own
 // masks (zEntButton_Press's, which a button's buttonActFlags take). Nothing

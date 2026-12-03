@@ -192,6 +192,18 @@ void validate_payload(const Payload& p, Role from)
             case EV_EXTRAS:
             {
                 CHECK(from == Role::Host && e.kind <= 7 && e.level <= 7);
+                // Protocol 12: the cheats record's version, port word and multiplier.
+                {
+                    const uint32_t version = (uint32_t)e.cheats[0] | (uint32_t)e.cheats[1] << 8 |
+                                             (uint32_t)e.cheats[2] << 16 | (uint32_t)e.cheats[3] << 24;
+                    const uint32_t port = (uint32_t)e.cheats[4] | (uint32_t)e.cheats[5] << 8 |
+                                          (uint32_t)e.cheats[6] << 16 | (uint32_t)e.cheats[7] << 24;
+                    const uint32_t mult = (uint32_t)e.cheats[20] | (uint32_t)e.cheats[21] << 8 |
+                                          (uint32_t)e.cheats[22] << 16 | (uint32_t)e.cheats[23] << 24;
+                    const uint32_t spring = (port & kCheatsSpringMask) >> kCheatsSpringShift;
+                    CHECK(version == kCheatsVersion && (port & ~(uint32_t)kCheatsPortBits) == 0 &&
+                          (spring == 0 || (spring >= 5 && spring <= 50)) && mult <= 2);
+                }
                 // The guest's inbox takes exactly what the parser let through.
                 ExtrasInbox in;
                 extras_inbox_reset(&in);
@@ -1796,6 +1808,11 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
             x[0].scene = g[0].scene;
             x[0].kind = XB_FRAME_LOCK | XB_CROWDS;
             x[0].level = XB_SPOTLIGHTS;
+            // Protocol 12: a port word with every Gameplay bit and a springboard percent.
+            x[0].cheats[4] = 0x07;
+            x[0].cheats[6] = 0x3F;
+            x[0].cheats[7] = 25;
+            x[0].cheats[20] = 2;
             x[1].type = EV_EXTRAS;
             x[1].cheats[0] = 1;
             x[1].kind = XB_MASK;

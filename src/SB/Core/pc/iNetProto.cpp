@@ -682,11 +682,18 @@ bool event_valid(const GameEvent& e, Role from)
         cheats.u32(); // Extras rows 0..31
         cheats.u32(); // Extras rows 32..63
         const uint32_t multiplier = cheats.u32();
-        return (e.kind & ~XB_MASK) == 0 && (e.level & ~XB_MASK) == 0 &&
-               version == 1 && (switches & ~7u) == 0 && multiplier <= 2;
+        return (e.kind & ~XB_MASK) == 0 && (e.level & ~XB_MASK) == 0 && version == kCheatsVersion &&
+               cheats_port_valid(switches) && multiplier <= kCheatsMultiplierMax;
     }
     default: return false;
     }
+}
+
+bool cheats_port_valid(uint32_t port)
+{
+    const uint32_t spring = (port & kCheatsSpringMask) >> kCheatsSpringShift;
+    return (port & ~(uint32_t)kCheatsPortBits) == 0 &&
+           (spring == 0 || (spring >= 5 && spring <= kCheatsSpringMax));
 }
 
 // --- EV_PRESS: the host's checks (protocol 9) ----------------------------------------

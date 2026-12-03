@@ -193,6 +193,11 @@ has them off, and a reader of the bits below 16 is not changed by them.
 - The Developer tab's Always Portal and character switch follow the same way
   (`iDevExtraInForce`, held every frame by `iDevExtrasGameFrame`); the guest's own `[developer]`
   keys wait and its three boxes there are greyed.
+- Enhancements > Gameplay changes ride in the same word from bit 18 (`ICHEATS_SHARED_GP_*`:
+  the Manliness cap, the sliding and driving health, Patrick's air spin and belly flop on R, and
+  the springboard percent in bits 24 to 29), read through `iGameplayShared.h`; the guest's own
+  wait and its rows are greyed. The Manliness sound is only heard, so each player's own
+  (`docs/MULTIPLAYER.md` 17).
 - When the session ends, `iCheatsGameReleaseHost` (through `iCheatsSharedRelease`) gives the
   guest its own `[cheats]` and `[developer]` settings back, and the cheat word, the Extras items
   and the points multiplier it had before it joined (the guitar's bit is put right for the guest's

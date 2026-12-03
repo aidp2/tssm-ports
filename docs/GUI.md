@@ -180,7 +180,9 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     versions do not have these rows yet; they come with a later update. The 3DS shows none of
     them either (its defaults are the GameCube versions until each is timed on the console).
   - **Gameplay changes**, at the end of the tab: settings that change how the game plays, each off
-    by default (off, the game plays as the original):
+    by default (off, the game plays as the original). In co-op a joiner plays with the host's, all
+    but the Manliness sound: its rows show the host's, greyed, under a line saying so, and its own
+    are back when the session ends (`docs/MULTIPLAYER.md` 17):
     - **Raise Manliness Point cap to max** (`[gameplay] manliness_max`; "Manliness cap: Raise to
       max" on the 3DS) raises the cap from 99,999 to
       4,294,967,295, the most the game's 32-bit counter holds. Up to 99,999 the HUD counts as in

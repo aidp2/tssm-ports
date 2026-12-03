@@ -1519,6 +1519,13 @@ def run(a, scene, variant):
         host_extra["TSSM_TEST_COOP_KICK"] = "1500"
         host_extra["TSSM_TEST_CHEAT"] = "800:code:double_points"
         guest_extra["TSSM_TEST_CHEATLOG"] = "30"
+    if variant == "settings":
+        # Protocol 12 (docs/MULTIPLAYER.md 17): the host's Developer switches and
+        # gameplay changes are the guest's while joined, its own after the kick.
+        host_extra["TSSM_TEST_COOP_KICK"] = "1500"
+        host_extra["CONFIG"] = host_extra.get("CONFIG", "") + SETTINGS_HOST
+        guest_extra["CONFIG"] = guest_extra.get("CONFIG", "") + SETTINGS_GUEST
+        guest_extra["TSSM_TEST_CHEATLOG"] = "30"
     password = secrets.token_hex(8)
     guest_password = password if variant != "wrong-password" else secrets.token_hex(8)
     if variant == "tab":
@@ -1755,6 +1762,24 @@ def run(a, scene, variant):
         tab_checks(row, host, guest, host_dir, guest_dir, a.port, tab_secrets)
     elif variant in LAN_SHORT:
         pass
+    elif variant == "settings":
+        row("host connected", "coop: connected (hosting)" in host)
+        row("guest connected", "coop: connected (joined)" in guest)
+        told = guest.find("coop: disconnected: the host removed you from the game")
+        row("the guest was told the host removed it", told >= 0, "")
+        samples = r"port 0x([0-9A-F]+) following (\d+)"
+        before = re.findall(samples, guest[:told] if told >= 0 else guest)
+        after = re.findall(samples, guest[told:]) if told >= 0 else []
+        row("the guest followed the host's Developer switches and gameplay changes (port 0x%X)" %
+            SETTINGS_HOST_PORT, ("%X" % SETTINGS_HOST_PORT, "1") in before,
+            " ".join(sorted(set("%s/%s" % p for p in before))))
+        row("the guest's own settings in force after the kick (port 0x%X)" % SETTINGS_GUEST_PORT,
+            ("%X" % SETTINGS_GUEST_PORT, "0") in after, " ".join(sorted(set("%s/%s" % p for p in after))))
+        cfg = open(os.path.join(guest_dir, "config.ini"), "rb").read().decode("utf-8", "replace")
+        row("the guest's config.ini still has its own",
+            re.search(r"springboard_boost\s*=\s*10", cfg) is not None and
+            re.search(r"character_switch\s*=\s*on", cfg) is not None and
+            re.search(r"manliness_max\s*=\s*on", cfg) is None, "")
     elif variant == "kick":
         row("host connected", "coop: connected (hosting)" in host)
         row("guest connected", "coop: connected (joined)" in guest)
@@ -2067,7 +2092,7 @@ def run(a, scene, variant):
         shots = ("coop_tab.png",) if fight == "maintoken-stop" and role == "host" else ("coop_tab.png", "hud.png")
         missing = [p for p in shots if p not in frames]
         sync = [f for f in frames if f.startswith("sync_")]
-        if variant not in REFUSALS and variant not in LAN_SHORT + ("title", "kick") and len(sync) < 5:
+        if variant not in REFUSALS and variant not in LAN_SHORT + ("title", "kick", "settings") and len(sync) < 5:
             missing.append("sync captures (%d)" % len(sync))
         row("%s frames captured" % role, not missing, "missing %s" % missing if missing else "%d sync" % len(sync))
     if variant not in REFUSALS and variant not in LAN_SHORT:
@@ -3892,6 +3917,14 @@ MATRIX = [("BB02", "normal"), ("DE01", "normal"), ("TT01", "normal"), ("PT01", "
 # out of the button's camera show) and where the button is pressed from
 # (SPIKEWALL_BUTTON_01 is at -5, 8, 37: 14 units off, within a throw's reach).
 PRESS_VARIANTS = ("press", "press-pressed", "press-refused")
+
+# The settings variant (protocol 12): each copy's own Developer switches and gameplay
+# changes, and the record's port word each gives (iCheats.h's ICHEATS_SHARED_*).
+SETTINGS_HOST = ("[developer]\nalways_portal = on\n[gameplay]\nmanliness_max = on\nslide_drive_health = on\n"
+                 "[game]\npatrick_air_spin = on\npatrick_flop_button = r\nspringboard_boost = 35\n")
+SETTINGS_HOST_PORT = (1 << 16) | (1 << 18) | (1 << 19) | (1 << 20) | (1 << 21) | (35 << 24)
+SETTINGS_GUEST = "[developer]\ncharacter_switch = on\n[game]\nspringboard_boost = 10\n"
+SETTINGS_GUEST_PORT = (1 << 17) | (10 << 24)
 PRESS_FRAME = 1300
 PRESS_EXIT = 2300
 PRESS_VIEW = "9.0:3.0:46.0:300"
@@ -4479,7 +4512,7 @@ def main():
                                           "kick", "blackout", "netsim", "follow", "stay", "stall-host",
                                           "stall-guest", "drag-host", "drag-guest", "combat", "respawn",
                                           "host-death", "bowl", "host-paused", "levels", "look", "persist", "save", "own-show",
-                                          "look-flood", "replay-show", "title", "tab", "join-title") + LAN_VARIANTS +
+                                          "look-flood", "replay-show", "title", "tab", "join-title", "settings") + LAN_VARIANTS +
                     FIX_FIGHTS +
                     LOCAL_VARIANTS + PRESS_VARIANTS,
                     default="normal")

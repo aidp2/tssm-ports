@@ -34,6 +34,7 @@
 #include "iConfigTable.h"
 #include "iDevExtras.h"
 #include "iDrawDist.h"
+#include "iGameplayShared.h"
 #include "iPadBind.h"
 #include "iPlayerMoves.h"
 #include "iTweaks.h"
@@ -264,7 +265,7 @@ static void TestFlopButton(const char* scratch)
     CHECK(iConfigSave());
 }
 
-// After TestFlopButton. The Manliness Points settings (iGameplay.h): the cap and the counter's
+// Last, after TestFlopButton. The Manliness Points settings (iGameplay.h): the cap and the counter's
 // sound, two on/off settings that are off, written off, and switched one without the other; an
 // older file with only manliness_max = on keeps the cap on and the sound as it was (not muted).
 static void TestManliness(const char* scratch)
@@ -513,6 +514,96 @@ static void TestDevExtrasCoop()
     CHECK(iConfigSave());
 }
 
+// After TestDevExtrasCoop. Enhancements > Gameplay changes in co-op (iGameplayShared.h): a
+// host's in the record's port word; a joiner follows them and its own are back after.
+static void TestGameplayCoop()
+{
+    static const char* kBools[] = { "gameplay.manliness_max", "gameplay.slide_drive_health",
+                                    "game.patrick_air_spin" };
+    for (size_t i = 0; i < sizeof(kBools) / sizeof(kBools[0]); i++)
+    {
+        iConfigSet(kBools[i], "off");
+    }
+    iConfigSet("game.patrick_flop_button", "attack");
+    iConfigSet("game.springboard_boost", "0");
+
+    // The bits sit above the Developer tab's and below nothing else, and the check allows them.
+    const U32 gp = ICHEATS_SHARED_GP_MANLINESS_MAX | ICHEATS_SHARED_GP_SLIDE_DRIVE_HEALTH |
+                   ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R;
+    CHECK((gp & (ICHEATS_SHARED_DEV_ALWAYS_PORTAL | ICHEATS_SHARED_DEV_CHARACTER_SWITCH |
+                 ((1u << iCHEAT_PORT_COUNT) - 1u) | ICHEATS_SHARED_GP_SPRINGBOARD_MASK)) == 0);
+    CHECK((ICHEATS_SHARED_PORT_BITS & gp) == gp);
+    CHECK(iCheatsSharedPortValid(gp | (50u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)) &&
+          iCheatsSharedPortValid(5u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
+          !iCheatsSharedPortValid(4u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
+          !iCheatsSharedPortValid(51u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
+          !iCheatsSharedPortValid(1u << 22) && !iCheatsSharedPortValid(1u << 8));
+
+    // Not in co-op: config.ini's, nothing on.
+    CHECK(!iCheatsFollowing() && iGameplaySharedBits() == 0);
+    CHECK(!iPlayerMovesAirSpin() && !iPlayerMovesFlopOnR() && iPlayerMovesSpringboardScale() == 1.0f);
+
+    // A host: its own, as the game reads them (a hand-typed 3 is 5).
+    iConfigSet("gameplay.manliness_max", "on");
+    iConfigSet("game.patrick_air_spin", "on");
+    iConfigSet("game.patrick_flop_button", "r");
+    iConfigSet("game.springboard_boost", "3");
+    CHECK(iGameplaySharedBits() == (ICHEATS_SHARED_GP_MANLINESS_MAX | ICHEATS_SHARED_GP_AIR_SPIN |
+                                    ICHEATS_SHARED_GP_FLOP_ON_R |
+                                    (5u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)));
+    iConfigSet("game.springboard_boost", "35");
+    CHECK(iGameplaySpringboardPercent() == 35 && iPlayerMovesFlopOnR());
+
+    // Over the wire and back.
+    iCheatsShared host;
+    memset(&host, 0, sizeof(host));
+    host.version = ICHEATS_SHARED_VERSION;
+    host.port = ICHEATS_SHARED_GP_SLIDE_DRIVE_HEALTH | (20u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT);
+    host.pointsMultiplier = 1;
+    U8 wire[ICHEATS_SHARED_BYTES];
+    iCheatsSharedPack(&host, wire);
+    CHECK(wire[6] == 0x08 && wire[7] == 20);
+    iCheatsShared got;
+    CHECK(iCheatsSharedUnpack(wire, sizeof(wire), &got) && got.port == host.port &&
+          iCheatsSharedPortValid(got.port));
+
+    // A joiner with its own spin, flop on R, cap and 35% follows a host with only the
+    // sliding health and 20%.
+    iCheatsSharedSet(&got);
+    CHECK(iCheatsFollowing());
+    CHECK(!iGameplayInForce(iGAMEPLAY_MANLINESS_MAX) &&
+          iGameplayInForce(iGAMEPLAY_SLIDE_DRIVE_HEALTH) && !iPlayerMovesAirSpin() &&
+          !iPlayerMovesFlopOnR() && iGameplaySpringboardPercent() == 20 &&
+          iPlayerMovesSpringboardScale() == 1.0f + 0.01f * 20.0f);
+    // Its own settings are untouched.
+    CHECK(iGameplayOwnOn(iGAMEPLAY_MANLINESS_MAX) && iGameplayOwnOn(iGAMEPLAY_AIR_SPIN) &&
+          iGameplayOwnOn(iGAMEPLAY_FLOP_ON_R) && iGameplayOwnSpringboardPercent() == 35);
+
+    // The host's spin with the flop on R: the joiner's flop is on R, its own button aside.
+    host.port = ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R;
+    iConfigSet("game.patrick_flop_button", "attack");
+    iCheatsSharedSet(&host);
+    CHECK(iPlayerMovesAirSpin() && iPlayerMovesFlopOnR() && iGameplaySpringboardPercent() == 0);
+    // The flop's bit without the spin does nothing, as for config.ini.
+    host.port = ICHEATS_SHARED_GP_FLOP_ON_R;
+    iCheatsSharedSet(&host);
+    CHECK(!iPlayerMovesAirSpin() && !iPlayerMovesFlopOnR());
+
+    // The session ends: the joiner's own are back.
+    iCheatsSharedRelease();
+    CHECK(!iCheatsFollowing() && iGameplayInForce(iGAMEPLAY_MANLINESS_MAX) &&
+          !iGameplayInForce(iGAMEPLAY_SLIDE_DRIVE_HEALTH) && iPlayerMovesAirSpin() &&
+          !iPlayerMovesFlopOnR() && iGameplaySpringboardPercent() == 35);
+
+    for (size_t i = 0; i < sizeof(kBools) / sizeof(kBools[0]); i++)
+    {
+        iConfigSet(kBools[i], "off");
+    }
+    iConfigSet("game.patrick_flop_button", "attack");
+    iConfigSet("game.springboard_boost", "0");
+    CHECK(iGameplaySharedBits() == 0);
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -531,9 +622,11 @@ int main(int argc, char** argv)
     TestConfig(argv[1]);
     TestDevExtras(argv[1]);
     TestDevExtrasCoop();
+    TestGameplayCoop();
     TestFlopButton(argv[1]);
-    TestManliness(argv[1]);
     TestDrawDistance(argv[1]);
+    // Last: it loads a file of its own, with only [gameplay] in it.
+    TestManliness(argv[1]);
 
     if (sFailures != 0)
     {

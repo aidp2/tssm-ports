@@ -7,7 +7,7 @@
 // host's way for the session; the glow and the water are only drawn and stay
 // each player's own.
 //
-//   * The host sends EV_EXTRAS (protocol 11) once a session, and again when
+//   * The host sends EV_EXTRAS (protocol 10) once a session, and again when
 //     its settings change or it has loaded another level: its settings now,
 //     and the ones its level loaded with.
 //   * The guest keeps the newest (iNet::extras_inbox_take) and hands the
@@ -24,8 +24,11 @@
 //     (iExtrasSessionClear): the frame lock at once, the rest at the next
 //     level, as the Settings tab's "next level" tag says.
 //
-// EV_EXTRAS also carries the host's reversible cheat settings. The guest
-// restores its own choices when the session ends.
+// EV_EXTRAS also carries the host's iCheatsShared record (protocol 11): its
+// cheats, Extras items and points multiplier, and since protocol 12 in the
+// record's port word the Developer tab's Always Portal and character switch
+// (iDevExtras.h) and Enhancements > Gameplay changes (iGameplayShared.h). The
+// guest follows them for the session and has its own back when it ends.
 
 #include "iCoop.h"
 #include "iCoopInternal.h"
@@ -66,6 +69,13 @@ namespace
     U64 sSentAt;
     U8 sSentCheats[ICHEATS_SHARED_BYTES];
     static_assert(sizeof(GameEvent::cheats) == ICHEATS_SHARED_BYTES, "co-op cheat record size");
+    // The parser's check of the record (iNetProto.h) and the record's own bits (iCheats.h).
+    static_assert(kCheatsVersion == ICHEATS_SHARED_VERSION, "co-op cheat record version");
+    static_assert(kCheatsPortBits == ICHEATS_SHARED_PORT_BITS, "co-op cheat record's port bits");
+    static_assert(kCheatsSpringShift == ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT &&
+                      kCheatsSpringMask == ICHEATS_SHARED_GP_SPRINGBOARD_MASK &&
+                      kCheatsSpringMax == ICHEATS_SHARED_GP_SPRINGBOARD_MAX,
+                  "co-op cheat record's springboard percent");
 
     // Guest: the host's newest, and whether this game runs with it.
     ExtrasInbox sIn;

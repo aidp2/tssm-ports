@@ -1429,23 +1429,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 11: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 11, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 12: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 12, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 11[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 12[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "683b4ab8dada37f036de719b8a13f6cd",
+    EXPECT(hex(id, kBuildIdSize) == "8cc4801dcd5aa366a7f6c104a08c9684",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "fa85808724f28729095396dc387e2fab", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "5bc56ebfb83cac77d111cce77f80fa18", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "3ac211e0e824b2d91cf4251035638595", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "b5904f461fc8315adf2aa20a7c97ef2b", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "3ac211e0") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "b5904f46") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
@@ -2512,6 +2512,32 @@ static void test_join()
                    !event_patched(x, Role::Host, 6, 8) && !event_patched(x, Role::Host, 6, 0xFF),
                "extras: only the three bits in the level's");
         EXPECT(!event_patched(x, Role::Host, 1, 'b'), "extras with a bad scene refused");
+        // The cheats record from offset 7: version 7, port 11 to 14, multiplier 27 (protocol 12:
+        // the port word's Developer and Gameplay bits and the springboard's percent).
+        EXPECT(!event_patched(x, Role::Host, 7, 2) && !event_patched(x, Role::Host, 7, 0),
+               "extras: a cheats record of another version refused");
+        EXPECT(event_patched(x, Role::Host, 11, 0x07) && !event_patched(x, Role::Host, 11, 0x08) &&
+                   !event_patched(x, Role::Host, 12, 0x01) && !event_patched(x, Role::Host, 12, 0x80),
+               "extras: the port's cheats only in their three bits");
+        EXPECT(event_patched(x, Role::Host, 13, 0x03) && event_patched(x, Role::Host, 13, 0x3C) &&
+                   event_patched(x, Role::Host, 13, 0x3F) && !event_patched(x, Role::Host, 13, 0x40) &&
+                   !event_patched(x, Role::Host, 13, 0x80),
+               "extras: the Developer and Gameplay bits 16 to 21 only");
+        EXPECT(event_patched(x, Role::Host, 14, 0) && event_patched(x, Role::Host, 14, 5) &&
+                   event_patched(x, Role::Host, 14, 35) && event_patched(x, Role::Host, 14, 50) &&
+                   !event_patched(x, Role::Host, 14, 1) && !event_patched(x, Role::Host, 14, 4) &&
+                   !event_patched(x, Role::Host, 14, 51) && !event_patched(x, Role::Host, 14, 63) &&
+                   !event_patched(x, Role::Host, 14, 0x40) && !event_patched(x, Role::Host, 14, 0xFF),
+               "extras: the springboard percent 0 or 5 to 50, nothing above it");
+        EXPECT(event_patched(x, Role::Host, 27, 1) && !event_patched(x, Role::Host, 27, 3) &&
+                   !event_patched(x, Role::Host, 30, 1),
+               "extras: a points multiplier above 2 refused");
+        EXPECT(cheats_port_valid(kCheatsPortBits & ~kCheatsSpringMask) &&
+                   cheats_port_valid((kCheatsPortBits & ~kCheatsSpringMask) | (50u << kCheatsSpringShift)) &&
+                   !cheats_port_valid(kCheatsPortBits) && !cheats_port_valid(1u << 8) &&
+                   !cheats_port_valid(1u << 22) && !cheats_port_valid(1u << 30) &&
+                   !cheats_port_valid(3u << kCheatsSpringShift),
+               "the cheats' port word check");
         n = encode_events(&x, 1, Role::Host, buf, sizeof buf);
         EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Host, &q), "extras cut short refused");
         GameEvent t = x;

@@ -1,6 +1,8 @@
 # Online co-op (two players)
 
-Protocol 11 shares cheat settings with the guest while joined. Leaving restores the guest?s own choices, including the points multiplier. Both players need matching builds.
+Protocol 12 (0.9.9, section 17) shares the host's cheats, Developer switches and gameplay
+changes with the guest while joined. Leaving restores the guest's own choices, including the points
+multiplier. Both players need matching builds.
 
 This document is the design for two-player online co-op in the PC port. One
 player hosts, the other joins by IP address and port, and both play in the
@@ -5118,3 +5120,52 @@ refused, the inbox, and the fuzz target's invariant. `tools/coop_test.py
 the host's are in force on the guest, that the last level both loaded has the
 same three on both, the one reload, the guest's untouched config.ini, and the
 settings back after the session.
+
+## 17. On 0.9.9: the host's cheats and gameplay changes (protocol version 12)
+
+Co-op moved from the 0.9.7 local line onto 0.9.9's game (`v099-coop`, from `v099-dev` with
+0.9.8 as published). The game code both players share changed, so the co-op version changed,
+and the protocol is 12: a 0.9.7 or older co-op build and this one refuse each other at the
+handshake, and PC, phone and Switch update together, as before.
+
+### 17.1 What the guest takes from the host
+
+`EV_EXTRAS` has carried the host's `iCheatsShared` record (24 bytes, `iCheats.h`) since
+protocol 11: the port's cheats, the game's cheat word, the Extras items and the points
+multiplier. The guest follows it for the session, does not re-enter codes (so no unlock,
+point cost or one-time effect happens again) and has its own back when the session ends
+(`iCheatsGameReleaseHost`). Protocol 12 fills the rest of the record's port word:
+
+| Setting | Bits of `port` | In co-op |
+|---|---|---|
+| `[cheats] no_damage`, `fly`, `unlock_extras` | 0-2 | the host's |
+| `[developer] super_guitar` | (the cheat word's 0x20000000) | the host's |
+| `[developer] always_portal`, `character_switch` | 16, 17 | the host's |
+| `[gameplay] manliness_max` | 18 | the host's |
+| `[gameplay] slide_drive_health` | 19 | the host's |
+| `[game] patrick_air_spin` | 20 | the host's |
+| `[game] patrick_flop_button` = `r` | 21 | the host's (needs the spin) |
+| `[game] springboard_boost` | 24-29: the percent, 0 or 5 to 50 | the host's |
+| `[gameplay] manliness_quiet`, `[developer] safe_area` | - | each player's own (only heard or drawn) |
+| `[video] draw_distance`, `race_timer_60ths`, `ui_edges_paused`, `[camera] *_cam_off`, `[input] dpad_move_off`, the startup and movie settings | - | each player's own (picture, camera, controls) |
+
+The game reads the five gameplay changes through `iGameplayShared.h`
+(`iGameplayInForce`, `iGameplaySpringboardPercent`), which answers with the host's while
+`iCheatsFollowing`, as `iDevExtraInForce` does for the Developer tab. The guest's config.ini
+is never written; its Enhancements and Developer rows show the host's, greyed, under a line
+saying so.
+
+### 17.2 On the wire (protocol version 12)
+
+`EV_EXTRAS` is 31 bytes: the 7 of 16.2, then the record. The parser (`event_valid`) allows
+version 1, a port word within `kCheatsPortBits` (= `ICHEATS_SHARED_PORT_BITS`, held equal by a
+`static_assert` in `iCoopExtras.cpp`) with a springboard percent of 0 or 5 to 50
+(`cheats_port_valid`), and a multiplier of at most 2. What a hostile host can do with it is
+what its own settings can.
+
+### 17.3 Tests
+
+`tssm_nettest`: each byte of the record's version, port word and multiplier, accepted and
+refused, and the known answers of the build ID at protocol 12; the fuzz target's invariant
+checks the same. `tssm_tweaktest`: the bits, a host's own settings as sent, a joiner
+following and its own back after.

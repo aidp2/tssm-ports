@@ -24,6 +24,7 @@
 #include "iDevExtras.h"
 #include "iDrawDist.h"
 #include "iExtras.h"
+#include "iGameplayShared.h"
 #include "iHDRGlow.h"
 #include "iHost.h"
 #include "iSaveText.h"
@@ -1034,11 +1035,38 @@ void iGui::SettingsExtras()
     ImGui::EndTable();
 }
 
+namespace
+{
+    // A Gameplay changes switch (iGameplayShared.h). While a co-op host is followed it
+    // shows the host's and is greyed; this game's own setting waits.
+    void GameplaySwitch(const char* id, const char* key, iGameplayShared which, bool following)
+    {
+        if (following)
+        {
+            bool on = iGameplayInForce(which);
+            ImGui::BeginDisabled();
+            ImGui::Checkbox(id, &on);
+            ImGui::EndDisabled();
+            return;
+        }
+        BoolSetting(id, key, false);
+    }
+} // namespace
+
 // Settings that change how the game plays ([gameplay], iGameplay.h), each off
 // by default.
 void iGui::SettingsGameplayChanges()
 {
     ImGui::SeparatorText("Gameplay changes");
+    // In co-op the host decides all but the Manliness sound, which is only heard.
+    const bool following = iCheatsFollowing();
+    if (following)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.82f, 0.31f, 1.0f));
+        ImGui::TextWrapped("Co-op: the host's gameplay changes are in force in this game. Your "
+                           "own settings are back when the session ends.");
+        ImGui::PopStyleColor();
+    }
     if (!BeginRows("gameplay"))
     {
         return;
@@ -1047,17 +1075,19 @@ void iGui::SettingsGameplayChanges()
     // Two settings, either alone (iGameplay.h): the cap, and the counter's sound.
 #if defined(__3DS__)
     Row("Manliness cap");
-    BoolSetting("Raise to max##manlinessmax", "gameplay.manliness_max", false);
+    GameplaySwitch("Raise to max##manlinessmax", "gameplay.manliness_max",
+                   iGAMEPLAY_MANLINESS_MAX, following);
 #else
     Row("Manliness Points");
-    BoolSetting("Raise Manliness Point cap to max##manlinessmax", "gameplay.manliness_max",
-                false);
+    GameplaySwitch("Raise Manliness Point cap to max##manlinessmax", "gameplay.manliness_max",
+                   iGAMEPLAY_MANLINESS_MAX, following);
 #endif
     HelpMarker("Raises the Manliness Points cap from 99,999 to 4,294,967,295, the most the "
                "game's counter can hold. Past 99,999, new points show at once instead of "
                "counting up. This changes the save's point count: a save keeps the bigger "
                "number. With this off it goes back down to 99,999: when the save loads, or, if "
-               "you turn it off while playing, at the next point you get.");
+               "you turn it off while playing, at the next point you get. In co-op the host "
+               "decides.");
 
     Row("Manliness sound");
 #if defined(__3DS__)
@@ -1071,32 +1101,35 @@ void iGui::SettingsGameplayChanges()
 
     Row("Slide/drive health");
 #ifdef __3DS__
-    BoolSetting("Full health##slidedrivehealth", "gameplay.slide_drive_health", false);
+    GameplaySwitch("Full health##slidedrivehealth", "gameplay.slide_drive_health",
+                   iGAMEPLAY_SLIDE_DRIVE_HEALTH, following);
 #else
-    BoolSetting("Full health on sliding and driving levels##slidedrivehealth",
-                "gameplay.slide_drive_health", false);
+    GameplaySwitch("Full health on sliding and driving levels##slidedrivehealth",
+                   "gameplay.slide_drive_health", iGAMEPLAY_SLIDE_DRIVE_HEALTH, following);
 #endif
     HelpMarker("On the sliding levels and in the Patty Wagon you have as much health as "
                "SpongeBob or Patrick, whichever has more (3 to 6, with health upgrades), instead "
                "of 3. The Patty Wagon then takes that many hits before it is wrecked. It applies "
-               "when a level starts or restarts, or a save loads.");
+               "when a level starts or restarts, or a save loads. In co-op the host decides.");
 
     // iPlayerMoves.h. Both are read as they are used, so they apply at once.
 #ifdef __3DS__
     Row("Patrick air spin");
-    BoolSetting("On##airspin", "game.patrick_air_spin", false);
+    GameplaySwitch("On##airspin", "game.patrick_air_spin", iGAMEPLAY_AIR_SPIN, following);
 #else
     Row("Patrick's spin");
-    BoolSetting("Patrick spins in midair##airspin", "game.patrick_air_spin", false);
+    GameplaySwitch("Patrick spins in midair##airspin", "game.patrick_air_spin", iGAMEPLAY_AIR_SPIN,
+                   following);
 #endif
     HelpMarker("Patrick can do his spin attack in the air. With the belly flop on the attack "
                "button (below), it spins the first time in a jump and belly flops the next "
                "time, during the spin or after it. Off: in the air it belly flops, as in the "
-               "original.");
+               "original. In co-op the host decides.");
 
     // Which button belly flops while the spin is on; greyed out while it is off. The game's R
     // is named as each platform's default layout shows it.
-    const bool airSpin = iConfigGetBool("game.patrick_air_spin", FALSE) != 0;
+    const bool airSpin = following ? iGameplayInForce(iGAMEPLAY_AIR_SPIN)
+                                   : iConfigGetBool("game.patrick_air_spin", FALSE) != 0;
 #if defined(__3DS__)
 #define FLOP_R "ZR"
 #define FLOP_R_WHERE "the game's R"
@@ -1123,8 +1156,21 @@ void iGui::SettingsGameplayChanges()
                                            { "r", "RT (the mod kit's R)" } };
     Row("Belly flop button");
 #endif
-    ImGui::BeginDisabled(!airSpin);
-    ChoiceCombo("##flopbutton", "game.patrick_flop_button", kFlopButtons, 2, "attack");
+    ImGui::BeginDisabled(!airSpin || following);
+    if (following)
+    {
+        // The host's, shown only.
+        ControlWidth();
+        if (ImGui::BeginCombo("##flopbutton",
+                              kFlopButtons[iGameplayInForce(iGAMEPLAY_FLOP_ON_R) ? 1 : 0].label))
+        {
+            ImGui::EndCombo();
+        }
+    }
+    else
+    {
+        ChoiceCombo("##flopbutton", "game.patrick_flop_button", kFlopButtons, 2, "attack");
+    }
     ImGui::EndDisabled();
     HelpMarker("With Patrick's spin on: the button that belly flops in the air. Attack: the "
                "attack button, the press after the spin. " FLOP_R ", as in the mod kit ("
@@ -1132,14 +1178,15 @@ void iGui::SettingsGameplayChanges()
                "attack button spins again each time a spin ends, as SpongeBob's does. Where "
                FLOP_R " talks to Mindy or answers a prompt (a gate, portal or warp), it does "
                "that instead. With the spin off, the attack button belly flops, as in the "
-               "original.");
+               "original. In co-op the host decides.");
 #undef FLOP_R
 #undef FLOP_R_WHERE
 
     // In steps of 5%: 0 is off. A hand-typed value shows as iPlayerMoves.h reads it (1 to 4
-    // as 5, above 50 as 50, others exactly); the slider sits on the nearest step up.
-    const int boost = iConfigGetInt("game.springboard_boost", 0);
-    const int percent = boost <= 0 ? 0 : (boost < 5 ? 5 : (boost > 50 ? 50 : boost));
+    // as 5, above 50 as 50, others exactly); the slider sits on the nearest step up. A co-op
+    // joiner's shows the host's, greyed.
+    const int percent =
+        following ? iGameplaySpringboardPercent() : iGameplayOwnSpringboardPercent();
     int steps = (percent + 4) / 5;
     char format[32];
     if (steps == 0)
@@ -1156,19 +1203,23 @@ void iGui::SettingsGameplayChanges()
     Row("Springboard bounce");
 #endif
     ControlWidth();
+    ImGui::BeginDisabled(following);
     if (ImGui::SliderInt("##springboost", &steps, 0, 10, format,
-                         ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
+                         ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput) &&
+        !following)
     {
         iGui::CommitInt("game.springboard_boost", 5 * steps, false);
     }
-    if (ImGui::IsItemDeactivatedAfterEdit())
+    if (ImGui::IsItemDeactivatedAfterEdit() && !following)
     {
         iGui::CommitInt("game.springboard_boost", 5 * steps, true);
     }
+    ImGui::EndDisabled();
     HelpMarker("Press or hold jump when you hit a springboard, or at any time after that until "
                "you can jump again, and for at least a fifth of a second, to bounce this much "
                "higher. Only springboards that send you straight up; the ones that throw you "
-               "toward a ledge keep their aim. Off: the original height.");
+               "toward a ledge keep their aim. Off: the original height. In co-op the host "
+               "decides.");
 
     ImGui::EndTable();
 }
