@@ -221,7 +221,8 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       Applies at once (`zNMETypeStdPopper.cpp`, `zNMEGoalPopNormal::Process`).
     - **Spinners: Get dizzy after 10 seconds** (`[gameplay] spinner_dizzy`; on the 3DS **Dizzy
       after 10 s**): a Spinner that has spun at you for 10 seconds without a break gets dizzy: the
-      stunned state Patrick's stun puts it in (`zNMEGoalEvilPat`, then `zNMEGoalStunned`: the dizzy
+      stunned state the shockwave of Patrick's upgraded belly flop puts it in (`zNMEGoalEvilPat`,
+      then `zNMEGoalStunned`: the dizzy
       stars over its head, its Stun animations, its recover sound), and like that it can be hit
       or picked up by Patrick. It recovers as from a stun (after 13 to 17 seconds, the game's own
       time) and goes for you again. A break is anything that stops the spin: its wind-down, a hit
