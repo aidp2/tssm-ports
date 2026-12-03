@@ -174,7 +174,7 @@ takes no input from the buttons.
   *Manliness sound: Mute* (the Manliness Points counter makes no sound; separate from the
   cap), *Slide/drive health: Full health*, *Patrick air spin: On* and *Springboards* (5% to
   50% higher when jump is pressed or held from hitting the springboard until you can jump
-  again).
+  again, at least a fifth of a second).
 - **No D-pad moving** (since 0.9.8): Controls, Settings: the D-pad no longer moves you
   (`[input] dpad_move_off`, off by default); the Circle Pad still does.
 - **HUD when paused** (since 0.9.7): *Stay at the edges* keeps the HUD at the screen's

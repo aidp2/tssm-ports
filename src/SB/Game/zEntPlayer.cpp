@@ -11232,7 +11232,10 @@ static void zEntPlayerJumpUpdate(xEnt* ent, xScene* sc, F32 dt)
         {
             sPCSpringboardLate = NULL;
         }
-        if (sPCSpringboardLate != NULL && (globals.pad0->on & XPAD_BUTTON_X))
+        // Not while a springboard has player control off: the game's double jump (DblJumpCheck)
+        // ignores jump then too.
+        if (sPCSpringboardLate != NULL && !globals.player.ControlOff &&
+            (globals.pad0->on & XPAD_BUTTON_X))
         {
             const F32 rest = sPCSpringboardLatePeak - (ent->frame->mat.pos.y - startBounce);
             const F32 diry = sPCSpringboardLateDirY;

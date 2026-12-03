@@ -131,7 +131,8 @@ const iConfigSetting kConfigSettings[] = {
       ICONFIG_ENUM, "attack|r", kNone, kNone },
     { "game", "springboard_boost", "0",
       "Percent higher (5 to 50) a springboard bounces you when you press or hold\n"
-      "; jump as you hit it, or at any time after that until you can jump again.\n"
+      "; jump as you hit it, or at any time after that until you can jump again,\n"
+      "; and for at least a fifth of a second (the double jump waits for that).\n"
       "; Only springboards that send you straight up. 0: off, the original height.",
       ICONFIG_INT, NULL, 0.0f, 50.0f },
     { "video", "mode", "borderless",
