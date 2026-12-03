@@ -210,6 +210,23 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
       as you land on a springboard that sends you straight up bounces you that much higher; the
       springboards that throw you toward a ledge keep their aim. Applies at once.
+    - **Bash: Keep momentum into bash** (`[game] bash_momentum`; on the 3DS, Switch and Android
+      **Keep momentum**): SpongeBob's bash started in midair keeps the speed he was moving at.
+      The game lets the bash start only from the ground states, so in midair means running or
+      walking off a ledge, in the half second before the fall takes over (jump state 1). The
+      original stops him dead there: while the bash rises the stick does nothing, and it gets
+      its say back only as he falls back below 3 units over where the bash started, all of it
+      1.5 units lower (`zEntPlayer.cpp`, `PlayerAbsControl`'s case 0xe). With this on he keeps
+      his last frame's speed (no more than his top running speed) in its place: all of it as
+      he rises, then less as the stick's share grows, none once the stick has it all. So the
+      bash carries him forward over a gap, and the stick still steers the landing as in the
+      original. It ends with the bash's rise: a hit on something above (the strike), the end
+      of the animation (the fall) or a landing hand him to the original controls, which
+      have no momentum of their own; nothing carries into the landing. The height, the fall
+      and a bash on the ground are the original's. It is a speed, so the path is the same at
+      any frame rate. Read as each bash starts. In co-op the host's setting is the one in
+      force for both games (the co-op merge adds it to `iGameplayShared.h`; see
+      `iPlayerMoves.h`).
     - **Poppers: Don't notice sneaking from behind** (`[gameplay] popper_sneak`; on the 3DS
       **Sneak past**): a Popper that has not noticed you yet does not notice SpongeBob while he
       sneaks behind it. Sneaking is the game's own: the slow walk (a slight push of the stick, the
@@ -383,6 +400,7 @@ saves then, so they are changed there.
 | `[game] patrick_air_spin` | `off` | **Patrick spins in midair** in Enhancements > Gameplay changes: `on` lets the attack button spin in the air (once a jump, then belly flop, unless `patrick_flop_button` is `r`). |
 | `[game] patrick_flop_button` | `attack` | **Belly flop button** in Enhancements > Gameplay changes, with the spin on: `attack` (after the spin) or `r` (RT, the mod kit's R, belly flops; the attack button then spins again each time a spin ends). |
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
+| `[game] bash_momentum` | `off` | **Bash: Keep momentum into bash** in Enhancements > Gameplay changes: `on` and SpongeBob's bash started in midair (off a ledge) keeps his speed while it rises, instead of stopping dead. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
 | `[gameplay] popper_sneak`, `spinner_dizzy` | `off` | **Poppers** and **Spinners** in Enhancements > Gameplay changes, above: `on` and a Popper does not notice SpongeBob sneaking behind it; `on` and a Spinner gets dizzy after spinning for `spinner_dizzy_seconds` |
