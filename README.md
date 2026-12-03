@@ -68,6 +68,17 @@ SquarePants Movie*, so you need your own copy of one of those discs and its file
 off it (about 1 GB). Never put those files in the
 repository.
 
+**Xbox files are recommended for the best experience.** On the New 3DS they load fastest
+and use the least memory: No Cheese! loads in 11.5 s with Xbox files, 15.4 s with
+PlayStation 2 files and 20.1 s with GameCube files (measured in an emulator), because
+GameCube files are converted as each level loads and PlayStation 2 files partly so, and
+the 3DS's processor and SD card are slow. Xbox files also have the sharpest textures,
+movies and sound; PlayStation 2 textures are halved on the 3DS. The 3DS leaves the Xbox
+extras out whatever the files. GameCube and PlayStation 2 files work too, and the game and
+your saves are the same with all three; with PlayStation 2 files the banner maker keeps
+the standard icon. [`docs/GAME-FILES.md`](docs/GAME-FILES.md) ("Which game files should I use?") compares
+the three point by point, with the load times, and says why each difference is there.
+
 Building
 --------
 
@@ -137,6 +148,7 @@ More documentation:
 | File | What |
 |---|---|
 | `docs/3DS.md` | installing, playing, controls, the settings menu, building, developer tools, how the 3DS layer works, known gaps |
+| `docs/GAME-FILES.md` | which game files to use: Xbox, GameCube or PlayStation 2, and how they differ |
 | `docs/CONTROLS.md` | the controls |
 | `docs/SAVES.md` | save files, and moving them to and from the PC, Dolphin or a GameCube |
 | `docs/MODDING.md` | mods |
