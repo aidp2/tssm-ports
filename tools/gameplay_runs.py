@@ -32,9 +32,10 @@ ends Mindy's start-of-level talk whenever it comes, then the player is put down 
                noticed through frame 1640.
   popper_off   the same with it off: the Popper notices him within a second, as the original.
   popper_front on, held 12 units in front of it, sneaking: noticed within a second.
-  spinner_on   TT01, [gameplay] spinner_dizzy = on: Patrick held next to the Spinner A1462DBC
-               (no_damage on): it spins at him and, after its wind-up and 10 seconds of spinning
-               without a break, is stunned (dizzy); later it recovers.
+  spinner_on   TT01, [gameplay] spinner_dizzy = on: Patrick held flying (the fly cheat, started
+               with z and c) just above the ground next to the Spinner A1462DBC: it spins at him
+               without hitting him (a hit is a break: it stops to laugh) and, after its wind-up
+               and 10 seconds of spinning, is stunned (dizzy); later it recovers.
   spinner_secs on with [gameplay] spinner_dizzy_seconds = 4.5: stunned after the wind-up and
                4.5 seconds.
   spinner_off  the same with it off: it is never stunned.
@@ -264,7 +265,8 @@ def nme_env(place, hold, keys):
 
 POPPER_BEHIND = nme_env("1450:-3.67:8.16:-75.41:21", "1450-1650", "1410:w+lctrl/240")
 POPPER_FRONT = nme_env("1450:5.02:7.41:-52.99:-159", "1450-1650", "1410:w+lctrl/240")
-SPINNER_HOLD = nme_env("1450:13.7:11.05:47:180", "1450-4400", "")
+SPINNER_HOLD = nme_env("1450:13.7:12.6:47:180", "1450-4400", "1440:z/40,1460:c/4")
+SPINNER_CHEATS = "[cheats]\nno_damage = on\nfly = on\n"
 
 
 def nme_goals(text, who):
@@ -327,11 +329,11 @@ RUNS = {
     "popper_on": ("PT01", "[gameplay]\npopper_sneak = on\n", [], 1650, "1600", POPPER_BEHIND),
     "popper_off": ("PT01", "", [], 1650, "1600", POPPER_BEHIND),
     "popper_front": ("PT01", "[gameplay]\npopper_sneak = on\n", [], 1650, "", POPPER_FRONT),
-    "spinner_on": ("TT01", "[gameplay]\nspinner_dizzy = on\n[cheats]\nno_damage = on\n", [],
-                   4400, "", SPINNER_HOLD),
-    "spinner_secs": ("TT01", "[gameplay]\nspinner_dizzy = on\nspinner_dizzy_seconds = 4.5\n"
-                     "[cheats]\nno_damage = on\n", [], 4400, "", SPINNER_HOLD),
-    "spinner_off": ("TT01", "[cheats]\nno_damage = on\n", [], 4400, "", SPINNER_HOLD),
+    "spinner_on": ("TT01", "[gameplay]\nspinner_dizzy = on\n" + SPINNER_CHEATS, [], 4400, "",
+                   SPINNER_HOLD),
+    "spinner_secs": ("TT01", "[gameplay]\nspinner_dizzy = on\nspinner_dizzy_seconds = 4.5\n" +
+                     SPINNER_CHEATS, [], 4400, "", SPINNER_HOLD),
+    "spinner_off": ("TT01", SPINNER_CHEATS, [], 4400, "", SPINNER_HOLD),
 }
 
 
