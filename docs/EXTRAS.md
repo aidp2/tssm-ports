@@ -528,6 +528,13 @@ whole seconds against the 60 fps drive):
   the start opens the warp menu instead; every scripted try left the car standing. It needs a
   drive by hand.
 
+## In co-op
+
+A guest's game runs `frame_lock`, `spotlights` and `crowds` the host's way while it is joined, so
+both games run the same level; `glow` and `water` stay each player's own. The guest's config.ini is
+not written, and its own settings are back when the session ends (`iExtrasSessionSet`,
+`iCoopExtras.cpp`; `docs/MULTIPLAYER.md` 16).
+
 ## Tests
 
 - `tssm_extrastest <scratch folder>` (`src/SB/Core/pc/tests/extrastest.cpp`): the decisions for

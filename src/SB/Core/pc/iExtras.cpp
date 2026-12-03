@@ -57,6 +57,11 @@ namespace
     S32 sRetraceCount = 1;
     bool sFrameLockOn;
 
+    // A co-op session's choices (iExtrasSessionSet).
+    bool sSessionHas[iEXTRAS_FEATURE_COUNT];
+    iExtrasLook sSession[iEXTRAS_FEATURE_COUNT];
+    U32 sSceneSerial;
+
     // Whether the log has said that a key's value is not xbox or gamecube.
     bool sToldBad[iEXTRAS_FEATURE_COUNT];
 
@@ -305,6 +310,68 @@ bool iExtrasBuilt(iExtrasFeature feature)
 
 iExtrasLook iExtrasSetting(iExtrasFeature feature)
 {
+    if (iExtrasSessionHas(feature))
+    {
+        return sSession[feature];
+    }
+    return iExtrasOwnSetting(feature);
+}
+
+bool iExtrasSessionFeature(iExtrasFeature feature)
+{
+    return feature == iEXTRAS_FRAME_LOCK || feature == iEXTRAS_SPOTLIGHTS ||
+           feature == iEXTRAS_CROWDS;
+}
+
+void iExtrasSessionSet(iExtrasFeature feature, iExtrasLook look)
+{
+    if (!iExtrasSessionFeature(feature))
+    {
+        return;
+    }
+    sSessionHas[feature] = true;
+    sSession[feature] = look == iEXTRAS_GAMECUBE ? iEXTRAS_GAMECUBE : iEXTRAS_XBOX;
+}
+
+void iExtrasSessionClear()
+{
+    for (S32 i = 0; i < iEXTRAS_FEATURE_COUNT; i++)
+    {
+        sSessionHas[i] = false;
+    }
+}
+
+bool iExtrasSessionHas(iExtrasFeature feature)
+{
+    return feature >= 0 && feature < iEXTRAS_FEATURE_COUNT && sSessionHas[feature];
+}
+
+U32 iExtrasSceneSerial()
+{
+    return sSceneSerial;
+}
+
+bool iExtrasSceneDiffers(iExtrasFeature feature, U32 sceneID)
+{
+    if (feature == iEXTRAS_CROWDS)
+    {
+        return sceneID == 'BB01' || sceneID == 'BB02';
+    }
+    if (feature == iEXTRAS_SPOTLIGHTS)
+    {
+        for (size_t i = 0; i < sizeof(kKeptOff) / sizeof(kKeptOff[0]); i++)
+        {
+            if (kKeptOff[i].scene == sceneID)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+iExtrasLook iExtrasOwnSetting(iExtrasFeature feature)
+{
     const char* key = iExtrasKey(feature);
     const char* value = iConfigGetString(key, "xbox");
     if (iHostStrCaseCmp(value, "gamecube") == 0)
@@ -487,6 +554,7 @@ void iExtrasSceneEnter(U32 sceneID)
     sSceneID = sceneID;
     sPs2WaterAtLoad = iExtrasWaterPs2();
     sHaveScene = true;
+    sSceneSerial++;
     sCrowdsHeld = 0;
     sSceneFiles = PackageFiles(sceneID);
     for (S32 i = 0; i < iEXTRAS_FEATURE_COUNT; i++)

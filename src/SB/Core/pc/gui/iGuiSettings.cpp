@@ -881,7 +881,16 @@ namespace
         {
             ImGui::TextColored(ImVec4(0.98f, 0.82f, 0.31f, 1.0f),
                                "Unknown setting \"%s\". Using %s.",
-                               bad, iExtrasSetting(feature) == iEXTRAS_XBOX ? "Xbox" : "GameCube");
+                               bad, iExtrasOwnSetting(feature) == iEXTRAS_XBOX ? "Xbox" : "GameCube");
+        }
+
+        // Co-op: a guest's game runs these the host's way (iCoopExtras.cpp).
+        if (iExtrasSessionHas(feature))
+        {
+            ImGui::TextColored(ImVec4(0.98f, 0.82f, 0.31f, 1.0f),
+                               "Co-op: the host's choice (%s) is used while you are joined, so both "
+                               "games run the same. Yours is back when the session ends.",
+                               iExtrasSetting(feature) == iEXTRAS_XBOX ? "Xbox" : "GameCube");
         }
 
         char why[256];
@@ -1392,6 +1401,13 @@ void iGui::SettingsInterface()
 
     const char* path = iConfigPath();
     ImGui::Spacing();
+    if (iConfigReadOnly())
+    {
+        ImGui::TextWrapped(
+            "Local co-op, Player 2: this game reads Player 1's settings file and never writes it. "
+            "Your name, character, costumes, name tag, camera, stick feel and rumble are kept for "
+            "next time; any other change lasts until this game closes.");
+    }
     ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("Settings file: %s", path != NULL ? path : "none (defaults only)");
     if (path != NULL)

@@ -184,6 +184,7 @@ bool iCheatsSharedUnpack(const U8* in, size_t size, iCheatsShared* out);
 // [cheats] keys wait.
 void iCheatsSharedSet(const iCheatsShared* host);
 void iCheatsSharedRelease();
+void iCheatsGameReleaseHost();
 bool iCheatsFollowing();
 // The state being followed, or NULL. The game side holds the game to it every
 // frame of zGameLoop.

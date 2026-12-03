@@ -54,6 +54,7 @@
 
 #ifdef PLATFORM_PC
 #include "iBoot.h"
+#include "iCoop.h"
 #include "iConfig.h"
 #endif
 
@@ -746,6 +747,13 @@ static void zMainLoop()
         }
 
         zGameInit(gameSceneID);
+#ifdef PLATFORM_PC
+        // Online co-op (docs/MULTIPLAYER.md 15.6): the menu's way into a level.
+        // After Join level the host's progress goes into the save buffer, and a
+        // level the host is in loads from its level block. Returns at once when
+        // co-op is off.
+        iCoopGameStart(gameSceneID);
+#endif
         zGameSetup();
         iProfileClear(gameSceneID);
         zGameLoop();

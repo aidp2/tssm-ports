@@ -159,25 +159,18 @@ namespace
 
     // --- a host's state -----------------------------------------------------------------
 
-    // Holds the game to the host's: a code the host has on and this game does
-    // not is entered here too (so its callback runs), then the cheat word, the
-    // Extras rows and the points multiplier are the host's.
+    bool sBorrowedCheats;
+    iCheatsShared sOwnCheats;
+
+    // Copy reversible settings directly. Re-entering codes would also grant
+    // permanent unlocks to the guest, outside co-op's normal progress sharing.
     void FollowHost(const iCheatsShared& host)
     {
         const U32 mine = (U32)zGameExtras_CheatFlags();
         if (mine != host.gameFlags)
         {
-            for (S32 i = 0; i < iCheatCodeCount(); i++)
-            {
-                const U32 flag = iCheatCodeAt(i)->flag;
-                if ((host.gameFlags & flag) != 0 && (mine & flag) == 0 &&
-                    zGameExtras_PCCheat(i) != NULL)
-                {
-                    zGameExtras_PCEnterCheat(i, false);
-                }
-            }
             zGameExtras_PCSetCheatFlags((S32)host.gameFlags);
-            printf("tssm: cheats: cheat word 0x%08X taken from the host (was 0x%08X)\n",
+            printf("tssm: cheats: cheat word 0x%08X (was 0x%08X)\n",
                    (unsigned)host.gameFlags, (unsigned)mine);
             fflush(stdout);
         }
@@ -267,10 +260,28 @@ void iCheatsGameFrame()
     const iCheatsShared* host = iCheatsSharedFollowed();
     if (host != NULL)
     {
+        if (!sBorrowedCheats)
+        {
+            iCheatsSharedGet(&sOwnCheats);
+            sBorrowedCheats = true;
+        }
         FollowHost(*host);
     }
 
     HoldPortCheats();
+}
+
+void iCheatsGameReleaseHost()
+{
+    iCheatsSharedRelease();
+    if (sBorrowedCheats)
+    {
+        FollowHost(sOwnCheats);
+        globals.player.InvManlinessPointsMultiplier = sOwnCheats.pointsMultiplier;
+        sBorrowedCheats = false;
+        HoldPortCheats();
+        printf("tssm: cheats: restored the guest's own cheat settings\n");
+    }
 }
 
 void iCheatsSharedGet(iCheatsShared* out)
@@ -494,7 +505,7 @@ namespace
         }
         else if (strcmp(what, "release") == 0)
         {
-            iCheatsSharedRelease();
+            iCheatsGameReleaseHost();
             ok = true;
         }
         else if (strncmp(what, "points:", 7) == 0 && globals.player.rewardsMgr != NULL)

@@ -182,22 +182,21 @@ have), and its Super Sonic Wave Guitar is bit 0x20000000 of the cheat word, so t
 those three as well. The version and the 24 bytes are unchanged: a record without the two bits
 has them off, and a reader of the bits below 16 is not changed by them.
 
-- The host calls `iCheatsSharedGet` and sends the result when it changes (comparing the 24 bytes
-  each frame is enough) and when a guest joins.
+- The host calls `iCheatsSharedGet` and sends the result when a guest joins and when it changes
+  (it checks four times a second).
 - The guest calls `iCheatsSharedSet` with what arrives. From then on `iCheatsGameFrame` holds the
-  guest's game to it every frame: a code the host has on is entered on the guest too (so its
-  callback runs there), then the word, the Extras items and the multiplier are the host's. The
-  guest's own `[cheats]` keys wait, its requests are refused and the tab's switches are greyed with
-  a line saying so.
+  guest's game to it every frame: the cheat word, the Extras items and the multiplier are the
+  host's. A code is not entered again on the guest, so receiving a setting does not spend points,
+  award unlocks or rerun a code's one-time effect. The guest's own `[cheats]` keys wait, its
+  requests are refused, its button codes are not read and the tab's switches are greyed with a
+  line saying so.
 - The Developer tab's Always Portal and character switch follow the same way
   (`iDevExtraInForce`, held every frame by `iDevExtrasGameFrame`); the guest's own `[developer]`
   keys wait and its three boxes there are greyed.
-- `iCheatsSharedRelease` when the session ends gives the guest its own `[cheats]` and
-  `[developer]` settings back (the guitar's bit is put right for the guest's own setting on the
-  next frame).
-  It only stops the following: the cheat word and the Extras items stay as the host had them until
-  the title screen, and the points multiplier until the game is quit. The co-op merge must decide
-  whether to reset them (for example by going through the title screen on leaving a session).
+- When the session ends, `iCheatsGameReleaseHost` (through `iCheatsSharedRelease`) gives the
+  guest its own `[cheats]` and `[developer]` settings back, and the cheat word, the Extras items
+  and the points multiplier it had before it joined (the guitar's bit is put right for the guest's
+  own setting on the next frame). The player's own `config.ini` is never written.
 - Not in the struct: *Refill health*. It is a one-off change to a player's health, refused on a
   guest; the co-op merge treats it like any other change to the host's player.
 

@@ -165,6 +165,9 @@ namespace
         { "controls", "Controls", ControlsTab, NULL },
         { "saves", "Saves", SavesTab, SavesNotBeforeGame },
         { "mods", "Mods", ModsTab, NULL },
+        // Co-op draws its own short form before the game runs (iGuiCoop.cpp):
+        // its switches work there, hosting and joining say why they wait.
+        { "coop", "Co-op", iGui::DrawCoop, NULL },
         // Works before the game too: the port's cheats are settings, and the game's
         // own are listed there and greyed (gui/iGuiCheats.cpp).
         { "cheats", "Cheats", iGui::DrawCheats, NULL },

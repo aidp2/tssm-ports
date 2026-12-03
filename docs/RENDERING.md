@@ -307,9 +307,10 @@ legs. `iXboxWaterSetPartnerDraw` (`iXboxWater.h`) takes a function that draws th
 which every refraction pass calls right after the player's: inside the target's camera, with
 `SDRS_OpaqueModels` set afresh (whatever the player's `Render` left), before the scene's camera has
 begun this frame, and once per body per frame (out of view too, into the stand-in). It must only
-draw (not move, animate, or work out the name tag from the scene camera). The co-op branches fill it
-once at start-up; `iCoopRenderPartner` as it is cannot be used, because it also places the name tag
-from the scene camera.
+draw (not move, animate, or work out the name tag from the scene camera). Co-op fills it
+(`iCoopPuppet.cpp`'s `WaterPartner`) with the body-drawing half of `iCoopRenderPartner`, which sets
+the partner's pose from its newest state rather than advancing it, so drawing it again gives the same
+picture; the name tag stays with the scene camera's call. The reflection draws neither player.
 
 **Differences from the Xbox that remain**: the Xbox's combiners have 9 bits of precision and the
 port's shaders use floats (2 of 255 at most); the targets are larger than 512x512 above 640x480,
