@@ -899,10 +899,12 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iGameplay.cpp
   # Enhancements > Gameplay changes: the Popper and Spinner options (iEnemyTweaks.h).
   ${PC_DIR}/iEnemyTweaks.cpp
-  # Enhancements > Time trials: the time trial ghost's data and co-op exchange
-  # (iGhostData.h, iGhostNet.h).
+  # Enhancements > Time trials: the time trial ghost's data, co-op exchange,
+  # settings and files ([ghost], iGhostData.h, iGhostNet.h, iGhostSettings.h).
   ${PC_DIR}/iGhostData.cpp
   ${PC_DIR}/iGhostNet.cpp
+  ${PC_DIR}/iGhostSettings.cpp
+  ${PC_DIR}/iGhostFiles.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
   ${PC_DIR}/iConfigEdit.cpp
@@ -1666,7 +1668,7 @@ endif()
 #   build-*/tssm_tweaktest <scratch folder>
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
-    ${PC_DIR}/iEnemyTweaks.cpp
+    ${PC_DIR}/iEnemyTweaks.cpp ${PC_DIR}/iGhostSettings.cpp ${PC_DIR}/iGhostData.cpp
     ${PC_DIR}/iDevExtras.cpp ${PC_DIR}/iCheats.cpp
     ${PC_DIR}/iDrawDist.cpp ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp
     ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})

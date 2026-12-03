@@ -27,6 +27,10 @@
 //     written off, each on by itself and saved; gameplay.spinner_dizzy_seconds
 //     (10, 1 to 60, read held to that, decimals kept); which player
 //     animations are the sneak, and which side of an enemy is behind it.
+//   - the time trial ghost (iGhostSettings.h): ghost.time_trial in the table as
+//     an on/off setting that is off, ghost.coop as fastest|mine that is
+//     fastest, both written so into a new file, answered so, each changed and
+//     saved; an unknown word for ghost.coop is the default.
 //
 // The pad table is a stand-in here (below), as in tssm_cheattest; the config
 // layer is the game's own, over a config.ini in the scratch folder.
@@ -37,6 +41,7 @@
 #include "iDevExtras.h"
 #include "iDrawDist.h"
 #include "iEnemyTweaks.h"
+#include "iGhostSettings.h"
 #include "iPadBind.h"
 #include "iPlayerMoves.h"
 #include "iTweaks.h"
@@ -543,6 +548,42 @@ static void TestEnemyTweaks(const char* scratch)
     CHECK(!iEnemyIsBehind(4.37f, 11.26f, 0.36f, 0.93f));
 }
 
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestGhost(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+    CHECK(ReadFile(path, text, sizeof(text)));
+
+    const iConfigSetting* row = iConfigTableFind("ghost.time_trial");
+    CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+          row->comment != NULL);
+    const iConfigSetting* coop = iConfigTableFind("ghost.coop");
+    CHECK(coop != NULL && coop->kind == ICONFIG_ENUM && strcmp(coop->value, "fastest") == 0 &&
+          coop->choices != NULL && strcmp(coop->choices, "fastest|mine") == 0 &&
+          coop->comment != NULL);
+    CHECK(strstr(text, "[ghost]") != NULL);
+    CHECK(strstr(text, "time_trial = off") != NULL);
+    CHECK(strstr(text, "coop = fastest") != NULL);
+    CHECK(!iGhostEnabled() && iGhostCoopSetting() == iGhost::kCoopFastest);
+
+    iConfigSet("ghost.time_trial", "on");
+    CHECK(iGhostEnabled());
+    iConfigSet("ghost.coop", "mine");
+    CHECK(iGhostCoopSetting() == iGhost::kCoopMine);
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "time_trial = on") != NULL);
+    CHECK(strstr(text, "coop = mine") != NULL);
+    iConfigSet("ghost.coop", "nobody");
+    CHECK(iGhostCoopSetting() == iGhost::kCoopFastest);
+    iConfigSet("ghost.time_trial", "off");
+    iConfigSet("ghost.coop", "fastest");
+    CHECK(!iGhostEnabled() && iGhostCoopSetting() == iGhost::kCoopFastest);
+    CHECK(iConfigSave());
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -564,6 +605,7 @@ int main(int argc, char** argv)
     TestFlopButton(argv[1]);
     TestDrawDistance(argv[1]);
     TestEnemyTweaks(argv[1]);
+    TestGhost(argv[1]);
 
     if (sFailures != 0)
     {
