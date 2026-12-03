@@ -92,6 +92,10 @@ SLIDE_EXIT = 1000
 
 # The sound runs: points added (a count up), taken away (a count down), set past 99,999 (as a
 # save's load: no count) and added to there (with the cap raised: at once, one start sound).
+# The HUD counts in game time and the events come at set frames, so the rows that time the count
+# (still counting at frame 530, the count's sounds in their windows, the same count each frame
+# with the sound on and muted) need the game at about 60 frames a second; well below that (a
+# slow virtual machine) the count ends early and those rows fail. The mute rows do not depend on it.
 SOUND_EVENTS = [(300, "give:20"), (420, "give:300"), (540, "shiny:-100"),
                 (660, "points:150000"), (690, "give:5")]
 SOUND_EXIT = 760
