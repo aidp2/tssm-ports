@@ -114,7 +114,8 @@ The port tells whether the mask works by setting it and reading it back.
 
 | Backend / platform | Ghost |
 |---|---|
-| Direct3D 9, Direct3D 11, OpenGL 3 (Windows, Linux, macOS, Android's GLES), Vulkan (Switch, Windows) | see-through, nearest surfaces only (two passes) |
+| Direct3D 9 (shader and fixed path), Direct3D 11, OpenGL 3 on Windows | see-through, nearest surfaces only (two passes); checked in BB01, the same picture on all four |
+| OpenGL 3 / GLES (Linux, macOS, Android), Vulkan (Switch) | the same code and librw's colour write mask, which these backends keep; not run on this branch (the Windows build has no Vulkan renderer) |
 | A backend without the colour write mask | see-through in one pass, depth writes off: its own back parts can show through |
 | 3DS (citro3d) | one pass, depth writes off, as the row above; the 3DS renderer is not on this branch, so this is the code path, not a console result. Its material alpha is the one the game's own fading models use. |
 
@@ -122,7 +123,18 @@ No shadow is drawn for the ghost, and the Xbox water's refraction pass (which dr
 second time) does not draw it.
 
 **Cost.** One extra evaluation of the player's skeleton and two draws of one model per frame, only
-while a challenge with a ghost runs; nothing at all otherwise. Measured: see "Tests" below.
+while a challenge with a ghost runs; nothing at all otherwise. Measured in BB01 at 1920x1080, 4x
+MSAA, 120 frames a second (RTX 5070 Ti), over the 14 s the ghost is drawn:
+
+| | ghost drawn | setting off |
+|---|---|---|
+| OpenGL 3, GPU per frame (median / p95) | 0.318 / 0.583 ms | 0.304 / 0.336 ms |
+| OpenGL 3, game thread CPU (median) | 0.511 ms | 0.490 ms |
+| Direct3D 9, game thread CPU (median / p95) | 0.720 / 0.920 ms | 0.717 / 0.842 ms |
+| frames missed at 120 | 0 | 0 |
+
+The ghost's own drawing (pose and both passes) takes 12 to 25 us of CPU a frame on the shader
+backends and about 0.2 ms on Direct3D 9's fixed path.
 
 ## Settings
 
@@ -220,3 +232,19 @@ another challenge is kept (for 40) but only drawn in its own.
     the depth pass ran. The start, the finish and the files read and written are always logged.
   - `TSSM_TEST_GHOSTSLOT=A1`: a run that boots straight into a level (no save loaded) keeps its
     ghosts beside that slot, so the next run reads them.
+
+### What the scripted runs showed (2026-12-03, x64)
+
+Each run boots the level (BOOT), starts the challenge with `TSSM_TEST_SEND` (or, in DE02, by
+accepting Mindy's talk with the space key), drives with `TSSM_TEST_KEYS` and finishes it by sending
+the level's own end script; runs sharing a save folder share `TSSM_TEST_GHOSTSLOT=A1`.
+
+| Run | Result |
+|---|---|
+| BB01 task 2, Xbox files, 60 fps, first finish | 16.668 s on the clock, 335 samples, a 10,122-byte file beside A1 |
+| the same, a second later on the gas, finished sooner | the first run drawn a second ahead; at every logged clock its position is the first run's, within 0.014 units; 15.001 s, the new best |
+| 120 fps, two seconds later on the gas | the 15.001 s ghost drawn ahead, within 0.096 units of the recorded path; 16.762 s, the best stays |
+| GameCube files, the Xbox files' ghost | drawn ahead, within 0.98 units; the best stays |
+| the setting off | no ghost line in the log, no file read or written, nothing drawn |
+| DE02 task 1 (SpongePat sliding), accepted in Mindy's talk, twice | 23.755 s, then 22.087 s with steering: the first run drawn (three parts, the tube included), its fall and respawn kept as a cut |
+| Direct3D 11, OpenGL 3, Direct3D 9 fixed | the same see-through car as Direct3D 9's shader path |
