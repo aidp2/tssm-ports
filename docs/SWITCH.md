@@ -76,10 +76,11 @@ game, as for any title.
   default so the game plays as the original: **Race timer** in 60ths of a
   second, **Camera** (keep your own camera in the Frogfish, first Dennis,
   second Dennis and King Neptune fights), **Gameplay changes** (Manliness
-  Points: *Raise cap to max* and, separately, *Mute point sound*; full health
-  on sliding and driving levels, Patrick's midair spin, the springboard bounce
-  slider from 5% to 50%, for jump pressed or held from hitting the springboard
-  until you can jump again) and, in
+  Points: *Raise Manliness Point cap to max* and, separately, *Mute Manliness
+  Point sound*; full health on sliding and driving levels, Patrick's midair
+  spin, the springboard bounce slider from 5% to 50%, for jump pressed or held
+  from hitting the springboard until you can jump again, at least a fifth of a
+  second) and, in
   Controls, **Turn off D-pad movement**: the D-pad stops moving you in play
   but keeps working in every menu, the pause menu and the settings window
   (the stick moves you). docs/GUI.md describes each. The springboard slider

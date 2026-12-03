@@ -1098,9 +1098,6 @@ void iGui::SettingsGameplayChanges()
 #if defined(__3DS__)
     Row("Manliness cap");
     BoolSetting("Raise to max##manlinessmax", "gameplay.manliness_max", false);
-#elif defined(__ANDROID__) || defined(__SWITCH__)
-    Row("Manliness Points");
-    BoolSetting("Raise cap to max##manlinessmax", "gameplay.manliness_max", false);
 #else
     Row("Manliness Points");
     BoolSetting("Raise Manliness Point cap to max##manlinessmax", "gameplay.manliness_max",
@@ -1115,8 +1112,6 @@ void iGui::SettingsGameplayChanges()
     Row("Manliness sound");
 #if defined(__3DS__)
     BoolSetting("Mute##manlinessquiet", "gameplay.manliness_quiet", false);
-#elif defined(__ANDROID__) || defined(__SWITCH__)
-    BoolSetting("Mute point sound##manlinessquiet", "gameplay.manliness_quiet", false);
 #else
     BoolSetting("Mute Manliness Point sound##manlinessquiet", "gameplay.manliness_quiet", false);
 #endif
@@ -1221,9 +1216,9 @@ void iGui::SettingsGameplayChanges()
         iGui::CommitInt("game.springboard_boost", 5 * steps, true);
     }
     HelpMarker("Press or hold jump when you hit a springboard, or at any time after that until "
-               "you can jump again, to bounce this much higher. Only springboards that send you "
-               "straight up; the ones that throw you toward a ledge keep their aim. Off: the "
-               "original height.");
+               "you can jump again, and for at least a fifth of a second, to bounce this much "
+               "higher. Only springboards that send you straight up; the ones that throw you "
+               "toward a ledge keep their aim. Off: the original height.");
 
     ImGui::EndTable();
 }
