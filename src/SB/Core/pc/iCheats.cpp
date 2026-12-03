@@ -268,6 +268,9 @@ bool iCheatsNextRequest(iCheatRequest* out)
     return true;
 }
 
+// The port's cheats keep below the Developer tab's bits of iCheatsShared::port.
+static_assert(iCHEAT_PORT_COUNT <= 16, "iCheatsShared::port: the port's cheats below bit 16");
+
 void iCheatsSharedPack(const iCheatsShared* in, U8* out)
 {
     Put32(out + 0, in->version);

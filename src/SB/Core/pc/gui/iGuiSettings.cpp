@@ -19,7 +19,9 @@
 
 #include "gui/iGuiInternal.h"
 
+#include "iCheats.h"
 #include "iConfig.h"
+#include "iDevExtras.h"
 #include "iDrawDist.h"
 #include "iExtras.h"
 #include "iHDRGlow.h"
@@ -1214,6 +1216,98 @@ void iGui::SettingsChallenges()
                "Patty Wagon and sliding levels.");
 
     ImGui::EndTable();
+}
+
+namespace
+{
+    // A switch of the Developer tab. While a co-op host is followed, one the host
+    // decides shows the host's and is greyed; this game's own setting waits.
+    void DevSwitch(const char* id, iDevExtra extra, bool following)
+    {
+        if (following && iDevExtraHostDecides(extra))
+        {
+            bool on = iDevExtraInForce(extra);
+            ImGui::BeginDisabled();
+            ImGui::Checkbox(id, &on);
+            ImGui::EndDisabled();
+            return;
+        }
+        BoolSetting(id, iDevExtraKey(extra), false);
+    }
+} // namespace
+
+// The Developer tab: the developers' own switches, left in the game and off in every
+// release (iDevExtras.h). Each is held every frame of play, so it applies at once.
+void iGui::DrawDeveloper()
+{
+    const bool following = iCheatsFollowing();
+    if (following)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.82f, 0.31f, 1.0f));
+        ImGui::TextWrapped("Co-op: the host's Super Sonic Wave Guitar, Always Portal and "
+                           "Character switch are in force in this game. Your own settings are "
+                           "back when the session ends.");
+        ImGui::PopStyleColor();
+        ImGui::Spacing();
+    }
+
+    ImGui::SeparatorText("Developer extras");
+    if (!BeginRows("developer"))
+    {
+        return;
+    }
+
+    Row("Sonic Wave Guitar");
+#ifdef __3DS__
+    DevSwitch("Super##superguitar", iDEVEXTRA_SUPER_GUITAR, following);
+#else
+    DevSwitch("Super Sonic Wave Guitar##superguitar", iDEVEXTRA_SUPER_GUITAR, following);
+#endif
+    HelpMarker("The stronger Sonic Wave Guitar the developers left in the game: the wave flies "
+               "faster and turns more sharply, hits a wider area, and has a different look, "
+               "bubble trail and a bigger blast. Its settings and both its textures are already "
+               "in the game's files, but no button code ever switched it on. Not part of a "
+               "save. Applies the next time you play the guitar. In co-op the host decides.");
+
+    Row("Always Portal");
+#ifdef __3DS__
+    DevSwitch("On##alwaysportal", iDEVEXTRA_ALWAYS_PORTAL, following);
+#else
+    DevSwitch("Task warp always allowed##alwaysportal", iDEVEXTRA_ALWAYS_PORTAL, following);
+#endif
+    HelpMarker("The developers' \"Always Portal\" switch: the pause menu's task warp always "
+               "works, even where the level would normally refuse it. That warp is the only "
+               "thing in the game that reads it. Warping out of a place the level did not "
+               "expect can leave a task unfinished: save first. Not part of a save. In co-op "
+               "the host decides.");
+
+    Row("Character switch");
+#ifdef __3DS__
+    DevSwitch("D-pad##charswitch", iDEVEXTRA_CHARACTER_SWITCH, following);
+#else
+    DevSwitch("Switch characters with the D-pad##charswitch", iDEVEXTRA_CHARACTER_SWITCH,
+              following);
+#endif
+    HelpMarker("The developers' character switch: D-pad up plays SpongeBob, left Patrick, right "
+               "SpongePat and down the Patty Wagon, in a level that has that character (not "
+               "while carrying something). While it is on, the D-pad no longer walks. Warning: "
+               "this may break a level. The original team never tried every character in "
+               "every level, so a task may not start or finish, or you can get stuck: save "
+               "first. Not part of a save. In co-op the host decides.");
+
+    Row("TV safe area");
+#ifdef __3DS__
+    DevSwitch("Frame##safearea", iDEVEXTRA_SAFE_AREA, following);
+#else
+    DevSwitch("Show the safe-area frame##safearea", iDEVEXTRA_SAFE_AREA, following);
+#endif
+    HelpMarker("The developers' thin red frame around the part of the picture an old TV could "
+               "cut off (85% of the screen), for checking that the HUD stays inside it. Each "
+               "co-op player keeps their own.");
+
+    ImGui::EndTable();
+    Note("Switches the original developers left in the game. Off, the game plays as the "
+         "original.");
 }
 
 void iGui::SettingsGame()
