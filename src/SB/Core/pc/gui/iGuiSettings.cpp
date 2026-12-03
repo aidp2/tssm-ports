@@ -1194,6 +1194,18 @@ void iGui::SettingsGameplayChanges()
                    "count. 10 by default.");
     }
 
+    // TSSM_GUI_SCROLL_TO=spinners: the tab kept scrolled to here, for a capture (docs/GUI.md).
+    static int sScrollToSpinners = -1;
+    if (sScrollToSpinners < 0)
+    {
+        const char* to = getenv("TSSM_GUI_SCROLL_TO");
+        sScrollToSpinners = to != NULL && strcmp(to, "spinners") == 0;
+    }
+    if (sScrollToSpinners)
+    {
+        ImGui::SetScrollHereY(0.5f);
+    }
+
     ImGui::EndTable();
 }
 
