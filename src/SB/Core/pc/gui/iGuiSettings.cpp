@@ -25,6 +25,7 @@
 #include "iDrawDist.h"
 #include "iEnemyTweaks.h"
 #include "iExtras.h"
+#include "iGhost.h"
 #include "iHDRGlow.h"
 #include "iHost.h"
 #include "iSaveText.h"
@@ -1674,6 +1675,85 @@ void iGui::DrawEnhancements()
         HelpMarker("The timer of the races and timed challenges shows minutes, seconds and "
                    "60ths of a second, such as 1:05:30, instead of the original minutes and "
                    "seconds. Only the text changes: the times are the same.");
+        ImGui::EndTable();
+    }
+
+    // The time trial ghost (iGhost.h). Read as a challenge starts, so a change counts from
+    // the next start (turning it off hides a ghost at once).
+    ImGui::SeparatorText("Time trials");
+    if (BeginRows("timetrials"))
+    {
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        Row("Ghost");
+        BoolSetting("Race my best##ghost", "ghost.time_trial", false);
+#else
+        Row("Time trial ghost");
+        BoolSetting("Race against my best run##ghost", "ghost.time_trial", false);
+#endif
+        HelpMarker("In Mindy's Patty Wagon and sliding challenges, your best run is drawn as a "
+                   "see-through copy of you (the Patty Wagon, SpongeBob or Patrick) to race "
+                   "against. It goes through everything, makes no sound and changes nothing in "
+                   "the game. A faster finish becomes the new best. The best runs are kept "
+                   "beside the save, one file per challenge; the save itself is unchanged.");
+
+        static const Choice kCoopGhost[] = { { "fastest", "Fastest player" },
+                                             { "mine", "My own" } };
+        Row("Co-op ghost");
+        ChoiceCombo("##ghostcoop", "ghost.coop", kCoopGhost, 2, "fastest");
+        HelpMarker("In co-op: Fastest player, both of you race the ghost of whoever has the "
+                   "better time for that challenge; My own, each races their own best. The "
+                   "host's choice is the session's. A partner's ghost is never saved.");
+
+        // How many the save in use has, looked up once a second; deleting asks twice.
+        static double sCountAt = -10.0;
+        static S32 sCount = -1;
+        static double sConfirmUntil = 0.0;
+        const double now = ImGui::GetTime();
+        if (InLauncher())
+        {
+            sCount = -1;
+        }
+        else if (now - sCountAt > 1.0)
+        {
+            sCountAt = now;
+            sCount = iGhostSavedCount();
+        }
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        Row("Saved");
+#else
+        Row("Saved ghosts");
+#endif
+        if (sCount < 0)
+        {
+            ImGui::TextDisabled(InLauncher() ? "Shown in the game" : "No save in use yet");
+        }
+        else if (now < sConfirmUntil)
+        {
+            if (ImGui::Button("Yes, delete##ghostclearyes"))
+            {
+                iGhostClearSaved();
+                sConfirmUntil = 0.0;
+                sCountAt = -10.0;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Keep##ghostclearno"))
+            {
+                sConfirmUntil = 0.0;
+            }
+        }
+        else
+        {
+            ImGui::BeginDisabled(sCount == 0);
+            char label[64];
+            snprintf(label, sizeof(label), "Delete %d##ghostclear", (int)sCount);
+            if (ImGui::Button(label))
+            {
+                sConfirmUntil = now + 5.0;
+            }
+            ImGui::EndDisabled();
+        }
+        HelpMarker("Deletes the best runs saved beside the save you are playing, so the next "
+                   "finish of each challenge becomes its ghost. Nothing else changes.");
         ImGui::EndTable();
     }
 
