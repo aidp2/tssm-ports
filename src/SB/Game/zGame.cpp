@@ -52,6 +52,7 @@
 #ifdef PLATFORM_PC
 #include "iCheats.h"
 #include "iDevExtras.h"
+#include "iGhost.h"
 #include "iTweaks.h"
 #include "iWindow.h"
 #include "iXboxWater.h"
@@ -589,6 +590,10 @@ void zGameLoop()
         {
             xglobals->___player_ent_dont_use_directly->update(
                 xglobals->___player_ent_dont_use_directly, globals.sceneCur, sTimeElapsed);
+#ifdef PLATFORM_PC
+            // The time trial ghost (iGhost.h): the challenge's clock and the player's run.
+            iGhostFrame(sTimeElapsed);
+#endif
         }
 
         xAntennaUpdate(sTimeElapsed);

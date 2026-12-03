@@ -1,0 +1,1177 @@
+// The time trial ghost, game side (iGhost.h, docs/GHOST.md): when a challenge
+// starts and ends, the player's run on a fixed clock, the best run's file, and
+// the see-through copy of the player's model that plays it back.
+
+#include "iGhost.h"
+
+#include "iFile.h"
+#include "iGhostData.h"
+#include "iGhostNet.h"
+#include "iGhostSettings.h"
+#include "iTime.h"
+
+#include "xAnim.h"
+#include "xDebug.h"
+#include "xEnt.h"
+#include "xMath3.h"
+#include "xModel.h"
+#include "xString.h"
+#include "zEntPlayer.h"
+#include "zGlobals.h"
+#include "zRenderState.h"
+#include "zScene.h"
+
+#include <rwcore.h>
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <vector>
+
+// A build with co-op (v099-coop): the session's state comes from co-op itself.
+#if defined(__has_include)
+#if __has_include("iCoop.h")
+#include "iCoop.h"
+#define GHOST_COOP 1
+#endif
+#endif
+
+// zEntPlayer.cpp: the player's root as it is drawn this frame.
+extern xMat4x3 rendermat;
+
+// rw/renderstate.cpp: librw's colour write mask (a set bit is a channel written).
+void rwSetColorWriteMask(U32 mask);
+U32 rwGetColorWriteMask();
+
+namespace
+{
+    // librw's ColorWriteMask bits.
+    const U32 kWriteRGB = 1 | 2 | 4;
+    const U32 kWriteAlpha = 8;
+
+    // How the ghost looks: see-through, a little blue.
+    const F32 kAlpha = 0.45f;
+    const F32 kTint[3] = { 0.70f, 0.85f, 1.0f };
+    // Drawn this long after its own finish, and after the player's.
+    const F32 kLinger = 1.0f;
+    const F32 kFadeOut = 0.5f;
+    const S32 kMaxParts = 32;
+
+    // --- the challenges' scripts, by name ----------------------------------------------
+
+    struct ScriptIds
+    {
+        U32 start[6];
+        U32 cont[6];
+        U32 end[6][3];
+        U32 lose[6];
+        U32 fail[5];
+        bool ready;
+    } sIds;
+
+    void InitIds()
+    {
+        if (sIds.ready)
+        {
+            return;
+        }
+        char name[48];
+        for (int n = 1; n <= 5; n++)
+        {
+            snprintf(name, sizeof(name), "MINDY_%d_START_SCRIPT", n);
+            sIds.start[n] = xStrHash(name);
+            snprintf(name, sizeof(name), "MINDY_%d_CONTINUE_SCRIPT", n);
+            sIds.cont[n] = xStrHash(name);
+            snprintf(name, sizeof(name), "RACE_%d_END_SCRIPT", n);
+            sIds.end[n][0] = xStrHash(name);
+            // The sliding levels' win (_W, beside the lose script _L), and
+            // GG02's time race.
+            snprintf(name, sizeof(name), "RACE_%d_END_SCRIPT_W", n);
+            sIds.end[n][1] = xStrHash(name);
+            snprintf(name, sizeof(name), "RACE_%d_END_SCRIPT_01", n);
+            sIds.end[n][2] = xStrHash(name);
+            snprintf(name, sizeof(name), "RACE_%d_END_SCRIPT_L", n);
+            sIds.lose[n] = xStrHash(name);
+        }
+        static const char* const kFail[5] = { "CHALLENGE_FAIL_SCRIPT", "PLAYERDEATH_FAIL_SCRIPT",
+                                              "GOOFY_CLOSE_FAIL_SCRIPT",
+                                              "MAINCHALLENGE_FAIL_SCRIPT_1",
+                                              "MAINCHALLENGE_FAIL_SCRIPT_2" };
+        for (int i = 0; i < 5; i++)
+        {
+            sIds.fail[i] = xStrHash(kFail[i]);
+        }
+        sIds.ready = true;
+    }
+
+    bool ChallengeScene(U32 scene)
+    {
+        for (int i = 0; i < IGHOST_SCENES; i++)
+        {
+            if (kGhostScenes[i] == scene)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    U32 CurrentScene()
+    {
+        return globals.sceneCur != NULL ? globals.sceneCur->sceneID : 0;
+    }
+
+    // --- the bests: this session's, for the save in use -----------------------------------
+
+    struct Stored
+    {
+        bool used;
+        U32 scene;
+        U8 task;
+        bool looked;  // the file was looked for
+        bool have;
+        bool onDisk;  // what `run` is, is in the file
+        iGhost::Run run;
+        std::vector<U8> blob;
+
+        void Reset()
+        {
+            used = false;
+            looked = false;
+            have = false;
+            onDisk = false;
+            run.Clear();
+            blob.clear();
+        }
+    };
+
+    // One per challenge, at fixed places: the ghost drawn may point into one.
+    Stored sStored[IGHOST_SCENES][IGHOST_TASKS];
+    S32 sStoredTarget = -2;
+    S32 sStoredGame = -2;
+    U32 sStoredGen;
+
+    void ResetStored()
+    {
+        for (int i = 0; i < IGHOST_SCENES; i++)
+        {
+            for (int t = 0; t < IGHOST_TASKS; t++)
+            {
+                sStored[i][t].Reset();
+            }
+        }
+    }
+
+    U32 FilesTag()
+    {
+        static U32 tag;
+        static bool done;
+        if (!done)
+        {
+            done = true;
+            tag = iGhost::FilesTag(iFileAssetPlatform(NULL));
+        }
+        return tag;
+    }
+
+    // The challenge's entry (NULL for a level that has none).
+    Stored* Slot(U32 scene, U8 task)
+    {
+        if (task < 1 || task > IGHOST_TASKS)
+        {
+            return NULL;
+        }
+        for (int i = 0; i < IGHOST_SCENES; i++)
+        {
+            if (kGhostScenes[i] == scene)
+            {
+                return &sStored[i][task - 1];
+            }
+        }
+        return NULL;
+    }
+
+    // The entry in use, or NULL.
+    Stored* FindStored(U32 scene, U8 task)
+    {
+        Stored* s = Slot(scene, task);
+        return (s != NULL && s->used) ? s : NULL;
+    }
+
+    bool ReadStored(Stored* s, S32 target, S32 game)
+    {
+        std::vector<U8> blob;
+        if (!iGhostReadFile(target, game, s->scene, s->task, blob))
+        {
+            return false;
+        }
+        iGhost::Run run;
+        const char* why = NULL;
+        char path[600];
+        iGhostFilePath(target, game, s->scene, s->task, path, sizeof(path));
+        if (!iGhost::Decode(&blob[0], blob.size(), &run, &why) || run.scene != s->scene ||
+            run.task != s->task)
+        {
+            printf("tssm: ghost: %s is not used: %s\n", path,
+                   why != NULL ? why : "another challenge's ghost");
+            return false;
+        }
+        char files[8];
+        iGhost::FilesName(run.files, files);
+        printf("tssm: ghost: read %s (%.3f s, %u samples, %s files)\n", path, run.finish,
+               (unsigned)run.samples.size(), files[0] ? files : "unknown");
+        s->run = run;
+        s->blob.swap(blob);
+        s->have = true;
+        s->onDisk = true;
+        return true;
+    }
+
+    void WriteStored(Stored* s, S32 target, S32 game)
+    {
+        char err[256] = "";
+        char path[600];
+        iGhostFilePath(target, game, s->scene, s->task, path, sizeof(path));
+        if (iGhostWriteFile(target, game, s->scene, s->task, s->blob, err, sizeof(err)))
+        {
+            s->onDisk = true;
+            printf("tssm: ghost: saved %s (%.3f s, %u bytes)\n", path, s->run.finish,
+                   (unsigned)s->blob.size());
+        }
+        else
+        {
+            printf("tssm: ghost: could not save %s: %s\n", path, err);
+        }
+    }
+
+    // Keeps sStored for the save the game uses now: another save drops it;
+    // the first save of a session keeps what was recorded before it, unless
+    // the save's own file is better.
+    void SyncSlot()
+    {
+        S32 target = -1;
+        S32 game = -1;
+        if (!iGhostSlot(&target, &game))
+        {
+            target = game = -1;
+        }
+        const U32 gen = iGhostClearGeneration();
+        if (gen != sStoredGen)
+        {
+            sStoredGen = gen;
+            ResetStored();
+        }
+        if (target == sStoredTarget && game == sStoredGame)
+        {
+            return;
+        }
+        const bool firstSave = sStoredTarget == -1 && target >= 0;
+        sStoredTarget = target;
+        sStoredGame = game;
+        if (!firstSave)
+        {
+            ResetStored();
+            return;
+        }
+        for (int i = 0; i < IGHOST_SCENES * IGHOST_TASKS; i++)
+        {
+            Stored& s = sStored[i / IGHOST_TASKS][i % IGHOST_TASKS];
+            if (!s.used)
+            {
+                continue;
+            }
+            if (!s.have)
+            {
+                s.looked = false;
+                continue;
+            }
+            static Stored file;
+            file.Reset();
+            file.scene = s.scene;
+            file.task = s.task;
+            if (ReadStored(&file, target, game) && file.run.finish <= s.run.finish)
+            {
+                s.run = file.run;
+                s.blob.swap(file.blob);
+                s.onDisk = true;
+            }
+            else
+            {
+                WriteStored(&s, target, game);
+            }
+            s.looked = true;
+        }
+    }
+
+    Stored* Best(U32 scene, U8 task)
+    {
+        SyncSlot();
+        Stored* s = Slot(scene, task);
+        if (s == NULL)
+        {
+            return NULL;
+        }
+        if (!s->used)
+        {
+            s->Reset();
+            s->used = true;
+            s->scene = scene;
+            s->task = task;
+        }
+        if (!s->looked && sStoredTarget >= 0)
+        {
+            s->looked = true;
+            ReadStored(s, sStoredTarget, sStoredGame);
+        }
+        return s;
+    }
+
+    // --- the challenge running now ----------------------------------------------------------
+
+    struct Challenge
+    {
+        U32 scene;
+        U8 task;
+        bool racing;        // started, not yet finished or failed: recording
+        bool shown;         // the clock runs and a ghost may be drawn
+        bool justStarted;
+        bool finishPending;
+        F32 finishAt;
+        F32 clock;
+        F32 showUntil;      // after the player's finish
+    } sRun;
+
+    iGhost::Recorder sRec;
+    const iGhost::Run* sPlay;
+    bool sPlayPartner;
+    U32 sLogEvery;
+    bool sLogRead;
+    U32 sDrawnFrame;
+    S32 sDrawnParts;
+    F32 sDrawnAlpha;
+    bool sDepthPass;
+    // The drawing's CPU cost (the pose and both passes), for the log.
+    F32 sDrawSecs;
+    U32 sDraws;
+
+    U32 LogEvery()
+    {
+        if (!sLogRead)
+        {
+            sLogRead = true;
+            const char* v = getenv("TSSM_TEST_GHOSTLOG");
+            sLogEvery = v != NULL ? (U32)atoi(v) : 0;
+        }
+        return sLogEvery;
+    }
+
+    // --- co-op --------------------------------------------------------------------------------
+
+    iGhostNet::Exchange sEx;
+    iGhostCoopSendFn sSend;
+    void* sSendCtx;
+    bool sSession;
+    bool sIsHost;
+    bool sManualSession;
+    bool sManualHost;
+    U64 sNowMs;
+    iGhost::Run sPartnerRun;
+    U32 sPartnerCrc;
+    U32 sPartnerScene;
+    U8 sPartnerTask;
+
+    void Announce()
+    {
+        if (!sSession || sRun.task == 0)
+        {
+            return;
+        }
+        Stored* s = FindStored(sRun.scene, sRun.task);
+        if (s != NULL && s->have && !s->blob.empty())
+        {
+            sEx.LocalBest(sRun.scene, sRun.task, s->run.finish, &s->blob[0], s->blob.size());
+        }
+        else
+        {
+            sEx.LocalBest(sRun.scene, sRun.task, 0.0f, NULL, 0);
+        }
+    }
+
+    void CoopUpdate(F32 dt)
+    {
+        bool connected = sManualSession;
+        bool host = sManualHost;
+#ifdef GHOST_COOP
+        if (!connected)
+        {
+            iCoopStatus st;
+            iCoopGetStatus(&st);
+            connected = st.connected;
+            host = st.role == ICOOP_ROLE_HOST;
+        }
+#endif
+        if (connected != sSession || (connected && host != sIsHost))
+        {
+            sSession = connected;
+            sIsHost = host;
+            sEx.Reset(host);
+            sPartnerCrc = 0;
+            printf("tssm: ghost: co-op session %s%s\n", connected ? "on" : "off",
+                   connected ? (host ? " (host)" : " (guest)") : "");
+            Announce();
+        }
+        if (!sSession)
+        {
+            return;
+        }
+        sEx.SetHostMode(iGhostCoopSetting() == iGhost::kCoopMine);
+        sNowMs += (U64)(dt * 1000.0f + 0.5f);
+        if (sSend != NULL)
+        {
+            sEx.Pump(sNowMs, sSend, sSendCtx);
+        }
+    }
+
+    // The session's choice: a guest follows the host's.
+    iGhost::CoopMode CoopMode()
+    {
+        if (!sIsHost && sEx.HostModeKnown())
+        {
+            return sEx.HostModeMine() ? iGhost::kCoopMine : iGhost::kCoopFastest;
+        }
+        return iGhostCoopSetting();
+    }
+
+    // Which run is drawn: this player's best, or in co-op the partner's when
+    // that is the one the session's choice says (and it has come).
+    void ChooseGhost()
+    {
+        Stored* s = FindStored(sRun.scene, sRun.task);
+        const iGhost::Run* mine = (s != NULL && s->have) ? &s->run : NULL;
+        const iGhost::Run* was = sPlay;
+        sPlay = mine;
+        sPlayPartner = false;
+        if (sSession)
+        {
+            F32 theirs = 0.0f;
+            U32 crc = 0;
+            if (sEx.PartnerBest(sRun.scene, sRun.task, &theirs, &crc) &&
+                iGhost::UsePartnerGhost(CoopMode(), mine != NULL ? mine->finish : 0.0f, theirs))
+            {
+                sEx.Request(sRun.scene, sRun.task);
+                const std::vector<U8>* blob = sEx.PartnerGhost(sRun.scene, sRun.task);
+                if (blob != NULL)
+                {
+                    if (sPartnerCrc != crc || sPartnerScene != sRun.scene ||
+                        sPartnerTask != sRun.task)
+                    {
+                        const char* why = NULL;
+                        if (iGhost::Decode(&(*blob)[0], blob->size(), &sPartnerRun, &why))
+                        {
+                            sPartnerCrc = crc;
+                            sPartnerScene = sRun.scene;
+                            sPartnerTask = sRun.task;
+                        }
+                        else
+                        {
+                            sPartnerCrc = 0;
+                        }
+                    }
+                    if (sPartnerCrc == crc)
+                    {
+                        sPlay = &sPartnerRun;
+                        sPlayPartner = true;
+                    }
+                }
+            }
+        }
+        if (sPlay != was && sPlay != NULL)
+        {
+            printf("tssm: ghost: drawing %s best (%.3f s)\n",
+                   sPlayPartner ? "the partner's" : "this player's", sPlay->finish);
+        }
+    }
+
+    // --- the player, sampled ----------------------------------------------------------------
+
+    U8 ModelKind(const xModelInstance* m)
+    {
+        if (m == NULL)
+        {
+            return iGhost::kModelOther;
+        }
+        if (m == globals.player.model_spongebob)
+        {
+            return iGhost::kModelSpongeBob;
+        }
+        if (m == globals.player.model_patrick)
+        {
+            return iGhost::kModelPatrick;
+        }
+        if (m == globals.player.model_spongepat)
+        {
+            return iGhost::kModelSpongePat;
+        }
+        if (m == globals.player.model_car)
+        {
+            return iGhost::kModelCar;
+        }
+        return iGhost::kModelOther;
+    }
+
+    bool ReadPlayer(iGhost::Frame* f)
+    {
+        xEnt* ent = xglobals->___player_ent_dont_use_directly;
+        if (ent == NULL || ent->model == NULL)
+        {
+            return false;
+        }
+        xModelInstance* m = ent->model;
+        memset(f, 0, sizeof(*f));
+        const xMat4x3& r = rendermat;
+        f->pos[0] = r.pos.x;
+        f->pos[1] = r.pos.y;
+        f->pos[2] = r.pos.z;
+        const F32 right[3] = { r.right.x, r.right.y, r.right.z };
+        const F32 up[3] = { r.up.x, r.up.y, r.up.z };
+        const F32 at[3] = { r.at.x, r.at.y, r.at.z };
+        iGhost::QuatFromRows(right, up, at, f->quat);
+        f->modelId = m->modelID;
+        f->modelKind = ModelKind(m);
+        f->hidden = !globals.player.Visible;
+        xAnimPlay* play = m->Anim;
+        if (play != NULL && play->Single != NULL && play->Single->State != NULL)
+        {
+            xAnimSingle* s = play->Single;
+            f->anim = s->State->ID;
+            f->animTime = s->Time;
+            if (s->Blend != NULL && s->Blend->State != NULL && s->Tran != NULL)
+            {
+                f->blendAnim = s->Blend->State->ID;
+                f->blendTime = s->Blend->Time;
+                F32 w = 1.0f - s->BlendFactor * s->Tran->BlendRecip;
+                f->blendWeight = w < 0.0f ? 0.0f : (w > 1.0f ? 1.0f : w);
+            }
+        }
+        return true;
+    }
+
+    void Drop(const char* why)
+    {
+        if (sRun.racing || sRun.shown)
+        {
+            char name[8];
+            iGhostSceneName(sRun.scene, name);
+            printf("tssm: ghost: %s task %d: %s\n", name, (int)sRun.task, why);
+        }
+        sRec.Stop();
+        memset(&sRun, 0, sizeof(sRun));
+        sPlay = NULL;
+        sPlayPartner = false;
+    }
+
+    void Start(U32 scene, U8 task)
+    {
+        Drop("started again");
+        sRun.scene = scene;
+        sRun.task = task;
+        sRun.racing = true;
+        sRun.shown = true;
+        sRun.justStarted = true;
+        sRec.Begin(scene, task, iGhost::kDefaultHz, FilesTag());
+
+        Stored* s = Best(scene, task);
+        char name[8];
+        iGhostSceneName(scene, name);
+        if (s != NULL && s->have)
+        {
+            printf("tssm: ghost: %s task %d starts; best %.3f s\n", name, (int)task,
+                   s->run.finish);
+        }
+        else
+        {
+            printf("tssm: ghost: %s task %d starts; no best yet\n", name, (int)task);
+        }
+        Announce();
+        ChooseGhost();
+    }
+
+    void Finished()
+    {
+        iGhost::Run run;
+        char name[8];
+        iGhostSceneName(sRun.scene, name);
+        sRun.racing = false;
+        sRun.showUntil = sRun.clock + kLinger;
+        if (!sRec.Finish(sRun.finishAt, &run))
+        {
+            printf("tssm: ghost: %s task %d finished in %.3f s; not kept (%s)\n", name,
+                   (int)sRun.task, sRun.finishAt,
+                   sRec.Overflowed() ? "longer than a ghost can be" : "too short");
+            return;
+        }
+
+        Stored* s = Best(sRun.scene, sRun.task);
+        if (s == NULL)
+        {
+            return;
+        }
+        if (s->have && s->run.finish <= run.finish)
+        {
+            printf("tssm: ghost: %s task %d finished in %.3f s; the best stays %.3f s\n", name,
+                   (int)sRun.task, run.finish, s->run.finish);
+            return;
+        }
+
+        std::vector<U8> blob;
+        if (!iGhost::Encode(run, blob))
+        {
+            printf("tssm: ghost: %s task %d finished in %.3f s; not kept (not encodable)\n", name,
+                   (int)sRun.task, run.finish);
+            return;
+        }
+        printf("tssm: ghost: %s task %d finished in %.3f s: a new best (%u samples, %u bytes)\n",
+               name, (int)sRun.task, run.finish, (unsigned)run.samples.size(),
+               (unsigned)blob.size());
+        // The ghost drawn now may be the old best: keep drawing a copy of it.
+        const bool drawingMine = sPlay == &s->run;
+        static iGhost::Run sOld;
+        if (drawingMine)
+        {
+            sOld = s->run;
+            sPlay = &sOld;
+        }
+        s->run = run;
+        s->blob.swap(blob);
+        s->have = true;
+        s->onDisk = false;
+        s->looked = true;
+        if (sStoredTarget >= 0)
+        {
+            WriteStored(s, sStoredTarget, sStoredGame);
+        }
+        else
+        {
+            printf("tssm: ghost: no save yet: the ghost is kept for this session\n");
+        }
+        Announce();
+    }
+
+    // --- drawing ----------------------------------------------------------------------------
+
+    xModelInstance* GhostModel(const iGhost::Run& run, U8 index)
+    {
+        xModelInstance* slots[4] = { globals.player.model_spongebob, globals.player.model_patrick,
+                                     globals.player.model_spongepat, globals.player.model_car };
+        if (index < run.models.size())
+        {
+            const iGhost::Model& want = run.models[index];
+            for (int i = 0; i < 4; i++)
+            {
+                if (slots[i] != NULL && slots[i]->modelID == want.id)
+                {
+                    return slots[i];
+                }
+            }
+            // Another costume or other game files: the same character.
+            if (want.kind < 4 && slots[want.kind] != NULL)
+            {
+                return slots[want.kind];
+            }
+        }
+        xEnt* ent = xglobals->___player_ent_dont_use_directly;
+        return ent != NULL ? ent->model : NULL;
+    }
+
+    struct PartSave
+    {
+        xModelInstance* p;
+        U16 flags;
+        xLightKit* kit;
+        F32 alpha;
+        F32 mul[3];
+        xBox animBound;
+        xBox combinedAnimBound;
+        U32 mats;
+        size_t matAt;
+    };
+
+    PartSave sParts[kMaxParts];
+    std::vector<RwMatrixTag> sMatSave;
+
+    // The state `id` of `play`'s table that can be posed (its data is there).
+    xAnimState* PoseState(xAnimPlay* play, U32 id)
+    {
+        if (id == 0 || play == NULL || play->Table == NULL)
+        {
+            return NULL;
+        }
+        xAnimState* st = xAnimTableGetStateID(play->Table, id);
+        return (st != NULL && st->Data != NULL) ? st : NULL;
+    }
+
+    F32 ClampTime(const xAnimState* st, F32 t)
+    {
+        F32 d = st->Data->Duration;
+        t = t < 0.0f ? 0.0f : t;
+        return (d > 0.0f && t > d) ? d : t;
+    }
+
+    void DrawParts(S32 count, bool depthOnly, F32 alpha)
+    {
+        for (S32 i = 0; i < count; i++)
+        {
+            xModelInstance* p = sParts[i].p;
+            if (!(p->Flags & 0x1))
+            {
+                continue;
+            }
+            p->Alpha = depthOnly ? 1.0f : alpha;
+            p->RedMultiplier = depthOnly ? 1.0f : kTint[0];
+            p->GreenMultiplier = depthOnly ? 1.0f : kTint[1];
+            p->BlueMultiplier = depthOnly ? 1.0f : kTint[2];
+            xModelRenderSingle(p);
+            if (!depthOnly)
+            {
+                sDrawnParts++;
+            }
+        }
+    }
+
+    void Draw(xModelInstance* m, const iGhost::Run& run, const iGhost::Pose& pose, F32 alpha)
+    {
+        // Everything the pose touches, kept to put back.
+        S32 count = 0;
+        size_t mats = 0;
+        for (xModelInstance* p = m; p != NULL && count < kMaxParts; p = p->Next, count++)
+        {
+            mats += (size_t)p->BoneCount + 1 + ((p->Flags >> 6) & 1);
+        }
+        if (sMatSave.size() < mats)
+        {
+            sMatSave.resize(mats);
+        }
+        size_t at = 0;
+        count = 0;
+        for (xModelInstance* p = m; p != NULL && count < kMaxParts; p = p->Next, count++)
+        {
+            PartSave& s = sParts[count];
+            s.p = p;
+            s.flags = p->Flags;
+            s.kit = p->LightKit;
+            s.alpha = p->Alpha;
+            s.mul[0] = p->RedMultiplier;
+            s.mul[1] = p->GreenMultiplier;
+            s.mul[2] = p->BlueMultiplier;
+            s.animBound = p->animBound;
+            s.combinedAnimBound = p->combinedAnimBound;
+            s.mats = p->BoneCount + 1 + ((p->Flags >> 6) & 1);
+            s.matAt = at;
+            memcpy(&sMatSave[at], p->Mat, s.mats * sizeof(RwMatrixTag));
+            at += s.mats;
+            p->LightKit = globals.player.pPlayerLightKit;
+        }
+
+        xAnimPlay* play = m->Anim;
+        xAnimSingle singles[8];
+        xAnimSingle blends[8];
+        U16 nsingle = 0;
+        xAnimStateBeforeAnimMatricesCallback stateCb = NULL;
+        xAnimState* cbState = NULL;
+        void (*playCb)(xAnimPlay*, xQuat*, xVec3*, S32) = NULL;
+        static xAnimTransition sTran;
+        xAnimState* st = PoseState(play, pose.anim);
+        if (st != NULL && play->NumSingle <= 8)
+        {
+            nsingle = play->NumSingle;
+            for (U16 i = 0; i < nsingle; i++)
+            {
+                singles[i] = play->Single[i];
+                if (play->Single[i].Blend != NULL)
+                {
+                    blends[i] = *play->Single[i].Blend;
+                }
+            }
+            xAnimSingle* s = play->Single;
+            s->State = st;
+            s->Time = ClampTime(st, pose.animTime);
+            xAnimState* bs = PoseState(play, pose.blendAnim);
+            if (bs != NULL && s->Blend != NULL && pose.blendWeight > 0.0f)
+            {
+                memset(&sTran, 0, sizeof(sTran));
+                sTran.BlendRecip = 1.0f;
+                s->Blend->State = bs;
+                s->Blend->Time = ClampTime(bs, pose.blendTime);
+                s->Tran = &sTran;
+                s->BlendFactor = 1.0f - pose.blendWeight;
+            }
+            else if (s->Blend != NULL)
+            {
+                s->Blend->State = NULL;
+            }
+            // Layers on top (a face, a carried thing) are the player's now, not the run's.
+            for (U16 i = 1; i < nsingle; i++)
+            {
+                play->Single[i].State = NULL;
+            }
+            cbState = st;
+            stateCb = st->BeforeAnimMatrices;
+            st->BeforeAnimMatrices = NULL;
+            playCb = play->BeforeAnimMatrices;
+            play->BeforeAnimMatrices = NULL;
+        }
+
+        // The root: the run's position and rotation, at the run's scale.
+        xMat4x3& root = *(xMat4x3*)m->Mat;
+        F32 right[3];
+        F32 up[3];
+        F32 atv[3];
+        iGhost::RowsFromQuat(pose.quat, right, up, atv);
+        const F32 sc = run.scale;
+        root.right.x = right[0] * sc;
+        root.right.y = right[1] * sc;
+        root.right.z = right[2] * sc;
+        root.up.x = up[0] * sc;
+        root.up.y = up[1] * sc;
+        root.up.z = up[2] * sc;
+        root.at.x = atv[0] * sc;
+        root.at.y = atv[1] * sc;
+        root.at.z = atv[2] * sc;
+        root.pos.x = pose.pos[0];
+        root.pos.y = pose.pos[1];
+        root.pos.z = pose.pos[2];
+        xModelEval(m);
+
+        // Two passes where the colour write mask works: the nearest surfaces'
+        // depth, then those surfaces see-through, so the ghost does not show
+        // its own insides. Alpha (the glow's channel) is never written.
+        void* zwrite = NULL;
+        RwRenderStateGet(rwRENDERSTATEZWRITEENABLE, &zwrite);
+        const U32 mask = rwGetColorWriteMask();
+        bool depthPass = false;
+#ifndef __3DS__
+        rwSetColorWriteMask(kWriteRGB);
+        if (rwGetColorWriteMask() == kWriteRGB)
+        {
+            rwSetColorWriteMask(0);
+            depthPass = rwGetColorWriteMask() == 0;
+        }
+#endif
+        sDepthPass = depthPass;
+        if (depthPass)
+        {
+            RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)TRUE);
+            DrawParts(count, true, 1.0f);
+        }
+        rwSetColorWriteMask(mask & ~kWriteAlpha);
+        RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
+        DrawParts(count, false, alpha);
+        rwSetColorWriteMask(mask);
+        RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, zwrite);
+
+        // Everything back as it was.
+        if (nsingle != 0)
+        {
+            for (U16 i = 0; i < nsingle; i++)
+            {
+                xAnimSingle* blend = play->Single[i].Blend;
+                play->Single[i] = singles[i];
+                if (blend != NULL)
+                {
+                    *blend = blends[i];
+                }
+            }
+            cbState->BeforeAnimMatrices = stateCb;
+            play->BeforeAnimMatrices = playCb;
+        }
+        for (S32 i = count - 1; i >= 0; i--)
+        {
+            PartSave& s = sParts[i];
+            xModelInstance* p = s.p;
+            memcpy(p->Mat, &sMatSave[s.matAt], s.mats * sizeof(RwMatrixTag));
+            p->Flags = s.flags;
+            p->LightKit = s.kit;
+            p->Alpha = s.alpha;
+            p->RedMultiplier = s.mul[0];
+            p->GreenMultiplier = s.mul[1];
+            p->BlueMultiplier = s.mul[2];
+            p->animBound = s.animBound;
+            p->combinedAnimBound = s.combinedAnimBound;
+        }
+    }
+} // namespace
+
+void iGhostScriptRun(U32 scriptId, bool fresh)
+{
+    if (!iGhostEnabled())
+    {
+        return;
+    }
+    const U32 scene = CurrentScene();
+    if (!ChallengeScene(scene))
+    {
+        return;
+    }
+    InitIds();
+
+    for (int n = 1; n <= 5; n++)
+    {
+        if (scriptId == sIds.start[n])
+        {
+            if (fresh)
+            {
+                Start(scene, (U8)n);
+            }
+            return;
+        }
+        if (scriptId == sIds.cont[n])
+        {
+            // The sliding levels' continue after a fall: the run goes on.
+            return;
+        }
+        if (!sRun.racing || sRun.task != n || sRun.scene != scene)
+        {
+            continue;
+        }
+        if (scriptId == sIds.end[n][0] || scriptId == sIds.end[n][1] ||
+            scriptId == sIds.end[n][2])
+        {
+            if (!sRun.finishPending)
+            {
+                // The trigger fired during this frame's update; the clock gets
+                // this frame's time in iGhostFrame.
+                sRun.finishPending = true;
+                sRun.finishAt = sRun.clock + (sRun.justStarted ? 0.0f : xglobals->update_dt);
+            }
+            return;
+        }
+        if (scriptId == sIds.lose[n])
+        {
+            Drop("lost");
+            return;
+        }
+    }
+    if (sRun.racing)
+    {
+        for (int i = 0; i < 5; i++)
+        {
+            if (scriptId == sIds.fail[i])
+            {
+                Drop("failed");
+                return;
+            }
+        }
+    }
+}
+
+void iGhostFrame(F32 dt)
+{
+    if (!iGhostEnabled())
+    {
+        if (sRun.racing || sRun.shown)
+        {
+            Drop("the setting was turned off");
+        }
+        return;
+    }
+
+    CoopUpdate(dt);
+
+    if (!sRun.shown)
+    {
+        return;
+    }
+    if (CurrentScene() != sRun.scene)
+    {
+        Drop("left the level");
+        return;
+    }
+
+    if (sRun.justStarted)
+    {
+        sRun.justStarted = false;
+    }
+    else
+    {
+        sRun.clock += dt;
+    }
+
+    if (sRun.racing)
+    {
+        iGhost::Frame f;
+        if (ReadPlayer(&f))
+        {
+            sRec.Push(sRun.clock, f);
+        }
+        if (sRun.finishPending && sRun.clock >= sRun.finishAt - 1e-4f)
+        {
+            Finished();
+        }
+    }
+
+    // After the finish the ghost drawn stays the one raced against.
+    if (sRun.racing)
+    {
+        ChooseGhost();
+    }
+
+    // Shown until its own finish (and a moment), or a moment after the player's.
+    const F32 end = sPlay != NULL ? sPlay->finish + kLinger : 0.0f;
+    if (!sRun.racing && (sPlay == NULL || sRun.clock > sRun.showUntil || sRun.clock > end))
+    {
+        sRun.shown = false;
+        sPlay = NULL;
+    }
+
+    const U32 every = LogEvery();
+    if (every != 0 && gFrameCount % every == 0)
+    {
+        iGhost::Pose pose;
+        bool have = sPlay != NULL;
+        if (have)
+        {
+            iGhost::PoseAt(*sPlay, sRun.clock, &pose);
+        }
+        const xVec3& pp = rendermat.pos;
+        printf("tssm: ghost: frame %u clock %.3f%s samples %u player (%.2f, %.2f, %.2f) ghost ",
+               (unsigned)gFrameCount, sRun.clock, sRun.racing ? " racing" : "",
+               (unsigned)sRec.SampleCount(), pp.x, pp.y, pp.z);
+        if (have)
+        {
+            printf("(%.2f, %.2f, %.2f) %s%s drawn %u parts %d alpha %.2f%s cpu %.1f us\n",
+                   pose.pos[0], pose.pos[1], pose.pos[2], sPlayPartner ? "partner" : "own",
+                   pose.hidden ? " hidden" : "", (unsigned)sDrawnFrame, (int)sDrawnParts,
+                   sDrawnAlpha, sDepthPass ? " depth" : "",
+                   sDraws ? 1e6f * sDrawSecs / sDraws : 0.0f);
+            sDrawSecs = 0.0f;
+            sDraws = 0;
+        }
+        else
+        {
+            printf("none\n");
+        }
+    }
+}
+
+void iGhostRender()
+{
+    if (sPlay == NULL || !sRun.shown || !iGhostEnabled() || CurrentScene() != sRun.scene)
+    {
+        return;
+    }
+    iGhost::Pose pose;
+    iGhost::PoseAt(*sPlay, sRun.clock, &pose);
+    if (pose.hidden)
+    {
+        return;
+    }
+    xModelInstance* m = GhostModel(*sPlay, pose.model);
+    if (m == NULL || m->Mat == NULL)
+    {
+        return;
+    }
+
+    // Fainter when it is right on the player, and fading out at its end.
+    F32 alpha = kAlpha;
+    const xVec3& pp = rendermat.pos;
+    const F32 dx = pose.pos[0] - pp.x;
+    const F32 dy = pose.pos[1] - pp.y;
+    const F32 dz = pose.pos[2] - pp.z;
+    const F32 d = sqrtf(dx * dx + dy * dy + dz * dz);
+    F32 near = (d - 0.5f) / 2.5f;
+    near = near < 0.3f ? 0.3f : (near > 1.0f ? 1.0f : near);
+    alpha *= near;
+    F32 left = sPlay->finish + kLinger - sRun.clock;
+    if (!sRun.racing)
+    {
+        const F32 afterMine = sRun.showUntil - sRun.clock;
+        left = afterMine < left ? afterMine : left;
+    }
+    if (left < kFadeOut)
+    {
+        alpha *= left > 0.0f ? left / kFadeOut : 0.0f;
+    }
+    if (alpha <= 0.01f)
+    {
+        return;
+    }
+
+    sDrawnParts = 0;
+    const iTime t0 = iTimeGet();
+    zRenderState(SDRS_AlphaModels);
+    Draw(m, *sPlay, pose, alpha);
+    sDrawSecs += iTimeDiffSec(t0, iTimeGet());
+    sDraws++;
+    sDrawnFrame = gFrameCount;
+    sDrawnAlpha = alpha;
+}
+
+void iGhostSceneExit()
+{
+    if (sRun.racing || sRun.shown)
+    {
+        Drop("left the level");
+    }
+}
+
+S32 iGhostClearSaved()
+{
+    S32 target = -1;
+    S32 game = -1;
+    S32 n = -1;
+    if (iGhostSlot(&target, &game))
+    {
+        n = iGhostClearFiles(target, game);
+    }
+    // Forget this session's too, the one drawn now included.
+    ResetStored();
+    if (!sPlayPartner)
+    {
+        sPlay = NULL;
+    }
+    return n;
+}
+
+S32 iGhostSavedCount()
+{
+    S32 target = -1;
+    S32 game = -1;
+    if (!iGhostSlot(&target, &game))
+    {
+        return -1;
+    }
+    return iGhostCountFiles(target, game);
+}
+
+void iGhostCoopSetTransport(iGhostCoopSendFn send, void* ctx)
+{
+    sSend = send;
+    sSendCtx = ctx;
+}
+
+void iGhostCoopReceive(const U8* data, size_t n)
+{
+    if (!sSession)
+    {
+        return;
+    }
+    if (!sEx.Receive(data, n, sNowMs))
+    {
+        // Rationed: a partner that keeps sending bad data cannot fill the log.
+        static U32 sLogged;
+        if (sLogged < 8)
+        {
+            sLogged++;
+            printf("tssm: ghost: a co-op message was dropped (%u so far)\n",
+                   (unsigned)sEx.Dropped());
+        }
+    }
+}
+
+void iGhostCoopSession(bool connected, bool isHost)
+{
+    sManualSession = connected;
+    sManualHost = isHost;
+}

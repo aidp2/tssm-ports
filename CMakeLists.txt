@@ -1043,7 +1043,9 @@ add_library(tssm_game STATIC ${TSSM_GAME_SOURCES}
   # (iCameraOrbit.h) and its pointer in the game's menus (iMenuMouse.h).
   ${PC_DIR}/iTestEvents.cpp ${PC_DIR}/iCameraOrbit.cpp ${PC_DIR}/iMenuMouse.cpp
   # The Popper and Spinner log for the enemy options (iEnemyTest.h).
-  ${PC_DIR}/iEnemyTest.cpp)
+  ${PC_DIR}/iEnemyTest.cpp
+  # The time trial ghost's game side: the challenges, the recording, the drawing (iGhost.h).
+  ${PC_DIR}/iGhost.cpp)
 target_link_libraries(tssm_game PUBLIC tssm_platform tssm_rw)
 # The platform layer calls back into this library too: iCapture.cpp calls
 # iTestEventsFrame and iTestSendFrame, which are game units. lld and link.exe

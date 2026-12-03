@@ -158,6 +158,7 @@
 #include "iXboxDistort.h"
 #include "iLoadFrame.h"
 #include "iEnemyHealth.h"
+#include "iGhost.h"
 #endif
 
 #include <stdlib.h>
@@ -1303,6 +1304,8 @@ void zSceneExit(S32 beginReload)
     // The scene's HIP (the credits' CRDT among them) is released below, on a reload as well;
     // credits still running must not outlive it.
     xCMSceneExit();
+    // A time trial run (iGhost.h) ends with its level.
+    iGhostSceneExit();
 #endif
 
     if (globals.cmgr)
@@ -3438,6 +3441,12 @@ void zSceneRenderPreFX()
             zRenderState(SDRS_AlphaModels);
             xModelBucket_RenderAlphaLayer(33);
         }
+
+#ifdef PLATFORM_PC
+        // The time trial ghost (iGhost.h), after the see-through models; nothing
+        // while its setting is off or no challenge runs.
+        iGhostRender();
+#endif
 
         xModelBlur::render_all();
         z::lightweight_manager::post_render_3d();
