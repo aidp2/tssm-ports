@@ -1640,6 +1640,19 @@ void iGui::DrawEnhancements()
     SettingsGameplayChanges();
     ImGui::Spacing();
     SettingsChallenges();
+
+    // TSSM_GUI_ENHANCEMENTS_SCROLL=<0..1>: as TSSM_GUI_SAVES_SCROLL, for a capture of the
+    // rows below the first screenful (docs/GUI.md, debug switches).
+    static float sDebugScroll = -1.0f;
+    if (sDebugScroll < 0.0f)
+    {
+        const char* scroll = getenv("TSSM_GUI_ENHANCEMENTS_SCROLL");
+        sDebugScroll = (scroll != NULL && scroll[0] != '\0') ? (float)atof(scroll) : 0.0f;
+    }
+    if (sDebugScroll > 0.0f)
+    {
+        ImGui::SetScrollY(ImGui::GetScrollMaxY() * (sDebugScroll > 1.0f ? 1.0f : sDebugScroll));
+    }
 }
 
 void iGui::DrawSettings()

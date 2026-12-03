@@ -15,6 +15,7 @@
 #include "xString.h"
 #include "xCounter.h"
 #include "zEntCruiseBubble.h"
+#include "zEntPlayer.h"
 #include "zGame.h"
 #include "zGameState.h"
 #include "zGlobals.h"
@@ -149,7 +150,7 @@ namespace
 
     Session s;
 
-    // The message below the screen's middle, for a while.
+    // A message above the screen's middle (clear of the talk box), for a while.
     char sMessage[96];
     F32 sMessageShow;
 
@@ -795,7 +796,7 @@ void iChallengesRender()
     }
     if (sMessageShow > 0.0f)
     {
-        DrawText(sMessage, 0.5f, 0.66f, 0.9f);
+        DrawText(sMessage, 0.5f, 0.3f, 0.9f);
         sMessageShow -= dt;
     }
 }
@@ -896,6 +897,12 @@ namespace
             PutPlayer(from, sPassYaw);
             sPassFrame = frame + 1;
         }
+        else if (strcmp(what, "spongebob") == 0)
+        {
+            // The swap stations' event: SpongeBob, who fires the Sonic Wave.
+            F32 who[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+            zEntEvent(xglobals->___player_ent_dont_use_directly, eEventPlrSwitchCharacter, who);
+        }
         else if (strncmp(what, "goto:", 5) == 0)
         {
             xBase* b = Find(what + 5);
@@ -936,7 +943,7 @@ namespace
         const iChallengeRecord* rec = SceneRecord(false);
         printf("tssm: test: frame %d: rings %d active %d of %u shown %u ring %s clock %.2f%s "
                "cp %d/%.2f player (%.1f, %.1f, %.1f) checkpoint (%.1f, %.1f, %.1f) laps %02X "
-               "counter %d tasks %s timers %.2f/%d %.2f/%d best %.2f held %d tokens %u cruise %d\n",
+               "counter %d tasks %s timers %.2f/%d %.2f/%d best %.2f held %d tokens %u cruise %d char %d\n",
                (int)frame, rc != NULL ? (int)rc->state : -1, rc != NULL ? (int)rc->activeRing : -1,
                rc != NULL ? (unsigned)rc->ringCount : 0,
                rc != NULL ? (unsigned)rc->numNextRingsToShow : 0,
@@ -952,7 +959,8 @@ namespace
                tr != NULL ? tr->elapsedTime : -1.0f, tr != NULL ? (int)tr->state : -1,
                mt != NULL ? mt->elapsedTime : -1.0f, mt != NULL ? (int)mt->state : -1,
                rec != NULL ? rec->ringBest : 0.0f, rec != NULL && rec->machoHeld ? 1 : 0,
-               (unsigned)globals.player.InvGoofyGoober, (int)cruise_bubble::active());
+               (unsigned)globals.player.InvGoofyGoober, (int)cruise_bubble::active(),
+               (int)gCurrentPlayer);
         fflush(stdout);
     }
 } // namespace

@@ -205,6 +205,7 @@ leaves the CRC to the load.
 | `<root>/more/2`..`9/...` | folders C..J, reached by the PC save screen only |
 | `<folder>/SpongeBobMovie01.tga` | the still shown beside a save (PC menus on) |
 | `<folder>/SpongeBobMovie01.gchead` | the directory entry and 0x4000-byte head a save was imported with, plus the size and CRC of the payload they belong to |
+| `<folder>/SpongeBobMovie01.challenges` | Enhancements > Challenges' records for the slot: each level's best ring challenge time and a Macho Time won in the Time Challenge whose token is still to come (`docs/CHALLENGES.md`). Text; not part of the save, never exported; deleting the slot deletes it |
 | `<folder>/backup/SpongeBobMovie01.1`..`.3` | the three versions before the current one, `.1` the newest |
 
 `<root>` is `--save-dir` if given; else `TSSM_SAVE_DIR` if set; else config.ini's

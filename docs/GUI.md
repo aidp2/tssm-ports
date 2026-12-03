@@ -210,6 +210,28 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): holding jump
       as you land on a springboard that sends you straight up bounces you that much higher; the
       springboards that throw you toward a ledge keep their aim. Applies at once.
+  - **Challenges**, after Gameplay changes: options for Mindy's challenges and the ring
+    challenges, each off by default (off, the challenges are as the original; `docs/CHALLENGES.md`
+    has how each works):
+    - **Rings shown at once** (`[rings] next_rings`, 1 to 3; on the 3DS **Rings shown**): the ring
+      to go through and up to two after it, darker. Applies when a ring challenge starts.
+    - **Restart ring challenges at checkpoints** (`[rings] checkpoints`): Mindy's ring challenges
+      in the Patty Wagon and sliding levels start again from the last checkpoint passed, with the
+      ring and the time it had there. The checkpoints are the ones the level's other challenges
+      use: the sliding levels' checkpoint flags, and the six lap triggers around a Patty Wagon
+      course. The Sonic Wave Guitar's ring challenges have none (the wave starts from SpongeBob).
+    - **Rings never run out** (`[rings] no_time_limit`): no ring flashes red or runs out, and the
+      Sonic Wave's wave keeps flying during its ring challenge, so a ring challenge cannot be lost
+      on time. A clock in the level's timer box shows the time, and the best time in each level
+      shows below it; best times are kept in `SpongeBobMovieNN.challenges` beside the save slot
+      (`docs/SAVES.md`), not in the save.
+    - **Show the Time and Macho Time times** (`[time] show_both`): the Time Challenge shows the
+      Macho Time Challenge's time in a third box below its two, and Macho Time the Time
+      Challenge's.
+    - **Both tokens from one run** (`[time] both_tokens`): a Time Challenge finished inside Macho
+      Time's time wins Macho Time too. Its token is held until the Ring Challenge is done (Mindy's
+      order of tasks): when Macho Time would come up, Mindy says "You did it!" and gives it. Until
+      then the win is kept in the slot's `.challenges` file. Patty Wagon and sliding levels.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
@@ -323,6 +345,8 @@ saves then, so they are changed there.
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you while jump is held. `0` is off. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
+| `[rings] next_rings` | `1` | **Rings shown at once** in Enhancements > Challenges: 1 to 3 |
+| `[rings] checkpoints`, `no_time_limit`, `[time] show_both`, `both_tokens` | `off` | **Challenges** in the Enhancements tab, above |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 
 `auto` scale takes the display's own scaling (150%, 200%), raises it for a big window so the text can be
@@ -575,6 +599,7 @@ All of these are environment variables.
 | `TSSM_GUI_OPEN_AT=<n>` | open the overlay at the n-th present instead of at startup, so a capture shows it over the game (with `TSSM_INPUT` to get there) |
 | `TSSM_GUI_IMPORT=<file>` | open the Saves tab's import dialog for that file the first time the tab is drawn, as if it had been picked |
 | `TSSM_GUI_SAVES_SCROLL=<0..1>` | keep the Saves tab scrolled that far down (1 is the bottom), so a capture shows the sections below the first screenful |
+| `TSSM_GUI_ENHANCEMENTS_SCROLL=<0..1>` | the same for the Enhancements tab (its Gameplay changes and Challenges rows are below the first screenful) |
 | `TSSM_GUI_CAPTURE=<file.png>` | write the window's back buffer, with the game's picture and the overlay exactly as presented, after the overlay has been open for N frames. A `%s` in the name becomes the tab's name, or `launcher` (`launcher_<tab>` with `TSSM_GUI_TAB`). Also opens the overlay. |
 | `TSSM_GUI_CAPTURE_FRAMES=<n>` | N for the capture above. Default 30. |
 | `TSSM_GUI_EXIT=1` | exit with code 0 once the captures are written |
