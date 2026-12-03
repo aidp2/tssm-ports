@@ -51,6 +51,7 @@
 
 #ifdef PLATFORM_PC
 #include "iCheats.h"
+#include "iDevExtras.h"
 #include "iTweaks.h"
 #include "iWindow.h"
 #include "iXboxWater.h"
@@ -572,8 +573,10 @@ void zGameLoop()
 
         zGameExtras_SceneUpdate(sTimeElapsed);
 #ifdef PLATFORM_PC
-        // PC: the Cheats tab's requests and the port's own cheats (iCheats.h).
+        // PC: the Cheats tab's requests and the port's own cheats (iCheats.h), and the
+        // developers' own switches from the Enhancements tab (iDevExtras.h).
         iCheatsGameFrame();
+        iDevExtrasGameFrame();
 #endif
         iFileAsyncService();
         iDrawBegin();

@@ -12,6 +12,13 @@
 //   - the draw distance (iDrawDist.h): video.draw_distance in the table with its
 //     six words, written as original, read as each word, an unknown word as
 //     Original, and the far plane and alpha list it gives.
+//   - the developer extras (iDevExtras.h): every [developer] key in the table as
+//     an on/off setting that is off, written off into a new file, answered off,
+//     each on by itself, and saved; in co-op (iCheatsShared) a joiner plays with
+//     the host's guitar, Always Portal and character switch and keeps its own
+//     safe-area frame, the host sends its own as ICHEATS_SHARED_DEV_* bits, a
+//     record without them (an older host) has them off, and the joiner's own are
+//     back when the session ends.
 //   - Patrick's belly flop button (iPlayerMoves.h): game.patrick_flop_button in
 //     the table as attack|r, written as attack, on R only with the midair spin
 //     on and the value r, saved; and the one frame an R press is kept from it.
@@ -23,8 +30,10 @@
 // The pad table is a stand-in here (below), as in tssm_cheattest; the config
 // layer is the game's own, over a config.ini in the scratch folder.
 
+#include "iCheats.h"
 #include "iConfig.h"
 #include "iConfigTable.h"
+#include "iDevExtras.h"
 #include "iDrawDist.h"
 #include "iEnemyTweaks.h"
 #include "iPadBind.h"
@@ -323,6 +332,140 @@ static void TestDrawDistance(const char* scratch)
 }
 
 // After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestDevExtras(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "[developer]") != NULL);
+
+    CHECK(iDevExtraKey(iDEVEXTRA_COUNT) == NULL && !iDevExtraOn(iDEVEXTRA_COUNT));
+    for (S32 i = 0; i < iDEVEXTRA_COUNT; i++)
+    {
+        const char* key = iDevExtraKey((iDevExtra)i);
+        CHECK(key != NULL && strncmp(key, "developer.", 10) == 0);
+        const iConfigSetting* row = key != NULL ? iConfigTableFind(key) : NULL;
+        CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+              row->comment != NULL);
+        char line[96];
+        snprintf(line, sizeof(line), "%s = off", key != NULL ? key + 10 : "?");
+        CHECK(strstr(text, line) != NULL);
+        CHECK(!iDevExtraOn((iDevExtra)i));
+    }
+
+    // Each on by itself.
+    for (S32 i = 0; i < iDEVEXTRA_COUNT; i++)
+    {
+        iConfigSet(iDevExtraKey((iDevExtra)i), "on");
+        for (S32 j = 0; j < iDEVEXTRA_COUNT; j++)
+        {
+            CHECK(iDevExtraOn((iDevExtra)j) == (i == j));
+        }
+        iConfigSet(iDevExtraKey((iDevExtra)i), "off");
+    }
+
+    iConfigSet("developer.character_switch", "on");
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "character_switch = on") != NULL);
+    iConfigSet("developer.character_switch", "off");
+    CHECK(!iDevExtraOn(iDEVEXTRA_CHARACTER_SWITCH));
+    CHECK(iConfigSave());
+}
+
+// After TestDevExtras: every [developer] key off.
+static void TestDevExtrasCoop()
+{
+    CHECK(iDevExtraHostDecides(iDEVEXTRA_SUPER_GUITAR) &&
+          iDevExtraHostDecides(iDEVEXTRA_ALWAYS_PORTAL) &&
+          iDevExtraHostDecides(iDEVEXTRA_CHARACTER_SWITCH) &&
+          !iDevExtraHostDecides(iDEVEXTRA_SAFE_AREA) && !iDevExtraHostDecides(iDEVEXTRA_COUNT));
+    CHECK((ICHEATS_SHARED_DEV_ALWAYS_PORTAL & ((1u << iCHEAT_PORT_COUNT) - 1u)) == 0 &&
+          (ICHEATS_SHARED_DEV_CHARACTER_SWITCH & ((1u << iCHEAT_PORT_COUNT) - 1u)) == 0 &&
+          ICHEATS_SHARED_DEV_ALWAYS_PORTAL != ICHEATS_SHARED_DEV_CHARACTER_SWITCH);
+    CHECK((ICHEATS_SHARED_PORT_BITS & ICHEATS_SHARED_DEV_ALWAYS_PORTAL) != 0 &&
+          (ICHEATS_SHARED_PORT_BITS & ICHEATS_SHARED_DEV_CHARACTER_SWITCH) != 0);
+
+    // Not in co-op: what is in force is config.ini's.
+    CHECK(iDevExtrasSharedBits() == 0);
+    for (S32 i = 0; i <= iDEVEXTRA_COUNT; i++)
+    {
+        CHECK(!iDevExtraInForce((iDevExtra)i));
+    }
+
+    // A host: its own two, sent as bits; the guitar goes in its cheat word, not here.
+    iConfigSet("developer.always_portal", "on");
+    CHECK(iDevExtrasSharedBits() == ICHEATS_SHARED_DEV_ALWAYS_PORTAL);
+    iConfigSet("developer.character_switch", "on");
+    iConfigSet("developer.super_guitar", "on");
+    iConfigSet("developer.safe_area", "on");
+    CHECK(iDevExtrasSharedBits() ==
+          (ICHEATS_SHARED_DEV_ALWAYS_PORTAL | ICHEATS_SHARED_DEV_CHARACTER_SWITCH));
+    CHECK(iDevExtraInForce(iDEVEXTRA_ALWAYS_PORTAL) &&
+          iDevExtraInForce(iDEVEXTRA_CHARACTER_SWITCH) &&
+          iDevExtraInForce(iDEVEXTRA_SUPER_GUITAR) && iDevExtraInForce(iDEVEXTRA_SAFE_AREA));
+
+    // Over the wire and back: the bits ride in `port`, beside the port's cheats,
+    // and the port's cheats read only their own.
+    iCheatsShared host;
+    memset(&host, 0, sizeof(host));
+    host.version = ICHEATS_SHARED_VERSION;
+    host.port = (1u << iCHEAT_FLY) | ICHEATS_SHARED_DEV_CHARACTER_SWITCH;
+    host.pointsMultiplier = 1;
+    U8 wire[ICHEATS_SHARED_BYTES];
+    iCheatsSharedPack(&host, wire);
+    CHECK(wire[4] == (U8)(1u << iCHEAT_FLY) && wire[5] == 0 && wire[6] == 2 && wire[7] == 0);
+    iCheatsShared got;
+    CHECK(iCheatsSharedUnpack(wire, sizeof(wire), &got) && got.port == host.port);
+
+    // A joiner whose own settings are all on follows a host with only the
+    // character switch: the host's three, its own frame.
+    iCheatsSharedSet(&got);
+    CHECK(iCheatsFollowing());
+    CHECK(!iDevExtraInForce(iDEVEXTRA_ALWAYS_PORTAL));
+    CHECK(iDevExtraInForce(iDEVEXTRA_CHARACTER_SWITCH));
+    CHECK(!iDevExtraInForce(iDEVEXTRA_SUPER_GUITAR));
+    CHECK(iDevExtraInForce(iDEVEXTRA_SAFE_AREA));
+    CHECK(iCheatsInForce(iCHEAT_FLY) && !iCheatsInForce(iCHEAT_NO_DAMAGE) &&
+          !iCheatsInForce(iCHEAT_UNLOCK_EXTRAS));
+    // Its own settings are untouched, and changing them meanwhile changes nothing.
+    CHECK(iDevExtraOn(iDEVEXTRA_ALWAYS_PORTAL) && iDevExtraOn(iDEVEXTRA_SUPER_GUITAR));
+    iConfigSet("developer.character_switch", "off");
+    CHECK(iDevExtraInForce(iDEVEXTRA_CHARACTER_SWITCH));
+
+    // The host changes its mind: Always Portal on, the guitar's bit in its word.
+    host.port = ICHEATS_SHARED_DEV_ALWAYS_PORTAL;
+    host.gameFlags = IDEVEXTRA_SUPER_GUITAR_FLAG;
+    iCheatsSharedSet(&host);
+    CHECK(iDevExtraInForce(iDEVEXTRA_ALWAYS_PORTAL) &&
+          !iDevExtraInForce(iDEVEXTRA_CHARACTER_SWITCH) &&
+          iDevExtraInForce(iDEVEXTRA_SUPER_GUITAR));
+
+    // A host from before these were sent: no bits, so off for the session.
+    host.port = 0;
+    host.gameFlags = 0;
+    iCheatsSharedSet(&host);
+    CHECK(!iDevExtraInForce(iDEVEXTRA_ALWAYS_PORTAL) &&
+          !iDevExtraInForce(iDEVEXTRA_CHARACTER_SWITCH) &&
+          !iDevExtraInForce(iDEVEXTRA_SUPER_GUITAR) && iDevExtraInForce(iDEVEXTRA_SAFE_AREA));
+
+    // The session ends: the joiner's own are back, as they are now.
+    iCheatsSharedRelease();
+    CHECK(!iCheatsFollowing());
+    CHECK(iDevExtraInForce(iDEVEXTRA_ALWAYS_PORTAL) &&
+          !iDevExtraInForce(iDEVEXTRA_CHARACTER_SWITCH) &&
+          iDevExtraInForce(iDEVEXTRA_SUPER_GUITAR) && iDevExtraInForce(iDEVEXTRA_SAFE_AREA));
+
+    for (S32 i = 0; i < iDEVEXTRA_COUNT; i++)
+    {
+        iConfigSet(iDevExtraKey((iDevExtra)i), "off");
+        CHECK(!iDevExtraInForce((iDevExtra)i));
+    }
+    CHECK(iConfigSave());
+}
+
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
 static void TestEnemyTweaks(const char* scratch)
 {
     char path[1024];
@@ -390,6 +533,8 @@ int main(int argc, char** argv)
 
     TestFormat();
     TestConfig(argv[1]);
+    TestDevExtras(argv[1]);
+    TestDevExtrasCoop();
     TestFlopButton(argv[1]);
     TestDrawDistance(argv[1]);
     TestEnemyTweaks(argv[1]);

@@ -56,6 +56,11 @@ Notes on the table:
 | **Left stick** | Move: the further you push, the faster you go. Slides: push forward or back to speed up or slow down. | Car, boulder and bungee: steer. Menus: works as the D-pad, repeating every 0.35 s. |
 | **Right stick** | Camera: orbit and tilt. | |
 
+**Movies** skip as on the GameCube: the company logos with Start or A, the story movies and the
+Extras screen's movies with Start, A or B, and every one that can be skipped with X or Back too. A
+skip needs a new press while the movie plays: a button already held when it starts does nothing
+(`gc/iFMV.cpp`).
+
 **Cheat codes** work as on the consoles. Pause, hold LT and RT, then enter the code with X and Y.
 `docs/CHEATS.md` lists them; the overlay's Cheats tab has each one as a switch.
 
@@ -610,5 +615,5 @@ build-*/tssm_input_test [scratch folder]
 |---|---|
 | Left and right stick clicks | The Xbox sets bits for them that no TSSM code reads. Bind them to anything. |
 | The GameCube's B + X + Start reset | On a PC it would quit the game from a button combination. |
-| Debug flight (`CheatFlyToggle` with Z and L2) and D-pad character switching (`CheatPlayerSwitch`) | They exist only with the debug cheats on. They read white, black and the D-pad as the console did. The port's `[cheats] fly` turns the flight on (`docs/CHEATS.md`): hold white, press black. |
+| Debug flight (`CheatFlyToggle` with Z and L2) and D-pad character switching (`CheatPlayerSwitch`) | They exist only with the debug cheats on. They read white, black and the D-pad as the console did. The port's `[cheats] fly` turns the flight on (`docs/CHEATS.md`): hold white, press black. Developer > **Character switch** (`[developer] character_switch`, `docs/GUI.md`) turns the D-pad switch on: up SpongeBob, left Patrick, right SpongePat, down the Patty Wagon; the D-pad then no longer walks. In co-op the host's setting is in force for both games. |
 | Memory card screens (`zMainMemCardSpaceQuery`) | The PC save code never reports a card error, so they never show. |

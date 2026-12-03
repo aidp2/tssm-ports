@@ -4,6 +4,7 @@
 #include "iCheats.h"
 
 #include "iConfig.h"
+#include "iDevExtras.h"
 #include "iTime.h"
 #include "xCounter.h"
 #include "xGroup.h"
@@ -283,6 +284,8 @@ void iCheatsSharedGet(iCheatsShared* out)
             out->port |= 1u << i;
         }
     }
+    // The Developer tab's switches the host decides (iDevExtras.h).
+    out->port |= iDevExtrasSharedBits();
     out->gameFlags = (U32)zGameExtras_CheatFlags();
     const S32 rows = zMenuSB_PCExtraCount();
     for (S32 row = 0; row < rows && row < ICHEATS_SHARED_EXTRAS; row++)

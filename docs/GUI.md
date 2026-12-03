@@ -11,8 +11,8 @@ There are two parts, and they never run at the same time:
 - **The launcher** is a window shown before the game's own window opens. It has every tab the
   overlay has, so every setting can be changed before the game starts, and the folder with the
   game's files is chosen there.
-- **The overlay** is drawn over the running game. It has Settings, Enhancements, Controls, Saves, Mods, Cheats
-  and About tabs.
+- **The overlay** is drawn over the running game. It has Settings, Enhancements, Controls, Saves, Mods, Cheats,
+  Developer, Game files and About tabs.
 
 The two show the same list of tabs (`gui/iGuiTabs.cpp`): a tab added later is in both.
 
@@ -280,16 +280,47 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   - **Port cheats:** *No damage*, *Flight*, *Extras without treasure chests* and *Enemy health* (`[cheats]` in
     config.ini, each off by default, never in a save, applied at once), **Turn all port cheats off**
     and **Refill health**. Flight says what it can do to a level.
+- **Developer:** switches the original developers left in the game, whose code and data are all
+  in the GameCube release; the port only turns them on (`[developer]`,
+  `src/SB/Core/pc/iDevExtras.h`). Each is off by default (off, the game plays as the original),
+  none is part of a save, and each applies at once. In co-op the host decides the first three for
+  both games (see "In co-op" below); the safe-area frame is each player's own.
+  - **Super Sonic Wave Guitar** (`[developer] super_guitar`): the stronger guitar behind the
+    unused cheat bit 0x20000000 (BfBB's "Cruise Control" carried over): the wave flies faster
+    and turns more sharply, hits a wider area, and has a different look, bubble trail and a
+    bigger blast, from its own settings (`load_cheat_tweak`) and two textures in `boot.HIP`.
+    Only the low 16 bits of the cheat word are saved, so saves do not change.
+  - **Always Portal** (`[developer] always_portal`): the developers' "Always Portal" switch
+    (`CheatAlwaysPortal`), which the pause menu's task warp tests: the warp is always allowed,
+    even where the level would refuse it.
+  - **Character switch** (`[developer] character_switch`): the developers' D-pad character
+    switch (`CheatPlayerSwitch`): up SpongeBob, left Patrick, right SpongePat, down the Patty
+    Wagon, in a level that has that character, not while carrying something. While it is on the
+    D-pad no longer walks (the game's own rule). **It may break a level**: the original team
+    never tried every character in every level, so a task may not start or finish, or you can
+    get stuck. Save first. It takes all four D-pad directions, so a port option that puts
+    something else on the D-pad gives way to it while it is on.
+  - **TV safe area** (`[developer] safe_area`): the developers' thin red frame around the part
+    of the picture an old TV could cut off (85% of the screen, `xScrFxDrawSafeArea`), in the
+    menus and in play. Handy for checking the HUD at the screen's edges.
+  - **In co-op** a joiner plays with the host's guitar, Always Portal and character switch, as it
+    does with the host's cheats: the guitar comes with the host's cheat word, which a joiner
+    takes whole, and the other two as two bits of the host's cheat record (`iCheatsShared`,
+    `ICHEATS_SHARED_DEV_*`; a host that sends neither has them off). The joiner's three boxes
+    show the host's and are greyed; its own settings are not changed, and are in force again
+    when the session ends.
 - **Game files:** the differences between the Xbox, GameCube and PlayStation 2 files, including button pictures, movies, sound and water.
-- **About:** the version, the renderer and library versions in use, and the full license text of
-  every third-party component.
+- **About:** the version, the renderer and library versions in use, the original build stamp
+  the GameCube program still carries ("SpongeBob: Naught Four", Build 127, Sep 5 2004; shown
+  exactly as written there, `timestamp` in `xTimestamp.cpp`; the screen that once showed it is gone
+  from the release), and the full license text of every third-party component.
 
 ### The launcher
 
 The launcher shows on its own when the game's files are not where `config.ini` says. On a first run,
 that turns the "files not found" error into a folder picker.
 
-The launcher has **Settings**, **Enhancements**, **Controls**, **Saves**, **Mods**, **Cheats**, **Game files** and **About**. The folder picker appears first in Settings.
+The launcher has **Settings**, **Enhancements**, **Controls**, **Saves**, **Mods**, **Cheats**, **Developer**, **Game files** and **About**. The folder picker appears first in Settings.
 Everything there works before the game starts (in the Cheats tab: the port's cheats; the game's own
 are listed greyed until a level is running):
 
@@ -343,6 +374,7 @@ saves then, so they are changed there.
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
 | `[gameplay] popper_sneak`, `spinner_dizzy` | `off` | **Poppers** and **Spinners** in Enhancements > Gameplay changes, above: `on` and a Popper does not notice SpongeBob sneaking behind it; `on` and a Spinner gets dizzy after spinning for 10 seconds |
+| `[developer] super_guitar`, `always_portal`, `character_switch`, `safe_area` | `off` | the **Developer** tab, above: the developers' own switches. `character_switch` may break a level. In co-op the host's first three are in force for a joiner. |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 
 `auto` scale takes the display's own scaling (150%, 200%), raises it for a big window so the text can be
@@ -361,7 +393,7 @@ All of the GUI is under `src/SB/Core/pc/gui/` and is port-only. The table below 
 | `iGui.cpp` | the overlay's ImGui context, toggling, the SDL event watch, the input filter and the window with its tabs |
 | `iGuiRender.h/.cpp` | the renderer: the ImGui backend for the running librw device, and the hook on librw's present |
 | `iGuiLauncher.cpp` | the launcher, on SDL_Renderer, with every tab of the list |
-| `iGuiSettings.cpp` | the Settings tab (in the launcher, Game files first) |
+| `iGuiSettings.cpp` | the Settings tab (in the launcher, Game files first), the Enhancements tab and the Developer tab (`iDevExtras.h`) |
 | `iGuiControls.cpp` | the Controls tab, on the input layer's binding API (`iPadControls.h`) |
 | `iGuiSaves.cpp` | the Saves tab, on the save store (`iSaveStore.h`): GameCube saves and, as folders, Xbox ones (import whatever the signature; export signed for Cxbx-Reloaded and other copies of the port, or for a real Xbox or xemu with the player's own `keys.bin`; `docs/SAVES.md` section 7), and PlayStation 2 ones (import from a `.psu`, `.max`, `.psv`, a card file (a PS3's `.VM2` too) or PCSX2's folder card; export to a `.psu`, a card file or a folder card; section 8), and a PlayStation 3's `.psv` (export with the stand-in signature, or with the PS3's own from the player's key file, `[game] psv_keys`, not yet confirmed on a PS3; section 9) |
 | `iGuiMods.cpp` | the Mods tab, on the mod system (`iMod.h`) |
@@ -591,7 +623,7 @@ All of these are environment variables.
 | Variable | What it does |
 |---|---|
 | `TSSM_GUI_OPEN=1` | open the overlay at the first frame |
-| `TSSM_GUI_TAB=<settings\|enhancements\|controls\|saves\|mods\|cheats\|files\|about\|all>` | bring that tab to the front. `all` steps through every tab, one capture each; a list (`saves,mods`) steps through those. With `TSSM_GUI_CAPTURE`, the launcher does the same with its tabs first, as `launcher_<tab>`. |
+| `TSSM_GUI_TAB=<settings\|enhancements\|controls\|saves\|mods\|cheats\|developer\|files\|about\|all>` | bring that tab to the front. `all` steps through every tab, one capture each; a list (`saves,mods`) steps through those. With `TSSM_GUI_CAPTURE`, the launcher does the same with its tabs first, as `launcher_<tab>`. |
 | `TSSM_GUI_OPEN_AT=<n>` | open the overlay at the n-th present instead of at startup, so a capture shows it over the game (with `TSSM_INPUT` to get there) |
 | `TSSM_GUI_IMPORT=<file>` | open the Saves tab's import dialog for that file the first time the tab is drawn, as if it had been picked |
 | `TSSM_GUI_SAVES_SCROLL=<0..1>` | keep the Saves tab scrolled that far down (1 is the bottom), so a capture shows the sections below the first screenful |

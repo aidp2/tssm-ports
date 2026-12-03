@@ -74,6 +74,7 @@ namespace iGui
     void DrawSaves();
     void DrawMods();
     void DrawCheats();
+    void DrawDeveloper();
     void DrawAbout();
 
     // --- the tabs -------------------------------------------------------------------

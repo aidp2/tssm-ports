@@ -1,8 +1,8 @@
 // The list of tabs the overlay and the launcher both show, and the About tab:
 // versions, the renderer and folders in use, and the third-party notices.
-// (The Settings, Controls, Saves, Mods and Cheats tabs are gui/iGuiSettings.cpp,
-// gui/iGuiControls.cpp, gui/iGuiSaves.cpp, gui/iGuiMods.cpp and
-// gui/iGuiCheats.cpp.)
+// (The Settings, Enhancements and Developer tabs are gui/iGuiSettings.cpp; Controls,
+// Saves, Mods and Cheats are gui/iGuiControls.cpp, gui/iGuiSaves.cpp,
+// gui/iGuiMods.cpp and gui/iGuiCheats.cpp.)
 
 #include "imgui.h"
 
@@ -17,6 +17,7 @@
 #include "iPadHost.h"
 #include "iScreen.h"
 #include "iWindow.h"
+#include "xTimestamp.h"
 
 #ifdef TSSM_HAVE_FFMPEG
 extern "C" {
@@ -129,6 +130,8 @@ namespace
         // Works before the game too: the port's cheats are settings, and the game's
         // own are listed there and greyed (gui/iGuiCheats.cpp).
         { "cheats", "Cheats", iGui::DrawCheats, NULL },
+        // The developers' own switches, settings like any other (gui/iGuiSettings.cpp).
+        { "developer", "Developer", iGui::DrawDeveloper, NULL },
         { "files", "Game files", GameFilesTab, NULL },
         { "about", "About", iGui::DrawAbout, NULL },
     };
@@ -238,6 +241,14 @@ void iGui::DrawAbout()
                        "the Xbox, GameCube or PlayStation 2 release. The SpongeBob SquarePants Movie and its "
                        "characters "
                        "belong to their owners; this project is not affiliated with them.");
+
+    // xTimestamp.cpp's `timestamp`, the game's own text. The screen that showed it
+    // (xDebugTimestampScreen) is an empty stub in the GameCube release.
+    ImGui::SeparatorText("Original build stamp");
+    ImGui::TextDisabled("Left in the GameCube release's program, as written there:");
+    ImGui::Indent();
+    ImGui::TextUnformatted(timestamp);
+    ImGui::Unindent();
 
     ImGui::SeparatorText("Licenses");
     ImGui::TextWrapped("The port's own code is released under CC0 1.0 (public domain). It is "

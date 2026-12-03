@@ -317,6 +317,31 @@ const iConfigSetting kConfigSettings[] = {
       "; when they recover. Off: they spin for as long as you stay near them, as in\n"
       "; the original.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: the Developer tab (iDevExtras.h): switches the original developers left in
+    // the game, each off by default; off, the game plays as the original. None is part
+    // of a save.
+    { "developer", "super_guitar", "off",
+      "Super Sonic Wave Guitar: the stronger guitar the developers left in the game\n"
+      "; (faster, sharper turns, a wider hit, a bigger blast), from settings and\n"
+      "; textures already in the game's files that no button code switches on.\n"
+      "; In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "developer", "always_portal", "off",
+      "Always Portal: the pause menu's task warp is always allowed, even where the\n"
+      "; level would refuse it. The developers' switch, which only that warp reads.\n"
+      "; Leaving a place the level did not expect can leave a task unfinished.\n"
+      "; In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "developer", "character_switch", "off",
+      "The developers' D-pad character switch: up SpongeBob, left Patrick, right\n"
+      "; SpongePat, down the Patty Wagon, in levels that have them. The D-pad then\n"
+      "; no longer walks. It can break a level (a task may not start or finish, or\n"
+      "; you get stuck): save first. In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "developer", "safe_area", "off",
+      "The developers' TV safe-area frame: a thin red box around the part of the\n"
+      "; picture an old TV could cut off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "input", "controller", "auto",
       "Controller to use: auto (the first one found) or 1 to 4 for a specific slot.",
       ICONFIG_INT, "auto", 1.0f, 4.0f },
