@@ -12,10 +12,16 @@
 // notice SpongeBob sneaking up behind it.
 bool iEnemyPopperSneak();
 
-// gameplay.spinner_dizzy: a Spinner that has spun this long without a break gets
-// dizzy, the stunned state Patrick's stun puts it in.
+// gameplay.spinner_dizzy: a Spinner that has spun iEnemySpinnerDizzySeconds
+// without a break gets dizzy, the stunned state Patrick's stun puts it in.
 bool iEnemySpinnerDizzy();
-const F32 kEnemySpinnerDizzySeconds = 10.0f;
+
+// gameplay.spinner_dizzy_seconds: 10 by default; held to the 1 to 60 the
+// Enhancements tab offers, so a hand-typed 0 cannot make a Spinner dizzy at once.
+const F32 kEnemySpinnerDizzyDefault = 10.0f;
+const F32 kEnemySpinnerDizzyMin = 1.0f;
+const F32 kEnemySpinnerDizzyMax = 60.0f;
+F32 iEnemySpinnerDizzySeconds();
 
 // Whether the player's current animation is the game's sneak: SpongeBob's
 // tiptoe or slow walk, the animations his sneak sound plays with

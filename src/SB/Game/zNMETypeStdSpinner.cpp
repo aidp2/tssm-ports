@@ -1071,12 +1071,18 @@ static inline void SpinBattle_DustLoop(zNMEGoalSpinBattle* goal, zNMESpinner* np
 }
 
 #ifdef PLATFORM_PC
-// gameplay.spinner_dizzy: after kEnemySpinnerDizzySeconds in the spin loop without a break, the
+// gameplay.spinner_dizzy: after iEnemySpinnerDizzySeconds in the spin loop without a break, the
 // Spinner gets dizzy the way Patrick's stun makes it (zNMEGoalEvilPat, then zNMEGoalStunned with
 // the dazed stars) and recovers as it does from that. The wind-down (the finish animation) is a
-// break. The time is counted with the setting off too; only the switch to dizzy asks it.
+// break. Off, nothing is counted, so turning it on mid-spin starts from zero.
 static bool SpinDizzyNow(zNMEGoalSpinBattle* goal, zNMESpinner* npc, F32 dt)
 {
+    if (!iEnemySpinnerDizzy())
+    {
+        goal->tmr_spunPC = 0.0f;
+        return false;
+    }
+
     U32 anid_cur = npc->AnimCurStateID();
     if (anid_cur == npc->AnimPick(goal->GetID(), NME_GSPOT_LOOP, goal))
     {
@@ -1087,7 +1093,7 @@ static bool SpinDizzyNow(zNMEGoalSpinBattle* goal, zNMESpinner* npc, F32 dt)
         goal->tmr_spunPC = 0.0f;
     }
 
-    if (goal->tmr_spunPC < kEnemySpinnerDizzySeconds || !iEnemySpinnerDizzy())
+    if (goal->tmr_spunPC < iEnemySpinnerDizzySeconds())
     {
         return false;
     }

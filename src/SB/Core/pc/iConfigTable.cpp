@@ -312,11 +312,15 @@ const iConfigSetting kConfigSettings[] = {
       "; notice you as in the original. Once one has noticed you, nothing changes.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "gameplay", "spinner_dizzy", "off",
-      "Spinners get dizzy after spinning for 10 seconds without a break: they stop\n"
-      "; with stars over their head, as when Patrick stuns them, and start again\n"
-      "; when they recover. Off: they spin for as long as you stay near them, as in\n"
-      "; the original.",
+      "Spinners get dizzy after spinning for spinner_dizzy_seconds without a\n"
+      "; break: they stop with stars over their head, as when Patrick stuns them,\n"
+      "; and start again when they recover. Off: they spin for as long as you stay\n"
+      "; near them, as in the original.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    { "gameplay", "spinner_dizzy_seconds", "10",
+      "With spinner_dizzy on: the seconds a Spinner spins before it gets dizzy,\n"
+      "; 1 to 60; tenths count (7.5).",
+      ICONFIG_FLOAT, NULL, 1.0f, 60.0f, "spinner_dizzy" },
     // TSSM: the Developer tab (iDevExtras.h): switches the original developers left in
     // the game, each off by default; off, the game plays as the original. None is part
     // of a save.
