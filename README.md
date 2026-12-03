@@ -57,12 +57,13 @@ of the **Xbox**, **GameCube** or **PlayStation 2** release of *The SpongeBob Squ
 Movie*, so you need your own copy of one of those discs and its files copied off it (about 1 GB). Never
 put those files in the repository.
 
-**Xbox files are recommended for the best experience.** They load fastest, have the
-sharpest textures, movies and sound, and are the only files with every Xbox extra (the
-Xbox water and the Sonic Wave Guitar swirl among them). GameCube and PlayStation 2 files
+**Xbox files are recommended for the best experience.** They have the sharpest textures,
+movies and sound, and are the only files with every Xbox extra (the Xbox water among them;
+the Sonic Wave Guitar swirl is not drawn on the Switch yet). GameCube and PlayStation 2 files
 work too, and the game and your saves are the same with all three. GameCube files are
-converted as each level loads and PlayStation 2 files partly so: on a PC that adds about
-a twentieth of a second; on the Switch it is the same conversion, not yet timed.
+converted as each level loads and PlayStation 2 files partly so: on a PC with the files on
+an SSD that adds about a twentieth of a second and Xbox files load fastest; on the Switch it is
+the same conversion, not yet timed, so Xbox files are only expected to load fastest there.
 [`docs/GAME-FILES.md`](docs/GAME-FILES.md) ("Which game files should I use?") compares
 the three point by point, with the load times, and says why each difference is there.
 
