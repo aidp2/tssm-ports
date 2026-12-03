@@ -1,7 +1,7 @@
 #ifndef IPLAYERMOVES_H
 #define IPLAYERMOVES_H
 
-// Three of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
+// Four of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
 // them. All are off by default, and off the game plays as the original.
 //
 //   game.patrick_air_spin     Patrick's spin attack in the air.
@@ -12,9 +12,23 @@
 //                             spins again each time a spin ends.
 //   game.springboard_boost    percent (5 to 50; 0 = off) a springboard that throws
 //                             you straight up bounces you higher while jump is held.
+//   game.bash_momentum        SpongeBob's bash started in midair (off a ledge) keeps
+//                             the speed he was moving at as it rises, instead of
+//                             stopping dead.
 
 #include "iConfig.h"
 #include "xDebug.h"
+
+// Co-op hook. A co-op build (v099-coop's iGameplayShared.h) puts what the host has in
+// force for a joiner; once that header lists the bash (iGAMEPLAY_BASH_MOMENTUM, with
+// #define iGAMEPLAY_HAS_BASH_MOMENTUM beside it, and its bit in iCheatsShared's port
+// word), iPlayerMovesBashMomentum reads the host's setting. Until then it is
+// config.ini's.
+#if defined(__has_include)
+#if __has_include("iGameplayShared.h")
+#include "iGameplayShared.h"
+#endif
+#endif
 
 inline S32 iPlayerMovesAirSpin()
 {
@@ -70,6 +84,16 @@ inline F32 iPlayerMovesSpringboardScale()
         percent = 50;
     }
     return 1.0f + 0.01f * (F32)percent;
+}
+
+// Read once, as the bash starts (BubbleBashCB): a change takes effect at the next bash.
+inline S32 iPlayerMovesBashMomentum()
+{
+#ifdef iGAMEPLAY_HAS_BASH_MOMENTUM
+    return iGameplayInForce(iGAMEPLAY_BASH_MOMENTUM) ? TRUE : FALSE;
+#else
+    return iConfigGetBool("game.bash_momentum", FALSE);
+#endif
 }
 
 #endif
