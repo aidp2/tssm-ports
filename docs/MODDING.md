@@ -338,8 +338,8 @@ Unlike a file in `files/`, an overlay changes only the keys it names:
 Not every key in `sb04.ini` is read. The game sets a few developers' switches itself whatever the
 file says (`zMainParseINIGlobals`): `G.TakeDamage` is always 1, and `G.CheatSpongeball`,
 `G.CheatPlayerSwitch`, `G.CheatAlwaysPortal` and `G.CheatFlyToggle` are always 0, so an overlay
-that sets them changes nothing. The port's cheats (`docs/CHEATS.md`) and the Enhancements tab's
-Developer extras (`docs/GUI.md`) switch the ones that do something.
+that sets them changes nothing. The port's cheats (`docs/CHEATS.md`) and the Developer tab (`docs/GUI.md`) switch the ones that
+do something.
 
 The rules:
 

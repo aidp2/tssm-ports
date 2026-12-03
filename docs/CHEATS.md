@@ -73,8 +73,8 @@ callbacks and no others. Two more leftovers: the Sonic Wave Guitar has a complet
 version behind a cheat bit (0x20000000) that no code sets, and the game works out a set of
 "holiday" flags from the date that nothing reads. The stronger guitar is BfBB's "Cruise Control"
 cheat carried over: its own settings (`load_cheat_tweak` in `zEntCruiseBubble.cpp`: faster, sharper
-turns, a wider hit, a bigger blast) and two textures already in `boot.HIP`. The Enhancements tab's
-**Developer extras** can switch it on (`[developer] super_guitar`; `docs/GUI.md`).
+turns, a wider hit, a bigger blast) and two textures already in `boot.HIP`. The **Developer** tab
+can switch it on (`[developer] super_guitar`; `docs/GUI.md`).
 
 ### Extras screen
 
@@ -150,7 +150,7 @@ The BfBB PC port's cheats were the starting point. Of those that fit this game:
   `CheatAlwaysPortal`. This game reads it too, as the level variable "Always Portal"
   (`zVarEntryCB_AlwaysPortal`, `zVar.cpp`), and the pause menu's task warp is the only thing that
   tests it: with it on, the warp is always allowed, even where the level would refuse it. It is
-  not a port cheat: it is in the Enhancements tab's **Developer extras**
+  not a port cheat: it is in the **Developer** tab
   (`[developer] always_portal`; `docs/GUI.md`). `[game] boot` in `config.ini` still starts the game
   in any level, for testing.
 
@@ -175,7 +175,12 @@ request left over when the game leaves the level is dropped.
 
 The cheats change how the game plays, so in a co-op game the host decides. `iCheatsShared` is all
 of it in one struct: the port cheats in force, the game's cheat word, which Extras items are on,
-and the points multiplier (24 bytes on the wire, `iCheatsSharedPack`/`Unpack`).
+and the points multiplier (24 bytes on the wire, `iCheatsSharedPack`/`Unpack`). It carries the
+Developer tab's Always Portal and character switch too, as bits 16 and 17 of the port cheats' word
+(`ICHEATS_SHARED_DEV_*`, `iDevExtras.h`; `ICHEATS_SHARED_PORT_BITS` is every bit that word may
+have), and its Super Sonic Wave Guitar is bit 0x20000000 of the cheat word, so the host decides
+those three as well. The version and the 24 bytes are unchanged: a record without the two bits
+has them off, and a reader of the bits below 16 is not changed by them.
 
 - The host calls `iCheatsSharedGet` and sends the result when it changes (comparing the 24 bytes
   each frame is enough) and when a guest joins.
@@ -184,7 +189,12 @@ and the points multiplier (24 bytes on the wire, `iCheatsSharedPack`/`Unpack`).
   callback runs there), then the word, the Extras items and the multiplier are the host's. The
   guest's own `[cheats]` keys wait, its requests are refused and the tab's switches are greyed with
   a line saying so.
-- `iCheatsSharedRelease` when the session ends gives the guest its own `[cheats]` settings back.
+- The Developer tab's Always Portal and character switch follow the same way
+  (`iDevExtraInForce`, held every frame by `iDevExtrasGameFrame`); the guest's own `[developer]`
+  keys wait and its three boxes there are greyed.
+- `iCheatsSharedRelease` when the session ends gives the guest its own `[cheats]` and
+  `[developer]` settings back (the guitar's bit is put right for the guest's own setting on the
+  next frame).
   It only stops the following: the cheat word and the Extras items stay as the host had them until
   the title screen, and the points multiplier until the game is quit. The co-op merge must decide
   whether to reset them (for example by going through the title screen on leaving a session).

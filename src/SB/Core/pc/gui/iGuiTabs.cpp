@@ -1,8 +1,8 @@
 // The list of tabs the overlay and the launcher both show, and the About tab:
 // versions, the renderer and folders in use, and the third-party notices.
-// (The Settings, Controls, Saves, Mods and Cheats tabs are gui/iGuiSettings.cpp,
-// gui/iGuiControls.cpp, gui/iGuiSaves.cpp, gui/iGuiMods.cpp and
-// gui/iGuiCheats.cpp.)
+// (The Settings, Enhancements and Developer tabs are gui/iGuiSettings.cpp; Controls,
+// Saves, Mods and Cheats are gui/iGuiControls.cpp, gui/iGuiSaves.cpp,
+// gui/iGuiMods.cpp and gui/iGuiCheats.cpp.)
 
 #include "imgui.h"
 
@@ -130,6 +130,8 @@ namespace
         // Works before the game too: the port's cheats are settings, and the game's
         // own are listed there and greyed (gui/iGuiCheats.cpp).
         { "cheats", "Cheats", iGui::DrawCheats, NULL },
+        // The developers' own switches, settings like any other (gui/iGuiSettings.cpp).
+        { "developer", "Developer", iGui::DrawDeveloper, NULL },
         { "files", "Game files", GameFilesTab, NULL },
         { "about", "About", iGui::DrawAbout, NULL },
     };

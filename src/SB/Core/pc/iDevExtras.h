@@ -3,15 +3,22 @@
 
 #include <types.h>
 
-// PC-only: the Enhancements tab's "Developer extras", config.ini's [developer]
-// section. Each is a switch the original developers left in the game, whose code and
-// data are all in the GameCube release: the port only turns it on. Each is off by
-// default, and off the game does what the original does. None is part of a save.
+// PC-only: the Developer tab, config.ini's [developer] section. Each is a switch the
+// original developers left in the game, whose code and data are all in the GameCube
+// release: the port only turns it on. Each is off by default, and off the game does
+// what the original does. None is part of a save.
 //
-// This file only answers what is set (no game code, so tssm_tweaktest links it
-// alone). The game side is iDevExtrasGame.cpp, which holds the game's own switches
-// every frame of zGameLoop and puts back the original's value when one is turned
-// off; the safe-area frame is set where the game reads it (xScrFx.cpp's
+// CO-OP: the three that change how the game plays are the host's while a joiner
+// follows it (iCheatsFollowing): the guitar through the host's cheat word, which a
+// joiner takes whole, and the other two through iCheatsShared's
+// ICHEATS_SHARED_DEV_* bits. A joiner's own settings wait, untouched, and are in
+// force again when the session ends. The safe-area frame is only drawn: each
+// player's own.
+//
+// This file only answers what is set (no game code, so tssm_tweaktest links it with
+// iCheats.cpp alone). The game side is iDevExtrasGame.cpp, which holds the game's own
+// switches every frame of zGameLoop and puts back the original's value when one is
+// turned off; the safe-area frame is set where the game reads it (xScrFx.cpp's
 // xScrFxRender), so it shows in the menus too.
 enum iDevExtra
 {
@@ -34,11 +41,25 @@ enum iDevExtra
     iDEVEXTRA_COUNT
 };
 
+// The bit of the game's cheat word that super_guitar holds.
+#define IDEVEXTRA_SUPER_GUITAR_FLAG 0x20000000u
+
 // "developer.super_guitar", or NULL past the end.
 const char* iDevExtraKey(iDevExtra extra);
 
 // Whether config.ini has it on. FALSE past the end.
 bool iDevExtraOn(iDevExtra extra);
+
+// TRUE for the ones a co-op host decides for a joiner (all but the safe area).
+bool iDevExtraHostDecides(iDevExtra extra);
+
+// What is in force: the host's while following one (iCheatsSharedFollowed) for
+// the ones it decides, else config.ini's. FALSE past the end.
+bool iDevExtraInForce(iDevExtra extra);
+
+// A host: the ICHEATS_SHARED_DEV_* bits of its own settings, for
+// iCheatsShared::port.
+U32 iDevExtrasSharedBits();
 
 // The game side (iDevExtrasGame.cpp, a game unit): zGameLoop, every frame, beside
 // iCheatsGameFrame.

@@ -305,24 +305,26 @@ const iConfigSetting kConfigSettings[] = {
       "; SpongeBob or Patrick has on foot (3 to 6, with health upgrades) instead of\n"
       "; 3. Applies when a level starts or restarts.",
       ICONFIG_BOOL, NULL, kNone, kNone },
-    // TSSM: the Enhancements tab's "Developer extras" (iDevExtras.h): switches the
-    // original developers left in the game, each off by default; off, the game plays as
-    // the original. None is part of a save.
+    // TSSM: the Developer tab (iDevExtras.h): switches the original developers left in
+    // the game, each off by default; off, the game plays as the original. None is part
+    // of a save.
     { "developer", "super_guitar", "off",
       "Super Sonic Wave Guitar: the stronger guitar the developers left in the game\n"
       "; (faster, sharper turns, a wider hit, a bigger blast), from settings and\n"
-      "; textures already in the game's files that no button code switches on.",
+      "; textures already in the game's files that no button code switches on.\n"
+      "; In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "developer", "always_portal", "off",
       "Always Portal: the pause menu's task warp is always allowed, even where the\n"
       "; level would refuse it. The developers' switch, which only that warp reads.\n"
-      "; Leaving a place the level did not expect can leave a task unfinished.",
+      "; Leaving a place the level did not expect can leave a task unfinished.\n"
+      "; In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "developer", "character_switch", "off",
       "The developers' D-pad character switch: up SpongeBob, left Patrick, right\n"
       "; SpongePat, down the Patty Wagon, in levels that have them. The D-pad then\n"
       "; no longer walks. It can break a level (a task may not start or finish, or\n"
-      "; you get stuck): save first.",
+      "; you get stuck): save first. In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "developer", "safe_area", "off",
       "The developers' TV safe-area frame: a thin red box around the part of the\n"

@@ -149,10 +149,19 @@ bool iCheatsNextRequest(iCheatRequest* out);
 // Room for every row of the Extras list (zMenuSB.cpp's sExtrasList[50]).
 #define ICHEATS_SHARED_EXTRAS 64
 
+// iCheatsShared::port's bits from 16 up: the Developer tab's switches the host
+// decides for both games (iDevExtras.h). A record without them (0) has them off,
+// and a game that reads only the bits below 16 is not changed by them, so the
+// version and the 24 bytes stay as they were.
+#define ICHEATS_SHARED_DEV_ALWAYS_PORTAL (1u << 16)
+#define ICHEATS_SHARED_DEV_CHARACTER_SWITCH (1u << 17)
+// Every bit `port` can have: what a co-op check of a record allows.
+#define ICHEATS_SHARED_PORT_BITS                                                                  (((1u << iCHEAT_PORT_COUNT) - 1u) | ICHEATS_SHARED_DEV_ALWAYS_PORTAL |                          ICHEATS_SHARED_DEV_CHARACTER_SWITCH)
+
 struct iCheatsShared
 {
     U32 version;
-    // Bit per iCheatPort in force.
+    // Bit per iCheatPort in force, below 16; the ICHEATS_SHARED_DEV_* bits above.
     U32 port;
     // The game's cheat word.
     U32 gameFlags;

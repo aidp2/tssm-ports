@@ -12,17 +12,20 @@
 namespace
 {
     // zEntCruiseBubble.cpp's test in cruise_bubble::launch.
-    const S32 kSuperGuitarBit = 0x20000000;
+    const S32 kSuperGuitarBit = (S32)IDEVEXTRA_SUPER_GUITAR_FLAG;
 
     // The switches this file has changed: the original's values go back when one is
     // turned off, and nothing is written while none was ever on.
     bool sSuperGuitarHeld;
     bool sAlwaysPortalHeld;
     bool sCharacterSwitchHeld;
+    // A co-op host was followed last frame.
+    bool sWasFollowing;
 
     void Say(const char* what, bool on)
     {
-        printf("tssm: developer: %s %s\n", what, on ? "on" : "off");
+        printf("tssm: developer: %s %s%s\n", what, on ? "on" : "off",
+               iCheatsFollowing() ? " (the co-op host's)" : "");
         fflush(stdout);
     }
 } // namespace
@@ -33,9 +36,16 @@ namespace
 void iDevExtrasGameFrame()
 {
     // A co-op joiner takes the host's whole cheat word (iCheatsShared), this bit with it.
-    if (!iCheatsFollowing())
+    const bool following = iCheatsFollowing();
+    if (!following)
     {
         const S32 word = zGameExtras_CheatFlags();
+        // The session has just ended: the bit is the host's, and is put right for this
+        // game's own setting below. No row of cheatList sets it.
+        if (sWasFollowing)
+        {
+            sSuperGuitarHeld = (word & kSuperGuitarBit) != 0;
+        }
         if (iDevExtraOn(iDEVEXTRA_SUPER_GUITAR))
         {
             if (!sSuperGuitarHeld)
@@ -55,8 +65,11 @@ void iDevExtrasGameFrame()
             Say("super sonic wave guitar", false);
         }
     }
+    sWasFollowing = following;
 
-    if (iDevExtraOn(iDEVEXTRA_ALWAYS_PORTAL))
+    // These two are the host's while a co-op joiner follows one (iDevExtraInForce);
+    // this game's own settings are back when the session ends.
+    if (iDevExtraInForce(iDEVEXTRA_ALWAYS_PORTAL))
     {
         if (!sAlwaysPortalHeld)
         {
@@ -72,7 +85,7 @@ void iDevExtrasGameFrame()
         Say("always portal", false);
     }
 
-    if (iDevExtraOn(iDEVEXTRA_CHARACTER_SWITCH))
+    if (iDevExtraInForce(iDEVEXTRA_CHARACTER_SWITCH))
     {
         if (!sCharacterSwitchHeld)
         {
