@@ -156,7 +156,9 @@ bool iCheatsNextRequest(iCheatRequest* out);
 #define ICHEATS_SHARED_DEV_ALWAYS_PORTAL (1u << 16)
 #define ICHEATS_SHARED_DEV_CHARACTER_SWITCH (1u << 17)
 // Every bit `port` can have: what a co-op check of a record allows.
-#define ICHEATS_SHARED_PORT_BITS                                                                  (((1u << iCHEAT_PORT_COUNT) - 1u) | ICHEATS_SHARED_DEV_ALWAYS_PORTAL |                          ICHEATS_SHARED_DEV_CHARACTER_SWITCH)
+#define ICHEATS_SHARED_PORT_BITS                                       \
+    (((1u << iCHEAT_PORT_COUNT) - 1u) | ICHEATS_SHARED_DEV_ALWAYS_PORTAL | \
+     ICHEATS_SHARED_DEV_CHARACTER_SWITCH)
 
 struct iCheatsShared
 {

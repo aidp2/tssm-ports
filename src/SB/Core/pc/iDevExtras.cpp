@@ -58,11 +58,11 @@ bool iDevExtraInForce(iDevExtra extra)
 U32 iDevExtrasSharedBits()
 {
     U32 bits = 0;
-    if (iDevExtraOn(iDEVEXTRA_ALWAYS_PORTAL))
+    if (iDevExtraInForce(iDEVEXTRA_ALWAYS_PORTAL))
     {
         bits |= ICHEATS_SHARED_DEV_ALWAYS_PORTAL;
     }
-    if (iDevExtraOn(iDEVEXTRA_CHARACTER_SWITCH))
+    if (iDevExtraInForce(iDEVEXTRA_CHARACTER_SWITCH))
     {
         bits |= ICHEATS_SHARED_DEV_CHARACTER_SWITCH;
     }
