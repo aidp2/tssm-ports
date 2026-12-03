@@ -445,13 +445,14 @@ fingers on the screen); each row is a checkbox or a slider, large enough for a f
 - **Enhancements tab, Display**: *Race timer*, in 60ths of a second.
 - **Enhancements tab, Camera**: *Keep my camera* for the Frogfish, the two Dennis
   fights and King Neptune (no boss camera).
-- **Enhancements tab, Gameplay changes**: *Raise cap to max* (Manliness Points
-  past 99,999) and, separately, *Mute point sound* (the Manliness Points counter
-  makes no sound), full health on sliding and driving levels, Patrick's spin in
+- **Enhancements tab, Gameplay changes**: *Raise Manliness Point cap to max* (past
+  99,999) and, separately, *Mute Manliness Point sound* (the Manliness Points
+  counter makes no sound), full health on sliding and driving levels, Patrick's spin in
   midair with *Belly flop button* (the attack button after the spin, or *R (the mod kit's R)*:
   the touch controls' R button, or RT on a controller; with the spin off it does nothing),
   and the springboard bounce slider (off, then 5% to 50% higher when jump is pressed
-  or held from hitting the springboard until you can jump again).
+  or held from hitting the springboard until you can jump again, at least a
+  fifth of a second).
 - **Controls tab**: *Turn off D-pad movement* (`input.dpad_move_off`). The
   D-pad of a controller no longer moves you in play; the stick does, and the
   menus keep the D-pad. The touch controls have no D-pad, so the row matters
