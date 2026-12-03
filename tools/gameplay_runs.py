@@ -12,10 +12,18 @@ frames: health, maximum health, the points, the HUD's number and the car's damag
 
   points_on    PT03, [gameplay] manliness_max = on: the points go past 99,999 to 4,294,967,295
                and stop there, a signed event takes them down and back, the HUD shows the exact
-               number (also where an F32 cannot hold it), and the upgrade count stays at 14.
+               number at once past 99,999 (also where an F32 cannot hold it) and counts below
+               it, and the upgrade count stays at 14.
   points_off   the same requests with it off: every total stops at 99,999, as the original.
   points_switch  on, the points at the cap, then switched off: a pickup and the event bring them
                to 99,999 (no wrap past the counter's limit).
+  sound_off, sound_max, sound_quiet, sound_max_quiet
+               PT03 with each pair of manliness_max and manliness_quiet: points added, taken
+               away, set past 99,999 and added to there, with every sound played logged
+               (TSSM_SND). The counter's sounds (the groups the log names) play only with
+               manliness_quiet off; with it on, every other play is the same as with it off;
+               the points and the HUD's count are the same either way; the cap is the cap
+               setting's alone.
   drive_on     BB01, [gameplay] slide_drive_health = on: 3 hit points with no upgrades; the
                health cheat, then the car wrecked (3 hits): after the lost chance 6 hit points,
                six hits to wreck it, the damage model going 0 0 1 1 2 2 3.
@@ -40,7 +48,12 @@ CHEATS = re.compile(
     r"tssm: test: frame (\d+): cheats word 0x[0-9A-F]+ multiplier (\d+) health (\d+)/(\d+) "
     r"max sb (\d+) pat (\d+) ")
 POINTS = re.compile(r"tssm: test: frame (\d+): points (\d+) range (\d+) skill (-?\d+) "
-                    r"hud '([^']*)' car (-?\d+)")
+                    r"hud '([^']*)' car (-?\d+)(?: sounds (\d+))?")
+# The Manliness Points counter's four sound groups and the sounds in each.
+COUNTER = re.compile(r"tssm: test: points counter sounds:(.*)")
+# A sound played (iSnd.cpp, TSSM_SND), and the frame lines it falls between.
+PLAY = re.compile(r"iSnd: play ([0-9a-f]{8}) ")
+FRAME = re.compile(r"tssm: test: frame (\d+): points ")
 
 CAP = 4294967295
 
@@ -77,8 +90,20 @@ SLIDE_EVENTS = [(300, "code:max_health"), (400, "hit:666"), (500, "losechance"),
                 (800, "hit:666"), (900, "hit:666")]
 SLIDE_EXIT = 1000
 
+# The sound runs: points added (a count up), taken away (a count down), set past 99,999 (as a
+# save's load: no count) and added to there (with the cap raised: at once, one start sound).
+# The HUD counts in game time and the events come at set frames, so the rows that time the count
+# (still counting at frame 530, the count's sounds in their windows, the same count each frame
+# with the sound on and muted) need the game at about 60 frames a second; well below that (a
+# slow virtual machine) the count ends early and those rows fail. The mute rows do not depend on it.
+SOUND_EVENTS = [(300, "give:20"), (420, "give:300"), (540, "shiny:-100"),
+                (660, "points:150000"), (690, "give:5")]
+SOUND_EXIT = 760
+SOUND_ENV = {"TSSM_SND": "100000"}
 
-def run_game(exe, assets, folder, scene, config, events, exit_after, capture, timeout):
+
+def run_game(exe, assets, folder, scene, config, events, exit_after, capture, timeout,
+             extra_env=None):
     """One process of our own build with everything it writes in `folder`."""
     for sub in ("save", "mods-none", "frames"):
         os.makedirs(os.path.join(folder, sub), exist_ok=True)
@@ -103,6 +128,7 @@ def run_game(exe, assets, folder, scene, config, events, exit_after, capture, ti
     })
     if capture:
         env["TSSM_CAPTURE_FRAMES"] = capture
+    env.update(extra_env or {})
     t0 = time.time()
     with open(os.path.join(folder, "stdout.txt"), "wb") as out:
         p = subprocess.Popen([exe], cwd=folder, env=env, stdout=out, stderr=subprocess.STDOUT)
@@ -131,8 +157,28 @@ def states(text):
         g = m.groups()
         out.setdefault(int(g[0]), {}).update({
             "points": int(g[1]), "range": int(g[2]), "skill": int(g[3]), "hud": g[4],
-            "car": int(g[5])})
+            "car": int(g[5]), "sounds": int(g[6]) if g[6] is not None else None})
     return out
+
+
+def plays(text):
+    """Every sound played, as (the frame logged next, sound), and the counter's sounds."""
+    out, counter, pending = [], set(), []
+    for line in text.splitlines():
+        m = COUNTER.search(line)
+        if m:
+            # "group (sound sound) group (sound) ...": the sounds are the ones in brackets.
+            counter = set(x for grp in re.findall(r"\(([^)]*)\)", m.group(1)) for x in grp.split())
+            continue
+        m = PLAY.search(line)
+        if m:
+            pending.append(m.group(1))
+            continue
+        m = FRAME.search(line)
+        if m:
+            out += [(int(m.group(1)), p) for p in pending]
+            pending = []
+    return out, counter
 
 
 class Rows:
@@ -167,11 +213,18 @@ def check_points(s, rows, on):
         got = s[frame]["points"]
         rows.add("frame %d: %d points" % (frame, total), got == total, "got %d" % got)
     if on:
-        # At once: 10 frames after each request the HUD has the exact total.
+        # At once past 99,999 (the total or the one before it): 10 frames after each such
+        # request the HUD has the exact total. Below it, it counts as the original.
+        before = 0
         for frame, total in want:
-            hud = s[frame]["hud"]
-            rows.add("frame %d: the HUD shows %d" % (frame, total), hud == str(total),
-                     "HUD '%s'" % hud)
+            if total > 99999 or before > 99999:
+                hud = s[frame]["hud"]
+                rows.add("frame %d: the HUD shows %d" % (frame, total), hud == str(total),
+                         "HUD '%s'" % hud)
+            before = total
+        last = max(s)
+        rows.add("the HUD's count ends at the total", s[last]["hud"] == "7",
+                 "frame %d HUD '%s'" % (last, s[last]["hud"]))
     else:
         # Counting, as the original: the last total is reached by the end.
         last = max(s)
@@ -180,6 +233,57 @@ def check_points(s, rows, on):
     top = s[370]
     rows.add("at the cap: 14 upgrade ranges, no more", top["range"] == 14,
              "range %d skill %d" % (top["range"], top["skill"]))
+
+
+def check_sound(s, played, counter, rows, cap_on, quiet, code):
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    need = [290, 310, 410, 430, 530, 550, 650, 670, 680, 700, 750]
+    missing = [f for f in need if f not in s or s[f].get("sounds") is None]
+    rows.add("state logged at every frame checked", not missing, "missing %s" % missing)
+    if missing:
+        return
+    rows.add("the counter's sound groups are named", bool(counter), "sounds %s" % sorted(counter))
+    big = 150000 if cap_on else 99999
+    want = [(310, 20), (430, 320), (550, 220), (670, big), (700, big + 5 if cap_on else 99999)]
+    got = [(f, s[f]["points"]) for f, _ in want]
+    rows.add("points %s" % "/".join(str(t) for _, t in want), got == want, "got %s" % got)
+    # The count itself goes on, sound or not: the HUD reaches 20, is counting toward 320 when
+    # the 100 are taken away (the count to 320 takes longer than those 120 frames), reaches 220.
+    huds = [s[f]["hud"] for f in (410, 530, 650, 750)]
+    end = str(big + 5) if cap_on else "99999"
+    counting = huds[1].isdigit() and 20 < int(huds[1]) < 320
+    rows.add("the HUD counts to 20, toward 320, to 220, then shows %s" % end,
+             huds[0] == "20" and counting and huds[2:] == ["220", end], "HUD %s" % huds)
+    ours = [(f, p) for f, p in played if p in counter]
+    asked = s[750]["sounds"] - s[290]["sounds"]
+    if quiet:
+        rows.add("muted: the counter asks for no sound", asked == 0, "%d asked" % asked)
+        rows.add("muted: none of the counter's sounds plays", not ours, "%s" % ours[:8])
+    else:
+        rows.add("the count up, the count down and the counter's pings sound",
+                 any(300 < f <= 420 for f, _ in ours) and any(540 < f <= 660 for f, _ in ours),
+                 "%d plays of the counter's sounds" % len(ours))
+        # Past 99,999 the number goes there at once with the one start sound (cap raised).
+        late = s[700]["sounds"] - s[680]["sounds"]
+        rows.add("past 99,999: %s" % ("one start sound" if cap_on else "no change, no sound"),
+                 late == (1 if cap_on else 0), "%d asked" % late)
+
+
+def compare_sound(loud, quiet, counter, rows):
+    """The same cap with the sound on and muted: every play but the counter's is the same."""
+    a = sorted(p for f, p in loud[1] if 290 < f <= 750 and p not in counter)
+    b = sorted(p for f, p in quiet[1] if 290 < f <= 750 and p not in counter)
+    rows.add("muted: every other sound plays as with the sound on", a == b,
+             "%d against %d plays; only in one: %s" %
+             (len(a), len(b), sorted(set(a) ^ set(b))[:8]))
+    removed = len([1 for f, p in loud[1] if 290 < f <= 750 and p in counter])
+    rows.add("muted: only the counter's sounds are gone (%d plays)" % removed,
+             removed > 0 and len(quiet[1]) <= len(loud[1]), "")
+    same = [f for f in sorted(loud[0]) if 290 <= f <= 750 and f in quiet[0] and
+            (loud[0][f]["points"], loud[0][f]["hud"]) != (quiet[0][f]["points"],
+                                                          quiet[0][f]["hud"])]
+    rows.add("muted: the points and the HUD's count are the same every frame", not same,
+             "differ at %s" % same[:8])
 
 
 def check_vehicle(s, rows, on, drive, code):
@@ -239,7 +343,16 @@ RUNS = {
     "slide_on": ("DE02", "[gameplay]\nslide_drive_health = on\n", SLIDE_EVENTS, SLIDE_EXIT,
                  "1090"),
     "slide_off": ("DE02", "", SLIDE_EVENTS, SLIDE_EXIT, "1090"),
+    "sound_off": ("PT03", "", SOUND_EVENTS, SOUND_EXIT, "", SOUND_ENV),
+    "sound_max": ("PT03", "[gameplay]\nmanliness_max = on\n", SOUND_EVENTS, SOUND_EXIT, "",
+                  SOUND_ENV),
+    "sound_quiet": ("PT03", "[gameplay]\nmanliness_quiet = on\n", SOUND_EVENTS, SOUND_EXIT, "",
+                    SOUND_ENV),
+    "sound_max_quiet": ("PT03", "[gameplay]\nmanliness_max = on\nmanliness_quiet = on\n",
+                        SOUND_EVENTS, SOUND_EXIT, "", SOUND_ENV),
 }
+# Each muted run and the run with the same cap and the sound on.
+SOUND_PAIRS = [("sound_off", "sound_quiet"), ("sound_max", "sound_max_quiet")]
 
 
 def main():
@@ -252,14 +365,22 @@ def main():
     args = ap.parse_args()
 
     all_rows = []
+    sound = {}
+    counter = set()
     for name in args.runs.split(","):
-        scene, config, events, exit_after, capture = RUNS[name]
+        scene, config, events, exit_after, capture = RUNS[name][:5]
+        extra_env = RUNS[name][5] if len(RUNS[name]) > 5 else None
         folder = os.path.join(args.out, name)
         code, text, secs = run_game(os.path.abspath(args.exe), args.assets, folder, scene, config,
-                                    events, exit_after, capture, args.timeout)
+                                    events, exit_after, capture, args.timeout, extra_env)
         s = states(text)
         rows = Rows(name)
-        if name == "points_switch":
+        if name.startswith("sound"):
+            played, named = plays(text)
+            counter |= named
+            sound[name] = (s, played)
+            check_sound(s, played, named, rows, "_max" in name, name.endswith("quiet"), code)
+        elif name == "points_switch":
             rows.add("exited by itself", code == 0, "exit %s" % code)
             got = [s.get(f, {}).get("points") for f in (310, 370, 400, 430)]
             rows.add("cap, then off: a pickup and the event give 99,999",
@@ -275,6 +396,15 @@ def main():
         for run, what, ok, detail in rows.rows:
             print("  %s  %s%s" % ("PASS" if ok else "FAIL", what, " (%s)" % detail if detail else ""))
         all_rows += rows.rows
+    for loud, quiet in SOUND_PAIRS:
+        if loud in sound and quiet in sound:
+            rows = Rows("%s/%s" % (loud, quiet))
+            compare_sound(sound[loud], sound[quiet], counter, rows)
+            print("%s/%s:" % (loud, quiet))
+            for run, what, ok, detail in rows.rows:
+                print("  %s  %s%s" % ("PASS" if ok else "FAIL", what,
+                                      " (%s)" % detail if detail else ""))
+            all_rows += rows.rows
     failed = [r for r in all_rows if not r[2]]
     print("%d rows, %d failed" % (len(all_rows), len(failed)))
     return 1 if failed else 0

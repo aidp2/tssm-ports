@@ -22,6 +22,9 @@
 //   - Patrick's belly flop button (iPlayerMoves.h): game.patrick_flop_button in
 //     the table as attack|r, written as attack, on R only with the midair spin
 //     on and the value r, saved; and the one frame an R press is kept from it.
+//   - the Manliness Points cap and sound (iGameplay.h): two settings, off,
+//     either on alone, and an older file with only the cap on keeps it on and
+//     the sound not muted.
 //
 // The pad table is a stand-in here (below), as in tssm_cheattest; the config
 // layer is the game's own, over a config.ini in the scratch folder.
@@ -261,6 +264,56 @@ static void TestFlopButton(const char* scratch)
     CHECK(iConfigSave());
 }
 
+// After TestFlopButton. The Manliness Points settings (iGameplay.h): the cap and the counter's
+// sound, two on/off settings that are off, written off, and switched one without the other; an
+// older file with only manliness_max = on keeps the cap on and the sound as it was (not muted).
+static void TestManliness(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+
+    const char* keys[2] = { "gameplay.manliness_max", "gameplay.manliness_quiet" };
+    CHECK(ReadFile(path, text, sizeof(text)));
+    for (S32 i = 0; i < 2; i++)
+    {
+        const iConfigSetting* row = iConfigTableFind(keys[i]);
+        CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+              row->comment != NULL);
+        char line[96];
+        snprintf(line, sizeof(line), "%s = off", strchr(keys[i], '.') + 1);
+        CHECK(strstr(text, line) != NULL);
+        CHECK(iConfigGetBool(keys[i], TRUE) == FALSE);
+    }
+
+    iConfigSet("gameplay.manliness_quiet", "on");
+    CHECK(iConfigGetBool("gameplay.manliness_quiet", FALSE) &&
+          !iConfigGetBool("gameplay.manliness_max", TRUE));
+    iConfigSet("gameplay.manliness_quiet", "off");
+    iConfigSet("gameplay.manliness_max", "on");
+    CHECK(iConfigGetBool("gameplay.manliness_max", FALSE) &&
+          !iConfigGetBool("gameplay.manliness_quiet", TRUE));
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "manliness_max = on") != NULL);
+    CHECK(strstr(text, "manliness_quiet = off") != NULL);
+
+    // A 0.9.8 test build's file: manliness_max = on, no manliness_quiet line.
+    FILE* f = fopen(path, "wb");
+    CHECK(f != NULL);
+    if (f != NULL)
+    {
+        fputs("[gameplay]\r\nmanliness_max = on\r\n", f);
+        fclose(f);
+    }
+    iConfigLoad();
+    CHECK(iConfigGetBool("gameplay.manliness_max", FALSE));
+    CHECK(!iConfigGetBool("gameplay.manliness_quiet", TRUE));
+
+    iConfigSet("gameplay.manliness_max", "off");
+    CHECK(iConfigSave());
+}
+
 // After TestConfig: the config layer is loaded, over the scratch folder's file.
 static void TestDrawDistance(const char* scratch)
 {
@@ -479,6 +532,7 @@ int main(int argc, char** argv)
     TestDevExtras(argv[1]);
     TestDevExtrasCoop();
     TestFlopButton(argv[1]);
+    TestManliness(argv[1]);
     TestDrawDistance(argv[1]);
 
     if (sFailures != 0)

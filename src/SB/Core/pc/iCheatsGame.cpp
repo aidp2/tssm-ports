@@ -9,6 +9,7 @@
 #include "xCounter.h"
 #include "xGroup.h"
 #include "xPad.h"
+#include "xSnd.h"
 #include "xString.h"
 #include "zEntPlayer.h"
 #include "zGame.h"
@@ -600,9 +601,11 @@ namespace
                        xglobals->___player_ent_dont_use_directly->frame != NULL ?
                    xglobals->___player_ent_dont_use_directly->frame->mat.pos.y :
                    0.0f);
-        // The Manliness Points, what the HUD's number shows, and the Patty Wagon's damage
-        // model (-1 off the car), for the [gameplay] checks.
+        // The Manliness Points, what the HUD's number shows, the Patty Wagon's damage model (-1
+        // off the car), and how many sounds the HUD's counter has played, for the [gameplay]
+        // checks. The first line also names the counter's four sound groups (res.sound).
         const char* hud = "";
+        unsigned sounds = 0;
         if (xglobals->___player_ent_dont_use_directly != NULL)
         {
             const zHud::ManlinessMeter& meter =
@@ -610,12 +613,41 @@ namespace
             if (meter.barMeter != NULL)
             {
                 hud = meter.barMeter->buffer;
+                sounds = (unsigned)meter.barMeter->sounds_played;
+                static bool sToldGroups;
+                if (!sToldGroups)
+                {
+                    sToldGroups = true;
+                    // Each group, then the sounds in it (iSnd's TSSM_SND names a play by those).
+                    const xhud::meter_asset& res = meter.barMeter->res;
+                    const U32 groups[4] = { res.sound.start_increment, res.sound.increment,
+                                            res.sound.start_decrement, res.sound.decrement };
+                    printf("tssm: test: points counter sounds:");
+                    for (S32 g = 0; g < 4; g++)
+                    {
+                        printf(" %08x (", (unsigned)groups[g]);
+                        const iSndGroupHandle h =
+                            groups[g] != 0 ? xSndMgrGetSoundGroup(groups[g]) : -1;
+                        if (h != -1)
+                        {
+                            const xSndGroup* group = xSndMgr_GetGroup(h);
+                            for (U32 i = 0; i < group->header.uInfoCount; i++)
+                            {
+                                printf("%s%08x", i ? " " : "",
+                                       (unsigned)group->aSndGroupInfo[i].uSoundNameHash);
+                            }
+                        }
+                        printf(")");
+                    }
+                    printf("\n");
+                }
             }
         }
-        printf("tssm: test: frame %d: points %u range %u skill %d hud '%s' car %d\n", (int)frame,
-               (unsigned)p.InvManlinessPoints, (unsigned)p.ManlinessPointsCurrentRange,
+        printf("tssm: test: frame %d: points %u range %u skill %d hud '%s' car %d sounds %u\n",
+               (int)frame, (unsigned)p.InvManlinessPoints, (unsigned)p.ManlinessPointsCurrentRange,
                (int)p.CurrentUnusedSkillPoints, hud,
-               gCurrentPlayer == eCurrentPlayerCar ? (int)zEntPlayerCarGetCar()->damageLevel : -1);
+               gCurrentPlayer == eCurrentPlayerCar ? (int)zEntPlayerCarGetCar()->damageLevel : -1,
+               sounds);
         fflush(stdout);
     }
 } // namespace

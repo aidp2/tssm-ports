@@ -265,6 +265,15 @@ void zHud::ManlinessMeter::update(F32 dt)
     U32 comboPoints;
     F32 delta;
 
+#ifdef PLATFORM_PC
+    // "Mute Manliness Point sound" (iGameplay.h), read every frame: it applies at once, also to
+    // a count already under way.
+    if (barMeter != NULL)
+    {
+        barMeter->quiet = iGameplayManlinessQuiet() != FALSE;
+    }
+#endif
+
     if (lastManlinessPoints != globals.player.InvManlinessPoints || firstTimeUpdate)
     {
         firstTimeUpdate = 0;
@@ -275,13 +284,14 @@ void zHud::ManlinessMeter::update(F32 dt)
         maxManlinessPoints = globals.player.rewardsMgr->GetUpgradeRangeUpper();
 
 #ifdef PLATFORM_PC
-        // "Manliness Points to the max" (iGameplay.h): the number goes straight to the total, with
-        // the one start sound, instead of counting up with a ping per point (at this cap the count
-        // would take hours), and shows the U32 exactly. Also past 99,999 with the setting since
-        // switched off, until the game's next clamp, so as not to count down from there.
+        // Past 99,999 ("Raise Manliness Point cap to max", iGameplay.h) the number goes straight to
+        // the total, with the one start sound, instead of counting up with a ping per point (that
+        // far, a count could take hours, and the meter's F32 no longer holds every number), and
+        // shows the U32 exactly. Also on the way back below it (the setting switched off, until
+        // the game's next clamp, or a signed event), so as not to count down from there. Up to
+        // 99,999 it counts as the original, with the setting on or off.
         if (barMeter != NULL &&
-            (iGameplayManlinessMax() || globals.player.InvManlinessPoints > 99999 ||
-             barMeter->value > 99999.5f))
+            (globals.player.InvManlinessPoints > 99999 || barMeter->value > 99999.5f))
         {
             barMeter->set_value_at_once((F32)globals.player.InvManlinessPoints);
             barMeter->show_whole_number(globals.player.InvManlinessPoints);

@@ -222,9 +222,11 @@ has them off, and a reader of the bits below 16 is not changed by them.
   lost chance) and `gameplay:<key>:on|off` (a `[gameplay]` setting switched, not saved).
 - `TSSM_TEST_CHEATLOG=<n>` logs the state every n frames (`tssm: test: frame 210: cheats word
   0x00000100 multiplier 1 health 3/6 ...`), and on a second line the Manliness Points, the
-  upgrade range, the unspent upgrades, the number the HUD shows and the Patty Wagon's damage model
-  (`tssm: test: frame 210: points 4294967295 range 14 skill 14 hud '4294967295' car -1`; -1 off the
-  car).
+  upgrade range, the unspent upgrades, the number the HUD shows, the Patty Wagon's damage model
+  and how many sounds the HUD's points counter has played (`tssm: test: frame 210: points
+  4294967295 range 14 skill 14 hud '4294967295' car -1 sounds 3`; -1 off the car). The first
+  such line comes after one naming the counter's four sound groups and the sounds in each (`tssm:
+  test: points counter sounds: 008653c9 (b30d6c2c) ...`, the names `TSSM_SND` gives a play).
 
 ### Other platforms
 
