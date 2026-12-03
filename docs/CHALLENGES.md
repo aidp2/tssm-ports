@@ -137,6 +137,15 @@ deleting the slot deletes it. Without a slot (a level started from `boot`) the r
 ## Testing
 
 `tools/challenge_runs.py` boots the levels and drives the options with `TSSM_TEST_CHALLENGE`
-(`task:<n>`, `ring`, `goto:<name>`, `spongebob`) and checks the state `TSSM_TEST_CHALLENGELOG` logs
-(`src/SB/Core/pc/iTestEvents.h`). `tssm_tweaktest` checks the settings, the time text and the records
-file.
+(`task:<n>`, `ring`, `goto:<name>`, `after:<name>`, `fail`, `spongebob`) and checks the state
+`TSSM_TEST_CHALLENGELOG` logs (`src/SB/Core/pc/iTestEvents.h`), which includes the player's speed
+along the ground, the ring's time and the Sonic Wave's own time. `tssm_tweaktest` checks the settings,
+the time text and the records file.
+
+The `rs_*` runs are the restart measurement: in BB01, TT02, DE02, SC02 and TR01 the ring right after
+the level's first checkpoint becomes the one to pass (`after:`), the player is put through the
+checkpoint (`goto:`), the ring fails (`fail`), and after the restart the Patty Wagon is driven with A
+held (the slides need no input). `measure()` reads the time lost from the logged speeds; the run
+passes when the extra time covers it. GG02 is left out (its first lap trigger is at the start line,
+by ring 1, and the car put there drops off the road), and PT02 too: there the scripted jump to
+Mindy's ring challenge talk (`task:3`) stops the game in her talk.

@@ -42,8 +42,9 @@ already in --out again without running the game.
                ring fails; the restart is at that ring, which gets its extra time on top of its
                own, and the time lost getting going after the restart (measure()) is within it.
   sonic        rings.no_time_limit in BB03's Sonic Wave ring challenge (SpongeBob, the guitar
-               given, the challenge's start script run): the wave is still flying after 10 s (its
-               own time is 6 s), and the clock runs.
+               given, the challenge's start script run): while the wave flies its own time (6 s)
+               stays full, the clock runs and no ring turns red. Unsteered, the wave hits the
+               scenery after a few seconds, which still ends it.
 
 --gc-assets runs next5, cp_bb01, rs_de02, both and tokens again with the GameCube files (suffix _gc).
 Run it under the GPU lock when other jobs use the GPU (--lock: a folder made while a run holds
@@ -62,7 +63,7 @@ LOG = re.compile(
     r"clock ([\d.]+)( running)? cp (\d+)/([\d.]+) player \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) "
     r"checkpoint \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) laps ([0-9A-F]+) counter (-?\d+) "
     r"tasks (\S+) timers ([-\d.]+)/(-?\d+) ([-\d.]+)/(-?\d+) best ([\d.]+) held (\d) "
-    r"tokens (\d+) cruise (\d) char (\d+)(?: speed ([\d.]+) ringtime ([\d.]+)/([\d.]+))?")
+    r"tokens (\d+) cruise (\d) char (\d+)(?: speed ([\d.]+) ringtime ([\d.]+)/([\d.]+))?(?: wave ([\d.]+))?")
 
 A_TALK = ",".join("%d:a/4" % f for f in range(400, 760, 40))
 
@@ -219,7 +220,8 @@ def states(text):
             "timerace": float(g[19]), "mantime": float(g[21]), "best": float(g[23]),
             "held": int(g[24]), "tokens": int(g[25]), "cruise": int(g[26]),
             "char": int(g[27]), "speed": float(g[28] or 0.0),
-            "ringtime": float(g[29] or 0.0), "timeout": float(g[30] or 0.0)}
+            "ringtime": float(g[29] or 0.0), "timeout": float(g[30] or 0.0),
+            "wave": float(g[31] or 0.0)}
     return out
 
 
@@ -446,11 +448,20 @@ def check(name, s, text, rows):
         run = first(s, lambda x: x["rc"] == 2)
         rows.add("the Sonic Wave ring challenge runs", run is not None, "frame %s" % run)
         if run is not None:
-            later = first(s, lambda x: True, run + 600)
-            rows.add("the wave still flies 10 s later", later is not None and
-                     s[later]["cruise"] == 1 and s[later]["rc"] == 2, "frame %s" % later)
-            rows.add("the clock runs", later is not None and s[later]["clock"] > 9.0,
-                     "%.2f" % (s[later]["clock"] if later else 0))
+            # Unsteered, the wave flies on until it hits the scenery (a crash still ends it:
+            # its fly state ends, which the log shows as a time of 0); while it flies its time
+            # is renewed every frame, so it never runs down.
+            flying = [f for f in sorted(s) if f > run and s[f]["rc"] == 2 and
+                      s[f]["cruise"] == 1 and s[f]["wave"] > 0.0]
+            low = min((s[f]["wave"] for f in flying), default=0.0)
+            rows.add("the wave's own time stays full (6 s) while it flies",
+                     len(flying) >= 10 and low > 5.8,
+                     "%d log lines over %.1f s, lowest %.2f s" %
+                     (len(flying), (flying[-1] - flying[0]) / 60.0 if flying else 0.0, low))
+            last = flying[-1] if flying else run
+            rows.add("the clock runs", s[last]["clock"] > (last - run) / 60.0 - 0.5,
+                     "%.2f s at frame %d" % (s[last]["clock"], last))
+            rows.add("no ring turns red", not any(x["ring"] == "warning" for x in s.values()))
 
 
 def main():

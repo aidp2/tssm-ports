@@ -1075,7 +1075,7 @@ namespace
         printf("tssm: test: frame %d: rings %d active %d of %u shown %u ring %s clock %.2f%s "
                "cp %d/%.2f player (%.1f, %.1f, %.1f) checkpoint (%.1f, %.1f, %.1f) laps %02X "
                "counter %d tasks %s timers %.2f/%d %.2f/%d best %.2f held %d tokens %u cruise %d char %d "
-               "speed %.2f ringtime %.2f/%.2f\n",
+               "speed %.2f ringtime %.2f/%.2f wave %.2f\n",
                (int)frame, rc != NULL ? (int)rc->state : -1, rc != NULL ? (int)rc->activeRing : -1,
                rc != NULL ? (unsigned)rc->ringCount : 0,
                rc != NULL ? (unsigned)rc->numNextRingsToShow : 0,
@@ -1093,7 +1093,7 @@ namespace
                rec != NULL ? rec->ringBest : 0.0f, rec != NULL && rec->machoHeld ? 1 : 0,
                (unsigned)globals.player.InvGoofyGoober, (int)cruise_bubble::active(),
                (int)gCurrentPlayer, speed, ring != NULL ? ring->elapsedTime : 0.0f,
-               ring != NULL ? ring->timeOut : 0.0f);
+               ring != NULL ? ring->timeOut : 0.0f, cruise_bubble::flying());
         fflush(stdout);
     }
 } // namespace
