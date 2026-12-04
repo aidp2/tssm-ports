@@ -298,6 +298,71 @@ if(WIN32)
 else()
   set(HOST_SOURCES ${PC_DIR}/iHostPosix.cpp)
 endif()
+# Starting a second copy of the game (local co-op) is Windows only.
+if(NOT WIN32)
+  list(APPEND HOST_SOURCES ${PC_DIR}/iHostChildNull.cpp)
+endif()
+
+# --- online co-op (docs/MULTIPLAYER.md) -------------------------------------------------
+# The network core: the operating system's own UDP sockets behind iNetSock.h,
+# the hashing the handshake needs, the wire format and the session. No game
+# code, so tssm_nettest links it on its own. The only libraries it adds are the
+# system's: ws2_32 (Winsock), bcrypt (the random source) and iphlpapi (the
+# interface list, for finding games on the home network) on Windows.
+set(NET_SOURCES
+  ${PC_DIR}/iNetCrypto.cpp
+  ${PC_DIR}/iNetDisc.cpp
+  ${PC_DIR}/iNetProto.cpp
+  ${PC_DIR}/iNetSession.cpp
+  ${PC_DIR}/iNetSockCommon.cpp
+  ${PC_DIR}/iCoopLocalCore.cpp)
+if(WIN32)
+  list(APPEND NET_SOURCES ${PC_DIR}/iNetSockWin32.cpp)
+  set(NET_LIBS ws2_32 bcrypt iphlpapi)
+else()
+  list(APPEND NET_SOURCES ${PC_DIR}/iNetSockPosix.cpp)
+  set(NET_LIBS)
+endif()
+# SHA-256 is optimised even in a debug build: the game-files hash reads the
+# whole asset folder once, and the handshake's PBKDF2 runs 100,000 rounds.
+set_source_files_properties(${PC_DIR}/iNetCrypto.cpp PROPERTIES COMPILE_OPTIONS "-O2")
+# TSSM_COOP=OFF, always on the 3DS: a build without co-op, online or local.
+# iCoopNull.cpp then stands in for every co-op file the shared code calls
+# into, each call answering "no session", so the game plays as single-player.
+option(TSSM_COOP "Online and local co-op (docs/MULTIPLAYER.md)" ON)
+if(TSSM_3DS)
+  set(TSSM_COOP OFF)
+endif()
+if(NOT TSSM_COOP)
+  # No Co-op tab (gui/iGuiTabs.cpp).
+  add_compile_definitions(TSSM_NO_COOP=1)
+endif()
+# The co-op version both players must share (iCoop.cpp, docs/MULTIPLAYER.md
+# 14.1): tools/coop_id.cmake fingerprints the shared game and co-op code from
+# git at every build, the same on every platform's branch, and rewrites
+# coop_id.h only when that code changed.
+find_package(Git QUIET)
+set(TSSM_COOP_ID_DIR ${CMAKE_CURRENT_BINARY_DIR}/coop_id)
+add_custom_target(tssm_coop_id ALL
+  COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR} -DOUT=${TSSM_COOP_ID_DIR}/coop_id.h
+          -DGIT=${GIT_EXECUTABLE} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/coop_id.cmake
+  BYPRODUCTS ${TSSM_COOP_ID_DIR}/coop_id.h
+  COMMENT "The co-op version"
+  VERBATIM)
+
+if(TSSM_COOP)
+  # Online co-op (docs/MULTIPLAYER.md): the service and its I/O thread, the
+  # asset hash, and the network core under them. The game-side half (the
+  # puppet) is iCoopPuppet.cpp in tssm_game. Local co-op (docs/MULTIPLAYER.md
+  # 12): a second copy of the game on this PC.
+  set(TSSM_COOP_PLATFORM_SOURCES
+    ${PC_DIR}/iCoop.cpp
+    ${PC_DIR}/iCoopAssets.cpp
+    ${PC_DIR}/iCoopLocal.cpp
+    ${NET_SOURCES})
+else()
+  set(TSSM_COOP_PLATFORM_SOURCES ${PC_DIR}/iCoopNull.cpp)
+endif()
 
 # --- window ----------------------------------------------------------------------
 if(TSSM_BACKEND_D3D9 OR TSSM_BACKEND_D3D11 OR TSSM_BACKEND_GL3 OR TSSM_BACKEND_VULKAN)
@@ -707,6 +772,11 @@ if(TSSM_GUI)
     ${PC_DIR}/gui/iGuiTabs.cpp
     ${PC_DIR}/gui/iGuiUtil.cpp
   )
+  if(TSSM_COOP)
+    list(APPEND GUI_SOURCES ${PC_DIR}/gui/iGuiCoop.cpp)
+  else()
+    list(APPEND GUI_SOURCES ${PC_DIR}/gui/iGuiCoopNull.cpp)
+  endif()
 
   # The About tab's version line: TSSM_VERSION_LINE when given (a release
   # build's version), else the branch at configure time and the build stamp's
@@ -904,6 +974,8 @@ add_library(tssm_platform STATIC
   # The Enhancements tab's "Challenges" ([rings], [time]; iChallenges.h).
   ${PC_DIR}/iChallenges.cpp
   ${PC_DIR}/iChallengeConfig.cpp
+  # Its settings as the game reads them, a co-op host's for a joiner (iGameplayShared.h).
+  ${PC_DIR}/iGameplayShared.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
   ${PC_DIR}/iConfigEdit.cpp
@@ -934,6 +1006,8 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iModPackage.cpp
   ${PC_DIR}/iModTexture.cpp
 
+  # Online and local co-op (TSSM_COOP_PLATFORM_SOURCES, above).
+  ${TSSM_COOP_PLATFORM_SOURCES}
   # GameCube packages: which console wrote a package (iGCPackage.h), and the
   # per-type byte swaps into the Xbox layout (iGCSwap.h, tools/gcswap).
   ${PC_DIR}/iGCPackage.cpp
@@ -950,7 +1024,9 @@ add_library(tssm_platform STATIC
   ${GUI_SOURCES}
 )
 target_include_directories(tssm_platform PUBLIC ${TSSM_INCLUDES})
-target_link_libraries(tssm_platform PUBLIC tssm_rw ${INPUT_LIBS} ${AUDIO_LIBS})
+target_include_directories(tssm_platform PRIVATE ${TSSM_COOP_ID_DIR})
+add_dependencies(tssm_platform tssm_coop_id)
+target_link_libraries(tssm_platform PUBLIC tssm_rw ${INPUT_LIBS} ${AUDIO_LIBS} ${NET_LIBS})
 target_link_libraries(tssm_platform PRIVATE ${FMV_LIBRARIES})
 # The About tab's build stamp (iBuildInfo.h).
 target_link_libraries(tssm_platform PRIVATE tssm_buildinfo)
@@ -1036,13 +1112,41 @@ list(LENGTH TSSM_GAME_SOURCES _n_game)
 list(LENGTH TSSM_GC_UNITS _n_gc)
 message(STATUS "tssm: ${_n_game} game units from configure.py (+ ${_n_gc} gc units, replaced by src/SB/Core/pc)")
 
+# Port-only, game-side half of co-op: reads the local player, drives and
+# draws the partner's puppet (iCoop.h), and shares the level's enemies,
+# platforms and destructibles (iCoopWorld.cpp, docs/MULTIPLAYER.md 5), and
+# the fights, the damage, the guest's respawn and the pickups (iCoopCombat.cpp,
+# docs/MULTIPLAYER.md 6), and playing through together: level changes,
+# cutscenes, saving (iCoopFlow.cpp), characters, costumes and the partner's
+# models (iCoopLook.cpp, docs/MULTIPLAYER.md 7), the counters a level's
+# texts show with the texts their logic writes (iCoopHud.cpp, 13), and one
+# world for both: the host's level block at every load and the level's state
+# table (iCoopState.cpp, 15), the guest's button presses with the
+# partner's scope on the host (iCoopPress.cpp, 15.5), and Join level from
+# the title (iCoopJoin.cpp, 15.6), and one set of Xbox extras for both games
+# (iCoopExtras.cpp, 16). With TSSM_COOP=OFF, none (iCoopNull.cpp).
+set(TSSM_COOP_GAME_SOURCES)
+if(TSSM_COOP)
+  set(TSSM_COOP_GAME_SOURCES
+    ${PC_DIR}/iCoopPuppet.cpp
+    ${PC_DIR}/iCoopWorld.cpp
+    ${PC_DIR}/iCoopCombat.cpp
+    ${PC_DIR}/iCoopFlow.cpp
+    ${PC_DIR}/iCoopLook.cpp
+    ${PC_DIR}/iCoopHud.cpp
+    ${PC_DIR}/iCoopState.cpp
+    ${PC_DIR}/iCoopPress.cpp
+    ${PC_DIR}/iCoopJoin.cpp
+    ${PC_DIR}/iCoopExtras.cpp)
+endif()
 add_library(tssm_game STATIC ${TSSM_GAME_SOURCES}
   # Port-only, but they call game code, so they are compiled as game units: the
   # debug events of unattended runs (iTestEvents.h), the mouse's camera orbit
   # (iCameraOrbit.h) and its pointer in the game's menus (iMenuMouse.h).
   ${PC_DIR}/iTestEvents.cpp ${PC_DIR}/iCameraOrbit.cpp ${PC_DIR}/iMenuMouse.cpp
   # The Popper and Spinner log for the enemy options (iEnemyTest.h).
-  ${PC_DIR}/iEnemyTest.cpp)
+  ${PC_DIR}/iEnemyTest.cpp
+  ${TSSM_COOP_GAME_SOURCES})
 target_link_libraries(tssm_game PUBLIC tssm_platform tssm_rw)
 # The platform layer calls back into this library too: iCapture.cpp calls
 # iTestEventsFrame and iTestSendFrame, which are game units. lld and link.exe
@@ -1200,6 +1304,23 @@ if(WIN32)
   endif()
 endif()
 
+# The players' co-op guides (docs/MULTIPLAYER.md 8.1) and the local co-op
+# starter (12) beside the executable, so the folder handed to the other player
+# (bin\ from tools\pcbuild.bat) has them. A target of its own, so an edited
+# guide is copied again without a relink.
+if(NOT ANDROID)
+  add_custom_target(tssm_guides ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_CURRENT_SOURCE_DIR}/docs/HOSTING.txt ${CMAKE_CURRENT_SOURCE_DIR}/docs/JOINING.txt
+            ${CMAKE_CURRENT_SOURCE_DIR}/docs/LAN.txt "${CMAKE_CURRENT_SOURCE_DIR}/docs/Local co-op.bat"
+            $<TARGET_FILE_DIR:${TSSM_GAME_TARGET}>
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/docs/HOSTING.txt ${CMAKE_CURRENT_SOURCE_DIR}/docs/JOINING.txt
+            ${CMAKE_CURRENT_SOURCE_DIR}/docs/LAN.txt "${CMAKE_CURRENT_SOURCE_DIR}/docs/Local co-op.bat"
+    COMMENT "Staging the co-op guides (HOSTING.txt, JOINING.txt, LAN.txt) and Local co-op.bat"
+    VERBATIM)
+  add_dependencies(tssm_guides ${TSSM_GAME_TARGET})
+endif()
+
 # --- tssm.exe's version information ----------------------------------------------
 # The name and version Windows shows for tssm.exe (Explorer's Properties,
 # Task Manager, the volume mixer): TSSM_PC_TITLE and TSSM_PC_VERSION, above.
@@ -1322,6 +1443,19 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND TSSM_INPUT_BACKEND STREQUAL "sdl")
   enable_testing()
   add_test(NAME tssm_input_test
            COMMAND tssm_input_test ${CMAKE_CURRENT_BINARY_DIR}/tssm_input_test_run)
+endif()
+
+# --- tssm_configtest --------------------------------------------------------------
+# config.ini read only, as local co-op's Player 2 reads it (iConfig.h): never
+# written, appended to or created; player2.ini takes only Player 2's keys.
+#   build-*/tssm_configtest [scratch folder]
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_configtest ${PC_DIR}/tests/configtest.cpp ${PC_DIR}/gui/iGuiNull.cpp)
+  target_link_libraries(tssm_configtest PRIVATE tssm_platform tssm_rw)
+  target_compile_options(tssm_configtest PRIVATE ${TSSM_NO_WARNINGS})
+  if(WIN32)
+    target_link_libraries(tssm_configtest PRIVATE user32 gdi32 ole32 dbghelp)
+  endif()
 endif()
 
 # --- save_selftest ---------------------------------------------------------------
@@ -1454,6 +1588,30 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   set(TSSM_TEST_ASSETS "" CACHE PATH "An asset folder for the tests that need the game's data")
   if(TSSM_TEST_ASSETS)
     add_test(NAME tssm_widentest COMMAND tssm_widentest ${TSSM_TEST_ASSETS})
+  endif()
+endif()
+
+# --- tssm_nettest ----------------------------------------------------------------
+# tssm_nettest: the co-op network code on its own -- crypto known-answer tests,
+# the wire format, a host and a guest over UDP on 127.0.0.1 with loss, hostile
+# cases and a fixed-seed fuzz loop (src/SB/Core/pc/tests/nettest.cpp). No game
+# code, no window, nothing reachable from the network.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_nettest ${PC_DIR}/tests/nettest.cpp ${PC_DIR}/tests/netfuzzcore.cpp ${NET_SOURCES})
+  target_include_directories(tssm_nettest PRIVATE ${PC_DIR} ${PC_DIR}/tests ${TSSM_COOP_ID_DIR})
+  add_dependencies(tssm_nettest tssm_coop_id)
+  target_link_libraries(tssm_nettest PRIVATE ${NET_LIBS})
+  add_test(NAME tssm_nettest COMMAND tssm_nettest)
+
+  # tssm_netfuzz: the same targets under libFuzzer with ASan, by hand once per
+  # milestone (docs/MULTIPLAYER.md, 4.7). Needs a clang that ships libFuzzer.
+  option(TSSM_NETFUZZ "Build tssm_netfuzz (libFuzzer + ASan) for the co-op network code" OFF)
+  if(TSSM_NETFUZZ)
+    add_executable(tssm_netfuzz ${PC_DIR}/tests/netfuzz.cpp ${PC_DIR}/tests/netfuzzcore.cpp ${NET_SOURCES})
+    target_include_directories(tssm_netfuzz PRIVATE ${PC_DIR} ${PC_DIR}/tests)
+    target_compile_options(tssm_netfuzz PRIVATE -fsanitize=fuzzer,address -g -O1)
+    target_link_options(tssm_netfuzz PRIVATE -fsanitize=fuzzer,address)
+    target_link_libraries(tssm_netfuzz PRIVATE ${NET_LIBS})
   endif()
 endif()
 
@@ -1670,7 +1828,7 @@ endif()
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
     ${PC_DIR}/iEnemyTweaks.cpp
-    ${PC_DIR}/iDevExtras.cpp ${PC_DIR}/iCheats.cpp ${PC_DIR}/iChallengeConfig.cpp
+    ${PC_DIR}/iDevExtras.cpp ${PC_DIR}/iGameplayShared.cpp ${PC_DIR}/iCheats.cpp ${PC_DIR}/iChallengeConfig.cpp
     ${PC_DIR}/iDrawDist.cpp ${PC_DIR}/iReplayRules.cpp ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp
     ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
   target_include_directories(tssm_tweaktest PRIVATE ${TSSM_INCLUDES})

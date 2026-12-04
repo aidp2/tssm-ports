@@ -3,6 +3,7 @@
 #include "iGameplay.h"
 
 #include "iConfig.h"
+#include "iGameplayShared.h"
 #include "zGlobals.h"
 
 namespace
@@ -32,7 +33,12 @@ namespace
 
 BOOL iGameplayManlinessMax()
 {
-    return iConfigGetBool("gameplay.manliness_max", FALSE) ? TRUE : FALSE;
+    return iGameplayInForce(iGAMEPLAY_MANLINESS_MAX) ? TRUE : FALSE;
+}
+
+BOOL iGameplayManlinessQuiet()
+{
+    return iConfigGetBool("gameplay.manliness_quiet", FALSE) ? TRUE : FALSE;
 }
 
 U32 iGameplayManlinessCap()
@@ -54,7 +60,7 @@ U32 iGameplayManlinessSet(U32 points, U32 multiplier)
 
 BOOL iGameplaySlideDriveHealth()
 {
-    return iConfigGetBool("gameplay.slide_drive_health", FALSE) ? TRUE : FALSE;
+    return iGameplayInForce(iGAMEPLAY_SLIDE_DRIVE_HEALTH) ? TRUE : FALSE;
 }
 
 U32 iGameplaySlideDriveMaxHealth()

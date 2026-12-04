@@ -5,10 +5,12 @@
 
 #include "iConfig.h"
 #include "iDevExtras.h"
+#include "iGameplayShared.h"
 #include "iTime.h"
 #include "xCounter.h"
 #include "xGroup.h"
 #include "xPad.h"
+#include "xSnd.h"
 #include "xString.h"
 #include "zEntPlayer.h"
 #include "zGame.h"
@@ -159,25 +161,18 @@ namespace
 
     // --- a host's state -----------------------------------------------------------------
 
-    // Holds the game to the host's: a code the host has on and this game does
-    // not is entered here too (so its callback runs), then the cheat word, the
-    // Extras rows and the points multiplier are the host's.
+    bool sBorrowedCheats;
+    iCheatsShared sOwnCheats;
+
+    // Copy reversible settings directly. Re-entering codes would also grant
+    // permanent unlocks to the guest, outside co-op's normal progress sharing.
     void FollowHost(const iCheatsShared& host)
     {
         const U32 mine = (U32)zGameExtras_CheatFlags();
         if (mine != host.gameFlags)
         {
-            for (S32 i = 0; i < iCheatCodeCount(); i++)
-            {
-                const U32 flag = iCheatCodeAt(i)->flag;
-                if ((host.gameFlags & flag) != 0 && (mine & flag) == 0 &&
-                    zGameExtras_PCCheat(i) != NULL)
-                {
-                    zGameExtras_PCEnterCheat(i, false);
-                }
-            }
             zGameExtras_PCSetCheatFlags((S32)host.gameFlags);
-            printf("tssm: cheats: cheat word 0x%08X taken from the host (was 0x%08X)\n",
+            printf("tssm: cheats: cheat word 0x%08X (was 0x%08X)\n",
                    (unsigned)host.gameFlags, (unsigned)mine);
             fflush(stdout);
         }
@@ -267,10 +262,28 @@ void iCheatsGameFrame()
     const iCheatsShared* host = iCheatsSharedFollowed();
     if (host != NULL)
     {
+        if (!sBorrowedCheats)
+        {
+            iCheatsSharedGet(&sOwnCheats);
+            sBorrowedCheats = true;
+        }
         FollowHost(*host);
     }
 
     HoldPortCheats();
+}
+
+void iCheatsGameReleaseHost()
+{
+    iCheatsSharedRelease();
+    if (sBorrowedCheats)
+    {
+        FollowHost(sOwnCheats);
+        globals.player.InvManlinessPointsMultiplier = sOwnCheats.pointsMultiplier;
+        sBorrowedCheats = false;
+        HoldPortCheats();
+        printf("tssm: cheats: restored the guest's own cheat settings\n");
+    }
 }
 
 void iCheatsSharedGet(iCheatsShared* out)
@@ -286,6 +299,8 @@ void iCheatsSharedGet(iCheatsShared* out)
     }
     // The Developer tab's switches the host decides (iDevExtras.h).
     out->port |= iDevExtrasSharedBits();
+    // Enhancements > Gameplay changes (iGameplayShared.h).
+    out->port |= iGameplaySharedBits();
     out->gameFlags = (U32)zGameExtras_CheatFlags();
     const S32 rows = zMenuSB_PCExtraCount();
     for (S32 row = 0; row < rows && row < ICHEATS_SHARED_EXTRAS; row++)
@@ -494,7 +509,7 @@ namespace
         }
         else if (strcmp(what, "release") == 0)
         {
-            iCheatsSharedRelease();
+            iCheatsGameReleaseHost();
             ok = true;
         }
         else if (strncmp(what, "points:", 7) == 0 && globals.player.rewardsMgr != NULL)
@@ -589,9 +604,11 @@ namespace
                        xglobals->___player_ent_dont_use_directly->frame != NULL ?
                    xglobals->___player_ent_dont_use_directly->frame->mat.pos.y :
                    0.0f);
-        // The Manliness Points, what the HUD's number shows, and the Patty Wagon's damage
-        // model (-1 off the car), for the [gameplay] checks.
+        // The Manliness Points, what the HUD's number shows, the Patty Wagon's damage model (-1
+        // off the car), and how many sounds the HUD's counter has played, for the [gameplay]
+        // checks. The first line also names the counter's four sound groups (res.sound).
         const char* hud = "";
+        unsigned sounds = 0;
         if (xglobals->___player_ent_dont_use_directly != NULL)
         {
             const zHud::ManlinessMeter& meter =
@@ -599,12 +616,41 @@ namespace
             if (meter.barMeter != NULL)
             {
                 hud = meter.barMeter->buffer;
+                sounds = (unsigned)meter.barMeter->sounds_played;
+                static bool sToldGroups;
+                if (!sToldGroups)
+                {
+                    sToldGroups = true;
+                    // Each group, then the sounds in it (iSnd's TSSM_SND names a play by those).
+                    const xhud::meter_asset& res = meter.barMeter->res;
+                    const U32 groups[4] = { res.sound.start_increment, res.sound.increment,
+                                            res.sound.start_decrement, res.sound.decrement };
+                    printf("tssm: test: points counter sounds:");
+                    for (S32 g = 0; g < 4; g++)
+                    {
+                        printf(" %08x (", (unsigned)groups[g]);
+                        const iSndGroupHandle h =
+                            groups[g] != 0 ? xSndMgrGetSoundGroup(groups[g]) : -1;
+                        if (h != -1)
+                        {
+                            const xSndGroup* group = xSndMgr_GetGroup(h);
+                            for (U32 i = 0; i < group->header.uInfoCount; i++)
+                            {
+                                printf("%s%08x", i ? " " : "",
+                                       (unsigned)group->aSndGroupInfo[i].uSoundNameHash);
+                            }
+                        }
+                        printf(")");
+                    }
+                    printf("\n");
+                }
             }
         }
-        printf("tssm: test: frame %d: points %u range %u skill %d hud '%s' car %d\n", (int)frame,
-               (unsigned)p.InvManlinessPoints, (unsigned)p.ManlinessPointsCurrentRange,
+        printf("tssm: test: frame %d: points %u range %u skill %d hud '%s' car %d sounds %u\n",
+               (int)frame, (unsigned)p.InvManlinessPoints, (unsigned)p.ManlinessPointsCurrentRange,
                (int)p.CurrentUnusedSkillPoints, hud,
-               gCurrentPlayer == eCurrentPlayerCar ? (int)zEntPlayerCarGetCar()->damageLevel : -1);
+               gCurrentPlayer == eCurrentPlayerCar ? (int)zEntPlayerCarGetCar()->damageLevel : -1,
+               sounds);
         fflush(stdout);
     }
 } // namespace

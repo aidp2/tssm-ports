@@ -51,6 +51,9 @@
 #include "zMenuSB.h"
 #include "xLightKit.h"
 #include "xTRC.h"
+#ifdef PLATFORM_PC
+#include "iCoop.h"
+#endif
 #include "xModelBucket.h"
 #include "zPlayerBase.h"
 #include "zTalkBox.h"
@@ -429,6 +432,21 @@ static F32 sThrowBlastRadius;
 F32 startJump;
 F32 startDouble;
 F32 startBounce;
+#ifdef PLATFORM_PC
+// PLATFORM_PC: "Springboard bounce" (iPlayerMoves.h). A straight-up springboard's bounce that
+// began without jump down: the springboard, its jmpdir.y, and the boosted peak's height above
+// startBounce. Jump down on a later frame of the bounce, up to the one the game lets the player
+// jump again on, raises the rest of the bounce to that peak (zEntPlayerJumpUpdate). Any jump
+// started after the bounce (zEntPlayerJumpStart) ends it. A low springboard gives the jump back
+// on its first frame, so the window lasts at least kPCSpringboardWindow seconds of game time:
+// until then a press is the boost, and the double jump waits for it or for that time
+// (sPCSpringboardLateTime, the time since the bounce).
+static zPlatform* sPCSpringboardLate;
+static F32 sPCSpringboardLateDirY;
+static F32 sPCSpringboardLatePeak;
+static F32 sPCSpringboardLateTime;
+static const F32 kPCSpringboardWindow = 0.2f;
+#endif
 U8 gInitShadow;
 static F32 curVelmag;
 static F32 curVelangle;
@@ -567,6 +585,14 @@ static U8 spongebobCostumeAtomicOrder[11][11] = {
     { 3, 4, 7, 8, 0, 5, 6, 1, 2, 9, 10 }, { 3, 4, 7, 8, 1, 2, 0, 5, 6, 9, 10 },
     { 3, 4, 7, 8, 0, 1, 2, 5, 6, 9, 10 },
 };
+#ifdef PLATFORM_PC
+// Online co-op (iCoopLook.cpp): which part each place in a SpongeBob costume's
+// model chain is, to show a partner's parts on another costume's chain.
+const U8* zEntPlayer_PcSpongeBobAtomicOrder(S32 costumeIndex)
+{
+    return costumeIndex >= 0 && costumeIndex < 11 ? spongebobCostumeAtomicOrder[costumeIndex] : NULL;
+}
+#endif
 char* sDirDecalBlendLabels[11] = {
     "BLENDZERO",      "BLENDONE",          "BLENDSRCCOLOR",    "BLENDINVSRCCOLOR",
     "BLENDSRCALPHA",  "BLENDINVSRCALPHA",  "BLENDDESTALPHA",   "BLENDINVDESTALPHA",
@@ -729,6 +755,9 @@ static inline void CalcJumpImpulse(zJumpParam* param, const zPlayerSettings* set
 
 inline void zEntPlayerJumpStart(xEnt* ent, zJumpParam* jump)
 {
+#ifdef PLATFORM_PC
+    sPCSpringboardLate = NULL;
+#endif
     globals.player.Jump_CurrGravity = globals.player.s->JumpGravity;
     globals.player.Jump_HoldTimer = jump->TimeHold;
     globals.player.Jump_ChangeTimer = jump->TimeGravChange;
@@ -5018,6 +5047,21 @@ void zEntPlayer_SpongeBobInit(xEnt* ent, xEntAsset* asset, S32 costumeIndex)
         sbInfo = xSTFindAsset(0xCEC39425, &sbMINFSize);
         gCurrentCostume = COSTUME_SB_D;
     }
+#ifdef PLATFORM_PC
+    // Online co-op (docs/MULTIPLAYER.md 7.5): with the partner's outfit
+    // loaded too, this player's own (the list above takes the first it finds).
+    // NULL at once when co-op is off.
+    {
+        U32 pcSize;
+        void* pcInfo = iCoopLocalModelInfo(0, &pcSize);
+        if (pcInfo != NULL)
+        {
+            sbInfo = pcInfo;
+            sbMINFSize = pcSize;
+            gCurrentCostume = (ePlayerEnum)costumeIndex;
+        }
+    }
+#endif
 
     if (sbInfo)
     {
@@ -5162,6 +5206,18 @@ void zEntPlayer_PatrickInit(xEnt* ent, xEntAsset* asset, S32)
     {
         info = xSTFindAsset(0x68E977BF, &bufsize);
     }
+#ifdef PLATFORM_PC
+    // Online co-op (7.5): as in zEntPlayer_SpongeBobInit.
+    {
+        U32 pcSize;
+        void* pcInfo = iCoopLocalModelInfo(1, &pcSize);
+        if (pcInfo != NULL)
+        {
+            info = pcInfo;
+            bufsize = pcSize;
+        }
+    }
+#endif
 
     if (info)
     {
@@ -7428,6 +7484,12 @@ patrick_done:
 
         if (globals.player.DamageTimer <= 0.0f)
         {
+#ifdef PLATFORM_PC
+            // Online co-op (6.4): a guest in the host's level comes back
+            // beside the host in a bubble instead of losing a life (nothing
+            // is reset). FALSE at once when co-op is off.
+            if (!iCoopGuestRespawn())
+#endif
             zGameStateSwitch(2);
             HealthReset();
         }
@@ -10499,6 +10561,14 @@ void zEntPlayer_DamageKnockIntoAir(F32 height)
 
 S32 zEntPlayer_Damage(xBase* src, U32 damage, const xVec3* knockback)
 {
+#ifdef PLATFORM_PC
+    // Online co-op (6.2): during a stand-in the hit is the guest's; it goes
+    // to the guest's game with its knockback. 0 at once when co-op is off.
+    if (iCoopStandInActive())
+    {
+        return iCoopStandInHit(src, damage, knockback != NULL ? 2 : 0, (const F32*)knockback, 0);
+    }
+#endif
     if (!zEntPlayer_Damage(src, damage))
     {
         return 0;
@@ -10521,6 +10591,15 @@ S32 zEntPlayer_DamageNPCKnockBack(xBase* src, U32 damage, xVec3* npcPos, ePlayer
     F32 dx;
     F32 dz;
     F32 mag;
+
+#ifdef PLATFORM_PC
+    // Online co-op (6.2): during a stand-in the hit is the guest's; it goes
+    // to the guest's game, which knocks its own player back from npcPos.
+    if (iCoopStandInActive())
+    {
+        return iCoopStandInHit(src, damage, npcPos != NULL ? 1 : 0, (const F32*)npcPos, (S32)type);
+    }
+#endif
 
     if (gCurrentPlayer == eCurrentPlayerCar)
     {
@@ -10587,6 +10666,16 @@ S32 zEntPlayer_DamageNPCKnockBack(xBase* src, U32 damage, xVec3* npcPos, ePlayer
 
 S32 zEntPlayer_Damage(xBase* src, U32 damage)
 {
+#ifdef PLATFORM_PC
+    // Online co-op (docs/MULTIPLAYER.md 5.4, 6.2): during a stand-in the hit
+    // is the guest's, not this player's: it goes to the guest's game (the
+    // knockback variants hand theirs over before they get here). 0 at once
+    // when co-op is off.
+    if (iCoopStandInActive())
+    {
+        return iCoopStandInHit(src, damage, 0, NULL, 0);
+    }
+#endif
     zEntPlayerFX::HammerThrow::SetDust(false);
     zEntPlayerFX::HammerThrow::SetBlur(false);
     zEntPlayerFX::MotionBlur::Blurring = false;
@@ -10729,6 +10818,18 @@ en_plyrpup zEntPlayer_PowerupLevel(en_plyratak forThisAttack)
     {
         return ePowerupLevelDisabled;
     }
+
+#ifdef PLATFORM_PC
+    // Online co-op (6.1): while the host applies a guest's hit, the guest's
+    // power-up level (its claim's). FALSE at once when co-op is off.
+    {
+        S32 level;
+        if (iCoopClaimPowerup(&level))
+        {
+            return (en_plyrpup)level;
+        }
+    }
+#endif
 
     return (en_plyrpup)globals.player.g.PowerUp[forThisAttack - 1];
 }
@@ -11194,6 +11295,52 @@ static void zEntPlayerJumpUpdate(xEnt* ent, xScene* sc, F32 dt)
     }
     else
     {
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: "Springboard bounce" (sPCSpringboardLate): jump down on any frame from the
+        // bounce up to the one the game lets the player jump again on (case 2 below, a straight-up
+        // springboard's double jump) raises the rest of the bounce to the boosted peak, the same
+        // peak whenever in that time it is pressed. The game's own jump makes the climb from here
+        // (as the bounce made it from the springboard). That frame is not then the last of the
+        // window, so the same press is not also a double jump. The window lasts at least
+        // kPCSpringboardWindow (pcLateWaiting holds the double jump back until then).
+        bool pcLateBoost = false;
+        bool pcLateWaiting = false;
+        if (sPCSpringboardLate != NULL && globals.player.JumpState == 2 &&
+            globals.player.Jump_SpringboardStart &&
+            globals.player.Jump_Springboard == sPCSpringboardLate && ent->frame->vel.y > 0.0f)
+        {
+            sPCSpringboardLateTime += dt;
+            pcLateWaiting = sPCSpringboardLateTime < kPCSpringboardWindow;
+        }
+        else
+        {
+            sPCSpringboardLate = NULL;
+        }
+        // Not while a springboard of springflags 0x4 has player control off (its bounce is the
+        // game's to steer). Control held off by another owner (in BB03 an event's, for most of
+        // the window) does not stop it: the window is for the frames the game does not take
+        // jump on.
+        if (sPCSpringboardLate != NULL &&
+            !(globals.player.ControlOff & CONTROL_OWNER_SPRINGBOARD) &&
+            (globals.pad0->on & XPAD_BUTTON_X))
+        {
+            const F32 rest = sPCSpringboardLatePeak - (ent->frame->mat.pos.y - startBounce);
+            const F32 diry = sPCSpringboardLateDirY;
+            sPCSpringboardLate = NULL;
+            pcLateWaiting = false;
+            if (rest > 0.0f)
+            {
+                zJumpParam late;
+                late.PeakHeight = rest;
+                late.TimeHold = 0.0f;
+                late.TimeGravChange = 0.3f;
+                CalcJumpImpulse(&late, NULL);
+                zEntPlayerJumpStart(ent, &late);
+                ent->frame->vel.y *= diry;
+                pcLateBoost = true;
+            }
+        }
+#endif
         switch (globals.player.JumpState)
         {
         case 0:
@@ -11220,6 +11367,12 @@ static void zEntPlayerJumpUpdate(xEnt* ent, xScene* sc, F32 dt)
             }
             break;
         case 2:
+#ifdef PLATFORM_PC
+            if (pcLateBoost || pcLateWaiting)
+            {
+                break;
+            }
+#endif
             if (ent->frame->vel.y < 16.0f && globals.player.Jump_SpringboardStart)
             {
                 globals.player.Jump_SpringboardStart = 0;
@@ -12820,13 +12973,17 @@ do_bounce:
 
 #ifdef PLATFORM_PC
     // PLATFORM_PC: Enhancements > Gameplay changes > "Springboard bounce" (iPlayerMoves.h): jump
-    // held as he lands raises the bounce's peak. Only on a springboard that throws him straight
-    // up -- the test the game makes for the double jump after one (zEntPlayerJumpUpdate): one
-    // aimed at a ledge would overshoot it. Not the bubble bounce's superbounce (jmpbounce).
-    if (pcSpringboardLanding && !superbounce && 0.0f == jmpdir->x && 0.0f == jmpdir->z &&
-        (globals.pad0->on & XPAD_BUTTON_X))
+    // down as he lands raises the bounce's peak; jump down later in the bounce does it from there
+    // (sPCSpringboardLate, set below). Only on a springboard that throws him straight up -- the
+    // test the game makes for the double jump after one (zEntPlayerJumpUpdate): one aimed at a
+    // ledge would overshoot it. Not the bubble bounce's superbounce (jmpbounce).
+    const bool pcBoostable = pcSpringboardLanding && !superbounce && 0.0f == jmpdir->x &&
+                             0.0f == jmpdir->z && iPlayerMovesSpringboardScale() > 1.0f;
+    const bool pcBoostNow = pcBoostable && (globals.pad0->on & XPAD_BUTTON_X);
+    const F32 pcBoostedPeak = jmph * iPlayerMovesSpringboardScale();
+    if (pcBoostNow)
     {
-        jmph *= iPlayerMovesSpringboardScale();
+        jmph = pcBoostedPeak;
     }
 #endif
 
@@ -12847,6 +13004,16 @@ do_bounce:
     globals.player.Jump_CanFloat = 1;
     globals.player.Jump_Springboard = plat;
     globals.player.Jump_SpringboardStart = 1;
+#ifdef PLATFORM_PC
+    // zEntPlayerJumpStart above cleared it.
+    if (pcBoostable && !pcBoostNow)
+    {
+        sPCSpringboardLate = plat;
+        sPCSpringboardLateDirY = jmpdir->y;
+        sPCSpringboardLatePeak = pcBoostedPeak;
+        sPCSpringboardLateTime = 0.0f;
+    }
+#endif
     zEntPlayerFX::MotionBlur::Blurring = false;
     zEntPlayerFX::MotionBlur::EntToTrack = NULL;
 
@@ -14241,6 +14408,17 @@ void zEntPlayerEventCB(xBase* from, xBase* to, U32 toEvent, const F32* toParam,
     xVec3 currVel;
     eSNDCurrentPlayer oldPlayer;
 
+#ifdef PLATFORM_PC
+    // Online co-op (5.4, 6.2): an event an enemy sends during a stand-in is
+    // meant for the guest: a hit goes to the guest's game, anything else is
+    // dropped; this player ignores it.
+    if (iCoopStandInActive())
+    {
+        iCoopStandInEvent(from, toEvent, toParam);
+        return;
+    }
+#endif
+
     if (cruise_bubble::event_handler(from, toEvent, toParam, toParamWidget))
     {
         return;
@@ -14297,6 +14475,16 @@ void zEntPlayerEventCB(xBase* from, xBase* to, U32 toEvent, const F32* toParam,
     case eEventGivePowerUp:
         iParam = (S32)toParam[0];
 
+#ifdef PLATFORM_PC
+        // Online co-op (docs/MULTIPLAYER.md 13): the guest's moves are the
+        // host's save's; a move given here is asked of the host. FALSE at
+        // once when co-op is off.
+        if (iCoopProgressClaim(1, iParam))
+        {
+            break;
+        }
+#endif
+
         if (!globals.player.g.PowerUp[iParam])
         {
             globals.player.g.PowerUp[iParam] = 1;
@@ -14306,6 +14494,14 @@ void zEntPlayerEventCB(xBase* from, xBase* to, U32 toEvent, const F32* toParam,
         break;
     case eEventUpgradePowerUp:
         iParam = (S32)toParam[0];
+
+#ifdef PLATFORM_PC
+        // Online co-op (13): as eEventGivePowerUp.
+        if (iCoopProgressClaim(2, iParam))
+        {
+            break;
+        }
+#endif
 
         if (iParam < 8)
         {

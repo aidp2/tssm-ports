@@ -11,25 +11,26 @@
 //                             game's R (RT), as in the mod kit, and the attack button
 //                             spins again each time a spin ends.
 //   game.springboard_boost    percent (5 to 50; 0 = off) a springboard that throws
-//                             you straight up bounces you higher while jump is held.
+//                             you straight up bounces you higher when jump is down
+//                             at any time from landing on it until the game lets
+//                             you jump again, and for at least 0.2 s
+//                             (zEntPlayer.cpp, sPCSpringboardLate).
+//
+// In co-op the host's three are in force for a joiner (iGameplayShared.h).
 
 #include "iConfig.h"
+#include "iGameplayShared.h"
 #include "xDebug.h"
 
 inline S32 iPlayerMovesAirSpin()
 {
-    return iConfigGetBool("game.patrick_air_spin", FALSE);
+    return iGameplayInForce(iGAMEPLAY_AIR_SPIN) ? TRUE : FALSE;
 }
 
 // TRUE with the spin on and its belly flop on R. Any value but "r" is the attack button.
 inline S32 iPlayerMovesFlopOnR()
 {
-    if (!iPlayerMovesAirSpin())
-    {
-        return FALSE;
-    }
-    const char* button = iConfigGetString("game.patrick_flop_button", "attack");
-    return button != NULL && (button[0] == 'r' || button[0] == 'R') && button[1] == '\0';
+    return iPlayerMovesAirSpin() && iGameplayInForce(iGAMEPLAY_FLOP_ON_R) ? TRUE : FALSE;
 }
 
 // R answered this frame by something the game updates before the player: a prompt that
@@ -53,23 +54,10 @@ inline S32 iPlayerMovesRTaken()
 }
 
 // The springboard bounce's height scale: 1 when off. A hand-edited value outside
-// 5 to 50 is brought inside it.
+// 5 to 50 is brought inside it (iGameplayOwnSpringboardPercent).
 inline F32 iPlayerMovesSpringboardScale()
 {
-    S32 percent = iConfigGetInt("game.springboard_boost", 0);
-    if (percent <= 0)
-    {
-        return 1.0f;
-    }
-    if (percent < 5)
-    {
-        percent = 5;
-    }
-    else if (percent > 50)
-    {
-        percent = 50;
-    }
-    return 1.0f + 0.01f * (F32)percent;
+    return 1.0f + 0.01f * (F32)iGameplaySpringboardPercent();
 }
 
 #endif

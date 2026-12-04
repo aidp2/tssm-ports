@@ -44,6 +44,8 @@ namespace
     // boot.HIP's release, the answer before the first level: asked once.
     iExtrasFiles sBootFiles;
     bool sBootFilesKnown;
+    // Whether they are the PS2's (counted as the Xbox layout in sBootFiles).
+    bool sBootPs2;
     iExtrasLook sInForce[iEXTRAS_FEATURE_COUNT];
     iExtrasLook sAtLoad[iEXTRAS_FEATURE_COUNT];
     bool sPs2WaterAtLoad;
@@ -56,6 +58,11 @@ namespace
 
     S32 sRetraceCount = 1;
     bool sFrameLockOn;
+
+    // A co-op session's choices (iExtrasSessionSet).
+    bool sSessionHas[iEXTRAS_FEATURE_COUNT];
+    iExtrasLook sSession[iEXTRAS_FEATURE_COUNT];
+    U32 sSceneSerial;
 
     // Whether the log has said that a key's value is not xbox or gamecube.
     bool sToldBad[iEXTRAS_FEATURE_COUNT];
@@ -117,6 +124,7 @@ namespace
             const char* id = iFileAssetPlatform(NULL);
             sBootFiles = id != NULL && strcmp(id, "GC") == 0 ? iEXTRAS_FILES_GAMECUBE :
                                                                iEXTRAS_FILES_XBOX;
+            sBootPs2 = id != NULL && strcmp(id, "PS2") == 0;
             sBootFilesKnown = id != NULL;
         }
         return sBootFiles;
@@ -133,6 +141,25 @@ namespace
     iExtrasFiles FilesFor(iExtrasFeature feature)
     {
         return feature == iEXTRAS_GUITAR_DISTORTION ? BootFiles() : SceneFiles();
+    }
+
+    // iExtrasResolve with the feature's own files, and one case it cannot see
+    // in them: the guitar's swirl map is in the Xbox's plat.HIP only. The PS2
+    // files, otherwise taken as the Xbox layout, have none either (their
+    // PLAT.HIP was searched for it; the PS2 release draws no swirl), so with
+    // them the guitar has the GameCube look and the row says why, as with
+    // GameCube files.
+    iExtrasLook Resolve(iExtrasFeature feature, iExtrasLook setting, iExtrasRenderer renderer,
+                        U32 sceneID, const char** why)
+    {
+        const iExtrasLook look =
+            iExtrasResolve(feature, setting, FilesFor(feature), renderer, sceneID, why);
+        if (feature == iEXTRAS_GUITAR_DISTORTION && look == iEXTRAS_XBOX && sBootPs2)
+        {
+            *why = "The game's files are PS2 files: they have no swirl map, so none is drawn.";
+            return iEXTRAS_GAMECUBE;
+        }
+        return look;
     }
 
     // The water's own answer for the current level when [extras] let it try
@@ -219,9 +246,8 @@ namespace
     void ReadGuitar()
     {
         const char* why;
-        sGuitar = iExtrasResolve(iEXTRAS_GUITAR_DISTORTION,
-                                 iExtrasSetting(iEXTRAS_GUITAR_DISTORTION), BootFiles(),
-                                 CurrentRenderer(), sHaveScene ? sSceneID : 0, &why);
+        sGuitar = Resolve(iEXTRAS_GUITAR_DISTORTION, iExtrasSetting(iEXTRAS_GUITAR_DISTORTION),
+                          CurrentRenderer(), sHaveScene ? sSceneID : 0, &why);
         sGuitarKnown = true;
     }
 
@@ -304,6 +330,68 @@ bool iExtrasBuilt(iExtrasFeature feature)
 }
 
 iExtrasLook iExtrasSetting(iExtrasFeature feature)
+{
+    if (iExtrasSessionHas(feature))
+    {
+        return sSession[feature];
+    }
+    return iExtrasOwnSetting(feature);
+}
+
+bool iExtrasSessionFeature(iExtrasFeature feature)
+{
+    return feature == iEXTRAS_FRAME_LOCK || feature == iEXTRAS_SPOTLIGHTS ||
+           feature == iEXTRAS_CROWDS;
+}
+
+void iExtrasSessionSet(iExtrasFeature feature, iExtrasLook look)
+{
+    if (!iExtrasSessionFeature(feature))
+    {
+        return;
+    }
+    sSessionHas[feature] = true;
+    sSession[feature] = look == iEXTRAS_GAMECUBE ? iEXTRAS_GAMECUBE : iEXTRAS_XBOX;
+}
+
+void iExtrasSessionClear()
+{
+    for (S32 i = 0; i < iEXTRAS_FEATURE_COUNT; i++)
+    {
+        sSessionHas[i] = false;
+    }
+}
+
+bool iExtrasSessionHas(iExtrasFeature feature)
+{
+    return feature >= 0 && feature < iEXTRAS_FEATURE_COUNT && sSessionHas[feature];
+}
+
+U32 iExtrasSceneSerial()
+{
+    return sSceneSerial;
+}
+
+bool iExtrasSceneDiffers(iExtrasFeature feature, U32 sceneID)
+{
+    if (feature == iEXTRAS_CROWDS)
+    {
+        return sceneID == 'BB01' || sceneID == 'BB02';
+    }
+    if (feature == iEXTRAS_SPOTLIGHTS)
+    {
+        for (size_t i = 0; i < sizeof(kKeptOff) / sizeof(kKeptOff[0]); i++)
+        {
+            if (kKeptOff[i].scene == sceneID)
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+iExtrasLook iExtrasOwnSetting(iExtrasFeature feature)
 {
     const char* key = iExtrasKey(feature);
     const char* value = iConfigGetString(key, "xbox");
@@ -487,6 +575,7 @@ void iExtrasSceneEnter(U32 sceneID)
     sSceneID = sceneID;
     sPs2WaterAtLoad = iExtrasWaterPs2();
     sHaveScene = true;
+    sSceneSerial++;
     sCrowdsHeld = 0;
     sSceneFiles = PackageFiles(sceneID);
     for (S32 i = 0; i < iEXTRAS_FEATURE_COUNT; i++)
@@ -500,7 +589,7 @@ void iExtrasSceneEnter(U32 sceneID)
     {
         const iExtrasFeature f = (iExtrasFeature)i;
         sAtLoad[i] = iExtrasSetting(f);
-        sInForce[i] = iExtrasResolve(f, sAtLoad[i], FilesFor(f), renderer, sceneID, &sWhy[i]);
+        sInForce[i] = Resolve(f, sAtLoad[i], renderer, sceneID, &sWhy[i]);
         sWhy[i] = WaterWhy(f, sWhy[i]);
     }
 
@@ -695,8 +784,7 @@ bool iExtrasStatus(iExtrasFeature feature, char* out, size_t outSize)
     // force has its own "next level" tag, and is not a reason.
     const iExtrasLook setting = iExtrasSetting(feature);
     const char* why = NULL;
-    iExtrasResolve(feature, setting, FilesFor(feature), CurrentRenderer(),
-                   sHaveScene ? sSceneID : 0, &why);
+    Resolve(feature, setting, CurrentRenderer(), sHaveScene ? sSceneID : 0, &why);
     why = WaterWhy(feature, why);
     // The level may still have fallen back, for a reason of its own, when it
     // loaded with xbox: the water's (iXboxWaterActive) or its files'

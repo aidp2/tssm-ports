@@ -155,15 +155,39 @@ bool iCheatsNextRequest(iCheatRequest* out);
 // version and the 24 bytes stay as they were.
 #define ICHEATS_SHARED_DEV_ALWAYS_PORTAL (1u << 16)
 #define ICHEATS_SHARED_DEV_CHARACTER_SWITCH (1u << 17)
-// Every bit `port` can have: what a co-op check of a record allows.
-#define ICHEATS_SHARED_PORT_BITS                                       \
-    (((1u << iCHEAT_PORT_COUNT) - 1u) | ICHEATS_SHARED_DEV_ALWAYS_PORTAL | \
-     ICHEATS_SHARED_DEV_CHARACTER_SWITCH)
+// From bit 18: Enhancements > Gameplay changes, which the host decides too
+// (iGameplayShared.h): four switches, and from bit 24 the springboard bounce's
+// percent (0, or 5 to 50). The Manliness sound is only heard: each player's own.
+#define ICHEATS_SHARED_GP_MANLINESS_MAX (1u << 18)
+#define ICHEATS_SHARED_GP_SLIDE_DRIVE_HEALTH (1u << 19)
+#define ICHEATS_SHARED_GP_AIR_SPIN (1u << 20)
+#define ICHEATS_SHARED_GP_FLOP_ON_R (1u << 21)
+#define ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT 24
+#define ICHEATS_SHARED_GP_SPRINGBOARD_MASK (0x3Fu << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)
+#define ICHEATS_SHARED_GP_SPRINGBOARD_MAX 50u
+// Every bit `port` can have: what a co-op check of a record allows (iNetProto.h's
+// kCheatsPortBits, which iCoopExtras.cpp holds equal to it).
+#define ICHEATS_SHARED_PORT_BITS                                                  \
+    (((1u << iCHEAT_PORT_COUNT) - 1u) | ICHEATS_SHARED_DEV_ALWAYS_PORTAL |        \
+     ICHEATS_SHARED_DEV_CHARACTER_SWITCH | ICHEATS_SHARED_GP_MANLINESS_MAX |      \
+     ICHEATS_SHARED_GP_SLIDE_DRIVE_HEALTH | ICHEATS_SHARED_GP_AIR_SPIN |          \
+     ICHEATS_SHARED_GP_FLOP_ON_R | ICHEATS_SHARED_GP_SPRINGBOARD_MASK)
+
+// TRUE for a `port` a host may send: no bit outside ICHEATS_SHARED_PORT_BITS, and a
+// springboard percent of 0 or 5 to 50.
+inline bool iCheatsSharedPortValid(U32 port)
+{
+    const U32 spring =
+        (port & ICHEATS_SHARED_GP_SPRINGBOARD_MASK) >> ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT;
+    return (port & ~ICHEATS_SHARED_PORT_BITS) == 0 &&
+           (spring == 0 || (spring >= 5 && spring <= ICHEATS_SHARED_GP_SPRINGBOARD_MAX));
+}
 
 struct iCheatsShared
 {
     U32 version;
-    // Bit per iCheatPort in force, below 16; the ICHEATS_SHARED_DEV_* bits above.
+    // Bit per iCheatPort in force, below 16; the ICHEATS_SHARED_DEV_* and
+    // ICHEATS_SHARED_GP_* bits above.
     U32 port;
     // The game's cheat word.
     U32 gameFlags;
@@ -184,6 +208,7 @@ bool iCheatsSharedUnpack(const U8* in, size_t size, iCheatsShared* out);
 // [cheats] keys wait.
 void iCheatsSharedSet(const iCheatsShared* host);
 void iCheatsSharedRelease();
+void iCheatsGameReleaseHost();
 bool iCheatsFollowing();
 // The state being followed, or NULL. The game side holds the game to it every
 // frame of zGameLoop.

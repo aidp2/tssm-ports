@@ -4,12 +4,23 @@
 #include "types.h"
 
 // The Enhancements tab's "Gameplay changes" ([gameplay] in config.ini). Each is
-// off by default, and off the game plays as the original.
+// off by default, and off the game plays as the original. In co-op the host's
+// manliness_max and slide_drive_health are in force for a joiner
+// (iGameplayShared.h); manliness_quiet is only heard, so each player's own.
 
-// gameplay.manliness_max: the Manliness Points cap is the most the game's
-// 32-bit counter holds instead of 99,999, and the HUD shows new points at once
-// instead of counting up to them.
+// gameplay.manliness_max ("Raise Manliness Point cap to max"): the Manliness
+// Points cap is the most the game's 32-bit counter holds instead of 99,999.
+// Up to 99,999 nothing else changes; past it the HUD's number goes to the new
+// total at once (zHudManlinessMeter.cpp), where a count up could take hours and
+// an F32 no longer holds every number. Its sounds are manliness_quiet's.
 BOOL iGameplayManlinessMax();
+
+// gameplay.manliness_quiet ("Mute Manliness Point sound"): the Manliness Points
+// meter on the HUD plays none of its four sounds (xHudMeter.h's res.sound: the
+// start of a count up or down and the ping per point counted). The count, the
+// points, the upgrade sound, SpongeBob's and Patrick's lines and every other
+// sound are unchanged. Separate from manliness_max: either can be on alone.
+BOOL iGameplayManlinessQuiet();
 
 // The cap: 99,999 (the game's own) or, with manliness_max on, 4,294,967,295.
 U32 iGameplayManlinessCap();

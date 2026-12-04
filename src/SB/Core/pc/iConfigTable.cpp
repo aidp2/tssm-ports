@@ -120,7 +120,7 @@ const iConfigSetting kConfigSettings[] = {
       "Patrick can do his spin attack in the air. With patrick_flop_button = attack,\n"
       "; once a jump: the attack button's first press in the air spins, the next does\n"
       "; the belly flop. Off: the attack button in the air belly flops, as in the\n"
-      "; original game.",
+      "; original game. In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "game", "patrick_flop_button", "attack",
       "With patrick_air_spin on, the button that belly flops in the air. attack: the\n"
@@ -128,12 +128,15 @@ const iConfigSetting kConfigSettings[] = {
       "; a Switch or 3DS, R2 on a PlayStation pad, R on a GameCube pad, E on the\n"
       "; keyboard, R on the touch controls) belly flops, during a spin or without\n"
       "; one, and the attack button spins again each time a spin ends. Where R talks\n"
-      "; to Mindy or answers a prompt, it does that and Patrick does not flop.",
+      "; to Mindy or answers a prompt, it does that and Patrick does not flop.\n"
+      "; In co-op the host decides.",
       ICONFIG_ENUM, "attack|r", kNone, kNone },
     { "game", "springboard_boost", "0",
-      "Percent higher (5 to 50) a springboard bounces you while you hold jump as you\n"
-      "; land on it. Only springboards that send you straight up. 0: off, the\n"
-      "; original height.",
+      "Percent higher (5 to 50) a springboard bounces you when you press or hold\n"
+      "; jump as you hit it, or at any time after that until you can jump again,\n"
+      "; and for at least a fifth of a second (the double jump waits for that).\n"
+      "; Only springboards that send you straight up. 0: off, the original height.\n"
+      "; In co-op the host decides.",
       ICONFIG_INT, NULL, 0.0f, 50.0f },
     { "video", "mode", "borderless",
       "Window mode: borderless, fullscreen (exclusive) or windowed. Alt+Enter\n"
@@ -254,8 +257,9 @@ const iConfigSetting kConfigSettings[] = {
       ICONFIG_ENUM, "xbox|gamecube", kNone, kNone },
     { "extras", "guitar_distortion", TSSM_EXTRAS_DEFAULT,
       "The Sonic Wave Guitar: xbox (the screen swirls while you steer the wave, as\n"
-      "; on the Xbox) or gamecube (no swirl). Without the Xbox files, on Direct3D\n"
-      "; 9's fixed path or on Vulkan, gamecube is used.",
+      "; on the Xbox) or gamecube (no swirl, as on the GameCube and the PlayStation\n"
+      "; 2). Without the Xbox files (the GameCube and PS2 files have no swirl), on\n"
+      "; Direct3D 9's fixed path or on Vulkan, gamecube is used.",
       ICONFIG_ENUM, "xbox|gamecube", kNone, kNone },
     // TSSM: the port's own cheats (iCheats.h, docs/CHEATS.md). The game's own cheats
     // are not settings: they are entered, and saved, as in the original.
@@ -295,15 +299,20 @@ const iConfigSetting kConfigSettings[] = {
     // TSSM: the Enhancements tab's "Gameplay changes" (iGameplay.h). Each off by
     // default; off, the game plays as the original.
     { "gameplay", "manliness_max", "off",
-      "Manliness Points to the max: the cap is 4,294,967,295 (the most the game's\n"
-      "; counter holds) instead of 99,999, and new points show at once instead of\n"
-      "; counting up with a sound per point. A save keeps the bigger count; loaded\n"
-      "; with this off, it is cut back to 99,999.",
+      "Raise Manliness Point cap to max: the cap is 4,294,967,295 (the most the\n"
+      "; game's counter holds) instead of 99,999. Past 99,999 the HUD shows new\n"
+      "; points at once instead of counting up to them. A save keeps the bigger\n"
+      "; count; loaded with this off, it is cut back to 99,999. In co-op the host\n"
+      "; decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "gameplay", "manliness_quiet", "off",
+      "Mute Manliness Point sound: the HUD's Manliness Points counter makes no\n"
+      "; sound as it counts new points up (or down). Every other sound plays.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "gameplay", "slide_drive_health", "off",
       "Full health on sliding and driving levels: their health is the most\n"
       "; SpongeBob or Patrick has on foot (3 to 6, with health upgrades) instead of\n"
-      "; 3. Applies when a level starts or restarts.",
+      "; 3. Applies when a level starts or restarts. In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     // TSSM: the enemy options of "Gameplay changes" (iEnemyTweaks.h).
     { "gameplay", "popper_sneak", "off",
@@ -520,6 +529,65 @@ const iConfigSetting kConfigSettings[] = {
       "Size of the overlay and launcher: auto (from the display's scaling and the\n"
       "; window's height) or a factor from 0.5 to 4.",
       ICONFIG_FLOAT, "auto", 0.5f, 4.0f },
+    // TSSM: online co-op (docs/MULTIPLAYER.md). The password is never stored
+    // here; the Co-op tab asks for it.
+    { "coop", "mode", "off",
+      "Online co-op at startup: off, host (start hosting; the Co-op tab shows the\n"
+      "; join code) or join (join [coop] address; the Co-op tab asks for the\n"
+      "; password). TSSM_COOP, --host and --join override this.",
+      ICONFIG_ENUM, "off|host|join", kNone, kNone },
+    { "coop", "port", "2171",
+      "UDP port to host on (forward it on your router), and the port joining uses\n"
+      "; when the address has none.",
+      ICONFIG_INT, NULL, 1024.0f, 65535.0f },
+    { "coop", "address", "",
+      "Address to join: numbers only, like 203.0.113.7 or 203.0.113.7:2171.",
+      ICONFIG_STRING, NULL, kNone, kNone },
+    { "coop", "name", "",
+      "Your name, shown above your head on the other player's screen: 1 to 16\n"
+      "; letters, digits, spaces, _ . or -. Empty: Player.",
+      ICONFIG_STRING, NULL, kNone, kNone },
+    { "coop", "bind", "any",
+      "Host on every network (any) or only for this PC (loopback, for tests).",
+      ICONFIG_ENUM, "any|loopback", kNone, kNone },
+    { "coop", "nametag", "on",
+      "Show the other player's name above their head.", ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "follow", "on",
+      "When joining: go to the host's level by yourself whenever the host is in\n"
+      "; another one.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "reconnect", "on",
+      "When joining: if the connection drops (nothing heard for 10 seconds), join\n"
+      "; the host's game again by yourself for up to a minute.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "quality", "on",
+      "Show the connection's quality (a coloured dot and the ping) at the top right\n"
+      "; while playing together.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "lan_visible", "on",
+      "When hosting from the start (mode = host, --host): devices on the same home\n"
+      "; network see this game in their list (UDP port 2172, never answered for the\n"
+      "; internet). Off: they join by address. The Co-op tab's host buttons set their own.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "show_code", "on",
+      "When hosting visible on the home network: show the join code in a corner of\n"
+      "; the screen until a player joins, so it can be read off the TV.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "character", "auto",
+      "Your character in co-op: auto (a guest takes the other character than the\n"
+      "; host's when it joins and when a level starts; a host keeps the level's),\n"
+      "; spongebob or patrick (whenever a level with both starts). Tap LB (Z) in\n"
+      "; play, or use the Co-op tab, to switch at any time.",
+      ICONFIG_ENUM, "auto|spongebob|patrick", kNone, kNone },
+    { "coop", "costume_spongebob", "game",
+      "SpongeBob's costume in co-op, worn from the next level when your save has\n"
+      "; it unlocked: game (the game's own), mermaidman, plain, caveman or\n"
+      "; rippedshorts.",
+      ICONFIG_ENUM, "game|mermaidman|plain|caveman|rippedshorts", kNone, kNone },
+    { "coop", "costume_patrick", "game",
+      "Patrick's costume in co-op, worn from the next level when your save has it\n"
+      "; unlocked: game (the game's own), disco, plain, caveman or goofygoober.",
+      ICONFIG_ENUM, "game|disco|plain|caveman|goofygoober", kNone, kNone },
 };
 
 const S32 kConfigSettingCount = (S32)(sizeof(kConfigSettings) / sizeof(kConfigSettings[0]));

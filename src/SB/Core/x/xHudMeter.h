@@ -49,6 +49,15 @@ namespace xhud
         F32 inc_accel;
         F32 ping_delay;
         sound_queue<4> pings;
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: while set, the meter plays none of its four sounds (res.sound: the start
+        // of a count up or down and the ping per whole number on the way); its value moves as
+        // without it. "Mute Manliness Point sound" (iGameplay.h) sets it on the Manliness Points
+        // meter (zHudManlinessMeter.cpp).
+        bool quiet = false;
+        // PLATFORM_PC: how many of those sounds the meter has asked for, for TSSM_TEST_CHEATLOG.
+        U32 sounds_played = 0;
+#endif
 
         meter_widget(const meter_asset& a);
         // Never called (dead-stripped, like widget::~widget()), but its out-of-line copy places the
@@ -63,6 +72,9 @@ namespace xhud
         // PLATFORM_PC: set_value without the count: the one start sound it would play, then the
         // value at once (no ping per whole number on the way).
         void set_value_at_once(F32 v);
+        // PLATFORM_PC: xSndMgrPlay of one of res.sound's groups with the meter's own arguments
+        // (arg is its sixth), unless quiet; the handle, or -1.
+        iSndHandle play_sound(U32 id, F32* arg);
 #endif
 
         virtual U32 type() const;

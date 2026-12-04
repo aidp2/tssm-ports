@@ -96,10 +96,20 @@ namespace
           "things that end a try at once still do.",
           NULL },
         { "cheats.fly", "fly", "Flight",
+#if defined(__SWITCH__) || defined(__3DS__)
+          // The game's Y is the button printed X here (gui/iGuiCheats.cpp).
+          "The developers' flight. Hold white and press black (L and R) to start and stop it. "
+          "While flying you pass through walls, nothing hurts you, X rises, "
+#elif defined(__ANDROID__)
+          "The developers' flight. Hold white and press black (LB and RB on a controller; the "
+          "touch controls have no white) to start and stop it. While flying you pass through walls, "
+          "nothing hurts you, Y rises, "
+#else
           "The developers' flight. Hold white and press black (LB and RB on an Xbox controller, "
           "Z and C on the keyboard by default) to start and stop it. While flying you pass through walls, "
-          "nothing hurts you, Y rises, the Karate Spin button sinks, and holding a trigger flies "
-          "faster.",
+          "nothing hurts you, Y rises, "
+#endif
+          "the Karate Spin button sinks, and holding a trigger flies faster.",
           "You can fly past what a level expects you to do, and into places it never meant "
           "you to reach: tasks may not start or finish, and you can get stuck. Save before "
           "you use it." },
@@ -283,7 +293,8 @@ void iCheatsSharedPack(const iCheatsShared* in, U8* out)
 
 bool iCheatsSharedUnpack(const U8* in, size_t size, iCheatsShared* out)
 {
-    if (size < ICHEATS_SHARED_BYTES || Get32(in) != ICHEATS_SHARED_VERSION)
+    if (size < ICHEATS_SHARED_BYTES || Get32(in) != ICHEATS_SHARED_VERSION ||
+        !iCheatsSharedPortValid(Get32(in + 4)))
     {
         return false;
     }

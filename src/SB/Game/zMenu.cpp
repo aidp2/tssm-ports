@@ -33,6 +33,10 @@
 #include "zSaveLoad.h"
 #include "zScene.h"
 
+#ifdef PLATFORM_PC
+#include "iCoop.h"
+#endif
+
 //bool menu_fmv_played;
 S32 sFirstBoot = 1;
 #ifdef PLATFORM_PC
@@ -181,7 +185,16 @@ U32 zMenuLoop()
 
             if (sAllowAttract && !globals.noMovies && sAttractMode_timer < 0.0f)
             {
-                zGameStateSwitch(1);
+#ifdef PLATFORM_PC
+                // Online co-op (docs/MULTIPLAYER.md 15.6): no attract movie
+                // while co-op is on; it would stop the title's co-op step.
+                if (iCoopHoldsTitle())
+                {
+                    sAttractMode_timer = 45.0f;
+                }
+                else
+#endif
+                    zGameStateSwitch(1);
             }
 
             if (sOneLiner_timer < 0.0f)
@@ -267,6 +280,12 @@ U32 zMenuLoop()
         iDrawEnd();
         zCamEndRender();
         iCameraShowRaster(globals.screen->icam);
+
+#ifdef PLATFORM_PC
+        // Online co-op (docs/MULTIPLAYER.md 15.6): the title's own co-op step
+        // (the partner's state, Join level). Returns at once when co-op is off.
+        iCoopMenuFrame();
+#endif
 
         nextSceneID = zMenuUpdateMode();
 

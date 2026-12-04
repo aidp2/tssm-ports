@@ -528,6 +528,13 @@ whole seconds against the 60 fps drive):
   the start opens the warp menu instead; every scripted try left the car standing. It needs a
   drive by hand.
 
+## In co-op
+
+A guest's game runs `frame_lock`, `spotlights` and `crowds` the host's way while it is joined, so
+both games run the same level; `glow` and `water` stay each player's own. The guest's config.ini is
+not written, and its own settings are back when the session ends (`iExtrasSessionSet`,
+`iCoopExtras.cpp`; `docs/MULTIPLAYER.md` 16).
+
 ## Tests
 
 - `tssm_extrastest <scratch folder>` (`src/SB/Core/pc/tests/extrastest.cpp`): the decisions for
@@ -672,6 +679,7 @@ from `xScrFxRender`.
 | Case | Sentence |
 |---|---|
 | The game's files are the GameCube's (no swirl map) | "The game's files are GameCube files: they have no swirl map, so none is drawn." |
+| The game's files are the PS2's (their `PLAT.HIP` has no swirl map either, and the PS2 release draws no swirl; the other extras take these files as the Xbox layout) | "The game's files are PS2 files: they have no swirl map, so none is drawn." |
 | Direct3D 9's fixed path (no pixel shader) | "Direct3D 9's fixed path has no pixel shader for the swirl: none is drawn." |
 | The 3DS | "Not on the 3DS yet." |
 | Android and the Switch (the pass is built for their OpenGL and has never been run there) | "Not on Android or the Switch yet." |

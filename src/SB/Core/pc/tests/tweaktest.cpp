@@ -30,6 +30,9 @@
 //     written off, each on by itself and saved; gameplay.spinner_dizzy_seconds
 //     (10, 1 to 60, read held to that, decimals kept); which player
 //     animations are the sneak, and which side of an enemy is behind it.
+//   - the Manliness Points cap and sound (iGameplay.h): two settings, off,
+//     either on alone, and an older file with only the cap on keeps it on and
+//     the sound not muted.
 //
 // The pad table is a stand-in here (below), as in tssm_cheattest; the config
 // layer is the game's own, over a config.ini in the scratch folder.
@@ -41,6 +44,7 @@
 #include "iDevExtras.h"
 #include "iDrawDist.h"
 #include "iEnemyTweaks.h"
+#include "iGameplayShared.h"
 #include "iPadBind.h"
 #include "iPlayerMoves.h"
 #include "iReplay.h"
@@ -269,6 +273,56 @@ static void TestFlopButton(const char* scratch)
     iConfigSet("game.patrick_air_spin", "off");
     iConfigSet("game.patrick_flop_button", "attack");
     CHECK(!iPlayerMovesFlopOnR());
+    CHECK(iConfigSave());
+}
+
+// Last, after TestFlopButton. The Manliness Points settings (iGameplay.h): the cap and the counter's
+// sound, two on/off settings that are off, written off, and switched one without the other; an
+// older file with only manliness_max = on keeps the cap on and the sound as it was (not muted).
+static void TestManliness(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+
+    const char* keys[2] = { "gameplay.manliness_max", "gameplay.manliness_quiet" };
+    CHECK(ReadFile(path, text, sizeof(text)));
+    for (S32 i = 0; i < 2; i++)
+    {
+        const iConfigSetting* row = iConfigTableFind(keys[i]);
+        CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+              row->comment != NULL);
+        char line[96];
+        snprintf(line, sizeof(line), "%s = off", strchr(keys[i], '.') + 1);
+        CHECK(strstr(text, line) != NULL);
+        CHECK(iConfigGetBool(keys[i], TRUE) == FALSE);
+    }
+
+    iConfigSet("gameplay.manliness_quiet", "on");
+    CHECK(iConfigGetBool("gameplay.manliness_quiet", FALSE) &&
+          !iConfigGetBool("gameplay.manliness_max", TRUE));
+    iConfigSet("gameplay.manliness_quiet", "off");
+    iConfigSet("gameplay.manliness_max", "on");
+    CHECK(iConfigGetBool("gameplay.manliness_max", FALSE) &&
+          !iConfigGetBool("gameplay.manliness_quiet", TRUE));
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "manliness_max = on") != NULL);
+    CHECK(strstr(text, "manliness_quiet = off") != NULL);
+
+    // A 0.9.8 test build's file: manliness_max = on, no manliness_quiet line.
+    FILE* f = fopen(path, "wb");
+    CHECK(f != NULL);
+    if (f != NULL)
+    {
+        fputs("[gameplay]\r\nmanliness_max = on\r\n", f);
+        fclose(f);
+    }
+    iConfigLoad();
+    CHECK(iConfigGetBool("gameplay.manliness_max", FALSE));
+    CHECK(!iConfigGetBool("gameplay.manliness_quiet", TRUE));
+
+    iConfigSet("gameplay.manliness_max", "off");
     CHECK(iConfigSave());
 }
 
@@ -774,6 +828,94 @@ static void TestChallenges(const char* scratch)
         iConfigSet(keys[i], "off");
     }
     CHECK(iConfigSave());
+// After TestDevExtrasCoop. Enhancements > Gameplay changes in co-op (iGameplayShared.h): a
+// host's in the record's port word; a joiner follows them and its own are back after.
+static void TestGameplayCoop()
+{
+    static const char* kBools[] = { "gameplay.manliness_max", "gameplay.slide_drive_health",
+                                    "game.patrick_air_spin" };
+    for (size_t i = 0; i < sizeof(kBools) / sizeof(kBools[0]); i++)
+    {
+        iConfigSet(kBools[i], "off");
+    }
+    iConfigSet("game.patrick_flop_button", "attack");
+    iConfigSet("game.springboard_boost", "0");
+
+    // The bits sit above the Developer tab's and below nothing else, and the check allows them.
+    const U32 gp = ICHEATS_SHARED_GP_MANLINESS_MAX | ICHEATS_SHARED_GP_SLIDE_DRIVE_HEALTH |
+                   ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R;
+    CHECK((gp & (ICHEATS_SHARED_DEV_ALWAYS_PORTAL | ICHEATS_SHARED_DEV_CHARACTER_SWITCH |
+                 ((1u << iCHEAT_PORT_COUNT) - 1u) | ICHEATS_SHARED_GP_SPRINGBOARD_MASK)) == 0);
+    CHECK((ICHEATS_SHARED_PORT_BITS & gp) == gp);
+    CHECK(iCheatsSharedPortValid(gp | (50u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)) &&
+          iCheatsSharedPortValid(5u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
+          !iCheatsSharedPortValid(4u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
+          !iCheatsSharedPortValid(51u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
+          !iCheatsSharedPortValid(1u << 22) && !iCheatsSharedPortValid(1u << 8));
+
+    // Not in co-op: config.ini's, nothing on.
+    CHECK(!iCheatsFollowing() && iGameplaySharedBits() == 0);
+    CHECK(!iPlayerMovesAirSpin() && !iPlayerMovesFlopOnR() && iPlayerMovesSpringboardScale() == 1.0f);
+
+    // A host: its own, as the game reads them (a hand-typed 3 is 5).
+    iConfigSet("gameplay.manliness_max", "on");
+    iConfigSet("game.patrick_air_spin", "on");
+    iConfigSet("game.patrick_flop_button", "r");
+    iConfigSet("game.springboard_boost", "3");
+    CHECK(iGameplaySharedBits() == (ICHEATS_SHARED_GP_MANLINESS_MAX | ICHEATS_SHARED_GP_AIR_SPIN |
+                                    ICHEATS_SHARED_GP_FLOP_ON_R |
+                                    (5u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)));
+    iConfigSet("game.springboard_boost", "35");
+    CHECK(iGameplaySpringboardPercent() == 35 && iPlayerMovesFlopOnR());
+
+    // Over the wire and back.
+    iCheatsShared host;
+    memset(&host, 0, sizeof(host));
+    host.version = ICHEATS_SHARED_VERSION;
+    host.port = ICHEATS_SHARED_GP_SLIDE_DRIVE_HEALTH | (20u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT);
+    host.pointsMultiplier = 1;
+    U8 wire[ICHEATS_SHARED_BYTES];
+    iCheatsSharedPack(&host, wire);
+    CHECK(wire[6] == 0x08 && wire[7] == 20);
+    iCheatsShared got;
+    CHECK(iCheatsSharedUnpack(wire, sizeof(wire), &got) && got.port == host.port &&
+          iCheatsSharedPortValid(got.port));
+
+    // A joiner with its own spin, flop on R, cap and 35% follows a host with only the
+    // sliding health and 20%.
+    iCheatsSharedSet(&got);
+    CHECK(iCheatsFollowing());
+    CHECK(!iGameplayInForce(iGAMEPLAY_MANLINESS_MAX) &&
+          iGameplayInForce(iGAMEPLAY_SLIDE_DRIVE_HEALTH) && !iPlayerMovesAirSpin() &&
+          !iPlayerMovesFlopOnR() && iGameplaySpringboardPercent() == 20 &&
+          iPlayerMovesSpringboardScale() == 1.0f + 0.01f * 20.0f);
+    // Its own settings are untouched.
+    CHECK(iGameplayOwnOn(iGAMEPLAY_MANLINESS_MAX) && iGameplayOwnOn(iGAMEPLAY_AIR_SPIN) &&
+          iGameplayOwnOn(iGAMEPLAY_FLOP_ON_R) && iGameplayOwnSpringboardPercent() == 35);
+
+    // The host's spin with the flop on R: the joiner's flop is on R, its own button aside.
+    host.port = ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R;
+    iConfigSet("game.patrick_flop_button", "attack");
+    iCheatsSharedSet(&host);
+    CHECK(iPlayerMovesAirSpin() && iPlayerMovesFlopOnR() && iGameplaySpringboardPercent() == 0);
+    // The flop's bit without the spin does nothing, as for config.ini.
+    host.port = ICHEATS_SHARED_GP_FLOP_ON_R;
+    iCheatsSharedSet(&host);
+    CHECK(!iPlayerMovesAirSpin() && !iPlayerMovesFlopOnR());
+
+    // The session ends: the joiner's own are back.
+    iCheatsSharedRelease();
+    CHECK(!iCheatsFollowing() && iGameplayInForce(iGAMEPLAY_MANLINESS_MAX) &&
+          !iGameplayInForce(iGAMEPLAY_SLIDE_DRIVE_HEALTH) && iPlayerMovesAirSpin() &&
+          !iPlayerMovesFlopOnR() && iGameplaySpringboardPercent() == 35);
+
+    for (size_t i = 0; i < sizeof(kBools) / sizeof(kBools[0]); i++)
+    {
+        iConfigSet(kBools[i], "off");
+    }
+    iConfigSet("game.patrick_flop_button", "attack");
+    iConfigSet("game.springboard_boost", "0");
+    CHECK(iGameplaySharedBits() == 0);
 }
 
 int main(int argc, char** argv)
@@ -794,11 +936,14 @@ int main(int argc, char** argv)
     TestConfig(argv[1]);
     TestDevExtras(argv[1]);
     TestDevExtrasCoop();
+    TestGameplayCoop();
     TestFlopButton(argv[1]);
     TestDrawDistance(argv[1]);
     TestEnemyTweaks(argv[1]);
     TestChallenges(argv[1]);
     TestReplay(argv[1]);
+    // Last: it loads a file of its own, with only [gameplay] in it.
+    TestManliness(argv[1]);
 
     if (sFailures != 0)
     {
