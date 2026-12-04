@@ -296,3 +296,14 @@ the level's own end script; runs sharing a save folder share `TSSM_TEST_GHOSTSLO
 | the setting off | no ghost line in the log, no file read or written, nothing drawn |
 | DE02 task 1 (SpongePat sliding), accepted in Mindy's talk, twice | 23.755 s, then 22.087 s with steering: the first run drawn (three parts, the tube included), its fall and respawn kept as a cut |
 | Direct3D 11, OpenGL 3, Direct3D 9 fixed | the same see-through car as Direct3D 9's shader path |
+
+The same runs on the final build (554685ea): 16.835 s then 15.002 s at 60 fps (the ghost within
+0.16 units of the recorded path), 120 fps within 0.32 units, GameCube files within 0.59 units;
+DE02's time race (task 2) 15.086 s then 13.486 s, every logged position on the path except the one
+logged across the fall's respawn (a cut, which the ghost does not blend across); DE02 task 1
+23.837 s then 22.110 s; the setting off left no ghost line and no file. Two more:
+
+| Run | Result |
+|---|---|
+| BB01 task 2 finished by the level's own `RACE_2_WIN_TRIG`: the car put through the course's gates into it (`TSSM_TEST_PLACE`), nothing sent at the end | 9.112 s, the new best; the second run, a second later, drew it and finished in 10.103 s (the best stays) |
+| SC02 task 3 started after SpongeBob had slid off the course | a life lost within a second (the death scene); the reset ran neither the start nor the continue script, so the run was dropped and nothing was written |
