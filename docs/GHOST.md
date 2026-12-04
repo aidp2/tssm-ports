@@ -150,17 +150,22 @@ second time) does not draw it.
 
 **Cost.** One extra evaluation of the player's skeleton and two draws of one model per frame, only
 while a challenge with a ghost runs; nothing at all otherwise. Measured in BB01 at 1920x1080, 4x
-MSAA, 120 frames a second (RTX 5070 Ti), over the 14 s the ghost is drawn:
+MSAA, 120 frames a second (RTX 5070 Ti, OpenGL 3, the backend with a GPU timer), on the same drive
+with the setting on and off, over the frames where the ghost is drawn only (frames 2800-4700, 16 s;
+the rest of the run is the same in both and is left out):
 
 | | ghost drawn | setting off |
 |---|---|---|
-| OpenGL 3, GPU per frame (median / p95) | 0.318 / 0.583 ms | 0.304 / 0.336 ms |
-| OpenGL 3, game thread CPU (median) | 0.511 ms | 0.490 ms |
-| Direct3D 9, game thread CPU (median / p95) | 0.720 / 0.920 ms | 0.717 / 0.842 ms |
+| GPU per frame (median / p95 / mean) | 0.317 / 0.455 / 0.320 ms | 0.304 / 0.335 / 0.296 ms |
+| GPU, mean of each 5-second window (the last 1 s) | 0.322, 0.312, 0.317, 0.390 ms | 0.313, 0.304, 0.276, 0.274 ms |
+| render CPU per frame (median) | 0.298 ms | 0.328 ms |
+| draws per frame (median) | 454 | 450 |
 | frames missed at 120 | 0 | 0 |
 
-The ghost's own drawing (pose and both passes) takes 12 to 25 us of CPU a frame on the shader
+Before the ghost appears the two runs' windows differ by up to 0.012 ms, so the ghost's share is
+about 0.01 to 0.12 ms of GPU a frame: at most about 1.5% of a 120 Hz frame. Its own drawing (pose and both passes) takes 12 to 25 us of CPU a frame on the shader
 backends and about 0.2 ms on Direct3D 9's fixed path.
+These figures (2026-12-04) replace the first measurement's.
 
 ## Settings
 
@@ -307,3 +312,16 @@ logged across the fall's respawn (a cut, which the ghost does not blend across);
 |---|---|
 | BB01 task 2 finished by the level's own `RACE_2_WIN_TRIG`: the car put through the course's gates into it (`TSSM_TEST_PLACE`), nothing sent at the end | 9.112 s, the new best; the second run, a second later, drew it and finished in 10.103 s (the best stays) |
 | SC02 task 3 started after SpongeBob had slid off the course | a life lost within a second (the death scene); the reset ran neither the start nor the continue script, so the run was dropped and nothing was written |
+
+Again on the build after the review's fix pass (17b021dc, 2026-12-04; the finish injected except
+where the table says otherwise):
+
+| Run | Result |
+|---|---|
+| BB01 task 2, Xbox files, 60 fps | 16.668 s, then 15.020 s drawing the first run (within 0.20 units of its path) |
+| the same at 120 fps | the 15.020 s ghost drawn ahead within 0.13 units; 16.757 s, the best stays |
+| GameCube files, 60 fps and 120 fps, the Xbox files' ghost | within 0.69 and 0.68 units; the best stays |
+| the setting off | no ghost line, no file |
+| DE02 task 2 (sliding) | 15.002 s, then 13.335 s drawing the first run within 0.03 units |
+| BB01 task 2 finished by its own `RACE_2_WIN_TRIG` (nothing sent at the end), twice | 9.001 s, the new best; then 10.001 s drawing it, the best stays |
+| SC02 task 3 (the ring race), no key pressed | a life lost; the run dropped, nothing written |
