@@ -12,22 +12,34 @@
 //                             spins again each time a spin ends.
 //   game.springboard_boost    percent (5 to 50; 0 = off) a springboard that throws
 //                             you straight up bounces you higher while jump is held.
-//   game.bash_momentum        SpongeBob's bash started in midair (off a ledge) keeps
-//                             the speed he was moving at as it rises, instead of
-//                             stopping dead.
+//   game.bash_momentum        SpongeBob's bash keeps the speed he was moving at as
+//                             it rises, instead of stopping dead.
 
 #include "iConfig.h"
 #include "xDebug.h"
 
 // Co-op hook. A co-op build (v099-coop's iGameplayShared.h) puts what the host has in
-// force for a joiner; once that header lists the bash (iGAMEPLAY_BASH_MOMENTUM, with
-// #define iGAMEPLAY_HAS_BASH_MOMENTUM beside it, and its bit in iCheatsShared's port
-// word), iPlayerMovesBashMomentum reads the host's setting. Until then it is
-// config.ini's.
+// force for a joiner; iPlayerMovesBashMomentum reads the host's setting once that
+// header lists the bash. Until then it is config.ini's. The co-op merge:
+//   - iGameplayShared.h: iGAMEPLAY_BASH_MOMENTUM in the enum, before
+//     iGAMEPLAY_SHARED_COUNT, with #define iGAMEPLAY_HAS_BASH_MOMENTUM beside it, and
+//     iGameplayShared.cpp reading game.bash_momentum for it;
+//   - iCheats.h: an ICHEATS_SHARED_GP_BASH_MOMENTUM bit in the port word (bits 22 and
+//     23 are free), packed and unpacked with the others, and added to the mask that
+//     iCheatsSharedPortValid allows: iCheatsSharedUnpack refuses a port word with a
+//     bit it does not know (v099-coop 2093af7a), so without it a host with the bash
+//     on is refused;
+//   - iConfigTable.cpp: bash_momentum's comment gets the "the host decides in co-op"
+//     line the other Gameplay changes have (v099-coop c91c7625).
+// The #error below stops a merge that keeps this include but forgets the enum entry,
+// which would otherwise leave a joiner on its own config.ini without a word.
 #if defined(__has_include)
 #if __has_include("iGameplayShared.h")
 #include "iGameplayShared.h"
 #endif
+#endif
+#if defined(IGAMEPLAYSHARED_H) && !defined(iGAMEPLAY_HAS_BASH_MOMENTUM)
+#error "co-op merge: add iGAMEPLAY_BASH_MOMENTUM (iGameplayShared.h, ICHEATS_SHARED_GP_* bit)"
 #endif
 
 inline S32 iPlayerMovesAirSpin()
