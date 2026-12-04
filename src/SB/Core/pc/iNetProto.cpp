@@ -1165,7 +1165,8 @@ static bool pickups_valid(const Pickups& k)
 
 bool progress_valid(const Progress& g)
 {
-    if (g.tokens > kMaxTokens || g.shiny > kMaxShiny || g.range > kMaxRangeIdx ||
+    // Any shiny count (kMaxShiny).
+    if (g.tokens > kMaxTokens || g.range > kMaxRangeIdx ||
         g.unused > kMaxRange || g.spent > (int)kMaxRange || g.spent < -(int)kMaxRange ||
         g.chests > kMaxChests)
         return false;
@@ -1721,7 +1722,8 @@ uint8_t plyr_check(uint32_t w[kPlyrWords], PlyrValues* out, size_t* at, size_t* 
     }
     for (unsigned i = 0; i < kPowerUps; i++)
         v.powerup[i] = (uint8_t)r.value(1);
-    if (v.shiny > kMaxShiny || v.tokens > kMaxTokens || v.chest_total > 20 * kMaxChests ||
+    // Any shiny count (kMaxShiny): a save made with gameplay.manliness_max keeps more.
+    if (v.tokens > kMaxTokens || v.chest_total > 20 * kMaxChests ||
         v.chest_opened > 20 * kMaxChests || v.spent > (int)kMaxRange || v.spent < -(int)kMaxRange)
         return PF_PROGRESS;
     for (int i = 0; i < 20; i++)

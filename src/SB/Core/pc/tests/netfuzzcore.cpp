@@ -236,7 +236,7 @@ void validate_payload(const Payload& p, Role from)
     {
         CHECK(from == Role::Host);
         const Progress& g = p.prog;
-        CHECK(g.tokens <= kMaxTokens && g.shiny <= kMaxShiny && g.range <= kMaxRangeIdx &&
+        CHECK(g.tokens <= kMaxTokens && g.range <= kMaxRangeIdx &&
               g.unused <= kMaxRange && g.spent <= (int)kMaxRange && g.spent >= -(int)kMaxRange &&
               g.chests <= kMaxChests);
         for (unsigned i = 0; i < kPowerUps; i++)
@@ -695,7 +695,7 @@ uint64_t fuzz_part_check(const uint8_t* d, size_t n)
             return 0;
         }
         CHECK(at == 0 && bits == 1505);
-        CHECK(v.shiny <= kMaxShiny && v.tokens <= kMaxTokens && v.chest_total <= 1980 && v.chest_opened <= 1980);
+        CHECK(v.tokens <= kMaxTokens && v.chest_total <= 1980 && v.chest_opened <= 1980);
         CHECK(v.spent <= 15 && v.spent >= -15);
         for (int i = 0; i < 20; i++)
             CHECK(v.chest[i] <= kMaxChests && v.level_pickups[i] <= kCounterLimit);

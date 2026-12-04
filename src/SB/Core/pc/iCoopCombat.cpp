@@ -37,6 +37,7 @@
 #include "iCoop.h"
 #include "iCoopInternal.h"
 #include "iCoopWorldInternal.h"
+#include "iGameplay.h"
 
 #include "xEnt.h"
 #include "xEvent.h"
@@ -1205,9 +1206,11 @@ namespace
             {
                 g.rewardsMgr->IncManlinessPoints((U32)value, false);
             }
-            if (g.InvManlinessPoints > 99999)
+            // The cap as zEntPickup_GivePickup has it: 99,999, or the counter's limit
+            // with gameplay.manliness_max on (the host's own setting here).
+            if (g.InvManlinessPoints > iGameplayManlinessCap())
             {
-                g.InvManlinessPoints = 99999;
+                g.InvManlinessPoints = iGameplayManlinessCap();
             }
         }
         else if (a->pickupIndex == 2)
@@ -1622,7 +1625,7 @@ namespace
         Progress cur;
         memset(&cur, 0, sizeof(cur));
         cur.tokens = (U16)(g.InvGoofyGoober > kMaxTokens ? kMaxTokens : g.InvGoofyGoober);
-        cur.shiny = g.InvManlinessPoints > kMaxShiny ? kMaxShiny : g.InvManlinessPoints;
+        cur.shiny = g.InvManlinessPoints; // any count (kMaxShiny): manliness_max may be on
         cur.range = Clamp8((S32)g.ManlinessPointsCurrentRange, kMaxRangeIdx);
         cur.unused = Clamp8(g.CurrentUnusedSkillPoints, kMaxRange);
         S32 spent = g.CurrentSpentSkillPoints;

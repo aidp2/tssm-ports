@@ -662,7 +662,7 @@ struct Pickups
 struct Progress
 {
     uint16_t tokens; // Goofy Goober tokens, <= kMaxTokens
-    uint32_t shiny; // shiny objects, <= kMaxShiny
+    uint32_t shiny; // shiny objects (Manliness Points), any: see kMaxShiny
     uint8_t range; // upgrade points earned so far (the shiny objects' range), <= kMaxRangeIdx
     uint8_t unused; // upgrade points not spent, <= kMaxRange
     int8_t
@@ -673,7 +673,10 @@ struct Progress
 enum : uint32_t
 {
     kMaxTokens = 999,
-    kMaxShiny = 99999,
+    // The game's 99,999, or the counter's limit with gameplay.manliness_max on (the
+    // host's setting, which a joiner follows): a host's count and save can be past
+    // 99,999, so neither PROGRESS nor PLYR refuses any value (protocol 14).
+    kMaxShiny = 0xFFFFFFFFu,
     kMaxRange = 15,
     kMaxRangeIdx = 14, // the game's own cap: zRewardsMgr's table has 14 entries
     kMaxChests = 99

@@ -3405,7 +3405,7 @@ values from the host:
 | `EV_UPGRADE` (10), 7 bytes, guest: kind u8, move u8 | kind 1 taught (move 0-7) or 2 bought (move 0-9) |
 | `EV_UPGRADE_ACK` (11), 8 bytes, host: kind u8, move u8, result u8 | as `EV_UPGRADE`; result 1 yes, 2 no |
 | `PICKUPS`: a second `(count + 7) / 8` bytes | "there to be taken"; past the count zero; never taken and there at once |
-| `PROGRESS` (type 12), host only, 20 bytes | tokens u16 <= 999, shiny objects u32 <= 99,999, points earned u8 <= 14 (the game's table has 14 entries, `zRewardsMgr::upgradeSlotsPoints`), left u8 <= 15, spent i8 -15..15, moves u8 x 10 (0-7 <= 2, 8-9 <= 3), chests u8 <= 99 |
+| `PROGRESS` (type 12), host only, 20 bytes | tokens u16 <= 999, shiny objects u32 (any: past 99,999 with the host's `manliness_max`, protocol 14), points earned u8 <= 14 (the game's table has 14 entries, `zRewardsMgr::upgradeSlotsPoints`), left u8 <= 15, spent i8 -15..15, moves u8 x 10 (0-7 <= 2, 8-9 <= 3), chests u8 <= 99 |
 | `COUNTERS` (type 13), host only, 11 + 3 n + boxes bytes | scene u32 (a level ID), table u32, counters u8 <= 32, boxes u8 <= 8 (not both 0), n u8 <= counters; n x (index u8 < counters, ascending; value i16 -9999..9999); boxes x text u8 <= 16. The guest then checks the table against its own, each value against its counter's range and each text against its box's list (13.4) |
 
 A field out of its range, a byte too many or too few, or a message from the
@@ -4678,8 +4678,8 @@ bit of them (`iNet::plyr_check`, `iNet::cntr_check`, pure, in
 
 - only parts the guest asked for: its newest request's number, both parts of
   it, from the host, for one level that this game has;
-- the progress, as `zSceneLoad` reads it: shiny objects at most 99,999,
-  tokens at most 999, chests found and opened at most 1,980, upgrade points
+- the progress, as `zSceneLoad` reads it: shiny objects any count (a save
+  made with `manliness_max` keeps more than 99,999), tokens at most 999, chests found and opened at most 1,980, upgrade points
   spent -15 to 15, each level's chests at most 99 and its pickups at most
   9,999, moves 0-7 at most 2 and the health ones (8 and 9) at most 3 (the
   game's maximum health is 3 more);
@@ -5148,7 +5148,7 @@ point cost or one-time effect happens again) and has its own back when the sessi
 | `[cheats] no_damage`, `fly`, `unlock_extras` | 0-2 | the host's |
 | `[developer] super_guitar` | (the cheat word's 0x20000000) | the host's |
 | `[developer] always_portal`, `character_switch` | 16, 17 | the host's |
-| `[gameplay] manliness_max` | 18 | the host's |
+| `[gameplay] manliness_max` | 18 | the host's; from protocol 14 `PROGRESS` and Join level's `PLYR` carry a count past 99,999, and a guest's shiny counts on the host up to the host's cap |
 | `[gameplay] slide_drive_health` | 19 | the host's |
 | `[game] patrick_air_spin` | 20 | the host's |
 | `[game] patrick_flop_button` = `r` | 21 | the host's (needs the spin) |

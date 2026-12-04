@@ -973,7 +973,6 @@ static void test_events()
         };
         const Over over[] = { { 0, 0xE8, "tokens 1000" },
                               { 1, 0xFF, "tokens 65535" },
-                              { 2, 0xA0, "shiny objects 100000" },
                               { 6, kMaxRangeIdx + 1, "upgrade points earned 15" },
                               { 7, kMaxRange + 1, "upgrade points left" },
                               { 8, kMaxRange + 1, "upgrade points spent" },
@@ -994,13 +993,6 @@ static void test_events()
                 m[3] = 0xE8;
                 m[4] = 0x03; // 1000
             }
-            else if (o.at == 2)
-            {
-                m[5] = 0xA0;
-                m[6] = 0x86;
-                m[7] = 0x01;
-                m[8] = 0x00; // 100000
-            }
             else
             {
                 m[3 + o.at] = o.v;
@@ -1012,6 +1004,19 @@ static void test_events()
             }
         }
         EXPECT(all, "PROGRESS: every field past its range refused");
+        {
+            // Any shiny count (kMaxShiny): gameplay.manliness_max lets the host's pass 99,999.
+            uint8_t big[kMaxPayload];
+            memcpy(big, buf, n);
+            big[5] = 0xA0;
+            big[6] = 0x86;
+            big[7] = 0x01;
+            big[8] = 0x00; // 100000
+            bool ok = parse_payload(big, n, Role::Host, &q) && q.prog.shiny == 100000u;
+            memset(big + 5, 0xFF, 4);
+            ok = ok && parse_payload(big, n, Role::Host, &q) && q.prog.shiny == 0xFFFFFFFFu;
+            EXPECT(ok, "PROGRESS shiny objects 100000 and 2^32-1 taken (manliness_max)");
+        }
         uint8_t m[kMaxPayload];
         memcpy(m, buf, n);
         m[3 + 6] = 15;
@@ -2689,11 +2694,10 @@ static void test_join()
         GoodPlyr g = v;
         g.exists = 0;
         EXPECT(check_plyr(g) == PF_EXISTS, "no progress refused");
-        uint32_t GoodPlyr::*fields[4] = { &GoodPlyr::shiny, &GoodPlyr::tokens, &GoodPlyr::total,
-                                                &GoodPlyr::opened };
-        const uint32_t past[4] = { 100000, 1000, 1981, 1981 };
+        uint32_t GoodPlyr::*fields[3] = { &GoodPlyr::tokens, &GoodPlyr::total, &GoodPlyr::opened };
+        const uint32_t past[3] = { 1000, 1981, 1981 };
         bool all = true;
-        for (int k = 0; k < 4; k++)
+        for (int k = 0; k < 3; k++)
         {
             g = v;
             g.*fields[k] = past[k];
@@ -2701,7 +2705,13 @@ static void test_join()
             g.*fields[k] = 0xFFFFFFFFu;
             all = all && check_plyr(g) == PF_PROGRESS;
         }
-        EXPECT(all, "shiny objects 100000, tokens 1000, chests 1981 (and 2^32-1) refused");
+        EXPECT(all, "tokens 1000, chests 1981 (and 2^32-1) refused");
+        g = v;
+        g.shiny = 100000;
+        bool big = check_plyr(g) == PF_OK;
+        g.shiny = 0xFFFFFFFFu;
+        big = big && check_plyr(g) == PF_OK;
+        EXPECT(big, "shiny objects 100000 and 2^32-1 taken (a manliness_max save)");
         g = v;
         g.spent = 16;
         GoodPlyr g2 = v;
