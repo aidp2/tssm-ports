@@ -16,6 +16,7 @@
 
 #include "iBoot.h"
 #include "iAudioSDLTest.h"
+#include "iConfig.h"
 #include "iFile.h"
 #include "iFMVAudio.h"
 #include "iFMVDecoder.h"
@@ -501,7 +502,8 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
     // nothing changes. The cap the settings chose comes back afterwards.
     iWindowSetFrameRateCeiling(60);
 
-    if (cam != NULL && raster != NULL)
+    const bool skipAll = iConfigGetBool("game.skip_all_movies", FALSE) != 0;
+    if (skipAll || (cam != NULL && raster != NULL))
     {
         while (true)
         {
@@ -512,10 +514,16 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
                 break;
             }
 
+            // Skip All supplies the same result as a fresh X press, even for a
+            // movie that does not accept input. The automatic skip exits before playback.
+            if (skipAll)
+            {
+                ended_with = XPAD_BUTTON_O;
+            }
             // gc/iFMV.cpp's static iFMVPlay: a skip is a button pressed since the last poll
             // (xPadUpdate's `pressed`), so one already held when the movie starts does nothing.
             // Its 2000-tick wait first is about 50 microseconds on the console, so none is kept.
-            if (skippable)
+            else if (skippable)
             {
                 const S32 controllerStart = lockController ? xglobals->currentActivePad : 0;
                 const S32 controllerEnd = xglobals->currentActivePad + 1;
@@ -530,12 +538,19 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
                         break;
                     }
                 }
-                if (ended_with != 0)
+            }
+            if (ended_with != 0)
+            {
+                if (skipAll)
+                {
+                    printf("tssm: movie skipped (Skip all movies)\n");
+                }
+                else
                 {
                     printf("tssm: movie skipped (buttons 0x%X)\n", (unsigned)ended_with);
-                    fflush(stdout);
-                    break;
                 }
+                fflush(stdout);
+                break;
             }
 
             // gc/iFMV.cpp: a soak run cuts every movie after 2 seconds.

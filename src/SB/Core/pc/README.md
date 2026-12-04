@@ -395,7 +395,7 @@ a memory card file.
 
 The settings table is `iConfigTable.cpp` (`[assets] path, mod, mods,
 mods_folder`, `[game] boot,
-intro_movies, save_folder, xbox_xbe, xbox_keys, ps2_icon, psv_keys, save_text` (the save screens' words, `iSaveText.h`,
+intro_movies, skip_all_movies, skip_startup, save_folder, xbox_xbe, xbox_keys, ps2_icon, psv_keys, save_text` (the save screens' words, `iSaveText.h`,
 `docs/GUI.md`), `[video] mode, aspect, width, height, ui and ui_margin (the HUD in the 4:3 area or at the screen's
 edges, and always at the edges of a screen taller than 4:3, `docs/WIDESCREEN.md`), framerate,
 vsync, msaa, fov, backend, pipeline, hdr_glow, screen_warp`, `[extras] glow, spotlights, crowds,

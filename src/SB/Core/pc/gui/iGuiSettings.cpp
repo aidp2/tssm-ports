@@ -1525,12 +1525,12 @@ void iGui::DrawEnhancements()
         BoolSetting("Skip the copyright screen and logo movies", "game.skip_startup", false);
         RestartTag("game.skip_startup");
 #endif
-        // The setting says "play" and the box says "skip", so that both boxes here
-        // are clear by default. Skipping all the startup screens skips these too.
-        const bool all = iConfigGetBool("game.skip_startup", FALSE) != 0;
-        bool skip = all || iConfigGetBool("game.intro_movies", TRUE) == 0;
+        // The setting says "play" and the box says "skip", so it is clear by default.
+        const bool skipLogos = iConfigGetBool("game.skip_startup", FALSE) != 0 ||
+                               iConfigGetBool("game.skip_all_movies", FALSE) != 0;
+        bool skip = skipLogos || iConfigGetBool("game.intro_movies", TRUE) == 0;
         Row("Logo movies");
-        ImGui::BeginDisabled(all);
+        ImGui::BeginDisabled(skipLogos);
 #ifdef __3DS__
         if (ImGui::Checkbox("Skip##intro", &skip))
 #else
@@ -1541,6 +1541,14 @@ void iGui::DrawEnhancements()
         }
         RestartTag("game.intro_movies");
         ImGui::EndDisabled();
+
+        Row("Movies");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        BoolSetting("Skip all##movies", "game.skip_all_movies", false);
+#else
+        BoolSetting("Skip all movies", "game.skip_all_movies", false);
+#endif
+        HelpMarker("Skips story movies and all other videos, including the startup logos.");
         ImGui::EndTable();
     }
     // Read where the distances are used (iDrawDist.h), so a change shows at once.
