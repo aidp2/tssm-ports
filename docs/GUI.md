@@ -157,6 +157,16 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     **Race timer: In 60ths of a second** (off by default) shows the timer of the races and timed
     challenges as minutes:seconds:60ths, such as 1:05:30, instead of minutes and seconds. Only the
     text changes; it applies at once.
+  - **Time trials** (`[ghost]`, `docs/GHOST.md`): **Time trial ghost: Race against my best run**
+    (off by default; **Ghost: Race my best** on the 3DS, Switch and Android). In Mindy's Patty
+    Wagon and sliding challenges your best run is drawn as a see-through copy of you to race
+    against; it has no collision, no sound and changes nothing in the game. A faster finish
+    becomes the new best, kept in a file beside the save (the save itself is unchanged). It counts
+    from the next start of a challenge; turned off, a ghost is hidden at once. **Co-op ghost**
+    (only in a build with co-op): **Fastest player** (the default: both players race the ghost of
+    whoever has the better time for that challenge) or **My own**; the host's choice is the
+    session's, and a partner's ghost is never saved. **Saved ghosts** shows how many the save in use has and deletes them after a
+    second press (**Yes, delete**).
   - **Camera** (each off by default): **Frogfish**, **Dennis (first)**, **Dennis (second)** and
     **King Neptune**, each with **Keep my camera (no boss camera)**: that fight keeps your own
     camera instead of the boss camera that holds the boss in view. The Frogfish's camera swing to
@@ -520,6 +530,8 @@ saves then, so they are changed there.
 | `[game] bash_momentum` | `off` | **Bash: Keep momentum into bash** in Enhancements > Gameplay changes: `on` and SpongeBob's bash keeps his speed while it rises, instead of stopping dead. In co-op the host decides. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
+| `[ghost] time_trial` | `off` | **Time trial ghost** in Enhancements > Time trials: `on` records Mindy's challenges and draws the best run as a see-through ghost (`docs/GHOST.md`). |
+| `[ghost] coop` | `fastest` | **Co-op ghost** in Enhancements > Time trials: `fastest` (both players see the faster player's ghost) or `mine` (each their own); the host's choice is the session's. |
 | `[gameplay] popper_sneak`, `spinner_dizzy` | `off` | **Poppers** and **Spinners** in Enhancements > Gameplay changes, above: `on` and a Popper does not notice SpongeBob sneaking behind it; `on` and a Spinner gets dizzy after spinning for `spinner_dizzy_seconds` |
 | `[gameplay] spinner_dizzy_seconds` | `10` | **Seconds spinning** under **Spinners**, above: 1 to 60, tenths count; read only while `spinner_dizzy` is on |
 | `[rings] next_rings` | `1` | **Rings shown at once** in Enhancements > Challenges: 1 to 5; a hand-typed value above 5 is used as 5 |

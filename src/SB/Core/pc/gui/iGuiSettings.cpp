@@ -27,6 +27,7 @@
 #include "iEnemyTweaks.h"
 #include "iExtras.h"
 #include "iGameplayShared.h"
+#include "iGhost.h"
 #include "iHDRGlow.h"
 #include "iHost.h"
 #include "iSaveText.h"
@@ -1954,6 +1955,81 @@ void iGui::DrawEnhancements()
         HelpMarker("The timer of the races and timed challenges shows minutes, seconds and "
                    "60ths of a second, such as 1:05:30, instead of the original minutes and "
                    "seconds. Only the text changes: the times are the same.");
+        ImGui::EndTable();
+    }
+
+    // The time trial ghost (iGhost.h). Read as a challenge starts, so a change counts from
+    // the next start (turning it off hides a ghost at once).
+    ImGui::SeparatorText("Time trials");
+    if (BeginRows("timetrials"))
+    {
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        Row("Ghost");
+        BoolSetting("Race my best##ghost", "ghost.time_trial", false);
+#else
+        Row("Time trial ghost");
+        BoolSetting("Race against my best run##ghost", "ghost.time_trial", false);
+#endif
+        HelpMarker("In Mindy's races, a see-through copy of your best run to race against.");
+
+#ifdef IGHOST_COOP
+        // Only a build with co-op (iGhost.h): not the 3DS, not TSSM_COOP=OFF.
+        static const Choice kCoopGhost[] = { { "fastest", "Fastest player" },
+                                             { "mine", "My own" } };
+        Row("Co-op ghost");
+        ChoiceCombo("##ghostcoop", "ghost.coop", kCoopGhost, 2, "fastest");
+        HelpMarker("Whose ghost both players race in co-op. The host decides.");
+#endif
+
+        // How many the save in use has, looked up once a second; deleting asks twice.
+        static double sCountAt = -10.0;
+        static S32 sCount = -1;
+        static double sConfirmUntil = 0.0;
+        const double now = ImGui::GetTime();
+        if (InLauncher())
+        {
+            sCount = -1;
+        }
+        else if (now - sCountAt > 1.0)
+        {
+            sCountAt = now;
+            sCount = iGhostSavedCount();
+        }
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        Row("Saved");
+#else
+        Row("Saved ghosts");
+#endif
+        if (sCount < 0)
+        {
+            ImGui::TextDisabled(InLauncher() ? "Shown in the game" : "No save in use yet");
+        }
+        else if (now < sConfirmUntil)
+        {
+            if (ImGui::Button("Yes, delete##ghostclearyes"))
+            {
+                iGhostClearSaved();
+                sConfirmUntil = 0.0;
+                sCountAt = -10.0;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Keep##ghostclearno"))
+            {
+                sConfirmUntil = 0.0;
+            }
+        }
+        else
+        {
+            ImGui::BeginDisabled(sCount == 0);
+            char label[64];
+            snprintf(label, sizeof(label), "Delete %d##ghostclear", (int)sCount);
+            if (ImGui::Button(label))
+            {
+                sConfirmUntil = now + 5.0;
+            }
+            ImGui::EndDisabled();
+        }
+        HelpMarker("Deletes the ghosts saved beside the save you are playing.");
         ImGui::EndTable();
     }
 

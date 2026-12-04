@@ -160,6 +160,7 @@
 #include "iEnemyHealth.h"
 #include "iChallenges.h"
 #include "iReplay.h"
+#include "iGhost.h"
 #endif
 
 #include <stdlib.h>
@@ -1312,6 +1313,8 @@ void zSceneExit(S32 beginReload)
     // Online co-op (docs/MULTIPLAYER.md 5.2): the level's table of shared
     // things goes with it. Nothing when co-op is off.
     iCoopWorldSceneExit();
+    // A time trial run (iGhost.h) ends with its level.
+    iGhostSceneExit();
 #endif
 
     if (globals.cmgr)
@@ -1971,6 +1974,12 @@ void zSceneReset()
 {
     zScene* s = globals.sceneCur;
 
+#ifdef PLATFORM_PC
+    // The time trial ghost (iGhost.h): a run goes on only if this reset runs its
+    // challenge's continue or start script.
+    iGhostSceneReset(false);
+#endif
+
     gOccludeCount = 0;
 
     globals.player.ControlOff = 0;
@@ -2148,6 +2157,7 @@ void zSceneReset()
     // Online co-op (docs/MULTIPLAYER.md 13): what the reset undid of a level
     // end still due. Nothing when co-op is off.
     iCoopWorldSceneReset();
+    iGhostSceneReset(true);
 #endif
 }
 
@@ -3497,6 +3507,13 @@ void zSceneRenderPreFX()
             zRenderState(SDRS_AlphaModels);
             xModelBucket_RenderAlphaLayer(36);
         }
+
+#ifdef PLATFORM_PC
+        // The time trial ghost (iGhost.h), the last of the scene: its depth
+        // pass cuts nothing drawn after it. Nothing while its setting is off or
+        // no challenge runs.
+        iGhostRender();
+#endif
 
         xModelBucket_RenderAlphaEnd();
     }

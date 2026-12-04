@@ -369,6 +369,18 @@ const iConfigSetting kConfigSettings[] = {
       "; is given when Macho Time would come up, after the Ring Challenge, as the game\n"
       "; orders the tasks. Kept in a file beside the save slot until then.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: Enhancements > Time trials (iGhost.h, docs/GHOST.md).
+    { "ghost", "time_trial", "off",
+      "Time trial ghost: in Mindy's Patty Wagon and sliding challenges, your best\n"
+      "; run is drawn as a see-through copy of you to race against. It has no\n"
+      "; collision and no sound. The best runs are kept in files beside the save\n"
+      "; (SpongeBobMovie01-BB01-2.ghost and the like); the save itself is unchanged.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "ghost", "coop", "fastest",
+      "In co-op, whose ghost both players see: fastest (the player with the better\n"
+      "; time for that challenge) or mine (each their own). The host's choice is\n"
+      "; the session's. A partner's ghost is never saved.",
+      ICONFIG_ENUM, "fastest|mine", kNone, kNone },
     // TSSM: the Developer tab (iDevExtras.h): switches the original developers left in
     // the game, each off by default; off, the game plays as the original. None is part
     // of a save.

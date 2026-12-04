@@ -976,6 +976,12 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iChallengeConfig.cpp
   # Its settings as the game reads them, a co-op host's for a joiner (iGameplayShared.h).
   ${PC_DIR}/iGameplayShared.cpp
+  # Enhancements > Time trials: the time trial ghost's data, co-op exchange,
+  # settings and files ([ghost], iGhostData.h, iGhostNet.h, iGhostSettings.h).
+  ${PC_DIR}/iGhostData.cpp
+  ${PC_DIR}/iGhostNet.cpp
+  ${PC_DIR}/iGhostSettings.cpp
+  ${PC_DIR}/iGhostFiles.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
   ${PC_DIR}/iConfigEdit.cpp
@@ -1146,6 +1152,8 @@ add_library(tssm_game STATIC ${TSSM_GAME_SOURCES}
   ${PC_DIR}/iTestEvents.cpp ${PC_DIR}/iCameraOrbit.cpp ${PC_DIR}/iMenuMouse.cpp
   # The Popper and Spinner log for the enemy options (iEnemyTest.h).
   ${PC_DIR}/iEnemyTest.cpp
+  # The time trial ghost's game side: the challenges, the recording, the drawing (iGhost.h).
+  ${PC_DIR}/iGhost.cpp
   ${TSSM_COOP_GAME_SOURCES})
 target_link_libraries(tssm_game PUBLIC tssm_platform tssm_rw)
 # The platform layer calls back into this library too: iCapture.cpp calls
@@ -1827,7 +1835,7 @@ endif()
 #   build-*/tssm_tweaktest <scratch folder>
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
-    ${PC_DIR}/iEnemyTweaks.cpp
+    ${PC_DIR}/iEnemyTweaks.cpp ${PC_DIR}/iGhostSettings.cpp ${PC_DIR}/iGhostData.cpp
     ${PC_DIR}/iDevExtras.cpp ${PC_DIR}/iGameplayShared.cpp ${PC_DIR}/iCheats.cpp ${PC_DIR}/iChallengeConfig.cpp
     ${PC_DIR}/iDrawDist.cpp ${PC_DIR}/iReplayRules.cpp ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp
     ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
@@ -1839,6 +1847,21 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   enable_testing()
   add_test(NAME tssm_tweaktest
            COMMAND tssm_tweaktest ${CMAKE_CURRENT_BINARY_DIR}/tssm_tweaktest_run)
+endif()
+
+# --- tssm_ghosttest --------------------------------------------------------------
+# tssm_ghosttest: the time trial ghost's data and co-op exchange (src/SB/Core/pc/
+# iGhostData.h, iGhostNet.h) without the game: the fixed-clock recorder at several
+# frame rates, the blob's round trip, malformed and mutated blobs and messages
+# (fuzz-style), and a host and a guest exchanging a ghost through a loopback.
+#   build-*/tssm_ghosttest [seed]
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_ghosttest ${PC_DIR}/tests/ghosttest.cpp ${PC_DIR}/iGhostData.cpp
+    ${PC_DIR}/iGhostNet.cpp)
+  target_include_directories(tssm_ghosttest PRIVATE ${TSSM_INCLUDES})
+  target_compile_options(tssm_ghosttest PRIVATE ${TSSM_NO_WARNINGS})
+  enable_testing()
+  add_test(NAME tssm_ghosttest COMMAND tssm_ghosttest)
 endif()
 
 # --- tssm_modtest ----------------------------------------------------------------
