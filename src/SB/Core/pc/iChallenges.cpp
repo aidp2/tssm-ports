@@ -4,6 +4,7 @@
 #include "iChallenges.h"
 
 #include "iChallengeConfig.h"
+#include "iCoop.h"
 #include "iSaveStore.h"
 #include "iScreen.h"
 
@@ -72,11 +73,6 @@ namespace
 
     void SaveRecords()
     {
-        // A co-op joiner plays the host's game: its own slot's file is left as it is.
-        if (iChallengeHostDecides())
-        {
-            return;
-        }
         if (sRecordsPath[0] != '\0' && !iChallengeRecordsWrite(sRecordsPath, sRecords))
         {
             printf("tssm: challenges: could not write %s\n", sRecordsPath);
@@ -99,6 +95,18 @@ namespace
         char scene[5];
         SceneName(scene);
         return iChallengeRecordFor(Records(), scene, make);
+    }
+
+    // A guest may show its finish time, but only the owner of the progress can
+    // change the slot's records or redeem a mark. Check before touching the
+    // cache, including while waiting for shared settings or leaving a host level.
+    iChallengeRecord* OwnSceneRecord(bool make)
+    {
+        if (iChallengeHostDecides() || iCoopNoAutoSave())
+        {
+            return NULL;
+        }
+        return SceneRecord(make);
     }
 
     xBase* Find(const char* name)
@@ -363,7 +371,7 @@ namespace
             s.finishTime = s.clock;
             s.finishShow = 8.0f;
             s.newBest = false;
-            iChallengeRecord* rec = SceneRecord(true);
+            iChallengeRecord* rec = OwnSceneRecord(true);
             if (rec != NULL && (rec->ringBest <= 0.0f || s.clock < rec->ringBest))
             {
                 s.newBest = rec->ringBest > 0.0f;
@@ -799,7 +807,7 @@ namespace
         {
             return;
         }
-        iChallengeRecord* rec = SceneRecord(false);
+        iChallengeRecord* rec = OwnSceneRecord(false);
         if (rec != NULL && rec->machoHeld)
         {
             rec->machoHeld = false;
@@ -921,13 +929,13 @@ void iTimeRaceTimerStop(const zRaceTimer& timer)
     const bool under = t < macho->victoryTime;
     if (under && iChallengeBothTokens())
     {
-        iChallengeRecord* rec = SceneRecord(true);
-        printf("tssm: challenges: Time Challenge won in %.2f s, Macho Time's time %.0f s: "
-               "Macho Time won too\n",
-               t, macho->victoryTime);
-        fflush(stdout);
+        iChallengeRecord* rec = OwnSceneRecord(true);
         if (rec != NULL)
         {
+            printf("tssm: challenges: Time Challenge won in %.2f s, Macho Time's time %.0f s: "
+                   "Macho Time won too\n",
+                   t, macho->victoryTime);
+            fflush(stdout);
             rec->machoHeld = true;
             SaveRecords();
             Say("Macho Time beaten too! Its token comes after the Ring Challenge.");
@@ -944,7 +952,7 @@ void iTimeRaceTimerStop(const zRaceTimer& timer)
 
     // A first win of the Time Challenge that does not win Macho Time (or with the
     // option off): a mark left from an earlier game in this slot goes.
-    iChallengeRecord* rec = SceneRecord(false);
+    iChallengeRecord* rec = OwnSceneRecord(false);
     if (rec != NULL && rec->machoHeld && task2.state != ztaskbox::STATE_INVALID)
     {
         rec->machoHeld = false;
@@ -967,14 +975,13 @@ void iChallengesTaskTalk(ztaskbox& box)
     }
 
     // A co-op joiner hands out nothing: the host's game gives the token.
-    if (!iChallengeBothTokens() || iChallengeHostDecides() ||
-        box.id != xStrHash("MINDY_4_MANTIME_TASKBOX") ||
+    if (!iChallengeBothTokens() || box.id != xStrHash("MINDY_4_MANTIME_TASKBOX") ||
         (box.state != ztaskbox::STATE_BEGIN && box.state != ztaskbox::STATE_DESCRIPTION &&
          box.state != ztaskbox::STATE_REMINDER))
     {
         return;
     }
-    const iChallengeRecord* rec = SceneRecord(false);
+    const iChallengeRecord* rec = OwnSceneRecord(false);
     if (rec == NULL || !rec->machoHeld)
     {
         return;

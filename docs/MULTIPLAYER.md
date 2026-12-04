@@ -3603,7 +3603,11 @@ object IDs of what the two games must agree on:
   world, combat, flow, looks and the challenges' counters, `iCoopHud.cpp`),
   `iNetProto.*`, `iNetSession.*`, `iNetWire.h`, `iNetDisc.*` (from the next
   step) and `iCutscene.cpp` (the cutscene wait both games keep in step,
-  8.12), all in `src/SB/Core/pc`.
+  8.12), all in `src/SB/Core/pc`;
+- the PC gameplay code for shared cheats and settings (`iCheats`, `iCheatsGame`,
+  `iGameplayShared`), challenges (`iChallengeConfig`, `iChallenges`), replays
+  (`iReplay`, `iReplayRules`), and ghosts (`iGhost`, `iGhostData`, `iGhostNet`,
+  `iGhostSettings`, `iGhostFiles`, `iNetGhost`), including their headers.
 
 Left out, because they do not change what the two games agree on:
 
