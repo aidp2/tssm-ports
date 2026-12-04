@@ -226,6 +226,10 @@ private:
     NetIO io_ = {};
     uint8_t secret_[32] = {}, salt_[kSaltSize] = {}, key_[32] = {};
     TokenBucket global_;
+    // The last join let in (its address's key): past the global allowance,
+    // HELLO and AUTH from it are still taken within its own limit (source_ok).
+    uint8_t known_key_[16] = {};
+    bool known_ = false;
     Src src_[64] = {};
     Ban bans_[64] = {};
     uint64_t fail_window_ = 0;

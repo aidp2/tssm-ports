@@ -153,6 +153,27 @@ namespace iGhostNet
         return kPartHeader + p.length;
     }
 
+    size_t EncodeMode(bool mine, U8* out, size_t cap)
+    {
+        if (cap < kModeSize)
+        {
+            return 0;
+        }
+        out[0] = MSG_MODE;
+        out[1] = mine ? kModeMine : 0;
+        return kModeSize;
+    }
+
+    bool DecodeMode(const U8* m, size_t n, bool* mine)
+    {
+        if (m == NULL || n != kModeSize || m[0] != MSG_MODE || (m[1] & ~kModeFlags) != 0)
+        {
+            return false;
+        }
+        *mine = (m[1] & kModeMine) != 0;
+        return true;
+    }
+
     bool DecodePart(const U8* m, size_t n, Part* out)
     {
         if (m == NULL || n < kPartHeader + 1 || n > kMaxMessage || m[0] != MSG_PART ||
@@ -181,7 +202,13 @@ namespace iGhostNet
 
     Exchange::Exchange()
     {
+        mSceneOk = NULL;
         Reset(false);
+    }
+
+    void Exchange::SetSceneFilter(SceneFn ok)
+    {
+        mSceneOk = ok;
     }
 
     void Exchange::Reset(bool isHost)
@@ -211,6 +238,7 @@ namespace iGhostNet
         mIsHost = isHost;
         mHostMine = false;
         mHostModeKnown = isHost;
+        mModeDue = isHost;
         mDropped = 0;
     }
 
@@ -219,6 +247,7 @@ namespace iGhostNet
         if (mIsHost && mine != mHostMine)
         {
             mHostMine = mine;
+            mModeDue = true;
             // The guest follows it: tell it again with the bests (as answers,
             // so the guest does not answer them all).
             for (U32 i = 0; i < kMaxOurs; i++)
@@ -429,8 +458,10 @@ namespace iGhostNet
         case MSG_BEST:
         {
             Best b;
-            // Exactly one side is the host.
-            if (!DecodeBest(m, n, &b) || ((b.flags & kBestHost) != 0) == mIsHost)
+            // Exactly one side is the host; only a level with a ghost (the
+            // partner cannot fill the table with others).
+            if (!DecodeBest(m, n, &b) || ((b.flags & kBestHost) != 0) == mIsHost ||
+                (mSceneOk != NULL && !mSceneOk(b.scene)))
             {
                 break;
             }
@@ -460,6 +491,18 @@ namespace iGhostNet
                 mHostMine = (b.flags & kBestMine) != 0;
                 mHostModeKnown = true;
             }
+            return true;
+        }
+        case MSG_MODE:
+        {
+            bool mine = false;
+            // From the host only.
+            if (!DecodeMode(m, n, &mine) || mIsHost)
+            {
+                break;
+            }
+            mHostMine = mine;
+            mHostModeKnown = true;
             return true;
         }
         case MSG_WANT:
@@ -500,11 +543,13 @@ namespace iGhostNet
                 t->partsLeft = PartCount(t->size);
             }
             const U32 index = p.offset / kPartData;
-            t->lastPartMs = nowMs;
             if (t->got[index])
             {
+                // A copy of a part already here keeps nothing alive: only a new
+                // part counts as progress (kReceiveTimeoutMs).
                 return true;
             }
+            t->lastPartMs = nowMs;
             memcpy(&t->blob[p.offset], p.data, p.length);
             t->got[index] = 1;
             t->partsLeft--;
@@ -556,6 +601,8 @@ namespace iGhostNet
             return;
         }
         U8 buf[kMaxMessage];
+
+        PumpMode(send, ctx);
 
         for (U32 i = 0; i < kMaxOurs; i++)
         {
@@ -676,6 +723,20 @@ namespace iGhostNet
             }
         }
         mLastPumpMs = nowMs;
+    }
+
+    void Exchange::PumpMode(SendFn send, void* ctx)
+    {
+        if (!mIsHost || !mModeDue || send == NULL)
+        {
+            return;
+        }
+        U8 buf[kModeSize];
+        const size_t n = EncodeMode(mHostMine, buf, sizeof(buf));
+        if (n != 0 && send(buf, n, ctx))
+        {
+            mModeDue = false;
+        }
     }
 
     bool Exchange::PartnerBest(U32 scene, U8 task, F32* time, U32* crc) const

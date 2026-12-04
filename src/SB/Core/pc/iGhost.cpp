@@ -435,11 +435,24 @@ namespace
         }
     }
 
+    // The exchange's clock (ms, never 0): the port's monotonic clock, so the
+    // transfer's rate and time limits are real time at any frame rate (a sum
+    // of each frame's rounded milliseconds ran 1-4% off at 30, 60 or 120 fps).
+    // The race itself stays on game time (sRun.clock).
+    U64 TransportMs()
+    {
+        const iTime t = iTimeGet();
+        return 1 + (U64)(t > 0 ? t : 0) / (ITIME_TICKS_PER_SECOND / 1000);
+    }
+
     // Whether a session is up and who hosts, from co-op (or by hand). Asked
     // every frame and as a message comes in, so a message that arrives before
     // the first frame of a session is not lost.
     void RefreshSession()
     {
+        // Only the levels with a ghost: a partner's BEST for any other is
+        // dropped, so it cannot fill the table of the partner's bests.
+        sEx.SetSceneFilter(ChallengeScene);
         bool connected = sManualSession;
         bool host = sManualHost;
         U32 session = 0;
@@ -518,11 +531,25 @@ namespace
         }
         sEx.SetHostMode(iGhostCoopSetting() == iGhost::kCoopMine);
         AnswerNews();
-        sNowMs += (U64)(dt * 1000.0f + 0.5f);
+        (void)dt;
+        sNowMs = TransportMs();
         if (sSend != NULL)
         {
             sEx.Pump(sNowMs, sSend, sSendCtx);
         }
+    }
+
+    // With the ghost off: only the host's choice goes out (MODE), so a guest's
+    // "Co-op ghost" shows the session's whatever either player races with.
+    void CoopModeOnly()
+    {
+        RefreshSession();
+        if (!sSession || !sIsHost)
+        {
+            return;
+        }
+        sEx.SetHostMode(iGhostCoopSetting() == iGhost::kCoopMine);
+        sEx.PumpMode(sSend, sSendCtx);
     }
 
     F32 ControlAt(U32 scene)
@@ -1111,6 +1138,7 @@ void iGhostFrame(F32 dt)
 {
     if (!iGhostEnabled())
     {
+        CoopModeOnly();
         if (sRun.racing || sRun.shown)
         {
             Drop("the setting was turned off");
@@ -1340,7 +1368,10 @@ void iGhostCoopSetTransport(iGhostCoopSendFn send, void* ctx)
 
 void iGhostCoopReceive(const U8* data, size_t n)
 {
-    if (!iGhostEnabled())
+    // With the ghost off only the host's choice is taken (MODE): bests and
+    // ghosts are not kept.
+    const bool modeOnly = !iGhostEnabled();
+    if (modeOnly && (data == NULL || n == 0 || data[0] != iGhostNet::MSG_MODE))
     {
         return;
     }
@@ -1351,7 +1382,22 @@ void iGhostCoopReceive(const U8* data, size_t n)
     {
         return;
     }
-    if (!sEx.Receive(data, n, sNowMs))
+    sNowMs = TransportMs();
+    const bool wasKnown = sEx.HostModeKnown();
+    const bool wasMine = sEx.HostModeMine();
+    const bool taken = sEx.Receive(data, n, sNowMs);
+    if (taken && data[0] == iGhostNet::MSG_MODE)
+    {
+        if (wasKnown && wasMine == sEx.HostModeMine())
+        {
+            return; // said once (a host repeating itself does not fill the log)
+        }
+        printf("tssm: ghost: the host's Co-op ghost is %s (this game follows it)\n",
+               sEx.HostModeMine() ? "My own" : "Fastest player");
+        fflush(stdout);
+        return;
+    }
+    if (!taken)
     {
         // Rationed: a partner that keeps sending bad data cannot fill the log.
         static U32 sLogged;
@@ -1364,15 +1410,26 @@ void iGhostCoopReceive(const U8* data, size_t n)
     }
 }
 
-bool iGhostCoopHostChoice(bool* mine)
+void iGhostCoopIdle()
 {
-    if (!sSession || sIsHost || !sEx.HostModeKnown())
+    CoopModeOnly();
+}
+
+bool iGhostCoopHostChoice(bool* mine, bool* known)
+{
+    // As co-op has it now (the GUI may ask before the ghost's frame has run).
+    RefreshSession();
+    if (!sSession || sIsHost)
     {
         return false;
     }
+    if (known != NULL)
+    {
+        *known = sEx.HostModeKnown();
+    }
     if (mine != NULL)
     {
-        *mine = sEx.HostModeMine();
+        *mine = sEx.HostModeKnown() && sEx.HostModeMine();
     }
     return true;
 }

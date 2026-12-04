@@ -35,6 +35,10 @@
 //   PART (3)  u32 scene, u8 task, u32 crc, u32 offset, u16 length, bytes  (16 + length)
 //             offset a multiple of kPartData; length kPartData, or what is
 //             left at the end
+//   MODE (4)  u8 flags                                                    (2 bytes)
+//             host to guest only: the host's "Co-op ghost", at the start of
+//             every session and whenever it changes, whether or not either
+//             player races with a ghost (kModeMine: My own; no other bit)
 
 namespace iGhostNet
 {
@@ -42,7 +46,14 @@ namespace iGhostNet
     {
         MSG_BEST = 1,
         MSG_WANT = 2,
-        MSG_PART = 3
+        MSG_PART = 3,
+        MSG_MODE = 4
+    };
+
+    enum : U8
+    {
+        kModeMine = 0x1,
+        kModeFlags = 0x1
     };
 
     enum : U8
@@ -58,6 +69,7 @@ namespace iGhostNet
     {
         kBestSize = 19,
         kWantSize = 10,
+        kModeSize = 2,
         kPartHeader = 16,
         kPartData = 960,
         kMaxMessage = kPartHeader + kPartData,
@@ -110,13 +122,18 @@ namespace iGhostNet
     size_t EncodeBest(const Best& b, U8* out, size_t cap);
     size_t EncodeWant(const Want& w, U8* out, size_t cap);
     size_t EncodePart(const Part& p, U8* out, size_t cap);
+    size_t EncodeMode(bool mine, U8* out, size_t cap);
     bool DecodeBest(const U8* m, size_t n, Best* out);
     bool DecodeWant(const U8* m, size_t n, Want* out);
     bool DecodePart(const U8* m, size_t n, Part* out);
+    bool DecodeMode(const U8* m, size_t n, bool* mine);
 
     // Sends one message to the partner; FALSE when it could not be queued
     // (it is tried again later).
     typedef bool (*SendFn)(const U8* data, size_t n, void* ctx);
+
+    // TRUE for a level whose challenges have a ghost (iGhost.cpp's list).
+    typedef bool (*SceneFn)(U32 scene);
 
     // One session's exchange, on the game thread.
     class Exchange
@@ -125,9 +142,15 @@ namespace iGhostNet
         Exchange();
 
         // A session starts or ends: everything from the partner is dropped.
+        // A host says its choice (MODE) again at the next Pump.
         void Reset(bool isHost);
 
-        // The host's choice ("Co-op ghost"), sent with this side's bests.
+        // Only BESTs for levels `ok` takes are kept (NULL, the default: any).
+        // Kept across Reset.
+        void SetSceneFilter(SceneFn ok);
+
+        // The host's choice ("Co-op ghost"): MODE when it changes, and with
+        // this side's bests.
         void SetHostMode(bool mine);
 
         // This side's best for the challenge (scene, task) (`blob` NULL:
@@ -149,9 +172,13 @@ namespace iGhostNet
         // A message from the partner, at `nowMs`. FALSE when it was dropped.
         bool Receive(const U8* m, size_t n, U64 nowMs);
 
-        // Sends what is due: this side's BEST, a WANT, ghost parts (rate
-        // limited).
+        // Sends what is due: the host's MODE, this side's BEST, a WANT, ghost
+        // parts (rate limited).
         void Pump(U64 nowMs, SendFn send, void* ctx);
+
+        // Sends only the host's MODE when it is due (a game that races with
+        // no ghost still says the session's choice).
+        void PumpMode(SendFn send, void* ctx);
 
         // Asks for the partner's ghost of (scene, task) if they have one we
         // do not: the caller decided it wants it (iGhost::UsePartnerGhost).
@@ -165,7 +192,7 @@ namespace iGhostNet
         const std::vector<U8>* PartnerGhost(U32 scene, U8 task) const;
 
         // The host's choice as this side should follow it: a guest takes the
-        // host's from its BEST; a host its own.
+        // host's from its MODE (or a BEST); a host its own.
         bool HostModeMine() const;
         bool HostModeKnown() const;
 
@@ -234,6 +261,8 @@ namespace iGhostNet
         bool mIsHost;
         bool mHostMine;
         bool mHostModeKnown;
+        bool mModeDue; // host: MODE to send
+        SceneFn mSceneOk;
         U32 mDropped;
     };
 } // namespace iGhostNet

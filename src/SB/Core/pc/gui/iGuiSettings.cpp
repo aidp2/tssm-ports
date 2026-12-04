@@ -1978,12 +1978,16 @@ void iGui::DrawEnhancements()
                                              { "mine", "My own" } };
         Row("Co-op ghost");
         bool hostMine = false;
-        if (iGhostCoopHostChoice(&hostMine))
+        bool hostKnown = false;
+        if (iGhostCoopHostChoice(&hostMine, &hostKnown))
         {
-            // A guest: the host's choice is the session's; this game's own waits.
+            // A guest: the host's choice is the session's from the moment it
+            // joins (until the host's has come, "The host's"); this game's own
+            // waits, and is editable again once it leaves.
             ImGui::BeginDisabled();
             ControlWidth();
-            if (ImGui::BeginCombo("##ghostcoophost", kCoopGhost[hostMine ? 1 : 0].label))
+            if (ImGui::BeginCombo("##ghostcoophost",
+                                  hostKnown ? kCoopGhost[hostMine ? 1 : 0].label : "The host's"))
             {
                 ImGui::EndCombo();
             }

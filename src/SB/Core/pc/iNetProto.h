@@ -940,16 +940,20 @@ inline size_t save_part_msg_size(uint8_t part)
 // count, from 0 each session), and `ack`, the next number the sender expects
 // from the other side (every one before it came). `len` 0 is an
 // acknowledgement alone (its `id` is then 0). A message is one iGhostNet can
-// decode, BEST, WANT or PART at its exact size (ghost_body_valid); anything
+// decode, BEST, WANT, PART or MODE at its exact size (ghost_body_valid); anything
 // else is a protocol violation. Each GHOST goes in a datagram of its own: an
-// unacknowledged message is sent again every kGhostResend, at most
-// kGhostWindow are on their way at once, and a receiver takes only the next one
-// it expects (later ones come again).
+// unacknowledged message is sent again after kGhostResend, then after twice
+// that, and so on up to kGhostResend << kGhostBackoff until an acknowledgement
+// moves on again (a partner whose inbox stays full, at its title or stalled,
+// is not sent the window four times a second for as long as it lasts), at most
+// kGhostWindow are on their way at once, and a receiver takes only the next one it expects (later ones come
+// again).
 enum : size_t
 {
     kGhostHeader = 2 + 2,  // id u16, ack u16
     kGhostMsgMax = 976,    // iGhostNet::kMaxMessage (iNetGhost.cpp holds the two equal)
     kGhostWindow = 16,     // messages sent and not acknowledged yet
+    kGhostBackoff = 3,     // a resend waits at most 2^3 times the first wait
 };
 struct GhostMsg
 {
@@ -974,6 +978,7 @@ struct GhostOut
     uint8_t data[kGhostWindow][kGhostMsgMax];
     uint16_t len[kGhostWindow];
     uint64_t sent_at[kGhostWindow]; // 0: not sent yet
+    uint8_t sends[kGhostWindow];    // times sent (each wait after the second doubles: kGhostBackoff)
     uint16_t base;  // the number of the oldest unacknowledged message
     uint8_t count;  // messages queued
 };
@@ -981,12 +986,13 @@ void ghost_out_reset(GhostOut* o);
 // Queues one message (ghost_body_valid); FALSE when the window is full or it is
 // not valid (nothing queued).
 bool ghost_out_push(GhostOut* o, const uint8_t* d, size_t n);
-// The partner expects `next` now: every message before it came. FALSE for a
-// number past what was sent (nothing changes); an older one that came late
-// changes nothing either.
+// The partner expects `next` now: every message before it came (the others'
+// waits go back to the first, kGhostBackoff). FALSE for a number past what was
+// sent (nothing changes); an older one that came late changes nothing either.
 bool ghost_out_ack(GhostOut* o, uint16_t next);
 // The oldest message due at `now`: never sent, or sent `resend` ago or more
-// (`now` is never 0). Fills `out` (its `ack` left to the caller) and marks it
+// (after its second sending `resend` times 2, 4, then 8 at most: kGhostBackoff;
+// `now` is never 0). Fills `out` (its `ack` left to the caller) and marks it
 // sent; FALSE when none is due.
 bool ghost_out_next(GhostOut* o, uint64_t now, uint64_t resend, GhostMsg* out);
 struct GhostIn

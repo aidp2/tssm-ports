@@ -65,10 +65,14 @@ S32 iGhostSavedCount();
 typedef bool (*iGhostCoopSendFn)(const U8* data, size_t n, void* ctx);
 void iGhostCoopSetTransport(iGhostCoopSendFn send, void* ctx);
 void iGhostCoopReceive(const U8* data, size_t n);
+// Co-op's every frame, the title's included (where the ghost's own frame does
+// not run): a host says its "Co-op ghost" (MODE) when it is due.
+void iGhostCoopIdle();
 
-// For the Enhancements tab: TRUE while this game is a co-op guest that knows
-// the host's "Co-op ghost" (`mine`: My own), which is then the session's.
-bool iGhostCoopHostChoice(bool* mine);
+// For the Enhancements tab: TRUE while this game is a co-op guest, whose
+// "Co-op ghost" is then the host's: `known` once the host's has come (MODE, at
+// the session's start), `mine` its My own.
+bool iGhostCoopHostChoice(bool* mine, bool* known);
 
 // For a build whose co-op is not iCoop.h's: the session's state, by hand.
 void iGhostCoopSession(bool connected, bool isHost);

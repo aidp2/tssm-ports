@@ -1,7 +1,7 @@
 // PC-only, co-op (docs/MULTIPLAYER.md 19, docs/GHOST.md "Co-op"): the GHOST
 // message's body check, apart from iNetProto.cpp so the wire protocol itself
 // stays free of game headers. A body is accepted only when the time trial
-// ghost's own decoders (iGhostNet.h, pure) take it: BEST, WANT or PART at its
+// ghost's own decoders (iGhostNet.h, pure) take it: BEST, WANT, PART or MODE at its
 // exact size, every field in range. Those decoders are canonical (what they
 // take encodes back to the same bytes), so the GHOST message is too.
 
@@ -29,6 +29,11 @@ bool ghost_body_valid(const uint8_t* d, size_t n)
     {
         iGhostNet::Want w;
         return iGhostNet::DecodeWant(d, n, &w);
+    }
+    case iGhostNet::MSG_MODE:
+    {
+        bool mine = false;
+        return iGhostNet::DecodeMode(d, n, &mine);
     }
     case iGhostNet::MSG_PART:
     {

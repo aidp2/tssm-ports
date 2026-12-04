@@ -209,20 +209,32 @@ session, so a rejoin between two frames starts the exchange over too), and pumps
 Co-op carries the messages:
 
 - `iCoopPuppet.cpp`'s `iCoopFrame` gives the ghost its sender once (`iGhostCoopSetTransport`) and
-  hands it every message that came, in order (`iCoopGhostTake`, then `iGhostCoopReceive`).
+  hands it every message that came, in order (`iCoopGhostTake`, then `iGhostCoopReceive`);
+  `iCoopMenuFrame` does the same at the title, so a player who stays there does not leave the
+  partner's messages unacknowledged. Both then call `iGhostCoopIdle`, which sends the host's MODE
+  when it is due.
 - The sender queues one message for the I/O thread (`iCoopGhostSend`): FALSE with no session or a
   full window, and the exchange tries again next frame.
 - On the wire each message is a `GHOST` (type 17, either side) of its own: its number, how far the
-  partner's came, then the message. The I/O thread sends it in a datagram of its own, again every
-  250 ms until the partner's acknowledgement covers it, at most 16 on their way and 120 datagrams a
-  second; the receiver takes only the next number (later ones come again) and keeps at most 32 for
+  partner's came, then the message. The I/O thread sends it in a datagram of its own, again after
+  250 ms, then 500 ms, 1 s and every 2 s (the wait goes back to 250 ms whenever an acknowledgement
+  moves on) until the partner's acknowledgement covers it, at most 16 on their way and 120
+  datagrams a second; the receiver takes only the next number (later ones come again) and keeps at most 32 for
   the game thread. An acknowledgement alone goes out within 20 ms. So messages arrive whole, in
   order and once, as the exchange needs.
 - The parser takes a `GHOST` only when its body is one the exchange's own decoders take (BEST,
-  WANT or PART at its exact size, every field in range: `iNetGhost.cpp`); anything else is a
+  WANT, PART or MODE at its exact size, every field in range: `iNetGhost.cpp`); anything else is a
   protocol violation, counted like any other. A 0.9.9 co-op build of protocol 13 and this one
   refuse each other at the handshake.
-- A guest's **Co-op ghost** row shows the host's choice, greyed (`iGhostCoopHostChoice`).
+- A guest's **Co-op ghost** row is greyed from the moment it joins: "The host's" until the host's
+  MODE has come, then the host's choice (`iGhostCoopHostChoice`); it is the guest's own again once
+  it leaves. The host sends MODE at the start of every session and whenever its choice changes,
+  whether or not either player races with a ghost (a game with the ghost off takes MODE and nothing
+  else).
+- The exchange's clock (its send rate, the 5 s between WANTs, the 30 s a stopped transfer waits)
+  is the port's monotonic clock (`iTimeGet`), not a sum of each frame's rounded milliseconds, so a
+  transfer takes the same time at 30, 60 or 120 frames a second. The race itself is on game
+  time.
 
 Without a session nothing is sent and each player sees their own ghost.
 
@@ -233,6 +245,7 @@ Without a session nothing is sent and each player sees their own ghost.
 | BEST (1) | both | scene u32, task u8, flags u8 (has a ghost; from the host; the host's "My own"; an answer), time f32, size u32, crc u32: 19 bytes | at each challenge start, after a new best, after the saved ghosts are deleted ("none"), and when the host's choice changes; and once as the answer to each BEST from the partner (an answer is not answered) |
 | WANT (2) | both | scene, task, crc: 10 bytes | the partner is faster (or this side has no best) and Fastest player is the session's choice; again at most every 5 s while nothing comes |
 | PART (3) | both | scene, task, crc, offset u32 (a multiple of 960), length u16, then the bytes: at most 976 bytes | answering a WANT for a ghost this side announced (the last 8 challenges are held), one transfer at a time |
+| MODE (4) | host | flags u8 (bit 0: the host's "My own"; no other bit): 2 bytes | at the start of every session and whenever the host's Co-op ghost changes, the ghost on or off; a host drops one |
 
 **Limits.** Every message is decoded strictly (exact size, reserved flags zero, the task 1-5, the
 time finite and 0-3600 s, the size 48 bytes to the 253 KB cap; whatever decodes encodes back to the
@@ -240,9 +253,12 @@ same bytes). A WANT is answered only for a ghost this side announced and still h
 challenges), one transfer at a time (the others wait their turn), at most three times per ghost per
 session. Parts are sent at most 64 KB a second (16 KB
 bursts), eight a frame. A part is taken only for a ghost that was asked for, at its exact offset
-and length, once; parts that stop for 30 s are thrown away and asked for again. The finished ghost
+and length, once; parts that stop for 30 s are thrown away and asked for again (only a new part
+counts: copies of one already here do not keep a transfer alive). The finished ghost
 must decode (`iGhost::Decode`) and match the scene, task and CRC announced; one that does not is
-dropped and not asked for again. The partner's bests are kept for at most 40 challenges. Bad input
+dropped and not asked for again. The partner's bests are kept for at most 40 challenges, and only
+for the seven levels with a ghost (a BEST for any other level is dropped, so the partner cannot fill
+the 40 places). Bad input
 is counted and dropped, never a crash.
 
 **Tests of the co-op side:** `tssm_nettest` (the `GHOST` message: every kind of body, each
