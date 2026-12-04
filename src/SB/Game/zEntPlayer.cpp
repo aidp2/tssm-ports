@@ -1079,22 +1079,29 @@ static inline void PlayerArrive(xEnt* ent, xBase* base)
 
 #ifdef PLATFORM_PC
 // PLATFORM_PC: Enhancements > Gameplay changes > "Keep momentum into bash" (iPlayerMoves.h).
-// The bash (BbashStart01/02, anim flags 0xe) can start in midair only from a ground state
-// whose jump state is still 1: off a ledge, before the fall (FallCheck) takes over. The
+// The bash (BbashStart01/02, anim flags 0xe) starts only from the ground states: on the
+// ground, or off a ledge before the fall (FallCheck) takes over; never from a jump. The
 // original then stops him dead: PlayerAbsControl's 0xe case moves him only as he falls back
 // below bbash_start_ht + 3, the stick's share rising to all of it 1.5 units lower. With the
-// option on he keeps the speed he had in place of that missing share: all of it while he
-// rises, then less as the stick's share grows, none once the stick has it all. A speed, so
-// the same path at any frame rate. Only in the bash's rise: a hit (BbashStrike01), the end of
-// the animation (Fall01) or a landing hands him to the original controls. vel.y and the
-// height are untouched.
+// option on every bash keeps the speed he was moving at in place of that missing share: all
+// of it while he rises, then less as the stick's share grows, none once the stick has it all.
+// Every bash alike, so a single frame of ground contact (a bump, a step down, a slope) does
+// not decide it. A speed, so the same path at any frame rate. Only in the bash's rise: a hit
+// (BbashStrike01), the end of the animation (Fall01) or a landing hands him to the original
+// controls. vel.y and the height are untouched.
 static xVec3 sPcBashCarry; // units a second; y unused
 static S32 sPcBashCarryOn;
+// The ledge climb moves him by its animation, and its last frame (LedgeFinishCB) hands him to
+// Idle01, from which he can bash at once: that movement is the climb's, not a run, so it is
+// not kept. sPcBashLedgeDone: LedgeFinishCB ran since the speed was last measured;
+// sPcBashLedgeVel: the last measured speed (tslide_lastrealvel) was a climb's.
+static S32 sPcBashLedgeDone;
+static S32 sPcBashLedgeVel;
 
 static void PcBashMomentumStart()
 {
     sPcBashCarryOn = 0;
-    if (globals.player.JumpState == 0 || !iPlayerMovesBashMomentum())
+    if (sPcBashLedgeVel || sPcBashLedgeDone || !iPlayerMovesBashMomentum())
     {
         return;
     }
@@ -2415,8 +2422,7 @@ static U32 BubbleBashCB(xAnimTransition*, xAnimSingle*, void*)
     bbash_tmr = -globals.player.g.BBashDelay;
     bbash_end_tmr = 0.25f;
 #ifdef PLATFORM_PC
-    // Before the jump state below: it tells a bash in midair from one on the ground.
-    PcBashMomentumStart();
+    PcBashMomentumStart(); // "Keep momentum into bash"
 #endif
     globals.player.JumpState = 2;
     bbash_hit = 0;
@@ -3503,6 +3509,9 @@ static U32 LedgeFinishCB(xAnimTransition*, xAnimSingle*, void*)
     idle_tmr = 0.0f;
     globals.player.JumpState = 1;
     globals.player.JumpTimer = 0.0f;
+#ifdef PLATFORM_PC
+    sPcBashLedgeDone = 1; // "Keep momentum into bash": the climb's movement is not kept
+#endif
     return 0;
 }
 
@@ -9470,6 +9479,12 @@ catchtunnel_done:
         tslide_lastrealvel.x = (ent->model->Mat->pos.x - ent->frame->oldmat.pos.x) / dt;
         tslide_lastrealvel.y = (ent->model->Mat->pos.y - ent->frame->oldmat.pos.y) / dt;
         tslide_lastrealvel.z = (ent->model->Mat->pos.z - ent->frame->oldmat.pos.z) / dt;
+#ifdef PLATFORM_PC
+        // "Keep momentum into bash" (PcBashMomentumStart): whether this speed is a climb's.
+        sPcBashLedgeVel = sPcBashLedgeDone ||
+                          strcmp(ent->model->Anim->Single->State->Name, "LedgeGrab01") == 0;
+        sPcBashLedgeDone = 0;
+#endif
     }
 
     if (g_doPlayerUpdateAgainDueToPlayerSwitch)

@@ -1155,10 +1155,8 @@ void iGui::SettingsGameplayChanges()
 #else
     BoolSetting("Keep momentum into bash##bashmomentum", "game.bash_momentum", false);
 #endif
-    HelpMarker("SpongeBob's bash started in midair (running off a ledge) keeps the speed he "
-               "was moving at as he rises, instead of stopping dead, for movement tricks. The "
-               "stick takes over as he falls back, and the height is the original's. Off: the "
-               "original bash.");
+    HelpMarker("A bash keeps your running speed while it rises. Off: the original bash, "
+               "which stops you dead.");
 
     // iEnemyTweaks.h. Read as the enemies use them, so they apply at once.
 #ifdef __3DS__

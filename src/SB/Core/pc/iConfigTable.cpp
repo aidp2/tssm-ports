@@ -136,10 +136,9 @@ const iConfigSetting kConfigSettings[] = {
       "; original height.",
       ICONFIG_INT, NULL, 0.0f, 50.0f },
     { "game", "bash_momentum", "off",
-      "SpongeBob's bash started in midair (running off a ledge) keeps the speed he\n"
-      "; was moving at while it rises, instead of stopping dead; the stick takes over\n"
-      "; as he falls back, as in the original. The height is the original's. Off: the\n"
-      "; original bash.",
+      "SpongeBob's bash keeps the speed he was moving at while it rises, instead of\n"
+      "; stopping dead; the stick takes over as he falls back, as in the original. The\n"
+      "; height is the original's. Off: the original bash.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "video", "mode", "borderless",
       "Window mode: borderless, fullscreen (exclusive) or windowed. Alt+Enter\n"
