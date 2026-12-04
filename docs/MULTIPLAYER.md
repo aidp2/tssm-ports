@@ -1183,8 +1183,9 @@ minute, and when it runs again both games must be back in step at once.
 **The session stays up.** The socket lives on the I/O thread (2.7), which
 keeps answering keepalives and acknowledgements while the game thread is
 stopped, so a stopped game is never taken for a gone one. The game thread's
-heartbeat is `iCoopGameBeat` (every frame from the pad poll, in play, menus and
-movies). Once it has run no frame for 250 ms, the I/O thread says so to the
+heartbeat is `iCoopGameBeat` (every frame from the pad poll, in play and
+menus; a movie that holds the game thread counts as a stall, section 19.1). Once
+it has run no frame for 250 ms, the I/O thread says so to the
 other side with `STALL` (its length so far) 4 times a second. After a minute
 without a frame it ends the session itself, with the disconnect reason
 `STALLED`, and both Co-op tabs say why ("this game stopped for over a minute"
@@ -1704,6 +1705,12 @@ the middle of a level is worn from the next level (7.4).
   behind: the host's exit takes it along. (A "the guest asks the host" message
   was considered and left out: the host would need a prompt to answer it, and
   walking to the exit together is simpler.)
+- **The same level again.** A portal of the host's to the level it is in (a
+  task's transport, a replay, a forced reload) is a new visit: the host sends
+  EV_LEVEL naming that level and waits as for any other, and a guest in it loads
+  it again too, through the barrier (the host's block, EV_READY, EV_GO), and is
+  placed beside the host (`iCoopFlowHostReloads`; section 19.1). A guest with
+  following off answers at once and stays as it is.
 - **Placing.** Once there, after a second of plain play, the guest is put
   beside the host as in M2 (5.6).
 
@@ -5246,3 +5253,64 @@ loses 30% and reorders; the build ID's known answers at protocol 14; the fuzz ta
 `GHOST` paths), `tssm_tweaktest` (a joiner follows the host's bash and has its own back after), and
 `tools/coop_test.py --variant settings` (the host's bash on, the guest's off) and `--variant ghost`
 (`docs/GHOST.md`, "Co-op").
+
+### 19.1 Review fixes: leaving a session in the level, same-level reloads, movies
+
+The 0.9.9 co-op review (findings 1, 2, 4, 5 and 6 of the gameplay review, N1 of the network
+review) found ways the session's world and progress outlived it on the guest. Protocol 14 is
+unchanged (no message changed); the co-op version changes with the code.
+
+- **A session that ends with the guest still in the level** (a kick, the host leaving, joining
+  again giving up) while it is in a level it was in by itself when the host's world came (a level
+  not loaded from the host's block, so not one of 5.7's followed levels): the level goes back to
+  the guest's own before the guest's game saves. `KeepOwnLevel` took the level's block from the
+  guest's own state the first time the host was there (`sInPlaceScene`); once the session is over
+  (`iCoopCombatProgressDone`), in plain play, the game's own level reset runs (a lost chance: the
+  player at its last checkpoint), and its save of the level puts the kept block in
+  (`iCoopCombatEndKeep` in `iCoopKeepSceneSave`), so the reset loads the level as the guest's game
+  had it: switches the host pressed are up again, pickups and task boxes as they were. Nothing is
+  reset when the level is already as kept. Until then a save by hand is refused with a notice
+  ("your level goes back to your own game's first") and autosaves are skipped; leaving the level
+  meanwhile writes the kept block too. A level the host left for 3 s (13.3: the guest's own again,
+  its pickups count) is not reset later. Local co-op's Player 2 and a run joined from the title
+  never save, and are not reset.
+- **The task counters.** The menu's task counters (`TASK COUNTER GROUP`, saved in `CNTR`) are kept
+  aside with the guest's own progress, the first time the host's world or progress reaches a level,
+  and put back with it (leaving the level, the host 3 s away, the session over). A task the guest's
+  script finished in shared play (its token is the host's) no longer stays finished in the
+  guest's save without its token.
+- **A pickup still flying to the guest** when the guest's own progress comes back (one the host
+  gave: a chest, a shiny object; not a token, whose reward is given at once, nor health, which is
+  the guest's own) gives nothing when it lands (`iCoopPickupNoAward` in `zEntPickup_GivePickup`):
+  the host's save counted it.
+- **The host's cheats and settings** are given back as soon as no session is left: joining again
+  keeps them (8.3), and when joining again gives up or is refused the session epoch changes, so the
+  session's reset runs again (`iCoopWorldReset`, `iCoopExtrasReset`); `iCoopExtrasFrame` gives them
+  back on any frame without a session, and `iCoopNoAutoSave` before a save is allowed
+  (`iCoopExtrasSessionOver`). A guest's save never keeps the host's cheat word (`CNTR`).
+- **The same level again** (7.2): a task's transport or replay to the level the host is in reloads
+  it on the guest too, instead of leaving the guest in the old visit.
+- **A movie that holds the game thread** (a story movie, an upgrade's film) no longer keeps the
+  heartbeat going: `iFMVPlay` calls `iCoopMovieBusy` every pass, so the game is reported stalled
+  (`STALL`) and the partner holds its shared world (5.11) until this game's frames and snapshots
+  come again, instead of letting go of the host's world 3 s into the host's movie. The minute's
+  limit counts from the process's own beat (`sAliveBeat`, which a movie keeps going), and a movie
+  is reported for its first minute only, under the session layer's 75 s (`kPeerStallLimit`).
+
+Tests: `tools/coop_end_runs.py` (two copies, Xbox files; each run with a save is followed by a
+solo load of the guest's slot). `pt01-switch`: the guest joins in PT01 by itself, the host presses
+the spike wall's button and kicks it; its level is reset to its own (the button up) and its save
+by hand is written; the solo load finds the button up (before: pressed, state 3). `bb01-task`: the
+guest's script finishes Mindy's first task (the host gets the token), kick, the guest leaves for
+AM01 and saves; the solo load's world 3 counters are `2 1 1 1 0 0` with no token, as the
+`bb01-control` run without co-op (before: `3 2 1 1 0 0`). `am01-again`: the host's task transport
+to AM01 again: the guest loads AM01 again, asks for the host's block and starts with the host's
+EV_GO (before: it stayed in the old visit). `bb01-movie`: the host plays story 4 and the guest
+keeps the host's world (before: posed off after 3 s). `n1-blackout`: the guest's connection is cut
+for 80 s with the host's double points; after joining again gives up its own cheat word and
+multiplier are back and its save has none (before: the host's stayed). A pickup in flight
+(`iCoopPickupNoAward`) is covered by the code path only: in the runs tried, a shiny object the
+host gave landed within a frame or two of the grant, before the session could end. The kick
+(12/12), settings (13/13, Xbox and GameCube), extras (29/29), save (27/27), PT01 press (28/28),
+BB02 (24/24, Xbox and GameCube) and DE01 (26/26) runs of `tools/coop_test.py` and
+`tools/gameplay_runs.py` (143 rows) pass; in the kick run the guest's BB02 is reset to its own.

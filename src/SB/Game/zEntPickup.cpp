@@ -881,6 +881,16 @@ void zEntPickup_DoPickup(zEntPickup* ent, bool instant)
 
 void zEntPickup_GivePickup(zEntPickup* ent)
 {
+#ifdef PLATFORM_PC
+    // Online co-op (docs/MULTIPLAYER.md 13.3): on a guest, a pickup the host
+    // gave that was still flying to the player when the session's progress
+    // went back to the player's own gives nothing (the host's save counted
+    // it). FALSE at once when co-op is off.
+    if (iCoopPickupNoAward((xBase*)ent))
+    {
+        return;
+    }
+#endif
     switch (ent->p->pickupType)
     {
     case 1:

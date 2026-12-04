@@ -36,11 +36,13 @@
 
 #include "iCoop.h"
 #include "iCoopInternal.h"
+#include "iCoopLocal.h"
 #include "iCoopWorldInternal.h"
 #include "iGameplay.h"
 
 #include "xEnt.h"
 #include "xEvent.h"
+#include "xCounter.h"
 #include "xGroup.h"
 #include "xMath3.h"
 #include "xserializer.h"
@@ -262,6 +264,11 @@ namespace
         U8 can; // CAN_*
         bool givenAsked; // guest: its own game gave it; asked of the host
         U8 givenTries; // guest: asks of it while playing
+        // Guest: on its way to this player because the host gave it (its
+        // reward comes when it arrives), and still flying when this player's
+        // own progress came back: its reward is not this player's own.
+        bool grantFlight;
+        bool orphan;
     };
     std::vector<Pick> sPicks; // sorted by asset ID: the same on both games
     U32 sPickHash;
@@ -321,6 +328,29 @@ namespace
     // level then starts as the host has it, so KeepOwnLevel must not take the
     // block again from it. Until the level is left.
     U32 sOwnBlockAtLoad;
+    // Guest: the level whose block KeepOwnLevel took from this game's own
+    // state (a level this player was in by itself when the host's world came:
+    // not one loaded from the host's block), until it is left. When the
+    // session ends while this player is still in it, the level is reset to
+    // that block (sEndScene, EndInPlaceFrame) before this game saves again.
+    U32 sInPlaceScene;
+    U32 sEndScene;
+    // Guest: the menu's task counters (TASK COUNTER GROUP) as this player's
+    // own game had them when the host's world first reached this level:
+    // what this level's scripts do to them in shared play (a task the host's
+    // save is credited with) is put back with this player's own progress.
+    struct OwnCounter
+    {
+        _xCounter* c;
+        S16 count;
+        U8 state;
+        U8 on;
+    };
+    std::vector<OwnCounter> sOwnCntr;
+    zScene* sOwnCntrScene;
+    U32 sOwnCntrSceneId;
+    bool sOwnCntrHave;
+    S32 sOrphans; // picks with `orphan` set
     U64 sHostAwaySince; // guest: the host in another level since (0: it is not)
     // The host in another level this long: this level is this player's own
     // again (longer than following the host takes to start).
@@ -569,6 +599,7 @@ namespace
     void ClearPicks()
     {
         sPicks.clear();
+        sOrphans = 0;
         sPickValid = false;
         sPickScene = NULL;
         sPickSceneId = 0;
@@ -1458,6 +1489,8 @@ namespace
         {
             zEntPickup_DoPickup(
                 p, false); // its flight to this player, then the game's own reward (health too)
+            // Health is this player's own (the host's game adds none of it).
+            k.grantFlight = !(p->p->pickupType == 0 && (p->p->pickupIndex == 2 || p->p->pickupIndex == 3));
         }
         k.givenAsked = false;
         if (LogOk(LOG_PICK))
@@ -1647,8 +1680,92 @@ namespace
         (void)now;
     }
 
+    // The menu's task counters as this game has them now (once a visit, the
+    // first time the host's world or progress reaches this level).
+    void KeepOwnCounters()
+    {
+        if (sOwnCntrHave || globals.sceneCur == NULL)
+        {
+            return;
+        }
+        xGroup* g = (xGroup*)zSceneFindObject(xStrHash("TASK COUNTER GROUP"));
+        if (g == NULL || g->baseType != eBaseTypeGroup)
+        {
+            return;
+        }
+        sOwnCntr.clear();
+        U32 n = xGroupGetCount(g);
+        for (U32 i = 0; i < n; i++)
+        {
+            xBase* b = xGroupGetItemPtr(g, i);
+            if (b == NULL || b->baseType != eBaseTypeCounter)
+            {
+                continue;
+            }
+            _xCounter* c = (_xCounter*)b;
+            OwnCounter o;
+            o.c = c;
+            o.count = c->count;
+            o.state = c->state;
+            o.on = xBaseIsEnabled(c) ? 1 : 0;
+            sOwnCntr.push_back(o);
+        }
+        sOwnCntrScene = globals.sceneCur;
+        sOwnCntrSceneId = globals.sceneCur->sceneID;
+        sOwnCntrHave = true;
+    }
+
+    // Those counters back (still this level: they are its objects), so the
+    // save's CNTR never holds a task the shared play finished for the host.
+    void PutOwnCounters(const char* why)
+    {
+        if (!sOwnCntrHave)
+        {
+            return;
+        }
+        sOwnCntrHave = false;
+        if (globals.sceneCur == NULL || globals.sceneCur != sOwnCntrScene ||
+            globals.sceneCur->sceneID != sOwnCntrSceneId)
+        {
+            sOwnCntr.clear();
+            return;
+        }
+        S32 changed = 0;
+        for (size_t i = 0; i < sOwnCntr.size(); i++)
+        {
+            const OwnCounter& o = sOwnCntr[i];
+            _xCounter* c = o.c;
+            bool on = xBaseIsEnabled(c) != 0;
+            if (c->count == o.count && c->state == o.state && on == (o.on != 0))
+            {
+                continue;
+            }
+            changed++;
+            if (LogOk(LOG_PROGRESS))
+            {
+                printf("tssm: coop: task counter %08x back to %d (state %u) from %d (state %u)\n", (unsigned)c->id,
+                       (int)o.count, (unsigned)o.state, (int)c->count, (unsigned)c->state);
+            }
+            c->count = o.count;
+            c->state = o.state;
+            if (o.on)
+            {
+                xBaseEnable(c);
+            }
+            else
+            {
+                xBaseDisable(c);
+            }
+        }
+        sOwnCntr.clear();
+        printf("tssm: coop: this player's own task counters are back (%s): %d of them had changed\n", why,
+               (int)changed);
+        fflush(stdout);
+    }
+
     void SaveOwnProgress()
     {
+        KeepOwnCounters();
         const zPlayerGlobals& g = globals.player;
         OwnProgress& o = sOwn;
         o.tokens = g.InvGoofyGoober;
@@ -1696,6 +1813,7 @@ namespace
             return;
         }
         sOwnLevelScene = scene;
+        KeepOwnCounters();
         for (size_t i = 0; i < sPicks.size() && PickTableCurrent(); i++)
         {
             Pick& k = sPicks[i];
@@ -1707,6 +1825,10 @@ namespace
         if (sOwnBlockAtLoad == scene)
         {
             return; // kept as the level was loaded (protocol 9): its state now is the host's
+        }
+        if (sInPlaceScene == scene && sOwnBlockScene == scene)
+        {
+            return; // kept the first time the host came this visit: what the host changed since stays out
         }
         // The block from this game's own state now, as an autosave writes it
         // (this game's own progress too: the host's is not shown yet).
@@ -1720,6 +1842,7 @@ namespace
         {
             sOwnBlock.assign(c->membuf, c->membuf + c->actsize / 4);
             sOwnBlockScene = scene;
+            sInPlaceScene = scene;
         }
         if (iCoopLogEvery() > 0)
         {
@@ -1801,8 +1924,17 @@ namespace
             bool ownTaken = k.ownState == 0x4 || k.ownState == 0x8;
             if (PickState(p) == 0x4)
             {
-                continue; // on its way to this player: its flight ends it
+                // On its way to this player: its flight ends it. One the host
+                // gave gives nothing on arrival now (the host's save counted
+                // it; this player's own progress is back).
+                if (k.grantFlight && !k.orphan)
+                {
+                    k.orphan = true;
+                    sOrphans++;
+                }
+                continue;
             }
+            k.grantFlight = false;
             if (ownTaken != PickTaken(p))
             {
                 zEntPickup_SetState(p, ownTaken ? 0x8 : 0x1);
@@ -1843,6 +1975,7 @@ namespace
     void RestoreOwnProgress(const char* why)
     {
         PutPicksBack();
+        PutOwnCounters(why);
         if (!sOwnSaved)
         {
             return;
@@ -2158,6 +2291,84 @@ namespace
             "tssm: coop: the guest's token's level signal was still due as the level ended; dropped\n");
         fflush(stdout);
     }
+    // --- the session ended with this player still in its level ------------------------------
+
+    // TRUE when the level as this game has it now differs from the block
+    // KeepOwnLevel took (a block written now, as an autosave writes it; this
+    // game's save buffer is as it was after).
+    bool LevelNotOwn(zScene* sc)
+    {
+        xSerial s;
+        U32 tags[3] = { 'PLYR', 'CNTR', sc->sceneID };
+        std::vector<S32> kept[3];
+        st_SERIAL_CLIENTINFO* c[3];
+        for (S32 i = 0; i < 3; i++)
+        {
+            s.setClient(tags[i]);
+            c[i] = s.ctxtdata;
+            if (c[i] != NULL && c[i]->membuf != NULL && c[i]->actsize > 0)
+            {
+                kept[i].assign(c[i]->membuf, c[i]->membuf + c[i]->actsize / 4);
+            }
+        }
+        zSceneSave(sc);
+        bool differs = c[2] == NULL || c[2]->membuf == NULL || (size_t)(c[2]->actsize / 4) != sOwnBlock.size() ||
+                       memcmp(c[2]->membuf, sOwnBlock.data(), sOwnBlock.size() * sizeof(S32)) != 0;
+        for (S32 i = 0; i < 3; i++)
+        {
+            if (c[i] != NULL && c[i]->membuf != NULL && (size_t)(c[i]->actsize / 4) == kept[i].size())
+            {
+                memcpy(c[i]->membuf, kept[i].data(), kept[i].size() * sizeof(S32));
+            }
+        }
+        return differs;
+    }
+
+    // Once a frame while no session runs: the level this player stayed in
+    // after the session goes back to this player's own (sEndScene), by the
+    // game's own level reset (a lost chance: the player at its checkpoint),
+    // whose save of the level takes the block kept aside (iCoopCombatEndKeep).
+    // In plain play only; a reset or a level change of the game's own first
+    // does the same (iCoopKeepSceneSave).
+    void EndInPlaceFrame()
+    {
+        if (sEndScene == 0)
+        {
+            return;
+        }
+        zScene* sc = globals.sceneCur;
+        if (sc == NULL || sc->sceneID != sEndScene || sOwnBlockScene != sEndScene)
+        {
+            sEndScene = 0;
+            return;
+        }
+        if (gGameState != eGameState_Play || zGameIsPaused() || globals.cmgr != NULL || sc->pendingPortal != NULL ||
+            globals.player.s == NULL || globals.player.s->Health == 0 || Player() == NULL)
+        {
+            return; // later (a death resets the level by itself: the same)
+        }
+        char t[5];
+        for (S32 i = 0; i < 4; i++)
+        {
+            char ch = (char)(sEndScene >> (24 - 8 * i));
+            t[i] = ((ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')) ? ch : '?';
+        }
+        t[4] = '\0';
+        if (!LevelNotOwn(sc))
+        {
+            sEndScene = 0;
+            sOwnBlockScene = 0;
+            printf("tssm: coop: %s: the session is over; the level is as this game had it already\n", t);
+            fflush(stdout);
+            return;
+        }
+        zGameStateSwitch(eGameState_LoseChance);
+        printf("tssm: coop: %s: the session is over; the level goes back to how this game had it before the "
+               "host's world came (a reset to the last checkpoint)\n",
+               t);
+        fflush(stdout);
+        iCoopAddNotice("the session is over: the level is back as your own game had it");
+    }
 } // namespace
 
 // --- iCoopWorldInternal.h ---------------------------------------------------------------------
@@ -2175,13 +2386,71 @@ void iCoopCombatOffline()
     sInvulnOn = false;
     HostTokensDone(iCoopNowNs());
     iCoopCombatProgressDone("the session is over");
+    EndInPlaceFrame();
 }
 
 bool iCoopCombatHostChangedLevel()
 {
     zScene* sc = globals.sceneCur;
     return sPickHostChanged || (sc != NULL && ((sOwnSaved && sc->sceneID == sShareScene) ||
-                                               sc->sceneID == sOwnLevelScene));
+                                               sc->sceneID == sOwnLevelScene || sc->sceneID == sEndScene));
+}
+
+bool iCoopCombatEndPending()
+{
+    zScene* sc = globals.sceneCur;
+    if (sc == NULL)
+    {
+        return false;
+    }
+    if (sEndScene != 0 && sc->sceneID == sEndScene)
+    {
+        return true;
+    }
+    // Over this very frame, before iCoopCombatProgressDone saw it.
+    return sInPlaceScene != 0 && sc->sceneID == sInPlaceScene && sOwnBlockScene == sInPlaceScene &&
+           !(iCoopRunning() && (iCoopConnected() || iCoopJoiningAgain())) && !iCoopLocalPlayer2() &&
+           !iCoopJoinFromTitle();
+}
+
+bool iCoopCombatEndKeep(U32 scene)
+{
+    // The level's save into memory by the game's own reset while it is due
+    // to be this player's own again: the block kept aside goes in, so the
+    // reset loads the level as this game had it.
+    if (scene == 0 || gGameState != eGameState_LoseChance || globals.sceneCur == NULL ||
+        globals.sceneCur->sceneID != scene || !iCoopCombatEndPending())
+    {
+        return false;
+    }
+    sEndScene = 0;
+    sInPlaceScene = 0;
+    return true;
+}
+
+bool iCoopPickupNoAward(xBase* b)
+{
+    if (sOrphans <= 0 || b == NULL)
+    {
+        return false;
+    }
+    for (size_t i = 0; i < sPicks.size(); i++)
+    {
+        Pick& k = sPicks[i];
+        if ((xBase*)k.ent != b || !k.orphan)
+        {
+            continue;
+        }
+        k.orphan = false;
+        k.grantFlight = false;
+        sOrphans--;
+        printf("tssm: coop: pickup %d the host gave arrived after this player's own progress came back; it counts "
+               "only in the host's save\n",
+               (int)i);
+        fflush(stdout);
+        return true;
+    }
+    return false;
 }
 
 void iCoopCombatHostHere(U32 scene)
@@ -2246,6 +2515,17 @@ void iCoopCombatProgressDone(const char* why)
     {
         RestoreOwnProgress(why);
         sProgInHave = false;
+        // The session is over with this player still in a level the host's
+        // world shared with it: the level goes back to this player's own
+        // before this game saves (EndInPlaceFrame). Not local co-op's Player
+        // 2 nor a run joined from the title: neither saves.
+        zScene* sc = globals.sceneCur;
+        if (sInPlaceScene != 0 && sc != NULL && sc->sceneID == sInPlaceScene && sOwnBlockScene == sInPlaceScene &&
+            !iCoopLocalPlayer2() && !iCoopJoinFromTitle())
+        {
+            sEndScene = sInPlaceScene;
+        }
+        sInPlaceScene = 0;
     }
 }
 
@@ -2303,6 +2583,10 @@ void iCoopCombatSceneExit()
     iCoopCombatProgressDone("leaving the level after the session");
     sOwnLevelScene = 0;
     sOwnBlockAtLoad = 0;
+    sInPlaceScene = 0;
+    sEndScene = 0; // the level's save as it is left takes the kept block (iCoopWorldSceneExit)
+    sOwnCntrHave = false;
+    sOwnCntr.clear();
     ClearPicks();
     sPickBuiltScene = NULL;
     sPickBuiltId = 0;
@@ -2477,6 +2761,10 @@ void iCoopCombatFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         else if (now - sHostAwaySince >= kUnshareAfter)
         {
             RestoreOwnProgress("the host is in another level");
+            // This level is this player's own again from here on (what it
+            // takes counts for its own save), so the session's end leaves it
+            // as it is; a later visit of the host's keeps it aside again.
+            sInPlaceScene = 0;
         }
     }
     else

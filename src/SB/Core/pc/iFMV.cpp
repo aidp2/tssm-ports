@@ -508,6 +508,12 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
     {
         while (true)
         {
+            // Online co-op (docs/MULTIPLAYER.md 5.11): the game thread is held
+            // here, so the partner is told this game is stalled and its shared
+            // world holds until this game's frames (and snapshots) come again.
+            // Nothing when co-op is off.
+            iCoopMovieBusy(true);
+
             // The window was pumped by the last pass's present
             // (rw/camera.cpp).
             if (iWindowShouldClose())
@@ -668,6 +674,7 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
     }
 
     iWindowSetFrameRateCeiling(0);
+    iCoopMovieBusy(false);
 
     if (audio)
     {

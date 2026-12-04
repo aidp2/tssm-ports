@@ -274,6 +274,7 @@ void iCoopExtrasFrame(U64 now)
     if (!iCoopConnected())
     {
         sSent = false;
+        iCoopExtrasSessionOver();
         return;
     }
     if (Guest())
@@ -321,6 +322,19 @@ void iCoopExtrasEvent(const GameEvent& e)
     if (first && differ)
     {
         iCoopAddNotice("using the host's Xbox extras while joined (see Settings)");
+    }
+}
+
+void iCoopExtrasSessionOver()
+{
+    // Joining again keeps the host's (8.3): the game runs on as joined. Once
+    // that has ended too (it gave up, or was refused), they go.
+    if (sSet && !(iCoopRunning() && (iCoopConnected() || iCoopJoiningAgain())))
+    {
+        extras_inbox_reset(&sIn);
+        sReload = false;
+        sVisitReloaded = false;
+        GiveBack("the session is over");
     }
 }
 

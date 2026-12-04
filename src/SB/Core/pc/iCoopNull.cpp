@@ -127,6 +127,11 @@ bool iCoopPickupGiven(xBase*)
     return false;
 }
 
+bool iCoopPickupNoAward(xBase*)
+{
+    return false;
+}
+
 bool iCoopCounterHeld(xBase*, U32)
 {
     return false;
@@ -234,6 +239,10 @@ void iCoopShutdown()
 }
 
 void iCoopGameBeat()
+{
+}
+
+void iCoopMovieBusy(bool)
 {
 }
 
