@@ -254,6 +254,16 @@ loopback that loses 30% and reorders; the fuzz target reaches it), and `tools/co
 partner's best" and the faster "this player's", each settled before the player has control and
 never changed after; with the host's My own each draws its own, the guest's own setting aside.
 
+Two-copy runs on v099-dev fa8f2162 (2026-12-04, x64, co-op version d1b84ed1), each copy with a
+best of BB01's time race of its own (15.002 s and 15.020 s, both driven; and once 9.001 s against
+15.020 s): the joiner faster, both starting, 12/12 (the host draws "the partner's best (15.002 s)"
+0.267 s into the countdown, the joiner its own); the host faster 12/12 (the joiner draws the host's
+from the start); the host's My own 12/12 (each its own, though the joiner's own setting says
+Fastest player); only the host starting 11/11 and only the joiner starting 11/11 (the one that
+started draws the other's faster ghost, the other draws nothing); the GameCube files 12/12; the
+9.001 s pair 12/12. No message was dropped in any run. The captures 7 s into the race show the
+see-through Patty Wagon about 25 units ahead of the car on the side that draws the partner's.
+
 Both players' levels must be the same challenge for the ghost to make sense; a partner's ghost for
 another challenge is kept (for 40) but only drawn in its own.
 
