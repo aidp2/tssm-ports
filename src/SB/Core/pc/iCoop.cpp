@@ -281,11 +281,18 @@ namespace
     // partner's STALL reports: the newest one's arrival and length, 0 while
     // its game runs (a PLAYER_STATE clears it).
     std::atomic<U64> sGameBeat{ 0 };
+    // The process's own heartbeat (the game thread, or the movie player
+    // holding it): the minute's limit (kStallLimit) counts from this one. A
+    // movie that holds the game thread (iCoopMovieBusy) stops sGameBeat only,
+    // so the partner is told this game is stalled (its shared world holds,
+    // 5.11) for as long as the movie plays, past a minute too.
+    std::atomic<U64> sAliveBeat{ 0 };
+    std::atomic<S32> sMovieBusy{ 0 };
     U64 sPeerStallAt;
     U32 sPeerStallMs;
     const U64 kStallReport = 250 * kNsPerMs;   // no frame this long: tell the partner
     const U64 kStallEvery = 250 * kNsPerMs;    // and again this often
-    const U64 kStallLimit = 60 * kNsPerSec;    // no frame this long: the session ends
+    const U64 kStallLimit = 60 * kNsPerSec;    // no beat this long (sAliveBeat): the session ends
     const U64 kPeerStallFor = 1500 * kNsPerMs; // a STALL report holds this long
     const U64 kEventsEvery = 30 * kNsPerMs;    // M4: events wait at most this long for a datagram
     // M5: a guest whose session is lost (nothing heard for kSessionTimeout)
@@ -1938,6 +1945,11 @@ namespace
             }
             fflush(stdout);
             sStatus.reconnectLeftSec = 0;
+            // The session is over now (it ran on as joined while this game
+            // tried): a new epoch, so the game thread's session reset runs
+            // again and gives back what the host lent (iCoopWorldReset,
+            // iCoopExtrasReset).
+            sEpoch++;
             AddNoticeLocked("could not join the host's game again");
         }
         else
@@ -1948,6 +1960,7 @@ namespace
             if (sStatus.phase == ICOOP_PHASE_RECONNECTING)
             {
                 SetPhaseLocked(ICOOP_PHASE_ENDED, EndText(io->client.end_reason()));
+                sEpoch++; // as above
             }
         }
         // The socket goes, and the join's settings with it.
@@ -2262,7 +2275,9 @@ namespace
             // session stays up; the partner is told; past the limit it ends.
             U64 beat = sGameBeat.load(std::memory_order_relaxed);
             U64 stalled = beat != 0 && now > beat ? now - beat : 0;
-            if (up && stalled >= kStallLimit)
+            U64 alive = sAliveBeat.load(std::memory_order_relaxed);
+            U64 dead = alive != 0 && now > alive ? now - alive : stalled;
+            if (up && dead >= kStallLimit)
             {
                 printf("tssm: coop: this game ran no frame for %d s; the session is closed (DC_STALLED)\n",
                        (int)(stalled / kNsPerSec));
@@ -2285,7 +2300,12 @@ namespace
                 IoUpdateStatus(io);
                 continue;
             }
-            bool reportStall = up && stalled >= kStallReport;
+            // A movie holding the game thread is reported as a stall for its
+            // first minute only: the partner's session layer gives up on
+            // STALL reports past 75 s (kPeerStallLimit), and a longer movie's
+            // rest goes as before (no reports: the partner's world goes on).
+            bool movie = sMovieBusy.load(std::memory_order_relaxed) != 0;
+            bool reportStall = up && stalled >= kStallReport && !(movie && stalled >= kStallLimit);
             U16 stallMs = (U16)(stalled / kNsPerMs > 65535 ? 65535 : stalled / kNsPerMs);
             if (reportStall && !io->stallLogged)
             {
@@ -2479,6 +2499,7 @@ namespace
     {
         EnsureThread();
         sGameBeat.store(NowNs(), std::memory_order_relaxed);
+        sAliveBeat.store(NowNs(), std::memory_order_relaxed);
         std::lock_guard<std::mutex> hold(sLock);
         sCmd = cmd;
         sCmdPending = true;
@@ -3268,7 +3289,12 @@ void iCoopGameBeat()
     iCoopLocalPoll();
     if (sRunning)
     {
-        sGameBeat.store(NowNs(), std::memory_order_relaxed);
+        U64 now = NowNs();
+        sAliveBeat.store(now, std::memory_order_relaxed);
+        if (sMovieBusy.load(std::memory_order_relaxed) == 0)
+        {
+            sGameBeat.store(now, std::memory_order_relaxed);
+        }
     }
     if (sSaveAddressPending.load(std::memory_order_acquire))
     {
@@ -3283,6 +3309,17 @@ void iCoopGameBeat()
         iConfigSet("coop.address", text);
         Log(iConfigSave() ? "coop: the host's address is kept for the next time ([coop] address)" :
                             "coop: the host's address could not be written to config.ini");
+    }
+}
+
+void iCoopMovieBusy(bool on)
+{
+    // Every pass of the movie player (TRUE) and once at its end (FALSE). The
+    // game's own beat comes back with its next frame.
+    sMovieBusy.store(on ? 1 : 0, std::memory_order_relaxed);
+    if (sRunning)
+    {
+        sAliveBeat.store(NowNs(), std::memory_order_relaxed);
     }
 }
 

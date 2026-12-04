@@ -205,6 +205,14 @@ bool iCoopCombatPutOwnBlock(U32 scene);
 // block goes in: this level's block as this game's save has it, kept aside
 // for iCoopCombatPutOwnBlock (KeepOwnLevel then leaves it).
 bool iCoopCombatKeepOwnBlock(U32 scene);
+// Guest: the session is over and this level, shared with the host's world
+// while this player stayed in it, is still due to go back to this player's
+// own (a reset to the block kept aside): no save until then.
+bool iCoopCombatEndPending();
+// The level's save into memory (iCoopKeepSceneSave): TRUE, once, when it is
+// the game's own reset of a level due to go back to this player's own (the
+// kept block goes in).
+bool iCoopCombatEndKeep(U32 scene);
 
 // Host, during a stand-in: how long the guest is still safe from another hit
 // after the last one sent to it (as the game's own DamageTimer), in seconds.
@@ -262,6 +270,10 @@ void iCoopExtrasEvent(const iNet::GameEvent& e);
 bool iCoopExtrasHeard();
 // A new session or the end of one.
 void iCoopExtrasReset();
+// No session and not joining again (joining again gave up, say): the
+// player's own cheats and settings are back if the host's were still in
+// force. Every frame without a session, and before this game saves.
+void iCoopExtrasSessionOver();
 
 // --- iCoopPuppet.cpp -------------------------------------------------------------------------
 
@@ -286,6 +298,10 @@ void iCoopFlowReset();
 // Guest: the level the host is going to (its EV_LEVEL) while that is fresh, or
 // 0. iCoopWorld.cpp's following goes there at once.
 U32 iCoopFlowHostLeftTo(U64 now);
+// Guest: the level this game is in, when the host has loaded it again since
+// this game loaded it (a task's transport to the same level, a replay): its
+// EV_LEVEL named this level. 0 otherwise.
+U32 iCoopFlowHostReloads(U64 now);
 
 // Guest: this game is going to `scene` to follow the host; `lead`: because
 // the host just went there (EV_LEVEL), so the level's start waits for it.

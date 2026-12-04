@@ -2361,6 +2361,14 @@ namespace
         {
             lead = 0;
         }
+        // The host loads this same level again (a new visit: a task's
+        // transport, a replay): this game loads it again with it, through the
+        // level-start barrier (the host's block, its start, the placing).
+        bool again = lead == 0 && iCoopFlowHostReloads(now) == sc->sceneID;
+        if (again)
+        {
+            lead = sc->sceneID;
+        }
         U32 target = lead != 0 ? lead : (p != NULL ? p->scene : 0);
         // Protocol 9: a host at the title is in no level to follow it to;
         // its next level's EV_LEVEL, or its state there, takes this game along.
@@ -2384,7 +2392,7 @@ namespace
             sFollowSince = now;
         }
         bool due = (iCoopFollowEnabled() && (lead != 0 || now - sFollowSince >= kFollowAfter)) || goNow;
-        if (!due || sFollowIssued == target)
+        if (!due || (sFollowIssued == target && !again))
         {
             return;
         }
@@ -3391,8 +3399,16 @@ bool iCoopNoAutoSave()
     {
         return true;
     }
-    // This game may save: never with the host's progress in it (13).
+    // This game may save: never with the host's progress in it (13), nor
+    // with the host's cheats and settings (17), nor with a level the host's
+    // world shared with this player while it stayed in it (that level goes
+    // back to this player's own first).
     iCoopCombatProgressDone("this game saves again");
+    iCoopExtrasSessionOver();
+    if (iCoopCombatEndPending())
+    {
+        return true;
+    }
     if (iCoopLogEvery() > 0)
     {
         printf(
@@ -3408,7 +3424,7 @@ bool iCoopKeepSceneSave(U32 scene)
     // A level the guest followed the host to, or whose pickups the host's
     // PICKUPS changed here: the save keeps what it had of it. Once: the save
     // into memory as the level is left.
-    bool keep = scene != 0 && scene == sKeepSaveScene;
+    bool keep = scene != 0 && (scene == sKeepSaveScene || iCoopCombatEndKeep(scene));
     sKeepSaveScene = 0;
     if (keep)
     {
@@ -3505,7 +3521,7 @@ void iCoopWorldSceneExit()
     }
     sHostBlockScene = 0;
     if (sc != NULL && ((sNoSaveScene != 0 && sNoSaveArrived && sc->sceneID == sNoSaveScene) ||
-                       (iCoopLocalSlot() == 1 && iCoopCombatHostChangedLevel())))
+                       (iCoopLocalSlot() == 1 && iCoopCombatHostChangedLevel()) || iCoopCombatEndPending()))
     {
         sKeepSaveScene = sc->sceneID;
     }

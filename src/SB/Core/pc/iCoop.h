@@ -170,6 +170,11 @@ void iCoopParticleHit(const F32* pos, F32 radiusSq);
 // Guest, zEntPickupEventCB, this game's own script gives pickup `b`: TRUE
 // when it is the host's (a token or chest: asked of the host).
 bool iCoopPickupGiven(xBase* b);
+// Guest, zEntPickup_GivePickup: TRUE when pickup `b` is one the host gave
+// that was still flying to this player when the session's progress went back
+// to this player's own: its reward is not given (the host's save counted it).
+// FALSE at once when co-op is off.
+bool iCoopPickupNoAward(xBase* b);
 
 // Guest, xCounterEventCB: TRUE while counter `b` shows the host's count
 // (a counter a text shows, in the host's level): this game's own level does
@@ -294,6 +299,11 @@ void iCoopShutdown();
 // while (a held window, a hitch, a level load), and ends the session after a
 // minute (docs/MULTIPLAYER.md 5.11). Returns at once when co-op is off.
 void iCoopGameBeat();
+// The PC movie player around a movie that holds the game thread (a story
+// movie, an upgrade's): while it plays, this game counts as stalled for the
+// partner (its world holds, 5.11) without the minute's limit. `on` FALSE
+// when it ends. Nothing when co-op is off.
+void iCoopMovieBusy(bool on);
 
 // --- control, for the Co-op tab (game thread) ----------------------------------------
 

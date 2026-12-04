@@ -166,6 +166,11 @@ namespace
     // Guest: the host's newest EV_LEVEL, and the load following it.
     U32 sHostLeftTo;
     U64 sHostLeftAt;
+    // Guest: an EV_LEVEL that named the level this game was in when it came
+    // (the host loads it again: a new visit of the same level), until this
+    // game loads it again too.
+    U32 sHostAgain;
+    U64 sHostAgainAt;
     U32 sFollowLoad;
     // Guest: a load this game started to go where the host is (following it,
     // or loading its own level again to match it).
@@ -307,6 +312,7 @@ void iCoopFlowReset()
     sLeftTo = 0;
     sLeftWithGuest = false;
     sHostLeftTo = 0;
+    sHostAgain = 0;
     sFollowLoad = 0;
     sArriveLoad = 0;
     sHostShow = NULL;
@@ -373,9 +379,15 @@ void iCoopFlowFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         sEndedForLead = false;
         sEndedForLeadLogged = false;
     }
-    // The host has left this level: a cutscene or fly-through playing here
-    // ends (as a skip ends it), so this game can go along.
-    if (Guest() && sHostLeftTo != 0 && iCoopFollowEnabled())
+    if (sHostAgain != 0 && (now - sHostAgainAt > kLeadFresh || globals.sceneCur == NULL ||
+                            globals.sceneCur->sceneID != sHostAgain))
+    {
+        sHostAgain = 0;
+    }
+    // The host has left this level (or loads it again): a cutscene or
+    // fly-through playing here ends (as a skip ends it), so this game can go
+    // along.
+    if (Guest() && (sHostLeftTo != 0 || sHostAgain != 0) && iCoopFollowEnabled())
     {
         if (globals.cmgr != NULL && !globals.cmgr->stop)
         {
@@ -412,7 +424,14 @@ void iCoopFlowEvent(const GameEvent& e, U64 now)
         }
         sHostLeftTo = e.scene;
         sHostLeftAt = now;
-        printf("tssm: coop: the host is going to %s (EV_LEVEL)\n", scene);
+        bool again = globals.sceneCur != NULL && globals.sceneCur->sceneID == e.scene;
+        if (again)
+        {
+            sHostAgain = e.scene;
+            sHostAgainAt = now;
+        }
+        printf("tssm: coop: the host is going to %s (EV_LEVEL)%s\n", scene,
+               again ? ": it loads this level again" : "");
         fflush(stdout);
         S32 world = 0, task = 0;
         zDispatcher_FindWorldTask(e.scene, world, task);
@@ -425,11 +444,15 @@ void iCoopFlowEvent(const GameEvent& e, U64 now)
             r.type = EV_READY;
             r.scene = globals.sceneCur != NULL && scene_valid(globals.sceneCur->sceneID) ? globals.sceneCur->sceneID
                                                                                           : 0;
-            if (r.scene != 0 && r.scene != e.scene)
+            if (r.scene != 0)
             {
+                // Another level: the host does not wait for this game. This
+                // level (the host loads it again): this game stays as it is,
+                // and the host starts at once as if it had loaded it too.
                 iCoopPushEvent(r);
             }
             sHostLeftTo = 0;
+            sHostAgain = 0;
             printf("tssm: coop: not going along (%s); the host is told\n",
                    world <= 0 ? "not a level of this game" : "following is off");
             fflush(stdout);
@@ -543,9 +566,11 @@ void iCoopFlowSceneExit()
     U64 now = iCoopNowNs();
     if (!Guest() && iCoopConnected() && sc != NULL && sc->pendingPortal != NULL && sc->pendingPortal->passet != NULL)
     {
+        // The same level too: a task's transport to it, a replay of it or a
+        // forced reload is a new visit, and the guest loads it again with it.
         U32 to = sc->pendingPortal->passet->sceneID;
         S32 world = 0, task = 0;
-        if (scene_valid(to) && to != sc->sceneID)
+        if (scene_valid(to))
         {
             zDispatcher_FindWorldTask(to, world, task);
         }
@@ -576,6 +601,16 @@ void iCoopFlowSceneExit()
     sLocalShow = NULL;
 }
 
+U32 iCoopFlowHostReloads(U64 now)
+{
+    if (sHostAgain != 0 && now - sHostAgainAt <= kLeadFresh && globals.sceneCur != NULL &&
+        globals.sceneCur->sceneID == sHostAgain)
+    {
+        return sHostAgain;
+    }
+    return 0;
+}
+
 U32 iCoopFlowHostLeftTo(U64 now)
 {
     if (sHostLeftTo != 0 && now - sHostLeftAt <= kLeadFresh)
@@ -591,6 +626,10 @@ void iCoopFlowFollowIssued(U32 scene, bool lead)
     // this game no longer): it is kept, the newest wins.
     sFollowLoad = lead ? scene : 0;
     sArriveLoad = scene;
+    if (sHostAgain == scene)
+    {
+        sHostAgain = 0; // this game loads it again now
+    }
 }
 
 // --- the game's hooks ------------------------------------------------------------------------
@@ -866,6 +905,13 @@ bool iCoopNoSave()
         printf("tssm: coop: a save by hand was refused: this game joined from the title, without a save\n");
         fflush(stdout);
         iCoopAddNotice("you joined without a save: this game does not save; the host's game saves for both");
+        return true;
+    }
+    if (iCoopCombatEndPending())
+    {
+        printf("tssm: coop: a save by hand was refused: the level goes back to this game's own first\n");
+        fflush(stdout);
+        iCoopAddNotice("the session is over: your level goes back to your own game's first; save again then");
         return true;
     }
     printf("tssm: coop: a save by hand was refused: in co-op only the host's game saves\n");
