@@ -42,7 +42,21 @@ The levels' own scripts say when a challenge starts and ends; the hook is `zScri
 | `MINDY_n_CONTINUE_SCRIPT` | a sliding level's continue after a fall: the run goes on, the jump to the checkpoint is marked so the ghost does not slide across it |
 | `RACE_n_END_SCRIPT`, `RACE_n_END_SCRIPT_W` (sliding), `RACE_n_END_SCRIPT_01` (GG02's time race) | the finish of task n (its win trigger ran it) |
 | `RACE_n_END_SCRIPT_L` (sliding) | lost: the run is dropped |
-| `CHALLENGE_FAIL_SCRIPT`, `PLAYERDEATH_FAIL_SCRIPT`, `GOOFY_CLOSE_FAIL_SCRIPT`, `MAINCHALLENGE_FAIL_SCRIPT_1/_2` | failed: the run is dropped |
+| `CHALLENGE_FAIL_SCRIPT`, `PLAYERDEATH_FAIL_SCRIPT`, `GOOFY_CLOSE_FAIL_SCRIPT`, `MAINCHALLENGE_FAIL_SCRIPT_1/_2`, `MUSIC_FAIL_SCRIPT` | failed: the run is dropped |
+
+Who runs them, read from the seven levels' Xbox files: every finish is a `RACE_n_WIN_TRIG` (`_W` on
+the slides' tasks 2, 4 and 5) whose `EnterPlayer` runs that task's end script; tasks 1 and 3 on the
+slides end with `RACE_n_END_SCRIPT`, GG02's task 2 with `RACE_2_END_SCRIPT_01`. `MUSIC_FAIL_SCRIPT`
+is run only by failures: the fail scripts above, the slides' `_L` scripts and SC02's ring race
+(`RING_CONTROL` `RingChallengeFailed`); it is the only fail script SC02 has. The slides' other ring
+races fail by sending the player out of bounds, which loses a life (below).
+
+**A life lost.** `zSceneReset` (the reset after losing a life) runs the level's
+`MINDY_n_ON_DEATH_DISP`: `MINDY_n_START_SCRIPT` in the Patty Wagon levels and the slides' task 3 (a
+fresh attempt), `MINDY_n_CONTINUE_SCRIPT` on the slides' other tasks (the run goes on). The port
+marks the run at the start of the reset and drops it at the end unless one of the two ran, so a
+reset that does neither (a challenge whose death dispatcher is off) does not leave a run recording
+or a ghost drawn.
 
 Leaving the level (`zSceneExit`) drops a run too. Only scripts of the seven levels count.
 
@@ -77,6 +91,11 @@ the game has saved or loaded a save there is no slot: ghosts are then kept for t
 the first save they are written beside it unless that slot's own files are better. The save itself
 never changes.
 
+A new best is not written on the finish frame: it is written 1.5 s later (when the ghost has faded),
+or earlier when the next challenge starts, the level is left, the save in use changes or the setting
+is turned off. A slow memory card's write then falls in the finish's results, not in the race. An
+empty or unreadable file is ignored like a damaged one.
+
 The format is in `iGhostData.h`: a 48-byte header ("TGST", version 1, the scene, task, samples a
 second, counts, finish time, the model's scale, the game files it was recorded with, a CRC-32), a
 model table (model IDs and what each is), a table of animation state IDs, then 30 bytes a sample
@@ -97,13 +116,20 @@ moves. The frame rate, the frame lock, draw distance and the other settings do n
 
 ## Drawing
 
-`iGhostRender` runs in `zSceneRender` (`src/SB/Game/zScene.cpp`) after the see-through model
-layers and before the model blur and the player's effects. It borrows the player's own model of
+`iGhostRender` runs in `zSceneRender` (`src/SB/Game/zScene.cpp`) as the last thing of the 3D
+scene: after the see-through model layers, the model blur, the light-weight effects, the player's
+own effects and alpha layer 36, just before `xModelBucket_RenderAlphaEnd`. Its depth pass (below)
+therefore hides nothing drawn after it; nothing after it reads the depth buffer (the screen effects
+are drawn with the depth test off, and the port's lens flare does not measure occlusion). An effect
+in front of the ghost is drawn before it, so the ghost is blended over it; it is half see-through.
+It borrows the player's own model of
 that kind (no new model or animation is loaded): it puts aside everything it will touch (each part's
 matrices, flags, light kit, colour, bounds; the animation's singles and their blends and the two
 matrix callbacks), sets the run's root and animation state, evaluates the model (`xModelEval`),
 draws each visible part, and puts everything back. The player's own drawing that frame is already
-done, and nothing after it sees a difference.
+done, and nothing after it sees a difference. A model whose state the run names is not in its
+table and that has no animation of its own (a loaded player model never used) is not drawn: its
+bones were never evaluated.
 
 The look: 50% opaque, tinted blue (red 0.70, green 0.85), fainter (down to 30% of that) when it is
 right on the player, and fading out over half a second a second after its own finish or the
@@ -141,7 +167,7 @@ backends and about 0.2 ms on Direct3D 9's fixed path.
 | Key | Default | |
 |---|---|---|
 | `[ghost] time_trial` | `off` | **Time trial ghost**: record and draw. On the 3DS, Switch and Android the row is **Ghost**, **Race my best**. |
-| `[ghost] coop` | `fastest` | **Co-op ghost**: `fastest` (Fastest player) or `mine` (My own), below. |
+| `[ghost] coop` | `fastest` | **Co-op ghost**: `fastest` (Fastest player) or `mine` (My own), below. The row is shown only in a build with co-op (`IGHOST_COOP`, `iGhost.h`): not on the 3DS or any `TSSM_COOP=OFF` build, and not before v099-coop is merged. |
 
 The row **Saved ghosts** (**Saved** on the small screens) shows how many ghosts the save in use
 has, and deletes them after a second press (**Yes, delete**). In the launcher it says they are shown
@@ -157,11 +183,26 @@ setting says. A partner's ghost is held in memory for the session and never save
 own files stay on their own computer, and each records and keeps their own runs as in single
 player.
 
+This works when only one player starts the challenge (the usual case: each player talks to Mindy on
+their own): the player who starts it sends their best, and the other answers with theirs for that
+challenge (read from their files then), so both know both times. The faster ghost is asked for at
+once. The ghost drawn is decided during the start's countdown and is then kept until the run ends
+(`iGhost::PickGhost`): it changes up to the moment the player gets control (4.5 s in the Patty
+Wagon levels, 1 s on the slides) and never after, so it cannot swap mid-race. If the partner's
+faster ghost has not come whole by then, this player's own is drawn for that run (the partner's is
+used from the next attempt); a run with no ghost of its own may still get the partner's later, where
+it is on the clock.
+
 **The code on this branch.** The exchange is `iGhostNet.h`'s `Exchange` (pure; `tssm_ghosttest`
 runs a host and a guest through a loopback and feeds it random messages). The game side
-(`iGhost.cpp`) includes `iCoop.h` when the build has it (`__has_include`, as v099-enemies'
-`zNMETypeStdPopper.cpp` does), asks `iCoopGetStatus` every frame whether a session is up and who
-hosts, and pumps the exchange. What is left for the merge of v099-coop is carrying the messages:
+(`iGhost.cpp`) uses co-op only where `IGHOST_COOP` is defined (`iGhost.h`): `iCoop.h` exists
+(`__has_include`, as v099-enemies' `zNMETypeStdPopper.cpp` does) and the build is not one without
+co-op (`TSSM_NO_COOP`, which `TSSM_COOP=OFF` defines and which links `iCoopNull.cpp`, where
+`iCoopGetStatus` does not exist). Then it asks `iCoopGetStatus` every frame, and again as each
+message comes in, whether a session is up and who hosts, and pumps the exchange. Checked against
+v099-coop (d66010ee)'s headers: with co-op `iGhost.cpp` needs `iCoopGetStatus`, with
+`TSSM_NO_COOP=1` it needs no co-op symbol, and the Co-op ghost row is compiled only with co-op. What
+is left for the merge of v099-coop is carrying the messages:
 
 ```cpp
 // iGhost.h
@@ -176,14 +217,15 @@ Without a transport nothing is sent and each player sees their own ghost.
 
 | Message | From | Body | When |
 |---|---|---|---|
-| BEST (1) | both | scene u32, task u8, flags u8 (has a ghost; from the host; the host's "My own"), time f32, size u32, crc u32: 19 bytes | once at each challenge start, again after a new best, and when the host's choice changes |
+| BEST (1) | both | scene u32, task u8, flags u8 (has a ghost; from the host; the host's "My own"; an answer), time f32, size u32, crc u32: 19 bytes | at each challenge start, after a new best, after the saved ghosts are deleted ("none"), and when the host's choice changes; and once as the answer to each BEST from the partner (an answer is not answered) |
 | WANT (2) | both | scene, task, crc: 10 bytes | the partner is faster (or this side has no best) and Fastest player is the session's choice; again at most every 5 s while nothing comes |
-| PART (3) | both | scene, task, crc, offset u32 (a multiple of 960), length u16, then the bytes: at most 976 bytes | answering a WANT for the ghost just announced |
+| PART (3) | both | scene, task, crc, offset u32 (a multiple of 960), length u16, then the bytes: at most 976 bytes | answering a WANT for a ghost this side announced (the last 8 challenges are held), one transfer at a time |
 
 **Limits.** Every message is decoded strictly (exact size, reserved flags zero, the task 1-5, the
 time finite and 0-3600 s, the size 48 bytes to the 253 KB cap; whatever decodes encodes back to the
-same bytes). A WANT is answered only for the ghost this side announced last, one transfer at a
-time, at most three times per ghost per session. Parts are sent at most 64 KB a second (16 KB
+same bytes). A WANT is answered only for a ghost this side announced and still holds (its last 8
+challenges), one transfer at a time (the others wait their turn), at most three times per ghost per
+session. Parts are sent at most 64 KB a second (16 KB
 bursts), eight a frame. A part is taken only for a ghost that was asked for, at its exact offset
 and length, once; parts that stop for 30 s are thrown away and asked for again. The finished ghost
 must decode (`iGhost::Decode`) and match the scene, task and CRC announced; one that does not is
@@ -192,6 +234,10 @@ is counted and dropped, never a crash.
 
 **Integration step (the merge of v099-coop):**
 
+0. Nothing to guard: `IGHOST_COOP` (`iGhost.h`) already keeps `iGhost.cpp` from calling
+   `iCoopGetStatus` and hides the Co-op ghost row in a build without co-op. If `iCoopNull.cpp`
+   ever gains `iCoopGetStatus`, that changes nothing here. Build both `TSSM_COOP=ON` and `OFF`
+   (link, not only compile) after the merge.
 1. Protocol 13 (`iNetProto.h` `kProtoVersion`): a new message `MSG_GHOST = 17`, both directions,
    whose body is one `iGhostNet` message as it is (1 to 976 bytes, under `kMaxPayload`). It must
    arrive whole and in order: carry it on the reliable channel the M3 EVENTs use (resent until
@@ -211,7 +257,9 @@ is counted and dropped, never a crash.
 5. Tests: a loopback co-op run (`TSSM_COOP_*`, docs/MULTIPLAYER.md) in BB01 with both players'
    ghosts saved beforehand (TSSM_TEST_GHOSTSLOT, below): with Fastest player both logs say
    "drawing the partner's best" on the slower side and "this player's" on the faster; with the
-   host's My own, each draws its own.
+   host's My own, each draws its own. Run it twice more with only one player starting the
+   challenge (the host, then the guest): the same lines, and the "drawing" line only before the
+   player has control (its clock under 4.5 s).
 
 Both players' levels must be the same challenge for the ghost to make sense; a partner's ghost for
 another challenge is kept (for 40) but only drawn in its own.
