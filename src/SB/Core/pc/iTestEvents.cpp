@@ -291,6 +291,10 @@ namespace
     // TSSM_TEST_RESET=frame: at that frame (or the first plain-play frame after), the level reset
     // a lost chance does, as an out-of-bounds fall ends in (tools/coop_test.py's keep-reset).
     S32 sResetFrame;
+    // TSSM_TEST_OOB=frame: at that frame (or the first plain-play frame after), the player is
+    // out of bounds (the game's own eEventOutOfBounds: the hand takes it), for
+    // tools/coop_test.py's oob variant.
+    S32 sOobFrame;
 
     // TSSM_TEST_FACE=first-last/every:id:dist: every `every` frames from first to last, the
     // player is put dist units from the entity with that asset ID (hex; an enemy too),
@@ -1190,6 +1194,8 @@ void iTestEventsFrame(S32 frame)
         }
         const char* reset = getenv("TSSM_TEST_RESET");
         sResetFrame = reset != NULL && atoi(reset) > 1 ? atoi(reset) : 0;
+        const char* oob = getenv("TSSM_TEST_OOB");
+        sOobFrame = oob != NULL && atoi(oob) > 1 ? atoi(oob) : 0;
         const char* keep = getenv("TSSM_TEST_HEALTH_KEEP");
         sHealthKeep = keep != NULL ? atoi(keep) : 0;
         const char* upgrade = getenv("TSSM_TEST_UPGRADE");
@@ -1534,6 +1540,22 @@ void iTestEventsFrame(S32 frame)
     }
 
     if (sHealthFrame != 0 && frame == sHealthFrame && globals.player.s != NULL &&
+        gCurrentPlayer == eCurrentPlayerCar && xglobals->___player_ent_dont_use_directly != NULL)
+    {
+        // The Patty Wagon: its own hit points (the meter reads them each frame); 0 is one hit
+        // at one hit point, so the game's own wreck plays out (tools/coop_test.py's car-wreck).
+        zCar* car = zEntPlayerCarGetCar();
+        zCarPcTestSetHealth(car, sHealthValue > 0 ? (U32)sHealthValue : 1);
+        printf("tssm: test: frame %d: the Patty Wagon's hit points set to %u (TSSM_TEST_HEALTH)\n", (int)frame,
+               (unsigned)car->GetHealth());
+        if (sHealthValue == 0)
+        {
+            printf("tssm: test: frame %d: the Patty Wagon is hit (TSSM_TEST_HEALTH)\n", (int)frame);
+            zEntEvent(xglobals->___player_ent_dont_use_directly, eEventHit);
+        }
+        fflush(stdout);
+    }
+    else if (sHealthFrame != 0 && frame == sHealthFrame && globals.player.s != NULL &&
         sHealthValue == 0 && xglobals->___player_ent_dont_use_directly != NULL)
     {
         printf("tssm: test: frame %d: the player is defeated (TSSM_TEST_HEALTH)\n", (int)frame);
@@ -1560,6 +1582,15 @@ void iTestEventsFrame(S32 frame)
         printf("tssm: test: frame %d: health back to %u (TSSM_TEST_HEALTH_KEEP)\n", (int)frame,
                (unsigned)globals.player.s->Health);
         fflush(stdout);
+    }
+
+    if (sOobFrame != 0 && frame >= sOobFrame && InPlainPlay() &&
+        xglobals->___player_ent_dont_use_directly != NULL)
+    {
+        sOobFrame = 0;
+        printf("tssm: test: frame %d: the player is out of bounds (TSSM_TEST_OOB)\n", (int)frame);
+        fflush(stdout);
+        zEntEvent(xglobals->___player_ent_dont_use_directly, eEventOutOfBounds);
     }
 
     if (sResetFrame != 0 && frame >= sResetFrame && InPlainPlay())

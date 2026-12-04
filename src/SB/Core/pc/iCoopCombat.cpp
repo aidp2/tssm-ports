@@ -2926,6 +2926,15 @@ bool iCoopGuestRespawn()
     return true;
 }
 
+U32 iCoopGuestRespawns(bool* pending)
+{
+    if (pending != NULL)
+    {
+        *pending = sRespawnPending;
+    }
+    return sRespawns;
+}
+
 bool iCoopPickupTouch(xBase* b)
 {
     if (!Guest() || !iCoopWorldGuestSynced() || !PickTableCurrent() || b == NULL)

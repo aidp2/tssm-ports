@@ -197,6 +197,19 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             (the Co-op tab's Stop) while the guest's reward
                             plays: the token's level signal still fires on
                             the host, with co-op off.
+  --variant car-wreck       BB01: the guest's Patty Wagon is wrecked (one
+                            hit at one hit point, TSSM_TEST_HEALTH 0): it
+                            comes back beside the host's, whole, with no lost
+                            chance and no level reset.
+  --variant oob             DE01: the hand takes the guest out of bounds
+                            (TSSM_TEST_OOB) at the level's start, the host far
+                            off: it is lowered beside the host, not at its own
+                            checkpoint, and its level is not reset.
+  --variant car-health      BB01, both with SpongeBob's health at 6 (the
+                            game's g.HealthSB), only the host with Full health
+                            on sliding and driving levels: the guest's car has
+                            the host's six hit points, is set to 4, and keeps
+                            the two lost when the host kicks it (1 of 3).
   --variant keep-reset      DE01: the guest's pickups go to the host's save,
                             then the guest's level is reset (a lost chance,
                             TSSM_TEST_RESET, as an out-of-bounds fall), which
@@ -1849,6 +1862,13 @@ def run(a, scene, variant):
         row("the guest's task select while joined started no replay of its own (the host decides)",
             warp is not None and "in co-op the host decides" in warp.group(0) and
             "replay, " not in warp.group(0), warp.group(0) if warp else "no warp logged")
+        # Finding 10: the host's Co-op ghost (My own) reached the guest at the session's start,
+        # with the time trial ghost off on both and no race; the guest's own came back after.
+        mode = guest.find("tssm: ghost: the host's Co-op ghost is My own")
+        off = guest.find("tssm: ghost: co-op session off", max(told, 0))
+        row("the guest knew the host's Co-op ghost (My own) from the start, no race, the ghost off",
+            0 <= mode < (told if told >= 0 else len(guest)) and "Fastest player (this game follows it)" not in guest
+            and off > told >= 0, "known at %d, the session over at %d (kick at %d)" % (mode, off, told))
         cfg = open(os.path.join(guest_dir, "config.ini"), "rb").read().decode("utf-8", "replace")
         row("the guest's config.ini still has its own",
             re.search(r"springboard_boost\s*=\s*10", cfg) is not None and
@@ -2511,6 +2531,56 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
             0 <= took < stop < done and None not in (took_ms, stop_ms, done_ms) and stop_ms < took_ms + 5000 and
             done_ms >= took_ms + 5000 and "the guest's token's level signal was still due" not in host,
             "taken at host ms %s, stopped at %s, the token's signal at %s" % (took_ms, stop_ms, done_ms))
+    elif fight in ("car-wreck", "oob"):
+        down = guest.count("this player was defeated; it comes back beside the host")
+        back = re.findall(r"coop: this player is back \(respawn (\d+)\), health (\d+)", guest)
+        m = PLACED.search(guest)
+        d = math.dist([float(m.group(i)) for i in (3, 4, 5)], [float(m.group(i)) for i in (6, 7, 8)]) if m else -1
+        what = "TSSM_TEST_HEALTH" if fight == "car-wreck" else "TSSM_TEST_OOB"
+        start = guest.find("(%s)" % what)
+        row("the guest's %s, then it came back beside the host in a bubble" % (
+            "Patty Wagon was wrecked" if fight == "car-wreck" else "player went out of bounds (the hand)"),
+            start >= 0 and down == 1 and len(back) == 1 and m is not None and
+            m.group(1).startswith("respawned") and 0.0 <= d <= 3.0 and guest.find(m.group(0)) > start,
+            "defeated %d, back %s, %s" % (down, back, ("placed %s, %.2f units from the host" % (m.group(2), d))
+                                          if m else "never placed"))
+        row("no lost chance: the guest's level was not reset, its own level not loaded again",
+            "a lost chance: the level is reset" not in guest and "loses a life as in single-player" not in guest
+            and len(re.findall(r"coop: level %s shares" % ("BB01" if fight == "car-wreck" else "DE01"), guest)) == 1,
+            "level resets on the guest: %d; the guest's level built %d times" % (
+                guest.count("a lost chance: the level is reset"),
+                len(re.findall(r"coop: level %s shares" % ("BB01" if fight == "car-wreck" else "DE01"), guest))))
+        row("the host was not touched (no defeat, no level reset)",
+            not any(f & 16 for f in own_flags(host)) and "a lost chance: the level is reset" not in host, "")
+        if fight == "car-wreck":
+            hit = re.search(r"the Patty Wagon's hit points set to (\d+)", guest)
+            row("the car was whole again (its health full)",
+                hit is not None and hit.group(1) == "1" and len(back) == 1 and int(back[0][1]) == 3,
+                "hit points before the hit %s; back with health %s" % (hit.group(1) if hit else "?",
+                                                                     back[0][1] if back else "?"))
+        else:
+            # Where the guest stood once the hand let go: beside the host, not at its own checkpoint.
+            selfs = [(int(s.group(2)), float(s.group(5)), float(s.group(6)), float(s.group(7)), int(s.group(11)))
+                     for s in STATE.finditer(guest) if s.group(1) == "self"]
+            last = selfs[-1] if selfs else None
+            dd = math.dist(last[1:4], [float(m.group(i)) for i in (3, 4, 5)]) if (last and m) else -1
+            row("once the hand let go the guest stood where it was put (beside the host)",
+                last is not None and m is not None and 0.0 <= dd <= 2.0 and not (last[4] & 2),
+                "last own state frame %s at %s, %.2f units from the spot; flags %s" % (
+                    last[0] if last else "?", last[1:4] if last else "?", dd, last[4] if last else "?"))
+    elif fight == "car-health":
+        changes = [tuple(int(x) for x in m.groups()) for m in re.finditer(
+            r"tssm: car: hit points (\d+) of (\d+), now (\d+) of (\d+)", guest)]
+        hit = re.search(r"the Patty Wagon's hit points set to (\d+)", guest)
+        kick = guest.find("kick")
+        row("joined: the guest's car had the host's six hit points (set to 4 of them)",
+            hit is not None and hit.group(1) == "4", "hit points set to %s; changes %s" % (
+                hit.group(1) if hit else "?", changes))
+        row("kicked: the car went back to its own three, the two lost kept (4 of 6 -> 1 of 3)",
+            (4, 6, 1, 3) in changes and not any(c[2] == c[3] and c[0] < c[1] for c in changes),
+            "changes %s" % changes)
+        row("neither a wreck nor a level reset", "this player was defeated" not in guest and
+            "a lost chance: the level is reset" not in guest, "")
     elif fight == "keep-reset":
         # Protocol 9: the guest's own block is kept aside as the level loads
         # from the host's (the first line); protocol 8 kept it once the host
@@ -3669,7 +3739,7 @@ FIGHTS = {"combat": "combat", "respawn": "respawn", "host-death": "host-death", 
 # Protocol 7's fixes (docs/MULTIPLAYER.md 13): each a fight of its own.
 FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "zap", "tokens",
               "maintoken", "given", "upgrade", "own-level", "maintoken-death", "keep-reset", "arena-waves",
-              "maintoken-stop")
+              "maintoken-stop", "car-wreck", "oob", "car-health")
 FIGHTS.update({k: k for k in FIX_FIGHTS})
 
 
@@ -3966,6 +4036,46 @@ FIGHT_SETUPS = {
     # shiny objects (the host's save counts them); its level is reset at
     # 2100 (TSSM_TEST_RESET: a lost chance, as an out-of-bounds fall); the
     # host goes to DE02 at 2400 and the guest follows.
+    # 0.9.9's review (finding 7): BB01, the guest's Patty Wagon is wrecked (one hit at one hit
+    # point, TSSM_TEST_HEALTH 0): it comes back beside the host's, no lost chance, no level
+    # reset, the car whole again.
+    "car-wreck": {
+        "scene": "BB01",
+        "exit": 2000,
+        "one_char": "SpongeBob",
+        "scripted_movers": True,
+        "guest_place": "1150:-0.5:13.5:308.4:180",
+        "host_place": "1150:2.0:13.5:318.0:180",
+        "guest_extra": {"TSSM_TEST_HEALTH": "1300:0"},
+        "host_extra": {"TSSM_TEST_HEALTH_KEEP": "3"},
+    },
+    # Finding 7: DE01, the hand takes the guest out of bounds (TSSM_TEST_OOB): it is lowered
+    # beside the host, not at its own checkpoint (the level's start), and its level is not reset.
+    "oob": {
+        "exit": 2550,
+        "host_script_more": ",1100:b/1",
+        "guest_script_more": ",1100:b/1",
+        # The guest at the level's start (its checkpoint), the host far off (far-area's spot).
+        "host_place": "1150:160.6:8.2:30.3:180",
+        "guest_extra": {"TSSM_TEST_OOB": "1300"},
+        "host_extra": {"TSSM_TEST_HEALTH_KEEP": "3"},
+    },
+    # Finding 8: BB01, both with SpongeBob's health upgraded to 6 (the game's own g.HealthSB);
+    # only the host has "Full health on sliding and driving levels" on. The guest's car takes
+    # the host's six hit points, is hit down to 4, and keeps the two lost when the host kicks it
+    # (its own three: 1 of 3), neither a refill nor a wreck.
+    "car-health": {
+        "scene": "BB01",
+        "exit": 1900,
+        "one_char": "SpongeBob",
+        "scripted_movers": True,
+        "ini": {"g.HealthSB": "3"},
+        "guest_place": "1150:-0.5:13.5:308.4:180",
+        "host_place": "1150:2.0:13.5:318.0:180",
+        "guest_extra": {"TSSM_TEST_HEALTH": "1300:4", "CONFIG": "[coop]\nreconnect = off\n"},
+        "host_extra": {"TSSM_TEST_COOP_KICK": "1500",
+                       "CONFIG": "[gameplay]\nslide_drive_health = on\n"},
+    },
     "keep-reset": {
         "exit": 3300,
         "hitch_skip": True,
@@ -4021,7 +4131,7 @@ SETTINGS_HOST = ("[developer]\nalways_portal = on\n[gameplay]\nmanliness_max = o
                  "popper_sneak = on\n"
                  "[game]\npatrick_air_spin = on\npatrick_flop_button = r\nspringboard_boost = 35\nbash_momentum = on\n"
                  "[rings]\nnext_rings = 3\nno_time_limit = on\n[time]\nboth_tokens = on\n"
-                 "[replay]\ntasks = off\n")
+                 "[replay]\ntasks = off\n[ghost]\ncoop = mine\n")
 SETTINGS_HOST_PORT = (1 << 16) | (1 << 18) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22) | (35 << 24)
 SETTINGS_HOST_CHALLENGES = 2 | (1 << 4) | (1 << 6)
 SETTINGS_GUEST = ("[developer]\ncharacter_switch = on\n[gameplay]\nspinner_dizzy = on\n"

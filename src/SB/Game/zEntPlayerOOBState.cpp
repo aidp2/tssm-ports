@@ -1,5 +1,6 @@
 #include "zEntPlayerOOBState.h"
 #ifdef PLATFORM_PC
+#include "iCoop.h"
 #include "iScreen.h"
 #endif
 
@@ -33,6 +34,17 @@
 #include "zRenderState.h"
 #include "zSurface.h"
 #include "zUICustom.h"
+
+#ifdef PLATFORM_PC
+// Online co-op: a guest the hand took out of bounds in the host's level comes
+// back beside the host as from a defeat (iCoopGuestRespawn) instead of through
+// a level reset, and the hand lowers it there. sCoopWait: the respawn is asked
+// for and not done yet (sCoopFrom: the respawn count then); sCoopDrop: it was
+// done, so the drop starts where it put this player.
+static bool sCoopWait = false;
+static bool sCoopDrop = false;
+static U32 sCoopFrom = 0;
+#endif
 
 namespace oob_state
 {
@@ -515,10 +527,38 @@ namespace oob_state
                 {
                     if (scene_reset)
                     {
+#ifdef PLATFORM_PC
+                        if (sCoopWait)
+                        {
+                            // The screen stays dark until co-op has put this player
+                            // beside the host, or given up (no host here: the game's
+                            // own lost chance, whose level reset has then run).
+                            bool pending = false;
+                            const U32 done = iCoopGuestRespawns(&pending);
+                            if (pending)
+                            {
+                                return STATE_GRAB;
+                            }
+                            sCoopWait = false;
+                            sCoopDrop = done != sCoopFrom;
+                        }
+#endif
                         return STATE_DROP;
                     }
 
                     scene_reset = TRUE;
+#ifdef PLATFORM_PC
+                    // Online co-op (docs/MULTIPLAYER.md 6.4): a guest in the host's
+                    // level is not put back by a level reset; it comes back beside the
+                    // host. FALSE at once when co-op is off.
+                    sCoopDrop = false;
+                    sCoopWait = iCoopGuestRespawn();
+                    if (sCoopWait)
+                    {
+                        sCoopFrom = iCoopGuestRespawns(NULL);
+                    }
+                    else
+#endif
                     zGameStateSwitch(eGameState_LoseChance);
                 }
 
@@ -754,7 +794,21 @@ namespace oob_state
 
             void start()
             {
+#ifdef PLATFORM_PC
+                // Co-op: lowered where the respawn put this player (beside the host),
+                // not at its own checkpoint (sCoopDrop).
+                xVec3 drop_pos = globals.player.checkpoint.pos;
+                F32 drop_rot = globals.player.checkpoint.rot;
+                if (sCoopDrop)
+                {
+                    sCoopDrop = false;
+                    drop_pos = player_ent().frame->mat.pos;
+                    drop_rot = player_ent().frame->rot.angle;
+                }
+                player_start = drop_pos;
+#else
                 player_start = globals.player.checkpoint.pos;
+#endif
                 shared.first_reset_frame = TRUE;
                 move_substate = shared.model != NULL ? SS_MOVING_IN : SS_INVALID;
 
@@ -778,11 +832,19 @@ namespace oob_state
                 xEntFrame& f = *p.frame;
 
                 f.rot.axis = g_Y3;
+#ifdef PLATFORM_PC
+                f.rot.angle = drop_rot;
+#else
                 f.rot.angle = globals.player.checkpoint.rot;
+#endif
                 f.vel = g_O3;
 
                 xMat3x3Euler(&f.mat, f.rot.angle, 0.0f, 0.0f);
+#ifdef PLATFORM_PC
+                f.mat.pos = drop_pos;
+#else
                 f.mat.pos = globals.player.checkpoint.pos;
+#endif
                 *(xMat4x3*)m.Mat = f.mat;
                 shared_target = f.mat;
 

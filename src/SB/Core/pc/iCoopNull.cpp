@@ -97,6 +97,15 @@ bool iCoopGuestRespawn()
     return false;
 }
 
+U32 iCoopGuestRespawns(bool* pending)
+{
+    if (pending != NULL)
+    {
+        *pending = false;
+    }
+    return 0;
+}
+
 bool iCoopPickupTouch(xBase*)
 {
     return false;
