@@ -963,6 +963,9 @@ namespace
             sPassTo.x += 1.5f * at.x;
             sPassTo.y += 1.5f * at.y;
             sPassTo.z += 1.5f * at.z;
+            printf("tssm: test: ring %d at (%.1f, %.1f, %.1f), facing %.0f degrees\n",
+                   (int)rc->activeRing + 1, m.pos.x, m.pos.y, m.pos.z,
+                   sPassYaw * (180.0f / PI));
             PutPlayer(from, sPassYaw);
             sPassFrame = frame + 1;
         }

@@ -18,8 +18,9 @@ already in --out again without running the game.
 
   off          BB01's ring challenge with every option off: one ring shows, it turns red and runs
                out, and nothing of the options is logged.
-  next5        rings.next_rings = 5, the most: five rings show; ten rings passed. Frame 890 is
-               taken between the first two rings, facing the ones after.
+  next5        rings.next_rings = 5, the most: five rings show; fifteen rings passed. Frame 985
+               is taken by Seashell Park, past ring 15, where the course bends: ring 16 bright,
+               the ones after it darker (with the setting at 1 only ring 16 shows there).
   nolimit      rings.no_time_limit: the first ring waits 12 s without turning red, the clock runs,
                then all 68 rings are passed: the finish and a best time. Frames 1500 and 1960.
   cp_bb01      rings.checkpoints: seven rings, then the first lap trigger; the next ring runs out
@@ -80,9 +81,9 @@ RUNS = {
     "off": dict(scene="BB01", config="", events=["200:task:3"], input=A_TALK, exit=1500,
                 capture="1000"),
     "next5": dict(scene="BB01", config="[rings]\nnext_rings = 5\n",
-                  events=["200:task:3"] + rings(900, 10), input=A_TALK, exit=1000,
-                  capture="890",
-                  env={"TSSM_TEST_PLACE": "860:-80:6:386:-121", "TSSM_TEST_HOLD": "860-895"}),
+                  events=["200:task:3"] + rings(900, 15), input=A_TALK, exit=1000,
+                  capture="985",
+                  env={"TSSM_TEST_PLACE": "955:-195:16:150:-95", "TSSM_TEST_HOLD": "955-995"}),
     "nolimit": dict(scene="BB01", config="[rings]\nno_time_limit = on\n",
                     events=["200:task:3"] + rings(1600, 80, 4), input=A_TALK, exit=2000,
                     capture="1500,1960"),
@@ -353,7 +354,7 @@ def check(name, s, text, rows):
         run = first(s, lambda x: x["rc"] == 2)
         rows.add("five rings shown", run is not None and s[run]["shown"] == 5,
                  "frame %s" % run)
-        rows.add("ten rings passed", any(x["active"] >= 10 for x in s.values()))
+        rows.add("fifteen rings passed", any(x["active"] >= 15 for x in s.values()))
     elif base == "nolimit":
         run = first(s, lambda x: x["rc"] == 2)
         waits = [f for f in s if run is not None and run <= f < 1600]
