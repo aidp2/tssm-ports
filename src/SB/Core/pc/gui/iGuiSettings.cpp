@@ -1224,27 +1224,45 @@ void iGui::SettingsGameplayChanges()
                "toward a ledge keep their aim. Off: the original height. In co-op the host "
                "decides.");
 
-    // iEnemyTweaks.h. Read as the enemies use them, so they apply at once.
+    // iEnemyTweaks.h. Read as the enemies use them, so they apply at once. In co-op the
+    // host's game runs the enemies, so a joiner's own settings do nothing until the session
+    // ends: its rows say so instead.
+    Row("Poppers");
+    if (following)
+    {
+        ImGui::TextDisabled("Host decides");
+    }
+    else
+    {
 #ifdef __3DS__
-    Row("Poppers");
-    BoolSetting("Sneak past##poppersneak", "gameplay.popper_sneak", false);
+        BoolSetting("Sneak past##poppersneak", "gameplay.popper_sneak", false);
 #else
-    Row("Poppers");
-    BoolSetting("Don't notice sneaking from behind##poppersneak", "gameplay.popper_sneak", false);
+        BoolSetting("Don't notice sneaking from behind##poppersneak", "gameplay.popper_sneak",
+                    false);
 #endif
+    }
     HelpMarker("A Popper that hasn't noticed you yet doesn't notice SpongeBob sneaking up behind "
                "it (tiptoeing or walking slowly, while the sneak sound plays). From the front, "
-               "or running, it notices you as in the original.");
+               "or running, it notices you as in the original. In co-op the host's game runs "
+               "the enemies, so the host decides.");
 
     Row("Spinners");
-    BoolSetting("Get dizzy##spinnerdizzy", "gameplay.spinner_dizzy", false);
+    if (following)
+    {
+        ImGui::TextDisabled("Host decides");
+    }
+    else
+    {
+        BoolSetting("Get dizzy##spinnerdizzy", "gameplay.spinner_dizzy", false);
+    }
     HelpMarker("A Spinner that spins for the seconds below without a break gets dizzy, with "
                "stars over its head, as when Patrick stuns it, and spins again once it "
-               "recovers. Off: it spins for as long as you stay near it, as in the original.");
+               "recovers. Off: it spins for as long as you stay near it, as in the original. "
+               "In co-op the host's game runs the enemies, so the host decides.");
 
     // Only while ticked. A number box: + and - work with a controller or touch, typing
     // needs a keyboard. Shown as the game reads it (iEnemySpinnerDizzySeconds).
-    if (iEnemySpinnerDizzy())
+    if (iEnemySpinnerDizzy() && !following)
     {
 #ifdef __3DS__
         Row("Seconds");
@@ -1285,11 +1303,38 @@ void iGui::SettingsGameplayChanges()
     ImGui::EndTable();
 }
 
+namespace
+{
+    // A Challenges switch (iChallengeConfig.h). While a co-op host is followed it shows
+    // the host's (`inForce`) and is greyed; this game's own setting waits.
+    void ChallengeSwitch(const char* id, const char* key, bool inForce, bool following)
+    {
+        if (following)
+        {
+            bool on = inForce;
+            ImGui::BeginDisabled();
+            ImGui::Checkbox(id, &on);
+            ImGui::EndDisabled();
+            return;
+        }
+        BoolSetting(id, key, false);
+    }
+} // namespace
+
 // Options for Mindy's challenges and the ring challenges ([rings], [time],
 // iChallengeConfig.h), each off by default.
 void iGui::SettingsChallenges()
 {
     ImGui::SeparatorText("Challenges");
+    // In co-op the host decides them all (iChallengeConfig.h).
+    const bool following = iCheatsFollowing();
+    if (following)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.82f, 0.31f, 1.0f));
+        ImGui::TextWrapped("Co-op: the host's challenge options are in force in this game. Your "
+                           "own settings are back when the session ends.");
+        ImGui::PopStyleColor();
+    }
     if (!BeginRows("challenges"))
     {
         return;
@@ -1306,7 +1351,8 @@ void iGui::SettingsChallenges()
     // (ICHALLENGE_MAX_NEXT_RINGS). Saved when it is let go.
     Row(CHALLENGE_LABEL("Rings shown at once", "Rings shown"));
     {
-        int rings = iChallengeNextRings();
+        // A co-op joiner's shows the host's, greyed.
+        int rings = following ? iChallengeNextRings() : iChallengeOwnNextRings();
         char format[32];
         if (rings <= 1)
         {
@@ -1317,23 +1363,27 @@ void iGui::SettingsChallenges()
             snprintf(format, sizeof(format), "%%d");
         }
         ControlWidth();
+        ImGui::BeginDisabled(following);
         if (ImGui::SliderInt("##nextrings", &rings, 1, ICHALLENGE_MAX_NEXT_RINGS, format,
-                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput) &&
+            !following)
         {
             iGui::CommitInt("rings.next_rings", rings, false);
         }
-        if (ImGui::IsItemDeactivatedAfterEdit())
+        if (ImGui::IsItemDeactivatedAfterEdit() && !following)
         {
             iGui::CommitInt("rings.next_rings", rings, true);
         }
+        ImGui::EndDisabled();
     }
     HelpMarker("How many rings of a ring challenge you see at once: the one to go through, "
                "bright, and the next ones, each a little darker. 1 is the original; 5 is the "
-               "most the game can draw. It applies when a ring challenge starts.");
+               "most the game can draw. It applies when a ring challenge starts. In co-op the "
+               "host decides.");
 
     Row(CHALLENGE_LABEL("Ring checkpoints", "Checkpoints"));
-    BoolSetting(CHALLENGE_LABEL("Restart ring challenges at checkpoints##ringcp", "On##ringcp"),
-                "rings.checkpoints", false);
+    ChallengeSwitch(CHALLENGE_LABEL("Restart ring challenges at checkpoints##ringcp", "On##ringcp"),
+                    "rings.checkpoints", iChallengeRingCheckpoints(), following);
     HelpMarker("Mindy's ring challenges in the Patty Wagon and sliding levels start again from "
                "the last checkpoint you passed, at the ring you had reached there, instead of "
                "from the start. The time keeps counting, so a restart never shortens it. In the "
@@ -1342,32 +1392,35 @@ void iGui::SettingsChallenges()
                "six lap points around the course. The first ring after a restart gets extra "
                "time for starting from a standstill: 2 seconds more with the Patty Wagon, 4 "
                "seconds more sliding. The Sonic Wave Guitar's ring challenges have none: the "
-               "wave always starts from SpongeBob.");
+               "wave always starts from SpongeBob. In co-op the host decides.");
 
     Row("No time limit");
-    BoolSetting(CHALLENGE_LABEL("Rings never run out##ringnolimit", "Rings##ringnolimit"),
-                "rings.no_time_limit", false);
+    ChallengeSwitch(CHALLENGE_LABEL("Rings never run out##ringnolimit", "Rings##ringnolimit"),
+                    "rings.no_time_limit", iChallengeNoTimeLimit(), following);
     HelpMarker("Rings never flash red or run out, and the Sonic Wave Guitar's wave keeps going "
                "during its ring challenge, so a ring challenge can't be lost on time. A clock "
                "shows how long you take, and your best time in each level shows at the finish. "
                "With ring checkpoints on, the time before a restart counts too. Best times are "
-               "kept in a file beside your save slot, not in the save.");
+               "kept in a file beside your save slot, not in the save (in co-op, the host's). "
+               "In co-op the host decides.");
 
     Row(CHALLENGE_LABEL("Time challenges", "Time"));
-    BoolSetting(CHALLENGE_LABEL("Show the Time and Macho Time times##timeboth",
-                                "Both times##timeboth"),
-                "time.show_both", false);
+    ChallengeSwitch(CHALLENGE_LABEL("Show the Time and Macho Time times##timeboth",
+                                    "Both times##timeboth"),
+                    "time.show_both", iChallengeShowBoth(), following);
     HelpMarker("Mindy's Time Challenge also shows the Macho Time Challenge's time below its own "
-               "timer, and the Macho Time Challenge the Time Challenge's.");
+               "timer, and the Macho Time Challenge the Time Challenge's. In co-op the host "
+               "decides.");
 
     Row(CHALLENGE_LABEL("Both tokens", "Tokens"));
-    BoolSetting(CHALLENGE_LABEL("Both tokens from one run##timetokens", "One run##timetokens"),
-                "time.both_tokens", false);
+    ChallengeSwitch(CHALLENGE_LABEL("Both tokens from one run##timetokens", "One run##timetokens"),
+                    "time.both_tokens", iChallengeBothTokens(), following);
     HelpMarker("Finishing the Time Challenge within the Macho Time Challenge's time wins both, "
                "in the Patty Wagon and the sliding levels. Macho Time's token is held until "
                "you have done the Ring Challenge, because Mindy gives the challenges in that "
                "order: when Macho Time would come up, she hands it over. The win is kept in a "
-               "file beside your save slot until then.");
+               "file beside your save slot until then. In co-op the host decides, and the "
+               "host's game gives the token.");
 #undef CHALLENGE_LABEL
 
     ImGui::EndTable();
@@ -1477,15 +1530,26 @@ void iGui::SettingsReplay()
 
 #ifdef __3DS__
     Row("Replay tasks");
-    BoolSetting("On##replaytasks", "replay.tasks", false);
 #else
     Row("Replay finished tasks");
-    BoolSetting("Start a finished task fresh##replaytasks", "replay.tasks", false);
 #endif
+    // A co-op joiner starts no replay of its own (iReplay.h): the host decides.
+    if (iCheatsFollowing())
+    {
+        ImGui::TextDisabled("Host decides");
+    }
+    else
+    {
+#ifdef __3DS__
+        BoolSetting("On##replaytasks", "replay.tasks", false);
+#else
+        BoolSetting("Start a finished task fresh##replaytasks", "replay.tasks", false);
+#endif
+    }
     HelpMarker("Pick a task you already have the token for in the pause menu's task select "
                "to play it again from its start (Mindy's challenges, bosses, side levels). "
                "Afterwards the level is as you left it, and only new progress and better "
-               "times are kept.");
+               "times are kept. In co-op the host decides.");
 
     ImGui::EndTable();
 }

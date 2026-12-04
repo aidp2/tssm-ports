@@ -3,6 +3,7 @@
 
 #include "iCheats.h"
 
+#include "iChallengeConfig.h"
 #include "iConfig.h"
 #include "iDevExtras.h"
 #include "iGameplayShared.h"
@@ -313,6 +314,8 @@ void iCheatsSharedGet(iCheatsShared* out)
         }
     }
     out->pointsMultiplier = globals.player.InvManlinessPointsMultiplier;
+    // Enhancements > Challenges (iChallengeConfig.h).
+    out->challenges = iChallengeSharedBits();
 }
 
 void iCheatsGetStatus(iCheatsStatus* out)
@@ -484,14 +487,16 @@ namespace
         }
         else if (strncmp(what, "host:", 5) == 0)
         {
-            // host:<port>:<cheat word>:<extras low>:<extras high>:<multiplier>,
+            // host:<port>:<cheat word>:<extras low>:<extras high>:<multiplier>[:<challenges>],
             // all hexadecimal: a host's state arriving, through the wire form.
             iCheatsShared in;
             memset(&in, 0, sizeof(in));
             in.version = ICHEATS_SHARED_VERSION;
-            unsigned port, flags, lo, hi, mult;
-            if (sscanf(what + 5, "%x:%x:%x:%x:%x", &port, &flags, &lo, &hi, &mult) == 5)
+            unsigned port, flags, lo, hi, mult, challenges = 0;
+            if (sscanf(what + 5, "%x:%x:%x:%x:%x:%x", &port, &flags, &lo, &hi, &mult,
+                       &challenges) >= 5)
             {
+                in.challenges = challenges;
                 in.port = port;
                 in.gameFlags = flags;
                 in.extrasOn[0] = lo;
@@ -590,7 +595,7 @@ namespace
         printf("tssm: test: frame %d: cheats word 0x%08X multiplier %u health %u/%u max sb %u "
                "pat %u powerups %u,%u,%u,%u,%u,%u,%u,%u,%u,%u takedamage %u flytoggle %u "
                "flying %d extras 0x%08X%08X chests %u tasks %d/%d/%d port 0x%X following %d "
-               "y %.2f\n",
+               "y %.2f challenges 0x%X\n",
                (int)frame, (unsigned)now.gameFlags, (unsigned)now.pointsMultiplier,
                (unsigned)(p.s != NULL ? p.s->Health : 0),
                (unsigned)(p.s != NULL ? p.s->MaxHealth : 0), (unsigned)p.sb.MaxHealth,
@@ -603,7 +608,8 @@ namespace
                xglobals->___player_ent_dont_use_directly != NULL &&
                        xglobals->___player_ent_dont_use_directly->frame != NULL ?
                    xglobals->___player_ent_dont_use_directly->frame->mat.pos.y :
-                   0.0f);
+                   0.0f,
+               (unsigned)now.challenges);
         // The Manliness Points, what the HUD's number shows, the Patty Wagon's damage model (-1
         // off the car), and how many sounds the HUD's counter has played, for the [gameplay]
         // checks. The first line also names the counter's four sound groups (res.sound).

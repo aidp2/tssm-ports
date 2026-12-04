@@ -200,9 +200,13 @@ void validate_payload(const Payload& p, Role from)
                                           (uint32_t)e.cheats[6] << 16 | (uint32_t)e.cheats[7] << 24;
                     const uint32_t mult = (uint32_t)e.cheats[20] | (uint32_t)e.cheats[21] << 8 |
                                           (uint32_t)e.cheats[22] << 16 | (uint32_t)e.cheats[23] << 24;
+                    // Protocol 13: the challenges word.
+                    const uint32_t ch = (uint32_t)e.cheats[24] | (uint32_t)e.cheats[25] << 8 |
+                                        (uint32_t)e.cheats[26] << 16 | (uint32_t)e.cheats[27] << 24;
                     const uint32_t spring = (port & kCheatsSpringMask) >> kCheatsSpringShift;
                     CHECK(version == kCheatsVersion && (port & ~(uint32_t)kCheatsPortBits) == 0 &&
-                          (spring == 0 || (spring >= 5 && spring <= 50)) && mult <= 2);
+                          (spring == 0 || (spring >= 5 && spring <= 50)) && mult <= 2 &&
+                          (ch & ~(uint32_t)kCheatsChallengeBits) == 0 && (ch & 7u) <= 4);
                 }
                 // The guest's inbox takes exactly what the parser let through.
                 ExtrasInbox in;
@@ -1804,7 +1808,7 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
             GameEvent x[2];
             memset(x, 0, sizeof x);
             x[0].type = EV_EXTRAS;
-            x[0].cheats[0] = 1;
+            x[0].cheats[0] = 2;
             x[0].scene = g[0].scene;
             x[0].kind = XB_FRAME_LOCK | XB_CROWDS;
             x[0].level = XB_SPOTLIGHTS;
@@ -1813,8 +1817,10 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
             x[0].cheats[6] = 0x3F;
             x[0].cheats[7] = 25;
             x[0].cheats[20] = 2;
+            // Protocol 13: five rings and every challenge switch.
+            x[0].cheats[24] = 0x7C;
             x[1].type = EV_EXTRAS;
-            x[1].cheats[0] = 1;
+            x[1].cheats[0] = 2;
             x[1].kind = XB_MASK;
             x[1].level = XB_MASK;
             payload_clear(&sp);

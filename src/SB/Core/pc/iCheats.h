@@ -145,7 +145,8 @@ bool iCheatsNextRequest(iCheatRequest* out);
 
 // --- co-op ---------------------------------------------------------------------------------
 
-#define ICHEATS_SHARED_VERSION 1u
+// 2: the `challenges` word (Enhancements > Challenges), four bytes more.
+#define ICHEATS_SHARED_VERSION 2u
 // Room for every row of the Extras list (zMenuSB.cpp's sExtrasList[50]).
 #define ICHEATS_SHARED_EXTRAS 64
 
@@ -183,6 +184,25 @@ inline bool iCheatsSharedPortValid(U32 port)
            (spring == 0 || (spring >= 5 && spring <= ICHEATS_SHARED_GP_SPRINGBOARD_MAX));
 }
 
+// iCheatsShared::challenges (version 2): Enhancements > Challenges, which the host
+// decides too (iChallengeConfig.h): the rings shown at once less one (0 to 4) in the
+// low three bits, then the four switches.
+#define ICHEATS_SHARED_CH_NEXT_RINGS_MASK 0x7u
+#define ICHEATS_SHARED_CH_NEXT_RINGS_MAX 4u
+#define ICHEATS_SHARED_CH_CHECKPOINTS (1u << 3)
+#define ICHEATS_SHARED_CH_NO_TIME_LIMIT (1u << 4)
+#define ICHEATS_SHARED_CH_SHOW_BOTH (1u << 5)
+#define ICHEATS_SHARED_CH_BOTH_TOKENS (1u << 6)
+#define ICHEATS_SHARED_CH_BITS 0x7Fu
+
+// TRUE for a `challenges` a host may send: no bit outside ICHEATS_SHARED_CH_BITS, and
+// at most five rings.
+inline bool iCheatsSharedChallengesValid(U32 challenges)
+{
+    return (challenges & ~ICHEATS_SHARED_CH_BITS) == 0 &&
+           (challenges & ICHEATS_SHARED_CH_NEXT_RINGS_MASK) <= ICHEATS_SHARED_CH_NEXT_RINGS_MAX;
+}
+
 struct iCheatsShared
 {
     U32 version;
@@ -196,10 +216,12 @@ struct iCheatsShared
     // globals.player.InvManlinessPointsMultiplier (the double points code
     // leaves it at 2).
     U32 pointsMultiplier;
+    // The ICHEATS_SHARED_CH_* bits (version 2).
+    U32 challenges;
 };
 
-// 24 bytes, little-endian, whatever the platform: what goes on the wire.
-#define ICHEATS_SHARED_BYTES 24
+// 28 bytes, little-endian, whatever the platform: what goes on the wire.
+#define ICHEATS_SHARED_BYTES 28
 void iCheatsSharedPack(const iCheatsShared* in, U8* out);
 // FALSE for another version or a short buffer; `out` is left alone then.
 bool iCheatsSharedUnpack(const U8* in, size_t size, iCheatsShared* out);

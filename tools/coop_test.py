@@ -1526,6 +1526,7 @@ def run(a, scene, variant):
         host_extra["CONFIG"] = host_extra.get("CONFIG", "") + SETTINGS_HOST
         guest_extra["CONFIG"] = guest_extra.get("CONFIG", "") + SETTINGS_GUEST
         guest_extra["TSSM_TEST_CHEATLOG"] = "30"
+        guest_extra["TSSM_TEST_REPLAY"] = SETTINGS_GUEST_REPLAY
     password = secrets.token_hex(8)
     guest_password = password if variant != "wrong-password" else secrets.token_hex(8)
     if variant == "tab":
@@ -1775,11 +1776,30 @@ def run(a, scene, variant):
             " ".join(sorted(set("%s/%s" % p for p in before))))
         row("the guest's own settings in force after the kick (port 0x%X)" % SETTINGS_GUEST_PORT,
             ("%X" % SETTINGS_GUEST_PORT, "0") in after, " ".join(sorted(set("%s/%s" % p for p in after))))
+        # Protocol 13: the challenge options, in the record's challenges word.
+        words = r"following (\d+) y -?[\d.]+ challenges 0x([0-9A-F]+)"
+        ch_before = re.findall(words, guest[:told] if told >= 0 else guest)
+        ch_after = re.findall(words, guest[told:]) if told >= 0 else []
+        row("the guest followed the host's challenge options (challenges 0x%X)" %
+            SETTINGS_HOST_CHALLENGES, ("1", "%X" % SETTINGS_HOST_CHALLENGES) in ch_before and
+            not any(f == "1" and w != "%X" % SETTINGS_HOST_CHALLENGES for f, w in ch_before),
+            " ".join(sorted(set("%s/%s" % p for p in ch_before))))
+        row("the guest's own challenge options in force after the kick (challenges 0x%X)" %
+            SETTINGS_GUEST_CHALLENGES, ("0", "%X" % SETTINGS_GUEST_CHALLENGES) in ch_after,
+            " ".join(sorted(set("%s/%s" % p for p in ch_after))))
+        # Replay: the guest's own replay.tasks is on, the host's off: the guest starts none.
+        warp = re.search(r"tssm: replay: warp to world 1 task 1 [^\n]*", guest)
+        row("the guest's task select while joined started no replay of its own (the host decides)",
+            warp is not None and "in co-op the host decides" in warp.group(0) and
+            "replay, " not in warp.group(0), warp.group(0) if warp else "no warp logged")
         cfg = open(os.path.join(guest_dir, "config.ini"), "rb").read().decode("utf-8", "replace")
         row("the guest's config.ini still has its own",
             re.search(r"springboard_boost\s*=\s*10", cfg) is not None and
             re.search(r"character_switch\s*=\s*on", cfg) is not None and
-            re.search(r"manliness_max\s*=\s*on", cfg) is None, "")
+            re.search(r"manliness_max\s*=\s*on", cfg) is None and
+            re.search(r"next_rings\s*=\s*5", cfg) is not None and
+            re.search(r"tasks\s*=\s*on", cfg) is not None and
+            re.search(r"no_time_limit\s*=\s*on", cfg) is None, "")
     elif variant == "kick":
         row("host connected", "coop: connected (hosting)" in host)
         row("guest connected", "coop: connected (joined)" in guest)
@@ -3919,12 +3939,25 @@ MATRIX = [("BB02", "normal"), ("DE01", "normal"), ("TT01", "normal"), ("PT01", "
 PRESS_VARIANTS = ("press", "press-pressed", "press-refused")
 
 # The settings variant (protocol 12): each copy's own Developer switches and gameplay
-# changes, and the record's port word each gives (iCheats.h's ICHEATS_SHARED_*).
+# changes, and the record's port word each gives (iCheats.h's ICHEATS_SHARED_*). Protocol 13:
+# each copy's own challenge options and the record's challenges word each gives
+# (ICHEATS_SHARED_CH_*: rings shown less one in bits 0-2, checkpoints 3, no time limit 4,
+# show both 5, both tokens 6), and different replay and enemy settings (the host's decide).
 SETTINGS_HOST = ("[developer]\nalways_portal = on\n[gameplay]\nmanliness_max = on\nslide_drive_health = on\n"
-                 "[game]\npatrick_air_spin = on\npatrick_flop_button = r\nspringboard_boost = 35\n")
+                 "popper_sneak = on\n"
+                 "[game]\npatrick_air_spin = on\npatrick_flop_button = r\nspringboard_boost = 35\n"
+                 "[rings]\nnext_rings = 3\nno_time_limit = on\n[time]\nboth_tokens = on\n"
+                 "[replay]\ntasks = off\n")
 SETTINGS_HOST_PORT = (1 << 16) | (1 << 18) | (1 << 19) | (1 << 20) | (1 << 21) | (35 << 24)
-SETTINGS_GUEST = "[developer]\ncharacter_switch = on\n[game]\nspringboard_boost = 10\n"
+SETTINGS_HOST_CHALLENGES = 2 | (1 << 4) | (1 << 6)
+SETTINGS_GUEST = ("[developer]\ncharacter_switch = on\n[gameplay]\nspinner_dizzy = on\n"
+                  "spinner_dizzy_seconds = 4\n[game]\nspringboard_boost = 10\n"
+                  "[rings]\nnext_rings = 5\ncheckpoints = on\n[time]\nshow_both = on\n"
+                  "[replay]\ntasks = on\n")
 SETTINGS_GUEST_PORT = (1 << 17) | (10 << 24)
+SETTINGS_GUEST_CHALLENGES = 4 | (1 << 3) | (1 << 5)
+# The guest picks task 1 of world 1 in the pause menu while joined, with its own replay.tasks on.
+SETTINGS_GUEST_REPLAY = "1200:1:1"
 PRESS_FRAME = 1300
 PRESS_EXIT = 2300
 PRESS_VIEW = "9.0:3.0:46.0:300"

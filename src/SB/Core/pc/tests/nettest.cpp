@@ -1429,23 +1429,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 12: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 12, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 13: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 13, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 12[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 13[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "8cc4801dcd5aa366a7f6c104a08c9684",
+    EXPECT(hex(id, kBuildIdSize) == "e9ae4cba99d0dccc4fd6bab8f731a2d2",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "5bc56ebfb83cac77d111cce77f80fa18", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "3d18a4587f3a6f8e0bc2974fe18c1e68", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "b5904f461fc8315adf2aa20a7c97ef2b", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "ad49384fdeeef8b8aeb4a882056b6bba", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "b5904f46") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "ad49384f") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
@@ -2487,15 +2487,16 @@ static void test_join()
         GameEvent x;
         memset(&x, 0, sizeof x);
         x.type = EV_EXTRAS;
-        x.cheats[0] = 1;
+        x.cheats[0] = 2;
         x.cheats[4] = 3;
         x.cheats[20] = 2;
+        x.cheats[24] = 0x12;
         x.scene = kBB02;
         x.kind = XB_FRAME_LOCK | XB_CROWDS;
         x.level = XB_SPOTLIGHTS;
         size_t n = encode_events(&x, 1, Role::Host, buf, sizeof buf);
         uint8_t again[kMaxPayload];
-        EXPECT(n == 3 + kEventHeaderSize + 31 && event_size(EV_EXTRAS) == 31 && parse_payload(buf, n, Role::Host, &q) &&
+        EXPECT(n == 3 + kEventHeaderSize + 35 && event_size(EV_EXTRAS) == 35 && parse_payload(buf, n, Role::Host, &q) &&
                    !memcmp(x.cheats, q.ev[0].cheats, sizeof(x.cheats)) &&
                    q.ev_count == 1 && q.ev[0].type == EV_EXTRAS && q.ev[0].scene == kBB02 && q.ev[0].kind == x.kind &&
                    q.ev[0].level == x.level && encode_payload(q, Role::Host, again, sizeof again) == n &&
@@ -2514,7 +2515,8 @@ static void test_join()
         EXPECT(!event_patched(x, Role::Host, 1, 'b'), "extras with a bad scene refused");
         // The cheats record from offset 7: version 7, port 11 to 14, multiplier 27 (protocol 12:
         // the port word's Developer and Gameplay bits and the springboard's percent).
-        EXPECT(!event_patched(x, Role::Host, 7, 2) && !event_patched(x, Role::Host, 7, 0),
+        EXPECT(!event_patched(x, Role::Host, 7, 1) && !event_patched(x, Role::Host, 7, 3) &&
+                   !event_patched(x, Role::Host, 7, 0),
                "extras: a cheats record of another version refused");
         EXPECT(event_patched(x, Role::Host, 11, 0x07) && !event_patched(x, Role::Host, 11, 0x08) &&
                    !event_patched(x, Role::Host, 12, 0x01) && !event_patched(x, Role::Host, 12, 0x80),
@@ -2532,6 +2534,12 @@ static void test_join()
         EXPECT(event_patched(x, Role::Host, 27, 1) && !event_patched(x, Role::Host, 27, 3) &&
                    !event_patched(x, Role::Host, 30, 1),
                "extras: a points multiplier above 2 refused");
+        // Protocol 13: the challenges word from offset 31: rings 1 to 5 (0 to 4), four switches.
+        EXPECT(event_patched(x, Role::Host, 31, 0) && event_patched(x, Role::Host, 31, 0x04) &&
+                   event_patched(x, Role::Host, 31, 0x7C) && !event_patched(x, Role::Host, 31, 0x05) &&
+                   !event_patched(x, Role::Host, 31, 0x07) && !event_patched(x, Role::Host, 31, 0x80) &&
+                   !event_patched(x, Role::Host, 32, 0x01) && !event_patched(x, Role::Host, 34, 0x80),
+               "extras: the challenges word: at most five rings, the four switches, nothing above");
         EXPECT(cheats_port_valid(kCheatsPortBits & ~kCheatsSpringMask) &&
                    cheats_port_valid((kCheatsPortBits & ~kCheatsSpringMask) | (50u << kCheatsSpringShift)) &&
                    !cheats_port_valid(kCheatsPortBits) && !cheats_port_valid(1u << 8) &&

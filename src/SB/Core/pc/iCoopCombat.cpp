@@ -63,6 +63,15 @@
 #include "zUICustom.h"
 #include "zVar.h"
 
+// A build with replay.tasks (iReplay.h, docs/REPLAY.md): a pickup the guest took in the host's
+// replay counts as the host's own would there.
+#if defined(__has_include)
+#if __has_include("iReplay.h")
+#include "iReplay.h"
+#define COOP_REPLAY 1
+#endif
+#endif
+
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -1203,7 +1212,13 @@ namespace
         }
         else if (a->pickupIndex == 2)
         {
-            g.InvGoofyGoober++;
+#ifdef COOP_REPLAY
+            // A replay gives a token only for a task finished for the first time.
+            if (iReplayGiveToken())
+#endif
+            {
+                g.InvGoofyGoober++;
+            }
             if (globals.autoSaveFeature)
             {
                 zSaveLoadPreAutoSave(true);
@@ -1220,6 +1235,13 @@ namespace
         }
         else if (a->pickupIndex == 4)
         {
+#ifdef COOP_REPLAY
+            // A chest found in a replay stays in the real level, to be counted there.
+            if (!iReplayGiveChest())
+            {
+                return;
+            }
+#endif
             g.InvTreasureChest[zSceneGetLevelIndex()]++;
             g.InvTreasureChestCurrentLevel = g.InvTreasureChest[zSceneGetLevelIndex()];
             zUICustomExtrasManager::GivePlayerTreasureChest(1);

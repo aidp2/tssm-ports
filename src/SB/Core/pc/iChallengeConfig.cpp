@@ -2,6 +2,7 @@
 
 #include "iChallengeConfig.h"
 
+#include "iCheats.h"
 #include "iConfig.h"
 #include "iHost.h"
 #include "iTweaks.h"
@@ -10,30 +11,78 @@
 #include <stdlib.h>
 #include <string.h>
 
-S32 iChallengeNextRings()
+static_assert(ICHALLENGE_MAX_NEXT_RINGS - 1 == ICHEATS_SHARED_CH_NEXT_RINGS_MAX,
+              "co-op: the rings shown at once fit the challenges word");
+
+namespace
+{
+    // The host's word while a joiner follows one; NULL otherwise.
+    const iCheatsShared* Host()
+    {
+        return iCheatsSharedFollowed();
+    }
+
+    bool Switch(const char* key, U32 bit)
+    {
+        const iCheatsShared* host = Host();
+        if (host != NULL)
+        {
+            return (host->challenges & bit) != 0;
+        }
+        return iConfigGetBool(key, FALSE) != 0;
+    }
+} // namespace
+
+S32 iChallengeOwnNextRings()
 {
     const S32 n = iConfigGetInt("rings.next_rings", 1);
     return n < 1 ? 1 : (n > ICHALLENGE_MAX_NEXT_RINGS ? ICHALLENGE_MAX_NEXT_RINGS : n);
 }
 
+S32 iChallengeNextRings()
+{
+    const iCheatsShared* host = Host();
+    if (host != NULL)
+    {
+        // iCheatsSharedChallengesValid has held it to 0 to 4.
+        return 1 + (S32)(host->challenges & ICHEATS_SHARED_CH_NEXT_RINGS_MASK);
+    }
+    return iChallengeOwnNextRings();
+}
+
 bool iChallengeRingCheckpoints()
 {
-    return iConfigGetBool("rings.checkpoints", FALSE) != 0;
+    return Switch("rings.checkpoints", ICHEATS_SHARED_CH_CHECKPOINTS);
 }
 
 bool iChallengeNoTimeLimit()
 {
-    return iConfigGetBool("rings.no_time_limit", FALSE) != 0;
+    return Switch("rings.no_time_limit", ICHEATS_SHARED_CH_NO_TIME_LIMIT);
 }
 
 bool iChallengeShowBoth()
 {
-    return iConfigGetBool("time.show_both", FALSE) != 0;
+    return Switch("time.show_both", ICHEATS_SHARED_CH_SHOW_BOTH);
 }
 
 bool iChallengeBothTokens()
 {
-    return iConfigGetBool("time.both_tokens", FALSE) != 0;
+    return Switch("time.both_tokens", ICHEATS_SHARED_CH_BOTH_TOKENS);
+}
+
+U32 iChallengeSharedBits()
+{
+    U32 bits = (U32)(iChallengeNextRings() - 1) & ICHEATS_SHARED_CH_NEXT_RINGS_MASK;
+    bits |= iChallengeRingCheckpoints() ? ICHEATS_SHARED_CH_CHECKPOINTS : 0u;
+    bits |= iChallengeNoTimeLimit() ? ICHEATS_SHARED_CH_NO_TIME_LIMIT : 0u;
+    bits |= iChallengeShowBoth() ? ICHEATS_SHARED_CH_SHOW_BOTH : 0u;
+    bits |= iChallengeBothTokens() ? ICHEATS_SHARED_CH_BOTH_TOKENS : 0u;
+    return bits;
+}
+
+bool iChallengeHostDecides()
+{
+    return iCheatsFollowing();
 }
 
 void iChallengeFormatTime(F32 seconds, char* out, S32 size)

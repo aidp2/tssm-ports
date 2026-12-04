@@ -5,11 +5,12 @@ challenges and the ring challenges. Each is off by default, and with all of them
 are exactly the original's. Code: `src/SB/Core/pc/iChallenges.cpp` (the game side) and
 `iChallengeConfig.cpp` (settings, time text, records file); the game files call it under
 `PLATFORM_PC` only, so the GameCube build is unchanged. Every platform gets them (the 3DS with short
-labels). Co-op is not in this branch yet: each game reads its own `config.ini`. In co-op each
-game runs its own level, so when co-op is merged these five settings must go in the host's
-shared word like the Gameplay changes (`iGameplayShared`), with the rows locked while following a
-host and a joiner neither writing the records file nor handing out Macho Time's token (the merge
-checklist has it).
+labels). In co-op the host decides all five for both games (co-op protocol 13): they ride in the
+`challenges` word of the host's `iCheatsShared` record, and a joiner reads the host's through the
+same five readers (`iChallengeNextRings` and the rest) while it follows the host. Its own rows show
+the host's, greyed, under a line saying so, and its own settings are back when the session ends.
+A joiner never writes the records file beside its own save slot and never hands out a held Macho
+Time token: the host's game keeps the best times and gives the tokens.
 
 ## The ring challenges
 

@@ -27,8 +27,9 @@
 // EV_EXTRAS also carries the host's iCheatsShared record (protocol 11): its
 // cheats, Extras items and points multiplier, and since protocol 12 in the
 // record's port word the Developer tab's Always Portal and character switch
-// (iDevExtras.h) and Enhancements > Gameplay changes (iGameplayShared.h). The
-// guest follows them for the session and has its own back when it ends.
+// (iDevExtras.h) and Enhancements > Gameplay changes (iGameplayShared.h), and since
+// protocol 13 in its challenges word Enhancements > Challenges (iChallengeConfig.h).
+// The guest follows them for the session and has its own back when it ends.
 
 #include "iCoop.h"
 #include "iCoopInternal.h"
@@ -72,6 +73,10 @@ namespace
     // The parser's check of the record (iNetProto.h) and the record's own bits (iCheats.h).
     static_assert(kCheatsVersion == ICHEATS_SHARED_VERSION, "co-op cheat record version");
     static_assert(kCheatsPortBits == ICHEATS_SHARED_PORT_BITS, "co-op cheat record's port bits");
+    static_assert(kCheatsChallengeBits == ICHEATS_SHARED_CH_BITS &&
+                      kCheatsRingsMask == ICHEATS_SHARED_CH_NEXT_RINGS_MASK &&
+                      kCheatsRingsMax == ICHEATS_SHARED_CH_NEXT_RINGS_MAX,
+                  "co-op cheat record's challenges word");
     static_assert(kCheatsSpringShift == ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT &&
                       kCheatsSpringMask == ICHEATS_SHARED_GP_SPRINGBOARD_MASK &&
                       kCheatsSpringMax == ICHEATS_SHARED_GP_SPRINGBOARD_MAX,

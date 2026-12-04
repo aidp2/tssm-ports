@@ -682,8 +682,11 @@ bool event_valid(const GameEvent& e, Role from)
         cheats.u32(); // Extras rows 0..31
         cheats.u32(); // Extras rows 32..63
         const uint32_t multiplier = cheats.u32();
+        const uint32_t challenges = cheats.u32(); // Enhancements > Challenges (protocol 13)
         return (e.kind & ~XB_MASK) == 0 && (e.level & ~XB_MASK) == 0 && version == kCheatsVersion &&
-               cheats_port_valid(switches) && multiplier <= kCheatsMultiplierMax;
+               cheats_port_valid(switches) && multiplier <= kCheatsMultiplierMax &&
+               (challenges & ~(uint32_t)kCheatsChallengeBits) == 0 &&
+               (challenges & kCheatsRingsMask) <= kCheatsRingsMax;
     }
     default: return false;
     }

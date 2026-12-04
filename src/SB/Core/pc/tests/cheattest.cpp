@@ -339,13 +339,14 @@ static void TestShared()
     a.extrasOn[0] = 0x80000001;
     a.extrasOn[1] = 0x00000100;
     a.pointsMultiplier = 2;
+    a.challenges = ICHEATS_SHARED_CH_BOTH_TOKENS | 4u;
 
     U8 wire[ICHEATS_SHARED_BYTES + 4];
     memset(wire, 0xEE, sizeof(wire));
     iCheatsSharedPack(&a, wire);
-    const U8 expect[ICHEATS_SHARED_BYTES] = { 1,    0,    0,    0,    5, 0, 0, 0, 0x78, 0x56, 0x34,
-                                              0x12, 0x01, 0x00, 0x00, 0x80, 0, 1, 0, 0,   2,    0,
-                                              0,    0 };
+    const U8 expect[ICHEATS_SHARED_BYTES] = { 2,    0,    0,    0,    5, 0, 0, 0, 0x78, 0x56,
+                                              0x34, 0x12, 0x01, 0x00, 0x00, 0x80, 0, 1, 0, 0,
+                                              2,    0,    0,    0,    0x44, 0, 0, 0 };
     CHECK(memcmp(wire, expect, ICHEATS_SHARED_BYTES) == 0);
     CHECK(wire[ICHEATS_SHARED_BYTES] == 0xEE);
 
@@ -354,15 +355,27 @@ static void TestShared()
     CHECK(iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &b));
     CHECK(b.version == a.version && b.port == a.port && b.gameFlags == a.gameFlags &&
           b.extrasOn[0] == a.extrasOn[0] && b.extrasOn[1] == a.extrasOn[1] &&
-          b.pointsMultiplier == a.pointsMultiplier);
+          b.pointsMultiplier == a.pointsMultiplier && b.challenges == a.challenges);
 
     iCheatsShared c;
     memset(&c, 0x55, sizeof(c));
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES - 1, &c));
-    wire[0] = 2;
-    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
-    // A port no host may send: a springboard percent of 3, or a bit outside the shared ones.
+    // Another version: version 1 had no challenges word.
     wire[0] = 1;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[0] = 3;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[0] = 2;
+    // A challenges word no host may send: six rings, or a bit past the switches.
+    wire[24] = 0x05;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[24] = 0x80;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[24] = 0x7C;
+    CHECK(iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c) && c.challenges == 0x7Cu);
+    wire[24] = 0x44;
+    memset(&c, 0x55, sizeof(c));
+    // A port no host may send: a springboard percent of 3, or a bit outside the shared ones.
     wire[7] = 3;
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
     wire[7] = 0x40;

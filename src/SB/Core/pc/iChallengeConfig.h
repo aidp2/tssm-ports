@@ -7,6 +7,12 @@
 // each off by default. This part only reads the settings, formats times and
 // keeps the records file; the game hooks are in iChallenges.h. No game code
 // here, so the settings test links it alone.
+//
+// In co-op the host decides them for both games, as it does the Gameplay changes
+// (iGameplayShared.h): they ride in iCheatsShared's `challenges` word (the
+// ICHEATS_SHARED_CH_* bits, iCheats.h). The five readers below give what is in
+// force: the host's while a joiner follows one (iCheatsFollowing), else
+// config.ini's. A joiner's own settings wait, untouched.
 
 // rings.next_rings: how many rings show at once, the one to pass and those
 // after it: 1 (the original) to ICHALLENGE_MAX_NEXT_RINGS. 5 is the most the game
@@ -31,6 +37,18 @@ bool iChallengeShowBoth();
 // time.both_tokens: a Time Challenge run under Macho Time's time also earns
 // Macho Time's token, given when Macho Time comes up after the ring challenge.
 bool iChallengeBothTokens();
+
+// config.ini's own, whatever a co-op host has: for the settings rows.
+S32 iChallengeOwnNextRings();
+
+// A host: the ICHEATS_SHARED_CH_* bits of what is in force, for
+// iCheatsShared::challenges.
+U32 iChallengeSharedBits();
+
+// A co-op joiner: the host decides the challenges. The game then neither writes the
+// records file beside its own save slot nor hands out a held Macho Time token: the
+// host's game keeps the progress.
+bool iChallengeHostDecides();
 
 // A time as the race timer shows it: "M:SS" or "SS" under a minute, or with
 // video.race_timer_60ths on "M:SS:FF".

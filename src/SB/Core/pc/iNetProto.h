@@ -50,10 +50,12 @@ namespace iNet {
 // change what a level does or when, which the guest takes for the session (EV_EXTRAS); 11: EV_EXTRAS
 // carries the host's cheats (iCheatsShared), which the guest gives back when the session ends; 12: the
 // 0.9.9 game, and the record's port word carries the Developer tab's two switches and Enhancements >
-// Gameplay changes (kCheatsPortBits)
+// Gameplay changes (kCheatsPortBits); 13: the record's version 2, four bytes longer, whose last word
+// carries Enhancements > Challenges (kCheatsChallengeBits), and the 0.9.9 game with the challenge and
+// replay options
 enum : uint16_t
 {
-    kProtoVersion = 12
+    kProtoVersion = 13
 };
 extern const uint8_t kMagic[4]; // "TSCP"
 
@@ -419,14 +421,16 @@ enum : uint8_t
     XB_MASK = 0x07,
 };
 
-// EV_EXTRAS's `cheats`: iCheats.h's iCheatsShared record (version 1), whose port
+// EV_EXTRAS's `cheats`: iCheats.h's iCheatsShared record (version 2), whose port
 // word may have only these bits (ICHEATS_SHARED_PORT_BITS; iCoopExtras.cpp holds
 // the two equal): the port's three cheats, the Developer tab's two switches
 // (bits 16, 17), Enhancements > Gameplay changes' four (bits 18 to 21, protocol 12)
-// and the springboard bounce's percent from bit 24, 0 or 5 to 50.
+// and the springboard bounce's percent from bit 24, 0 or 5 to 50. Its last word
+// (protocol 13) has only kCheatsChallengeBits: Enhancements > Challenges' rings
+// shown at once less one (0 to 4) in the low three bits, and four switches.
 enum : uint32_t
 {
-    kCheatsVersion = 1,
+    kCheatsVersion = 2,
     kCheatsPortCheats = 0x7u,
     kCheatsPortDev = 0x3u << 16,
     kCheatsPortGameplay = 0xFu << 18,
@@ -435,6 +439,9 @@ enum : uint32_t
     kCheatsSpringMax = 50,
     kCheatsPortBits = kCheatsPortCheats | kCheatsPortDev | kCheatsPortGameplay | kCheatsSpringMask,
     kCheatsMultiplierMax = 2,
+    kCheatsChallengeBits = 0x7Fu,
+    kCheatsRingsMask = 0x7u,
+    kCheatsRingsMax = 4,
 };
 // TRUE for a record's port word within those bits and percents.
 bool cheats_port_valid(uint32_t port);
@@ -594,7 +601,7 @@ struct GameEvent
                       // velocity (each within kPushLimit), DK_PLAIN all zero; PRESS: where the guest's player
                       // was
     uint32_t bits;    // PRESS: the attack bits it pressed with, PB_* (within kPressBits, not 0)
-    uint8_t cheats[24]; // EV_EXTRAS: iCheatsSharedPack's little-endian record
+    uint8_t cheats[28]; // EV_EXTRAS: iCheatsSharedPack's little-endian record
 };
 
 // The bytes one event of this type takes on the wire (0: not a type).

@@ -72,6 +72,11 @@ namespace
 
     void SaveRecords()
     {
+        // A co-op joiner plays the host's game: its own slot's file is left as it is.
+        if (iChallengeHostDecides())
+        {
+            return;
+        }
         if (sRecordsPath[0] != '\0' && !iChallengeRecordsWrite(sRecordsPath, sRecords))
         {
             printf("tssm: challenges: could not write %s\n", sRecordsPath);
@@ -961,7 +966,9 @@ void iChallengesTaskTalk(ztaskbox& box)
         }
     }
 
-    if (!iChallengeBothTokens() || box.id != xStrHash("MINDY_4_MANTIME_TASKBOX") ||
+    // A co-op joiner hands out nothing: the host's game gives the token.
+    if (!iChallengeBothTokens() || iChallengeHostDecides() ||
+        box.id != xStrHash("MINDY_4_MANTIME_TASKBOX") ||
         (box.state != ztaskbox::STATE_BEGIN && box.state != ztaskbox::STATE_DESCRIPTION &&
          box.state != ztaskbox::STATE_REMINDER))
     {

@@ -830,6 +830,74 @@ static void TestChallenges(const char* scratch)
     CHECK(iConfigSave());
 }
 
+// After TestChallenges. Enhancements > Challenges in co-op (iChallengeConfig.h): a host's in
+// the record's challenges word; a joiner follows them and its own are back after.
+static void TestChallengesCoop()
+{
+    const char* keys[] = { "rings.checkpoints", "rings.no_time_limit", "time.show_both",
+                           "time.both_tokens" };
+    const U32 bits[] = { ICHEATS_SHARED_CH_CHECKPOINTS, ICHEATS_SHARED_CH_NO_TIME_LIMIT,
+                         ICHEATS_SHARED_CH_SHOW_BOTH, ICHEATS_SHARED_CH_BOTH_TOKENS };
+    CHECK(!iCheatsFollowing() && !iChallengeHostDecides());
+    // Off: one ring, nothing on, an empty word.
+    CHECK(iChallengeSharedBits() == 0);
+
+    // A host's own, as the game reads them (a hand-typed 9 is 5).
+    iConfigSet("rings.next_rings", "9");
+    iConfigSet("rings.no_time_limit", "on");
+    iConfigSet("time.both_tokens", "on");
+    CHECK(iChallengeSharedBits() ==
+          (4u | ICHEATS_SHARED_CH_NO_TIME_LIMIT | ICHEATS_SHARED_CH_BOTH_TOKENS));
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
+    {
+        iConfigSet(keys[i], "on");
+        CHECK((iChallengeSharedBits() & bits[i]) != 0);
+    }
+    CHECK(iCheatsSharedChallengesValid(iChallengeSharedBits()) &&
+          iCheatsSharedChallengesValid(ICHEATS_SHARED_CH_BITS & ~3u) &&
+          !iCheatsSharedChallengesValid(5u) && !iCheatsSharedChallengesValid(7u) &&
+          !iCheatsSharedChallengesValid(1u << 7) && !iCheatsSharedChallengesValid(1u << 31));
+
+    // Over the wire: a host with two rings and only the checkpoints.
+    iCheatsShared host;
+    memset(&host, 0, sizeof(host));
+    host.version = ICHEATS_SHARED_VERSION;
+    host.pointsMultiplier = 1;
+    host.challenges = 1u | ICHEATS_SHARED_CH_CHECKPOINTS;
+    U8 wire[ICHEATS_SHARED_BYTES];
+    iCheatsSharedPack(&host, wire);
+    CHECK(wire[24] == 0x09 && wire[25] == 0 && wire[26] == 0 && wire[27] == 0);
+    iCheatsShared got;
+    CHECK(iCheatsSharedUnpack(wire, sizeof(wire), &got) && got.challenges == host.challenges);
+
+    // A joiner with all five of its own on follows it.
+    iCheatsSharedSet(&got);
+    CHECK(iCheatsFollowing() && iChallengeHostDecides());
+    CHECK(iChallengeNextRings() == 2 && iChallengeRingCheckpoints() && !iChallengeNoTimeLimit() &&
+          !iChallengeShowBoth() && !iChallengeBothTokens());
+    // Its own settings are untouched.
+    CHECK(iChallengeOwnNextRings() == 5 && iConfigGetBool("time.both_tokens", FALSE));
+    // The host's word with every switch and five rings.
+    host.challenges = 4u | ICHEATS_SHARED_CH_NO_TIME_LIMIT | ICHEATS_SHARED_CH_SHOW_BOTH |
+                      ICHEATS_SHARED_CH_BOTH_TOKENS;
+    iCheatsSharedSet(&host);
+    CHECK(iChallengeNextRings() == 5 && !iChallengeRingCheckpoints() && iChallengeNoTimeLimit() &&
+          iChallengeShowBoth() && iChallengeBothTokens());
+
+    // The session ends: the joiner's own are back.
+    iCheatsSharedRelease();
+    CHECK(!iChallengeHostDecides() && iChallengeNextRings() == 5 && iChallengeRingCheckpoints() &&
+          iChallengeNoTimeLimit() && iChallengeShowBoth() && iChallengeBothTokens());
+
+    iConfigSet("rings.next_rings", "1");
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
+    {
+        iConfigSet(keys[i], "off");
+    }
+    CHECK(iChallengeSharedBits() == 0);
+    CHECK(iConfigSave());
+}
+
 // After TestDevExtrasCoop. Enhancements > Gameplay changes in co-op (iGameplayShared.h): a
 // host's in the record's port word; a joiner follows them and its own are back after.
 static void TestGameplayCoop()
@@ -943,6 +1011,7 @@ int main(int argc, char** argv)
     TestDrawDistance(argv[1]);
     TestEnemyTweaks(argv[1]);
     TestChallenges(argv[1]);
+    TestChallengesCoop();
     TestReplay(argv[1]);
     // Last: it loads a file of its own, with only [gameplay] in it.
     TestManliness(argv[1]);

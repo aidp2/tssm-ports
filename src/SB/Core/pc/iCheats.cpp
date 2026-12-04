@@ -289,12 +289,13 @@ void iCheatsSharedPack(const iCheatsShared* in, U8* out)
     Put32(out + 12, in->extrasOn[0]);
     Put32(out + 16, in->extrasOn[1]);
     Put32(out + 20, in->pointsMultiplier);
+    Put32(out + 24, in->challenges);
 }
 
 bool iCheatsSharedUnpack(const U8* in, size_t size, iCheatsShared* out)
 {
     if (size < ICHEATS_SHARED_BYTES || Get32(in) != ICHEATS_SHARED_VERSION ||
-        !iCheatsSharedPortValid(Get32(in + 4)))
+        !iCheatsSharedPortValid(Get32(in + 4)) || !iCheatsSharedChallengesValid(Get32(in + 24)))
     {
         return false;
     }
@@ -304,6 +305,7 @@ bool iCheatsSharedUnpack(const U8* in, size_t size, iCheatsShared* out)
     out->extrasOn[0] = Get32(in + 12);
     out->extrasOn[1] = Get32(in + 16);
     out->pointsMultiplier = Get32(in + 20);
+    out->challenges = Get32(in + 24);
     return true;
 }
 

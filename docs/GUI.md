@@ -235,7 +235,8 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       does; the "attack when near" a level turns on as you come close (PT01's Poppers) does not
       count, or the option would do nothing there. In co-op the host runs the enemies, so the
       host's setting is the one in force, and a Popper watching the joiner notices as in the
-      original (the host's game cannot tell the joiner's sneak).
+      original (the host's game cannot tell the joiner's sneak). A joiner's row says **Host
+      decides** instead of its switch while the session lasts.
       Applies at once (`zNMETypeStdPopper.cpp`, `zNMEGoalPopNormal::Process`).
     - **Spinners: Get dizzy** (`[gameplay] spinner_dizzy`), and under it while it is ticked
       **Seconds spinning** (`[gameplay] spinner_dizzy_seconds`, 1 to 60, tenths count, 10 by
@@ -252,11 +253,12 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       box: its - and + buttons (1 second a press, 5 with Ctrl) work with a mouse, touch or a
       controller; typing a value needs a keyboard. A hand-typed value in config.ini outside 1 to
       60 is used as the nearest end. In co-op the host runs the enemies, so the host's setting
-      is the one in force. Applies at once (`zNMETypeStdSpinner.cpp`,
-      `zNMEGoalSpinBattle::Process`).
+      is the one in force; a joiner's row says **Host decides** and its seconds box is hidden while
+      the session lasts. Applies at once (`zNMETypeStdSpinner.cpp`, `zNMEGoalSpinBattle::Process`).
   - **Challenges**, after Gameplay changes: options for Mindy's challenges and the ring
     challenges, each off by default (off, the challenges are as the original; `docs/CHALLENGES.md`
-    has how each works):
+    has how each works). In co-op the host decides all five: a joiner's rows show the host's,
+    greyed, under a line saying so, and its own are back when the session ends:
     - **Rings shown at once** (`[rings] next_rings`, a slider from 1, the original, to 5, the most
       the game can draw; on the 3DS, Switch and Android **Rings shown**): the ring to go through and
       up to four after it, each a little darker. Applies when a ring challenge starts.

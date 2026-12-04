@@ -102,6 +102,9 @@ Co-op uses the host's settings, and the host decides whether a replay happens:
   The choice is the original's then, on both. Doing it needs co-op to answer that level's block
   from the host's loaded level instead of at the barrier (a hook in `iCoopState.cpp`'s
   `HostServe`), left for later.
+- A pickup the guest takes in the host's replay is counted by the host's game as its own would be
+  there (`iCoopCombat.cpp`'s `Credit`): a token only for a task finished for the first time, and a
+  treasure chest not at all (it stays in the real level).
 - The co-op calls are compiled only in a build that has `iCoop.h` (`__has_include`); with
   `TSSM_COOP=OFF` they are co-op's "off" answers.
 

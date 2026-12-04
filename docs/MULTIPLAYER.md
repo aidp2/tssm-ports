@@ -1,7 +1,7 @@
 # Online co-op (two players)
 
-Protocol 12 (0.9.9, section 17) shares the host's cheats, Developer switches and gameplay
-changes with the guest while joined. Leaving restores the guest's own choices, including the points
+Protocol 13 (0.9.9, sections 17 and 18) shares the host's cheats, Developer switches, gameplay
+changes and challenge options with the guest while joined. Leaving restores the guest's own choices, including the points
 multiplier. Both players need matching builds.
 
 This document is the design for two-player online co-op in the PC port. One
@@ -5176,3 +5176,30 @@ what its own settings can.
 refused, and the known answers of the build ID at protocol 12; the fuzz target's invariant
 checks the same. `tssm_tweaktest`: the bits, a host's own settings as sent, a joiner
 following and its own back after.
+
+## 18. The challenge and replay options (protocol version 13)
+
+0.9.9's Enhancements tab gained Challenges (`docs/CHALLENGES.md`), Replay (`docs/REPLAY.md`) and
+the Popper and Spinner rows of Gameplay changes. Each is decided by the host in co-op:
+
+| Setting | In co-op | How |
+|---|---|---|
+| `[rings] next_rings`, `checkpoints`, `no_time_limit`, `[time] show_both`, `both_tokens` | the host's | the record's `challenges` word, below |
+| `[replay] tasks` | the host's | a joiner starts no replay of its own (`iReplay.cpp`'s `CoopGuest`); a guest's pickup in the host's replay counts as the host's own would (`iCoopCombat.cpp`'s `Credit`: no token for a task done before, no chest) |
+| `[gameplay] popper_sneak`, `spinner_dizzy`, `spinner_dizzy_seconds` | the host's | the host's game runs the enemies; a joiner's rows say **Host decides** |
+
+The `iCheatsShared` record is version 2 and 28 bytes: the 24 of 17.1, then `challenges`, whose low
+three bits are the rings shown at once less one (0 to 4) and bits 3 to 6 the four switches
+(`ICHEATS_SHARED_CH_*` in `iCheats.h`, `kCheatsChallengeBits` in `iNetProto.h`, held equal by a
+`static_assert` in `iCoopExtras.cpp`). `EV_EXTRAS` is 35 bytes. The parser allows version 2 only,
+and a `challenges` word with no bit above 6 and at most five rings; `iCheatsSharedUnpack` checks
+the same. The game reads the five settings through `iChallengeConfig.h`, which answers with the
+host's while `iCheatsFollowing`. A joiner writes no `.challenges` records file and hands out no
+held Macho Time token (`iChallengeHostDecides`): the host's game keeps the best times and gives the
+tokens. A 0.9.9 co-op build of protocol 12 and this one refuse each other at the handshake.
+
+Tests: `tssm_nettest` (each byte of the word, accepted and refused; the build ID's known answers at
+protocol 13), `tssm_cheattest` (the 28 bytes, version 1 and bad words refused), `tssm_tweaktest`
+(a host's own word as sent, a joiner following it, its own back after) and `tools/coop_test.py
+--variant settings` (two copies with different challenge, replay and enemy settings: the guest's
+log shows the host's word while joined and its own after the kick).
