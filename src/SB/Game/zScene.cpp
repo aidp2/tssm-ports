@@ -1949,6 +1949,12 @@ void zSceneReset()
 {
     zScene* s = globals.sceneCur;
 
+#ifdef PLATFORM_PC
+    // The time trial ghost (iGhost.h): a run goes on only if this reset runs its
+    // challenge's continue or start script.
+    iGhostSceneReset(false);
+#endif
+
     gOccludeCount = 0;
 
     globals.player.ControlOff = 0;
@@ -2121,6 +2127,10 @@ void zSceneReset()
     }
 
     zEntPickup_UpdateReset();
+
+#ifdef PLATFORM_PC
+    iGhostSceneReset(true);
+#endif
 }
 
 void zSceneStoreCheckPoint(U32 initialCameraID)
@@ -3442,12 +3452,6 @@ void zSceneRenderPreFX()
             xModelBucket_RenderAlphaLayer(33);
         }
 
-#ifdef PLATFORM_PC
-        // The time trial ghost (iGhost.h), after the see-through models; nothing
-        // while its setting is off or no challenge runs.
-        iGhostRender();
-#endif
-
         xModelBlur::render_all();
         z::lightweight_manager::post_render_3d();
         z::lightweight_manager::post_render_2d();
@@ -3458,6 +3462,13 @@ void zSceneRenderPreFX()
             zRenderState(SDRS_AlphaModels);
             xModelBucket_RenderAlphaLayer(36);
         }
+
+#ifdef PLATFORM_PC
+        // The time trial ghost (iGhost.h), the last of the scene: its depth
+        // pass cuts nothing drawn after it. Nothing while its setting is off or
+        // no challenge runs.
+        iGhostRender();
+#endif
 
         xModelBucket_RenderAlphaEnd();
     }

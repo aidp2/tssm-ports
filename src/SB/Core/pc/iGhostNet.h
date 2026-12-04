@@ -8,11 +8,13 @@
 #include <vector>
 
 // PC-only: the time trial ghost's co-op exchange (docs/GHOST.md, "Co-op"). Each
-// player tells the other their best time for the challenge that starts, and
-// sends their ghost only when the other asks for it (it is faster, and the
-// other does not have that ghost yet). The ghost files stay on each player's
-// own computer: a ghost that came from the partner lives in memory for the
-// session.
+// player tells the other their best time for the challenge that starts; the
+// other answers with their own best for it (a BEST marked as an answer, which
+// is not answered again), so both know both times even when only one of them
+// started it. A ghost is sent only when the other asks for it (it is
+// faster, and the other does not have that ghost yet). The ghost files stay on
+// each player's own computer: a ghost that came from the partner lives in
+// memory for the session.
 //
 // Pure: no sockets, no clocks, no game headers. Co-op's integration (the
 // merge of v099-coop) carries the messages: each is at most kMaxMessage
@@ -27,7 +29,8 @@
 //   BEST (1)  u32 scene, u8 task, u8 flags, f32 time, u32 size, u32 crc   (19 bytes)
 //             flags: kBestHas (a ghost: time, size and crc are its; else all 0),
 //             kBestHost (from the host), kBestMine (the host's "Co-op ghost: My
-//             own"; only with kBestHost)
+//             own"; only with kBestHost), kBestReply (an answer to the
+//             partner's BEST: not answered)
 //   WANT (2)  u32 scene, u8 task, u32 crc                                 (10 bytes)
 //   PART (3)  u32 scene, u8 task, u32 crc, u32 offset, u16 length, bytes  (16 + length)
 //             offset a multiple of kPartData; length kPartData, or what is
@@ -47,7 +50,8 @@ namespace iGhostNet
         kBestHas = 0x1,
         kBestHost = 0x2,
         kBestMine = 0x4,
-        kBestFlags = 0x7
+        kBestReply = 0x8,
+        kBestFlags = 0xF
     };
 
     enum : size_t
@@ -58,7 +62,9 @@ namespace iGhostNet
         kPartData = 960,
         kMaxMessage = kPartHeader + kPartData,
         // Challenges a session keeps the partner's best for (7 levels x 5 tasks).
-        kMaxBests = 40
+        kMaxBests = 40,
+        // This side's bests held to answer a WANT (the oldest goes first).
+        kMaxOurs = 8
     };
 
     enum : U32
@@ -124,10 +130,21 @@ namespace iGhostNet
         // The host's choice ("Co-op ghost"), sent with this side's bests.
         void SetHostMode(bool mine);
 
-        // The challenge (scene, task) starts on this side, with this side's
-        // best for it (`blob` NULL: none). Sends BEST at the next Pump; the
-        // blob is kept for a WANT.
-        void LocalBest(U32 scene, U8 task, F32 time, const U8* blob, size_t size);
+        // This side's best for the challenge (scene, task) (`blob` NULL:
+        // none): when it starts here, when a new best is set, and (`reply`)
+        // to answer the partner's BEST. Sends BEST at the next Pump; the blob
+        // is kept for a WANT (the last kMaxOurs challenges).
+        void LocalBest(U32 scene, U8 task, F32 time, const U8* blob, size_t size,
+                       bool reply = false);
+
+        // Every held best becomes "none" (the saved ghosts were deleted).
+        void ClearLocal();
+
+        // A challenge the partner sent a BEST for since the last call (FALSE
+        // when there is none). `answer`: one of them was not itself an answer,
+        // so the game answers with its own best (LocalBest, `reply`). The game
+        // also asks for the partner's ghost here when it will want it.
+        bool TakeNews(U32* scene, U8* task, bool* answer);
 
         // A message from the partner, at `nowMs`. FALSE when it was dropped.
         bool Receive(const U8* m, size_t n, U64 nowMs);
@@ -175,27 +192,42 @@ namespace iGhostNet
             U64 lastWantMs;
             bool wanted;
             bool wantSent;
+            bool news;   // a BEST came that the game has not taken
+            bool answer; // ... and one of them wants an answer
+        };
+
+        // One of this side's bests, kept to answer a WANT.
+        struct Ours
+        {
+            bool used;
+            U32 scene;
+            U8 task;
+            F32 time;
+            std::vector<U8> blob;
+            U32 crc;
+            bool have;
+            bool bestDue;
+            bool bestReply; // the BEST due is only an answer
+            bool wantDue;   // asked for; sent when no other transfer runs
+            U32 sends;
+            U32 stamp;    // the newest is the highest
         };
 
         Theirs* Find(U32 scene, U8 task);
         const Theirs* Find(U32 scene, U8 task) const;
         Theirs* Make(U32 scene, U8 task);
 
+        Ours* FindOurs(U32 scene, U8 task);
+        const Ours* FindOurs(U32 scene, U8 task) const;
+        void StopSending(S32 index);
+
         std::vector<Theirs> mTheirs;
+        Ours mOurs[kMaxOurs];
+        U32 mStamp;
 
-        // Ours: the challenge that started here.
-        U32 mScene;
-        U8 mTask;
-        F32 mTime;
-        std::vector<U8> mBlob;
-        U32 mCrc;
-        bool mHave;
-        bool mBestDue;
-
-        // Sending our ghost.
-        bool mSending;
+        // Sending one of our ghosts (mOurs index; -1: none).
+        S32 mSendIndex;
         U32 mSendOffset;
-        U32 mSends;
         U64 mLastPumpMs;
         F32 mTokens;
 

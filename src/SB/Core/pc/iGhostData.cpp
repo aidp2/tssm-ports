@@ -882,4 +882,27 @@ namespace iGhost
         }
         return theirs < mine;
     }
+
+    GhostPick PickGhost(GhostPick current, bool locked, bool haveMine, bool partnerWanted,
+                        bool partnerReady)
+    {
+        GhostPick want = kPickNone;
+        if (partnerWanted && partnerReady)
+        {
+            want = kPickPartner;
+        }
+        else if (haveMine)
+        {
+            want = kPickMine;
+        }
+        if (!locked || current == kPickNone)
+        {
+            return want;
+        }
+        if (current == kPickMine && !haveMine)
+        {
+            return kPickNone;
+        }
+        return current;
+    }
 } // namespace iGhost

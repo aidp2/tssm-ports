@@ -14,11 +14,14 @@
 //     good again are refused or decode to something that encodes back the same
 //     (canonical); random bytes never decode; nothing crashes;
 //   - the pose between samples, and no blend into a jump;
-//   - co-op: whose ghost (fastest / my own); the messages' strict decoding; a
-//     host and a guest exchanging bests and a ghost through a loopback (the
-//     host's choice followed, the rate limit kept, late, duplicate and foreign
-//     parts ignored, a ghost that does not decode refused and not asked for
-//     again), and random messages into an exchange.
+//   - co-op: whose ghost (fastest / my own), and that it never changes once
+//     the player has control; the messages' strict decoding; a host and a
+//     guest exchanging bests and a ghost through a loopback (the host's
+//     choice followed, the rate limit kept, late, duplicate and foreign parts
+//     ignored, a ghost that does not decode refused and not asked for again);
+//     only one side starting the challenge (the other answers with its best,
+//     once, and its faster ghost travels), two ghosts asked for at once, a
+//     deletion heard as "none"; and random messages into an exchange.
 
 #include "iGhostData.h"
 #include "iGhostNet.h"
@@ -425,7 +428,8 @@ static void TestMessages()
 {
     using namespace iGhostNet;
     U8 buf[kMaxMessage + 8];
-    Best b = { 'GG02', 4, (U8)(kBestHas | kBestHost | kBestMine), 123.5f, 5000, 0xDEADBEEF };
+    Best b = { 'GG02', 4, (U8)(kBestHas | kBestHost | kBestMine | kBestReply), 123.5f, 5000,
+               0xDEADBEEF };
     size_t n = EncodeBest(b, buf, sizeof(buf));
     CHECK(n == kBestSize);
     Best b2;
@@ -683,6 +687,231 @@ static void TestExchange()
     CHECK(blocked.q.size() == 1 && blocked.q.front()[0] == MSG_BEST);
 }
 
+static void TestPick()
+{
+    using namespace iGhost;
+    // Before the lock: whatever is known; the partner's only once it has come.
+    CHECK(PickGhost(kPickNone, false, true, true, false) == kPickMine);
+    CHECK(PickGhost(kPickMine, false, true, true, true) == kPickPartner);
+    CHECK(PickGhost(kPickPartner, false, true, false, false) == kPickMine);
+    CHECK(PickGhost(kPickNone, false, false, true, false) == kPickNone);
+    CHECK(PickGhost(kPickNone, false, false, false, false) == kPickNone);
+    // After it: the ghost drawn stays, whatever comes.
+    CHECK(PickGhost(kPickMine, true, true, true, true) == kPickMine);
+    CHECK(PickGhost(kPickPartner, true, true, false, false) == kPickPartner);
+    // A run with none may still get one; one deleted is not drawn.
+    CHECK(PickGhost(kPickNone, true, false, true, true) == kPickPartner);
+    CHECK(PickGhost(kPickNone, true, true, false, false) == kPickMine);
+    CHECK(PickGhost(kPickMine, true, false, false, false) == kPickNone);
+    CHECK(PickGhost(kPickMine, true, false, true, true) == kPickNone);
+}
+
+// One player's side of a session for the loopback: the exchange, the bests on
+// "disk" and what the game does with the news (iGhost.cpp's AnswerNews).
+struct Side
+{
+    iGhostNet::Exchange ex;
+    U32 scene[4];
+    U8 task[4];
+    const std::vector<U8>* blob[4];
+    F32 time[4];
+    int count;
+    iGhost::CoopMode mode;
+    bool isHost;
+
+    // A guest follows the host's choice once known (iGhost.cpp's CoopMode).
+    iGhost::CoopMode Mode() const
+    {
+        if (!isHost && ex.HostModeKnown())
+        {
+            return ex.HostModeMine() ? iGhost::kCoopMine : iGhost::kCoopFastest;
+        }
+        return mode;
+    }
+
+    int Find(U32 s, U8 t) const
+    {
+        for (int i = 0; i < count; i++)
+        {
+            if (scene[i] == s && task[i] == t)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    void Announce(U32 s, U8 t, bool reply)
+    {
+        const int i = Find(s, t);
+        if (i >= 0)
+        {
+            ex.LocalBest(s, t, time[i], &(*blob[i])[0], blob[i]->size(), reply);
+        }
+        else
+        {
+            ex.LocalBest(s, t, 0.0f, NULL, 0, reply);
+        }
+    }
+
+    void Answer()
+    {
+        U32 s = 0;
+        U8 t = 0;
+        bool answer = false;
+        while (ex.TakeNews(&s, &t, &answer))
+        {
+            if (answer)
+            {
+                Announce(s, t, true);
+            }
+            const int i = Find(s, t);
+            F32 theirs = 0.0f;
+            if (ex.PartnerBest(s, t, &theirs, NULL) &&
+                iGhost::UsePartnerGhost(Mode(), i >= 0 ? time[i] : 0.0f, theirs))
+            {
+                ex.Request(s, t);
+            }
+        }
+    }
+};
+
+static void Run2(Side& a, Side& b, Wire& toB, Wire& toA, U64& now, int frames)
+{
+    for (int f = 0; f < frames; f++)
+    {
+        now += 16;
+        a.Answer();
+        b.Answer();
+        a.ex.Pump(now, SendTo, &toB);
+        b.ex.Pump(now, SendTo, &toA);
+        Deliver(toB, b.ex, now);
+        Deliver(toA, a.ex, now);
+    }
+}
+
+static void TestOneSideStarts()
+{
+    using namespace iGhostNet;
+    iGhost::Run fast;
+    iGhost::Run slow;
+    iGhost::Run other;
+    iGhost::Run fourth;
+    CHECK(Record(60.0f, 40.0f, &fast));
+    CHECK(Record(60.0f, 55.0f, &slow));
+    CHECK(Record(60.0f, 30.0f, &other));
+    CHECK(Record(60.0f, 35.0f, &fourth));
+    std::vector<U8> fastBlob;
+    std::vector<U8> slowBlob;
+    std::vector<U8> otherBlob;
+    std::vector<U8> fourthBlob;
+    CHECK(iGhost::Encode(fast, fastBlob) && iGhost::Encode(slow, slowBlob));
+    other.task = 3;
+    fourth.task = 4;
+    CHECK(iGhost::Encode(other, otherBlob) && iGhost::Encode(fourth, fourthBlob));
+
+    // The host is slower and starts BB01 task 2; the guest, faster, has not
+    // started it (it talks to Mindy elsewhere): the guest still answers, and
+    // the host gets the guest's ghost.
+    Side host = {};
+    Side guest = {};
+    host.ex.Reset(true);
+    guest.ex.Reset(false);
+    host.isHost = true;
+    host.mode = guest.mode = iGhost::kCoopFastest;
+    host.scene[0] = 'BB01';
+    host.task[0] = 2;
+    host.blob[0] = &slowBlob;
+    host.time[0] = slow.finish;
+    host.count = 1;
+    guest.scene[0] = 'BB01';
+    guest.task[0] = 2;
+    guest.blob[0] = &fastBlob;
+    guest.time[0] = fast.finish;
+    guest.scene[1] = 'BB01';
+    guest.task[1] = 3;
+    guest.blob[1] = &otherBlob;
+    guest.time[1] = other.finish;
+    guest.scene[2] = 'BB01';
+    guest.task[2] = 4;
+    guest.blob[2] = &fourthBlob;
+    guest.time[2] = fourth.finish;
+    guest.count = 3;
+    Wire toGuest = {};
+    Wire toHost = {};
+    U64 now = 1000;
+
+    host.Announce('BB01', 2, false);
+    Run2(host, guest, toGuest, toHost, now, 2);
+    F32 t = 0.0f;
+    CHECK(guest.ex.PartnerBest('BB01', 2, &t, NULL) && t == slow.finish);
+    CHECK(host.ex.PartnerBest('BB01', 2, &t, NULL) && t == fast.finish);
+    // One BEST each way: an answer is not answered.
+    CHECK(toGuest.bytes == kBestSize && toHost.bytes == kBestSize);
+    for (int f = 0; f < 60 * 10 && host.ex.PartnerGhost('BB01', 2) == NULL; f++)
+    {
+        Run2(host, guest, toGuest, toHost, now, 1);
+    }
+    const std::vector<U8>* got = host.ex.PartnerGhost('BB01', 2);
+    CHECK(got != NULL && *got == fastBlob);
+    CHECK(guest.ex.PartnerGhost('BB01', 2) == NULL);
+
+    // The guest starts later, and the host already told its best: still one
+    // answer, no endless back and forth.
+    const size_t hostBytes = toGuest.bytes;
+    const size_t guestBytes = toHost.bytes;
+    guest.Announce('BB01', 2, false);
+    Run2(host, guest, toGuest, toHost, now, 30);
+    CHECK(toHost.bytes - guestBytes == kBestSize && toGuest.bytes - hostBytes == kBestSize);
+
+    // Two challenges asked for at once: one transfer after the other, both whole.
+    host.ex.LocalBest('BB01', 3, 0.0f, NULL, 0);
+    host.ex.LocalBest('BB01', 4, 0.0f, NULL, 0);
+    Run2(host, guest, toGuest, toHost, now, 2);
+    CHECK(host.ex.PartnerBest('BB01', 3, &t, NULL) && t == other.finish);
+    CHECK(host.ex.PartnerBest('BB01', 4, &t, NULL) && t == fourth.finish);
+    for (int f = 0; f < 60 * 20 && (host.ex.PartnerGhost('BB01', 3) == NULL ||
+                                     host.ex.PartnerGhost('BB01', 4) == NULL);
+         f++)
+    {
+        Run2(host, guest, toGuest, toHost, now, 1);
+    }
+    got = host.ex.PartnerGhost('BB01', 3);
+    CHECK(got != NULL && *got == otherBlob);
+    got = host.ex.PartnerGhost('BB01', 4);
+    CHECK(got != NULL && *got == fourthBlob);
+
+    // A guest that announced nothing yet, the host's choice "My own": the
+    // guest learns it from the host's answer and asks for nothing.
+    Side h2 = {};
+    Side g2 = {};
+    h2.ex.Reset(true);
+    g2.ex.Reset(false);
+    h2.isHost = true;
+    h2.mode = iGhost::kCoopMine;
+    g2.mode = iGhost::kCoopFastest;
+    h2.ex.SetHostMode(true);
+    h2.scene[0] = g2.scene[0] = 'SC02';
+    h2.task[0] = g2.task[0] = 4;
+    h2.blob[0] = &fastBlob;
+    h2.time[0] = fast.finish;
+    g2.blob[0] = &slowBlob;
+    g2.time[0] = slow.finish;
+    h2.count = g2.count = 1;
+    Wire w1 = {};
+    Wire w2 = {};
+    g2.Announce('SC02', 4, false);
+    Run2(h2, g2, w1, w2, now, 30);
+    CHECK(g2.ex.HostModeKnown() && g2.ex.HostModeMine());
+    CHECK(g2.ex.PartnerBest('SC02', 4, &t, NULL) && t == fast.finish);
+    CHECK(w2.bytes == kBestSize && w1.bytes == kBestSize);
+
+    // The saved ghosts deleted: the partner hears "none" and is not sent one.
+    host.ex.ClearLocal();
+    Run2(host, guest, toGuest, toHost, now, 4);
+    CHECK(!guest.ex.PartnerBest('BB01', 2, NULL, NULL));
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 1)
@@ -694,8 +923,10 @@ int main(int argc, char** argv)
     TestBlob();
     TestPose();
     TestCoopChoice();
+    TestPick();
     TestMessages();
     TestExchange();
+    TestOneSideStarts();
     if (sFailures != 0)
     {
         printf("tssm_ghosttest: %d of %d checks failed\n", sFailures, sChecks);

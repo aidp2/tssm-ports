@@ -32,6 +32,11 @@ void iGhostRender();
 // zSceneExit: a challenge that was running is dropped.
 void iGhostSceneExit();
 
+// zSceneReset (a life lost), at its start (`done` FALSE) and its end (TRUE): a
+// run goes on only when the reset ran its challenge's continue or start script
+// (MINDY_n_ON_DEATH_DISP); otherwise it is dropped.
+void iGhostSceneReset(bool done);
+
 // Enhancements > Time trials: deletes the ghosts saved beside the save the
 // game uses now, and forgets them. The count deleted, -1 when the game has
 // no save yet (then only this session's are forgotten).
@@ -42,6 +47,15 @@ S32 iGhostClearSaved();
 S32 iGhostSavedCount();
 
 // --- co-op (docs/GHOST.md, "Co-op") -----------------------------------------------------
+//
+// IGHOST_COOP: the build has co-op (v099-coop's iCoop.h, and not a build made
+// without it, TSSM_COOP=OFF, which defines TSSM_NO_COOP and links iCoopNull.cpp).
+// Only then does the ghost ask co-op for the session and show "Co-op ghost".
+#if defined(__has_include)
+#if __has_include("iCoop.h") && !defined(TSSM_NO_COOP)
+#define IGHOST_COOP 1
+#endif
+#endif
 //
 // The exchange of best times and ghosts (iGhostNet.h). A build with co-op
 // (iCoop.h) asks co-op itself whether a session is up and who hosts; co-op's

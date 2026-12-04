@@ -29,7 +29,9 @@
 //    20  u32 samples (2..kMaxSamples)
 //    24  f32 finish time, seconds from the challenge's start (0 < t <= kMaxTime)
 //    28  f32 the model's scale (0.01..100)
-//    32  u32 the game files it was recorded with ("XB", "GC", "PS2"; 0 unknown)
+//    32  u32 the game files it was recorded with: the platform ID of boot.HIP's
+//            PLAT chunk as iFileAssetPlatform reads it (the Xbox files give "BX");
+//            0 unknown
 //    36  u32 reserved, 0
 //    40  u32 reserved, 0
 //    44  u32 CRC-32 of the whole blob with these four bytes as zero
@@ -149,7 +151,9 @@ namespace iGhost
 
     U32 Crc32(const U8* data, size_t size);
 
-    // "XB", "GC", "PS2" as the u32 the header holds, and back (`out` at least 5).
+    // The game files' platform ID (up to four characters, as iFileAssetPlatform
+    // reads it from boot.HIP; the Xbox files give "BX") as the u32 the header
+    // holds, and back (`out` at least 5).
     U32 FilesTag(const char* platform);
     void FilesName(U32 tag, char* out);
 
@@ -255,6 +259,27 @@ namespace iGhost
     // Whose ghost a player sees: TRUE for the partner's. `mine`/`theirs` are
     // the best times (seconds), <= 0 when that player has none.
     bool UsePartnerGhost(CoopMode mode, F32 mine, F32 theirs);
+
+    // Which ghost is drawn while a challenge runs. Until the player has
+    // control (`locked` FALSE) the choice follows what is known: the
+    // partner's when it is wanted and has come whole, else this player's,
+    // else none. From then on the ghost drawn is kept for the rest of the
+    // run, so it never changes mid-race; only a run that has no ghost yet may
+    // still get one (it appears where it is on the clock), and one that is
+    // gone (deleted) is not drawn.
+    enum GhostPick
+    {
+        kPickNone = 0,
+        kPickMine = 1,
+        kPickPartner = 2
+    };
+    GhostPick PickGhost(GhostPick current, bool locked, bool haveMine, bool partnerWanted,
+                        bool partnerReady);
+
+    // The challenge's clock when the player gets control: the start script's
+    // countdown, 4.5 s in the Patty Wagon levels and 1 s on the slides.
+    const F32 kControlCar = 4.5f;
+    const F32 kControlSlide = 1.0f;
 } // namespace iGhost
 
 #endif

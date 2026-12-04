@@ -31,12 +31,10 @@
 
 #include <vector>
 
-// A build with co-op (v099-coop): the session's state comes from co-op itself.
-#if defined(__has_include)
-#if __has_include("iCoop.h")
+// A build with co-op (IGHOST_COOP, iGhost.h): the session's state comes from co-op
+// itself. A build without it (TSSM_NO_COOP, iCoopNull.cpp) has no iCoopGetStatus.
+#ifdef IGHOST_COOP
 #include "iCoop.h"
-#define GHOST_COOP 1
-#endif
 #endif
 
 // zEntPlayer.cpp: the player's root as it is drawn this frame.
@@ -68,7 +66,7 @@ namespace
         U32 cont[6];
         U32 end[6][3];
         U32 lose[6];
-        U32 fail[5];
+        U32 fail[6];
         bool ready;
     } sIds;
 
@@ -96,11 +94,14 @@ namespace
             snprintf(name, sizeof(name), "RACE_%d_END_SCRIPT_L", n);
             sIds.lose[n] = xStrHash(name);
         }
-        static const char* const kFail[5] = { "CHALLENGE_FAIL_SCRIPT", "PLAYERDEATH_FAIL_SCRIPT",
+        // MUSIC_FAIL_SCRIPT: in all seven levels only the failures run it (the
+        // fail scripts, the sliding levels' _L finishes, SC02's ring race).
+        static const char* const kFail[6] = { "CHALLENGE_FAIL_SCRIPT", "PLAYERDEATH_FAIL_SCRIPT",
                                               "GOOFY_CLOSE_FAIL_SCRIPT",
                                               "MAINCHALLENGE_FAIL_SCRIPT_1",
-                                              "MAINCHALLENGE_FAIL_SCRIPT_2" };
-        for (int i = 0; i < 5; i++)
+                                              "MAINCHALLENGE_FAIL_SCRIPT_2",
+                                              "MUSIC_FAIL_SCRIPT" };
+        for (int i = 0; i < 6; i++)
         {
             sIds.fail[i] = xStrHash(kFail[i]);
         }
@@ -134,6 +135,7 @@ namespace
         bool looked;  // the file was looked for
         bool have;
         bool onDisk;  // what `run` is, is in the file
+        bool writeDue; // a new best not yet written (written after the race)
         iGhost::Run run;
         std::vector<U8> blob;
 
@@ -143,6 +145,7 @@ namespace
             looked = false;
             have = false;
             onDisk = false;
+            writeDue = false;
             run.Clear();
             blob.clear();
         }
@@ -204,7 +207,7 @@ namespace
     bool ReadStored(Stored* s, S32 target, S32 game)
     {
         std::vector<U8> blob;
-        if (!iGhostReadFile(target, game, s->scene, s->task, blob))
+        if (!iGhostReadFile(target, game, s->scene, s->task, blob) || blob.empty())
         {
             return false;
         }
@@ -212,7 +215,7 @@ namespace
         const char* why = NULL;
         char path[600];
         iGhostFilePath(target, game, s->scene, s->task, path, sizeof(path));
-        if (!iGhost::Decode(&blob[0], blob.size(), &run, &why) || run.scene != s->scene ||
+        if (!iGhost::Decode(blob.data(), blob.size(), &run, &why) || run.scene != s->scene ||
             run.task != s->task)
         {
             printf("tssm: ghost: %s is not used: %s\n", path,
@@ -235,6 +238,7 @@ namespace
         char err[256] = "";
         char path[600];
         iGhostFilePath(target, game, s->scene, s->task, path, sizeof(path));
+        s->writeDue = false;
         if (iGhostWriteFile(target, game, s->scene, s->task, s->blob, err, sizeof(err)))
         {
             s->onDisk = true;
@@ -244,6 +248,24 @@ namespace
         else
         {
             printf("tssm: ghost: could not save %s: %s\n", path, err);
+        }
+    }
+
+    // The new bests not yet written, to the save in use (none yet: kept for the
+    // session, written beside the first save as SyncSlot does).
+    void FlushWrites()
+    {
+        if (sStoredTarget < 0)
+        {
+            return;
+        }
+        for (int i = 0; i < IGHOST_SCENES * IGHOST_TASKS; i++)
+        {
+            Stored& s = sStored[i / IGHOST_TASKS][i % IGHOST_TASKS];
+            if (s.used && s.have && s.writeDue)
+            {
+                WriteStored(&s, sStoredTarget, sStoredGame);
+            }
         }
     }
 
@@ -268,6 +290,8 @@ namespace
         {
             return;
         }
+        // What the old save's runs left unwritten goes beside it first.
+        FlushWrites();
         const bool firstSave = sStoredTarget == -1 && target >= 0;
         sStoredTarget = target;
         sStoredGame = game;
@@ -297,6 +321,7 @@ namespace
                 s.run = file.run;
                 s.blob.swap(file.blob);
                 s.onDisk = true;
+                s.writeDue = false;
             }
             else
             {
@@ -339,6 +364,7 @@ namespace
         bool shown;         // the clock runs and a ghost may be drawn
         bool justStarted;
         bool finishPending;
+        bool resetPending;  // a life lost; no continue or start ran yet
         F32 finishAt;
         F32 clock;
         F32 showUntil;      // after the player's finish
@@ -346,6 +372,8 @@ namespace
     } sRun;
 
     iGhost::Recorder sRec;
+    // Seconds until a new best is written (0: none due).
+    F32 sWriteWait;
     const iGhost::Run* sPlay;
     bool sPlayPartner;
     U32 sLogEvery;
@@ -384,28 +412,37 @@ namespace
     U32 sPartnerScene;
     U8 sPartnerTask;
 
-    void Announce()
+    // This player's best for (scene, task), told to the partner (`reply`: as
+    // the answer to theirs).
+    void AnnounceOf(U32 scene, U8 task, bool reply)
     {
-        if (!sSession || sRun.task == 0)
-        {
-            return;
-        }
-        Stored* s = FindStored(sRun.scene, sRun.task);
+        Stored* s = FindStored(scene, task);
         if (s != NULL && s->have && !s->blob.empty())
         {
-            sEx.LocalBest(sRun.scene, sRun.task, s->run.finish, &s->blob[0], s->blob.size());
+            sEx.LocalBest(scene, task, s->run.finish, s->blob.data(), s->blob.size(), reply);
         }
         else
         {
-            sEx.LocalBest(sRun.scene, sRun.task, 0.0f, NULL, 0);
+            sEx.LocalBest(scene, task, 0.0f, NULL, 0, reply);
         }
     }
 
-    void CoopUpdate(F32 dt)
+    void Announce()
+    {
+        if (sSession && sRun.task != 0)
+        {
+            AnnounceOf(sRun.scene, sRun.task, false);
+        }
+    }
+
+    // Whether a session is up and who hosts, from co-op (or by hand). Asked
+    // every frame and as a message comes in, so a message that arrives before
+    // the first frame of a session is not lost.
+    void RefreshSession()
     {
         bool connected = sManualSession;
         bool host = sManualHost;
-#ifdef GHOST_COOP
+#ifdef IGHOST_COOP
         if (!connected)
         {
             iCoopStatus st;
@@ -424,16 +461,6 @@ namespace
                    connected ? (host ? " (host)" : " (guest)") : "");
             Announce();
         }
-        if (!sSession)
-        {
-            return;
-        }
-        sEx.SetHostMode(iGhostCoopSetting() == iGhost::kCoopMine);
-        sNowMs += (U64)(dt * 1000.0f + 0.5f);
-        if (sSend != NULL)
-        {
-            sEx.Pump(sNowMs, sSend, sSendCtx);
-        }
     }
 
     // The session's choice: a guest follows the host's.
@@ -446,53 +473,131 @@ namespace
         return iGhostCoopSetting();
     }
 
+    // The partner told a best: this player answers with their own for that
+    // challenge (only one of them may have started it), and asks for the
+    // partner's ghost at once when it will be the one drawn.
+    void AnswerNews()
+    {
+        U32 scene = 0;
+        U8 task = 0;
+        bool answer = false;
+        while (sEx.TakeNews(&scene, &task, &answer))
+        {
+            if (!ChallengeScene(scene) || task < 1 || task > IGHOST_TASKS)
+            {
+                continue;
+            }
+            Stored* s = Best(scene, task);
+            if (answer)
+            {
+                AnnounceOf(scene, task, true);
+            }
+            F32 theirs = 0.0f;
+            if (sEx.PartnerBest(scene, task, &theirs, NULL) &&
+                iGhost::UsePartnerGhost(CoopMode(), (s != NULL && s->have) ? s->run.finish : 0.0f,
+                                        theirs))
+            {
+                sEx.Request(scene, task);
+            }
+        }
+    }
+
+    void CoopUpdate(F32 dt)
+    {
+        RefreshSession();
+        if (!sSession)
+        {
+            return;
+        }
+        sEx.SetHostMode(iGhostCoopSetting() == iGhost::kCoopMine);
+        AnswerNews();
+        sNowMs += (U64)(dt * 1000.0f + 0.5f);
+        if (sSend != NULL)
+        {
+            sEx.Pump(sNowMs, sSend, sSendCtx);
+        }
+    }
+
+    F32 ControlAt(U32 scene)
+    {
+        // kGhostScenes: the four Patty Wagon levels, then the three slides.
+        for (int i = 0; i < IGHOST_SCENES; i++)
+        {
+            if (kGhostScenes[i] == scene)
+            {
+                return i < 4 ? iGhost::kControlCar : iGhost::kControlSlide;
+            }
+        }
+        return 0.0f;
+    }
+
     // Which run is drawn: this player's best, or in co-op the partner's when
-    // that is the one the session's choice says (and it has come).
+    // that is the one the session's choice says (and it has come). Decided
+    // until the player has control, then kept (iGhost::PickGhost).
     void ChooseGhost()
     {
         Stored* s = FindStored(sRun.scene, sRun.task);
         const iGhost::Run* mine = (s != NULL && s->have) ? &s->run : NULL;
         const iGhost::Run* was = sPlay;
-        sPlay = mine;
-        sPlayPartner = false;
-        if (sSession)
+        const iGhost::GhostPick current =
+            sPlay == NULL ? iGhost::kPickNone
+                          : (sPlayPartner ? iGhost::kPickPartner : iGhost::kPickMine);
+        const bool locked = sRun.clock >= ControlAt(sRun.scene);
+
+        bool wanted = false;
+        bool ready = false;
+        F32 theirs = 0.0f;
+        U32 crc = 0;
+        if (sSession && sEx.PartnerBest(sRun.scene, sRun.task, &theirs, &crc) &&
+            iGhost::UsePartnerGhost(CoopMode(), mine != NULL ? mine->finish : 0.0f, theirs))
         {
-            F32 theirs = 0.0f;
-            U32 crc = 0;
-            if (sEx.PartnerBest(sRun.scene, sRun.task, &theirs, &crc) &&
-                iGhost::UsePartnerGhost(CoopMode(), mine != NULL ? mine->finish : 0.0f, theirs))
+            wanted = true;
+            sEx.Request(sRun.scene, sRun.task);
+            const std::vector<U8>* blob = sEx.PartnerGhost(sRun.scene, sRun.task);
+            const bool drawing = current == iGhost::kPickPartner;
+            // A newer ghost of the partner's replaces the one drawn only before the lock.
+            if (blob != NULL && !blob->empty() && (!drawing || !locked) &&
+                (sPartnerCrc != crc || sPartnerScene != sRun.scene || sPartnerTask != sRun.task))
             {
-                sEx.Request(sRun.scene, sRun.task);
-                const std::vector<U8>* blob = sEx.PartnerGhost(sRun.scene, sRun.task);
-                if (blob != NULL)
+                const char* why = NULL;
+                static iGhost::Run sDecoded;
+                if (iGhost::Decode(blob->data(), blob->size(), &sDecoded, &why))
                 {
-                    if (sPartnerCrc != crc || sPartnerScene != sRun.scene ||
-                        sPartnerTask != sRun.task)
-                    {
-                        const char* why = NULL;
-                        if (iGhost::Decode(&(*blob)[0], blob->size(), &sPartnerRun, &why))
-                        {
-                            sPartnerCrc = crc;
-                            sPartnerScene = sRun.scene;
-                            sPartnerTask = sRun.task;
-                        }
-                        else
-                        {
-                            sPartnerCrc = 0;
-                        }
-                    }
-                    if (sPartnerCrc == crc)
-                    {
-                        sPlay = &sPartnerRun;
-                        sPlayPartner = true;
-                    }
+                    sPartnerRun = sDecoded;
+                    sPartnerCrc = crc;
+                    sPartnerScene = sRun.scene;
+                    sPartnerTask = sRun.task;
                 }
             }
+            ready = sPartnerCrc == crc && sPartnerScene == sRun.scene &&
+                    sPartnerTask == sRun.task;
+        }
+
+        switch (iGhost::PickGhost(current, locked, mine != NULL, wanted, ready))
+        {
+        case iGhost::kPickPartner:
+            if (current != iGhost::kPickPartner)
+            {
+                sPlay = &sPartnerRun;
+                sPlayPartner = true;
+            }
+            break;
+        case iGhost::kPickMine:
+            if (current != iGhost::kPickMine)
+            {
+                sPlay = mine;
+                sPlayPartner = false;
+            }
+            break;
+        default:
+            sPlay = NULL;
+            sPlayPartner = false;
+            break;
         }
         if (sPlay != was && sPlay != NULL)
         {
-            printf("tssm: ghost: drawing %s best (%.3f s)\n",
-                   sPlayPartner ? "the partner's" : "this player's", sPlay->finish);
+            printf("tssm: ghost: drawing %s best (%.3f s) at %.3f s\n",
+                   sPlayPartner ? "the partner's" : "this player's", sPlay->finish, sRun.clock);
         }
     }
 
@@ -580,6 +685,8 @@ namespace
     void Start(U32 scene, U8 task)
     {
         Drop("started again");
+        sWriteWait = 0.0f;
+        FlushWrites();
         sRun.scene = scene;
         sRun.task = task;
         sRun.racing = true;
@@ -653,11 +760,11 @@ namespace
         s->have = true;
         s->onDisk = false;
         s->looked = true;
-        if (sStoredTarget >= 0)
-        {
-            WriteStored(s, sStoredTarget, sStoredGame);
-        }
-        else
+        // Written once the ghost is no longer shown (iGhostFrame), not on the
+        // finish frame: a slow card's write does not hitch the finish.
+        s->writeDue = true;
+        sWriteWait = kLinger + kFadeOut;
+        if (sStoredTarget < 0)
         {
             printf("tssm: ghost: no save yet: the ghost is kept for this session\n");
         }
@@ -747,6 +854,17 @@ namespace
 
     void Draw(xModelInstance* m, const iGhost::Run& run, const iGhost::Pose& pose, F32 alpha)
     {
+        // A model the run's state cannot pose and that has no animation of its
+        // own (a loaded player model never used, for another costume or the
+        // partner's character): its bones were never evaluated, so it is not
+        // drawn.
+        xAnimPlay* play = m->Anim;
+        const bool posed = PoseState(play, pose.anim) != NULL && play->NumSingle <= 8;
+        if (!posed && play != NULL && (play->Single == NULL || play->Single->State == NULL))
+        {
+            return;
+        }
+
         // Everything the pose touches, kept to put back. A model of more parts
         // than that is not drawn (no player model comes near).
         S32 count = 0;
@@ -784,7 +902,6 @@ namespace
             p->LightKit = globals.player.pPlayerLightKit;
         }
 
-        xAnimPlay* play = m->Anim;
         xAnimSingle singles[8];
         xAnimSingle blends[8];
         U16 nsingle = 0;
@@ -792,8 +909,8 @@ namespace
         xAnimState* cbState = NULL;
         void (*playCb)(xAnimPlay*, xQuat*, xVec3*, S32) = NULL;
         static xAnimTransition sTran;
-        xAnimState* st = PoseState(play, pose.anim);
-        if (st != NULL && play->NumSingle <= 8)
+        xAnimState* st = posed ? PoseState(play, pose.anim) : NULL;
+        if (st != NULL)
         {
             nsingle = play->NumSingle;
             for (U16 i = 0; i < nsingle; i++)
@@ -942,6 +1059,10 @@ void iGhostScriptRun(U32 scriptId, bool fresh)
         if (scriptId == sIds.cont[n])
         {
             // The sliding levels' continue after a fall: the run goes on.
+            if (sRun.task == n && sRun.scene == scene)
+            {
+                sRun.resetPending = false;
+            }
             return;
         }
         if (!sRun.racing || sRun.task != n || sRun.scene != scene)
@@ -968,7 +1089,7 @@ void iGhostScriptRun(U32 scriptId, bool fresh)
     }
     if (sRun.racing)
     {
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 6; i++)
         {
             if (scriptId == sIds.fail[i])
             {
@@ -987,10 +1108,26 @@ void iGhostFrame(F32 dt)
         {
             Drop("the setting was turned off");
         }
+        if (sWriteWait > 0.0f)
+        {
+            // A best set while it was on is kept.
+            sWriteWait = 0.0f;
+            FlushWrites();
+        }
         return;
     }
 
     CoopUpdate(dt);
+
+    if (sWriteWait > 0.0f)
+    {
+        sWriteWait -= dt;
+        if (sWriteWait <= 0.0f)
+        {
+            sWriteWait = 0.0f;
+            FlushWrites();
+        }
+    }
 
     if (!sRun.shown)
     {
@@ -1131,6 +1268,26 @@ void iGhostSceneExit()
     {
         Drop("left the level");
     }
+    sWriteWait = 0.0f;
+    FlushWrites();
+}
+
+void iGhostSceneReset(bool done)
+{
+    if (!iGhostEnabled() || !(sRun.racing || sRun.shown))
+    {
+        return;
+    }
+    if (!done)
+    {
+        // Cleared by the continue or start script the reset runs.
+        sRun.resetPending = true;
+        return;
+    }
+    if (sRun.resetPending)
+    {
+        Drop("a life was lost");
+    }
 }
 
 S32 iGhostClearSaved()
@@ -1142,11 +1299,17 @@ S32 iGhostClearSaved()
     {
         n = iGhostClearFiles(target, game);
     }
-    // Forget this session's too, the one drawn now included.
+    // Forget this session's too, the one drawn now included, and tell a
+    // partner this player has no bests now.
     ResetStored();
+    sWriteWait = 0.0f;
     if (!sPlayPartner)
     {
         sPlay = NULL;
+    }
+    if (sSession)
+    {
+        sEx.ClearLocal();
     }
     return n;
 }
@@ -1170,6 +1333,13 @@ void iGhostCoopSetTransport(iGhostCoopSendFn send, void* ctx)
 
 void iGhostCoopReceive(const U8* data, size_t n)
 {
+    if (!iGhostEnabled())
+    {
+        return;
+    }
+    // The session as co-op has it now: CoopUpdate may not have run since it
+    // began (a pause), and a message dropped here would not come again.
+    RefreshSession();
     if (!sSession)
     {
         return;

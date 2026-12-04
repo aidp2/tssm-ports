@@ -187,16 +187,25 @@ namespace iGhostNet
     void Exchange::Reset(bool isHost)
     {
         mTheirs.clear();
-        mScene = 0;
-        mTask = 0;
-        mTime = 0.0f;
-        mBlob.clear();
-        mCrc = 0;
-        mHave = false;
-        mBestDue = false;
-        mSending = false;
+        for (U32 i = 0; i < kMaxOurs; i++)
+        {
+            Ours& o = mOurs[i];
+            o.used = false;
+            o.scene = 0;
+            o.task = 0;
+            o.time = 0.0f;
+            o.blob.clear();
+            o.crc = 0;
+            o.have = false;
+            o.bestDue = false;
+            o.bestReply = false;
+            o.wantDue = false;
+            o.sends = 0;
+            o.stamp = 0;
+        }
+        mStamp = 0;
+        mSendIndex = -1;
         mSendOffset = 0;
-        mSends = 0;
         mLastPumpMs = 0;
         mTokens = 0.0f;
         mIsHost = isHost;
@@ -210,37 +219,147 @@ namespace iGhostNet
         if (mIsHost && mine != mHostMine)
         {
             mHostMine = mine;
-            // The guest follows it: tell it again with the challenge's best.
-            mBestDue = mTask != 0;
+            // The guest follows it: tell it again with the bests (as answers,
+            // so the guest does not answer them all).
+            for (U32 i = 0; i < kMaxOurs; i++)
+            {
+                Ours& o = mOurs[i];
+                if (o.used && !o.bestDue)
+                {
+                    o.bestDue = true;
+                    o.bestReply = true;
+                }
+            }
         }
     }
 
-    void Exchange::LocalBest(U32 scene, U8 task, F32 time, const U8* blob, size_t size)
+    Exchange::Ours* Exchange::FindOurs(U32 scene, U8 task)
     {
+        for (U32 i = 0; i < kMaxOurs; i++)
+        {
+            if (mOurs[i].used && mOurs[i].scene == scene && mOurs[i].task == task)
+            {
+                return &mOurs[i];
+            }
+        }
+        return NULL;
+    }
+
+    const Exchange::Ours* Exchange::FindOurs(U32 scene, U8 task) const
+    {
+        for (U32 i = 0; i < kMaxOurs; i++)
+        {
+            if (mOurs[i].used && mOurs[i].scene == scene && mOurs[i].task == task)
+            {
+                return &mOurs[i];
+            }
+        }
+        return NULL;
+    }
+
+    void Exchange::StopSending(S32 index)
+    {
+        if (mSendIndex == index)
+        {
+            mSendIndex = -1;
+            mSendOffset = 0;
+        }
+    }
+
+    void Exchange::LocalBest(U32 scene, U8 task, F32 time, const U8* blob, size_t size,
+                             bool reply)
+    {
+        if (!TaskOk(task))
+        {
+            return;
+        }
         const U32 crc = (blob != NULL) ? iGhost::BlobCrc(blob, size) : 0;
         const bool have = blob != NULL && size >= iGhost::kHeaderSize &&
                           size <= iGhost::kMaxBlob && Finite(time) && time > 0.0f &&
                           time <= iGhost::kMaxTime;
-        if (scene != mScene || task != mTask || crc != mCrc || have != mHave)
+        Ours* o = FindOurs(scene, task);
+        if (o == NULL)
         {
-            mSending = false;
-            mSendOffset = 0;
-            mSends = 0;
+            // A free place, else the oldest not being sent.
+            for (U32 i = 0; i < kMaxOurs; i++)
+            {
+                if (!mOurs[i].used)
+                {
+                    o = &mOurs[i];
+                    break;
+                }
+                if ((S32)i != mSendIndex && (o == NULL || mOurs[i].stamp < o->stamp))
+                {
+                    o = &mOurs[i];
+                }
+            }
+            o->used = true;
+            o->scene = scene;
+            o->task = task;
+            o->have = !have; // below: another ghost
         }
-        mScene = scene;
-        mTask = task;
-        mHave = have;
-        mTime = have ? time : 0.0f;
-        mCrc = have ? crc : 0;
+        const S32 index = (S32)(o - mOurs);
+        if (crc != o->crc || have != o->have)
+        {
+            StopSending(index);
+            o->wantDue = false;
+            o->sends = 0;
+        }
+        o->have = have;
+        o->time = have ? time : 0.0f;
+        o->crc = have ? crc : 0;
         if (have)
         {
-            mBlob.assign(blob, blob + size);
+            o->blob.assign(blob, blob + size);
         }
         else
         {
-            mBlob.clear();
+            o->blob.clear();
         }
-        mBestDue = TaskOk(task);
+        // An announcement already due stays one (the partner answers it).
+        o->bestReply = reply && (!o->bestDue || o->bestReply);
+        o->bestDue = true;
+        o->stamp = ++mStamp;
+    }
+
+    void Exchange::ClearLocal()
+    {
+        for (U32 i = 0; i < kMaxOurs; i++)
+        {
+            Ours& o = mOurs[i];
+            if (o.used && o.have)
+            {
+                StopSending((S32)i);
+                o.have = false;
+                o.time = 0.0f;
+                o.crc = 0;
+                o.blob.clear();
+                o.wantDue = false;
+                o.sends = 0;
+                if (!o.bestDue)
+                {
+                    o.bestDue = true;
+                    o.bestReply = true;
+                }
+            }
+        }
+    }
+
+    bool Exchange::TakeNews(U32* scene, U8* task, bool* answer)
+    {
+        for (size_t i = 0; i < mTheirs.size(); i++)
+        {
+            if (mTheirs[i].news)
+            {
+                mTheirs[i].news = false;
+                *scene = mTheirs[i].scene;
+                *task = mTheirs[i].task;
+                *answer = mTheirs[i].answer;
+                mTheirs[i].answer = false;
+                return true;
+            }
+        }
+        return false;
     }
 
     Exchange::Theirs* Exchange::Find(U32 scene, U8 task)
@@ -291,6 +410,8 @@ namespace iGhostNet
         n.lastWantMs = 0;
         n.wanted = false;
         n.wantSent = false;
+        n.news = false;
+        n.answer = false;
         mTheirs.push_back(n);
         return &mTheirs.back();
     }
@@ -332,6 +453,8 @@ namespace iGhostNet
             t->time = b.time;
             t->size = b.size;
             t->crc = b.crc;
+            t->news = true;
+            t->answer = t->answer || (b.flags & kBestReply) == 0;
             if (b.flags & kBestHost)
             {
                 mHostMine = (b.flags & kBestMine) != 0;
@@ -346,13 +469,13 @@ namespace iGhostNet
             {
                 break;
             }
-            // Only the ghost of the challenge that started here, as last said.
-            if (mHave && w.scene == mScene && w.task == mTask && w.crc == mCrc && !mSending &&
-                mSends < kMaxSendsPerGhost)
+            // Only a ghost this side holds, as last said; one transfer at a
+            // time, the others wait their turn.
+            Ours* o = FindOurs(w.scene, w.task);
+            if (o != NULL && o->have && w.crc == o->crc && (S32)(o - mOurs) != mSendIndex &&
+                o->sends < kMaxSendsPerGhost)
             {
-                mSending = true;
-                mSendOffset = 0;
-                mSends++;
+                o->wantDue = true;
             }
             return true;
         }
@@ -434,21 +557,28 @@ namespace iGhostNet
         }
         U8 buf[kMaxMessage];
 
-        if (mBestDue)
+        for (U32 i = 0; i < kMaxOurs; i++)
         {
-            Best b;
-            b.scene = mScene;
-            b.task = mTask;
-            b.flags = (U8)((mHave ? kBestHas : 0) | (mIsHost ? kBestHost : 0) |
-                           (mIsHost && mHostMine ? kBestMine : 0));
-            b.time = mHave ? mTime : 0.0f;
-            b.size = mHave ? (U32)mBlob.size() : 0;
-            b.crc = mHave ? mCrc : 0;
-            size_t n = EncodeBest(b, buf, sizeof(buf));
-            if (n == 0 || send(buf, n, ctx))
+            Ours& o = mOurs[i];
+            if (!o.used || !o.bestDue)
             {
-                mBestDue = false;
+                continue;
             }
+            Best b;
+            b.scene = o.scene;
+            b.task = o.task;
+            b.flags = (U8)((o.have ? kBestHas : 0) | (mIsHost ? kBestHost : 0) |
+                           (mIsHost && mHostMine ? kBestMine : 0) |
+                           (o.bestReply ? kBestReply : 0));
+            b.time = o.have ? o.time : 0.0f;
+            b.size = o.have ? (U32)o.blob.size() : 0;
+            b.crc = o.have ? o.crc : 0;
+            size_t n = EncodeBest(b, buf, sizeof(buf));
+            if (n != 0 && !send(buf, n, ctx))
+            {
+                break; // the rest next time
+            }
+            o.bestDue = false;
         }
 
         for (size_t i = 0; i < mTheirs.size(); i++)
@@ -486,8 +616,29 @@ namespace iGhostNet
             }
         }
 
-        if (mSending)
+        if (mSendIndex < 0)
         {
+            // The next ghost asked for, the one asked for first being the oldest held.
+            for (U32 i = 0; i < kMaxOurs; i++)
+            {
+                Ours& o = mOurs[i];
+                if (!o.used || !o.wantDue)
+                {
+                    continue;
+                }
+                o.wantDue = false;
+                if (o.have && o.sends < kMaxSendsPerGhost)
+                {
+                    o.sends++;
+                    mSendIndex = (S32)i;
+                    mSendOffset = 0;
+                    break;
+                }
+            }
+        }
+        if (mSendIndex >= 0)
+        {
+            Ours& o = mOurs[mSendIndex];
             const U64 since = mLastPumpMs == 0 ? 0 : nowMs - mLastPumpMs;
             mTokens += (F32)since * (kSendBytesPerSec / 1000.0f);
             const F32 burst = (F32)kSendBytesPerSec / 4.0f;
@@ -497,20 +648,20 @@ namespace iGhostNet
             {
                 mTokens = (F32)kPartData;
             }
-            for (U32 k = 0; k < kPartsPerPump && mSendOffset < mBlob.size(); k++)
+            for (U32 k = 0; k < kPartsPerPump && mSendOffset < o.blob.size(); k++)
             {
-                const U32 len = PartLength((U32)mBlob.size(), mSendOffset);
+                const U32 len = PartLength((U32)o.blob.size(), mSendOffset);
                 if (mTokens < (F32)len)
                 {
                     break;
                 }
                 Part p;
-                p.scene = mScene;
-                p.task = mTask;
-                p.crc = mCrc;
+                p.scene = o.scene;
+                p.task = o.task;
+                p.crc = o.crc;
                 p.offset = mSendOffset;
                 p.length = (U16)len;
-                p.data = &mBlob[mSendOffset];
+                p.data = &o.blob[mSendOffset];
                 size_t n = EncodePart(p, buf, sizeof(buf));
                 if (n == 0 || !send(buf, n, ctx))
                 {
@@ -519,9 +670,9 @@ namespace iGhostNet
                 mTokens -= (F32)len;
                 mSendOffset += len;
             }
-            if (mSendOffset >= mBlob.size())
+            if (mSendOffset >= o.blob.size())
             {
-                mSending = false;
+                StopSending(mSendIndex);
             }
         }
         mLastPumpMs = nowMs;
