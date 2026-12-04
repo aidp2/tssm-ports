@@ -3857,6 +3857,11 @@ static void test_ghost(Rng& rng)
     EXPECT(ghost_body_valid(m, n) && ghost_round_trip(m, n, 4, 3, Role::Client), "the last, short part");
     EXPECT(ghost_round_trip(m, 0, 0, 9, Role::Host) && ghost_round_trip(m, 0, 0, 0, Role::Client),
            "an acknowledgement alone");
+    m[0] = 4;
+    m[1] = 1;
+    EXPECT(ghost_body_valid(m, 2) && ghost_round_trip(m, 2, 5, 1, Role::Host), "a MODE (My own)");
+    m[1] = 0;
+    EXPECT(ghost_body_valid(m, 2) && ghost_round_trip(m, 2, 6, 1, Role::Host), "a MODE (Fastest player)");
 
     // Malformed ghost messages: the body check refuses each, and so does the parser.
     struct Bad
@@ -3865,7 +3870,7 @@ static void test_ghost(Rng& rng)
         size_t n;
         uint8_t m[1100];
     };
-    static Bad bad[32];
+    static Bad bad[40];
     int nb = 0;
     auto add = [&](const char* what, const uint8_t* b, size_t len) {
         bad[nb].what = what;
@@ -3916,8 +3921,15 @@ static void test_ghost(Rng& rng)
     add("a PART of 961 bytes", t, n + 1);
     uint8_t u[4] = { 0, 1, 2, 3 };
     add("an unknown type 0", u, 4);
+    u[0] = 5;
+    add("an unknown type 5", u, 4);
     u[0] = 4;
-    add("an unknown type 4", u, 4);
+    add("a MODE of 4 bytes", u, 4);
+    add("a MODE of one byte", u, 1);
+    u[1] = 2;
+    add("a MODE with a reserved bit", u, 2);
+    u[1] = 0x81;
+    add("a MODE with the top bit", u, 2);
     u[0] = 1;
     add("a BEST of one byte", u, 1);
     int refused = 0;
@@ -3981,9 +3993,10 @@ static void test_ghost(Rng& rng)
         size_t len = 1 + rng.below(40);
         if (rng.below(8) == 0) len = 16 + rng.below(961);
         for (size_t k = 0; k < len; k++) t[k] = (uint8_t)rng.next();
-        t[0] = (uint8_t)(1 + rng.below(4));
+        t[0] = (uint8_t)(1 + rng.below(5));
         if (t[0] == 1 && rng.below(2)) len = 19;
         if (t[0] == 2 && rng.below(2)) len = 10;
+        if (t[0] == 4 && rng.below(2)) len = 2;
         if (!ghost_body_valid(t, len)) continue;
         taken++;
         EXPECT(ghost_round_trip(t, len, (uint16_t)i, (uint16_t)(i * 3), (i & 1) ? Role::Host : Role::Client),
@@ -4030,6 +4043,48 @@ static void test_ghost(Rng& rng)
         x.len = 0;
         in.ack_due = false;
         EXPECT(!ghost_in_offer(&in, x) && !in.ack_due, "an acknowledgement alone takes nothing");
+        // N4: a message that is not acknowledged waits twice as long each time
+        // from its second sending, at most kGhostBackoff doublings (a partner
+        // whose inbox stays full is not sent the window 4 times a second).
+        ghost_out_reset(&o);
+        EXPECT(ghost_out_push(&o, m, n) && ghost_out_next(&o, 1000, 250, &g) && o.sends[0] == 1,
+               "backoff: sent once");
+        static const uint64_t kAt[] = { 1250, 1750, 2750, 4750, 6750, 8750 };
+        uint64_t last = 1000;
+        bool waits = true;
+        for (size_t i = 0; i < sizeof(kAt) / sizeof(kAt[0]); i++)
+        {
+            waits = waits && !ghost_out_next(&o, kAt[i] - 1, 250, &g) && ghost_out_next(&o, kAt[i], 250, &g) &&
+                    g.id == 0;
+            last = kAt[i];
+        }
+        EXPECT(waits && last == 8750, "backoff: resent after 250, 500, 1000, then every 2000 ms");
+        EXPECT(ghost_out_ack(&o, 1) && o.count == 0 && o.sends[0] == 0, "backoff: the acknowledgement clears it");
+        // Two waiting: the first acknowledged, the second goes back to the first wait.
+        ghost_out_reset(&o);
+        ghost_out_push(&o, m, n);
+        ghost_out_push(&o, m, n);
+        for (uint64_t t2 = 100; t2 < 4000; t2 += 10)
+            while (ghost_out_next(&o, t2, 250, &g)) {}
+        EXPECT(o.sends[1] >= 4 && ghost_out_ack(&o, 1) && o.sends[1] == 1, "backoff: progress resets the wait");
+        ghost_out_reset(&o);
+        EXPECT(ghost_out_push(&o, m, n) && ghost_out_next(&o, 9000, 250, &g) && g.id == 0 &&
+                   !ghost_out_next(&o, 9249, 250, &g) && ghost_out_next(&o, 9250, 250, &g),
+               "backoff: a new message starts at the first wait again");
+        {
+            // A partner that takes nothing for 60 s (its inbox full): the window's
+            // datagrams in that minute, against 16 every 250 ms before.
+            ghost_out_reset(&o);
+            while (ghost_out_push(&o, m, n)) {}
+            uint64_t sends = 0;
+            for (uint64_t t2 = 1; t2 <= 60000; t2 += 4)
+                while (ghost_out_next(&o, t2, 250, &g)) sends++;
+            EXPECT(sends <= 16 * (60000 / 2000 + 4) && sends < 16 * (60000 / 250) / 5,
+                   "backoff: %llu datagrams in a minute of no acknowledgement (was %u)",
+                   (unsigned long long)sends, (unsigned)(16 * (60000 / 250 + 1)));
+            printf("  backoff: %llu datagrams in a minute unacknowledged (every 250 ms: %u)\n",
+                   (unsigned long long)sends, (unsigned)(16 * (60000 / 250 + 1)));
+        }
         // Numbers wrap.
         ghost_out_reset(&o);
         o.base = 65530;
@@ -4955,6 +5010,24 @@ static void test_hostile(Rng& rng)
     printf("  spoofed-source flood: 3000 in 1 s from 3000 addresses -> %llu answered (cap 100/s + 200 burst)\n",
            (unsigned long long)answered);
     EXPECT(answered <= 310, "global cap (%llu)", (unsigned long long)answered);
+    // N5: the global allowance used up by forged sources: the last guest let
+    // in (Brother) still gets an answer to rejoin; an address never let in
+    // does not.
+    {
+        const uint64_t at = r2.now + 2 * kNsPerSec + 3000ull * 333333;
+        uint64_t c0 = r2.host.stats().challenges + r2.host.stats().rejects;
+        NetAddr fresh;
+        addr_parse("198.19.9.9:4000", 0, &fresh);
+        r2.host.on_datagram(fresh, buf, n, at);
+        uint64_t cFresh = r2.host.stats().challenges + r2.host.stats().rejects - c0;
+        r2.host.on_datagram(bro.addr, buf, n, at);
+        uint64_t cBro = r2.host.stats().challenges + r2.host.stats().rejects - c0 - cFresh;
+        EXPECT(cFresh == 0 && cBro == 1,
+               "past the global cap the last guest's address is still answered (%llu), a new one not (%llu)",
+               (unsigned long long)cBro, (unsigned long long)cFresh);
+        printf("  past the global cap: the last guest's HELLO answered %llu, a new address's %llu\n",
+               (unsigned long long)cBro, (unsigned long long)cFresh);
+    }
     EXPECT(r2.host.stats().max_reply_ratio_x100 <= 100 && r.host.stats().max_reply_ratio_x100 <= 100,
            "no pre-session reply larger than its request (max %llu%%)",
            (unsigned long long)r2.host.stats().max_reply_ratio_x100);

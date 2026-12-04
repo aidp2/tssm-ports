@@ -503,6 +503,11 @@ bool iCoopCutsTitleMovie()
     return iCoopRunning() && gGameMode == eGameMode_Title && gGameState == 1;
 }
 
+namespace
+{
+    void GhostPump(); // further down, with iCoopFrame
+} // namespace
+
 void iCoopMenuFrame()
 {
     // Protocol 9 (docs/MULTIPLAYER.md 15.6): the title screen runs no game
@@ -523,6 +528,9 @@ void iCoopMenuFrame()
     U64 now = iCoopNowNs();
     sLastFrameAt = now; // a frame: the next level's first one sees its load as a stall, as between levels
     NewSessionCheck();
+    // N4: the partner's ghost messages are taken at the title too (its inbox
+    // would fill, and the partner resend them for as long as this player stays).
+    GhostPump();
     iCoopExtrasFrame(now); // protocol 10: a host at its title says its Xbox extras too
 
     // This player, out: at the title (scene 0), 30 times a second, so the
@@ -627,6 +635,8 @@ namespace
         {
             iGhostCoopReceive(sMsg, n);
         }
+        // The host's "Co-op ghost" goes out from the title too.
+        iGhostCoopIdle();
     }
 } // namespace
 

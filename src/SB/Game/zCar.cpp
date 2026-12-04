@@ -72,6 +72,52 @@ U32 zCarPcHealth(eDamage damageLevel)
     return sPcCarMax != 0 ? sPcCarHp : (U32)(eDamage3 - damageLevel);
 }
 
+void zCarPcReconcileHealth(zCar* car)
+{
+    const U32 target = iGameplaySlideDriveHealth() ? iGameplaySlideDriveMaxHealth() : 0;
+    if (car == NULL || car->pEnt == NULL || target == sPcCarMax)
+    {
+        return;
+    }
+    const U32 hp = zCarPcHealth(car->damageLevel);
+    if (hp == 0)
+    {
+        return; // wrecked: its own full health follows
+    }
+    // 0 (the setting off) is the original three hit points, one damage model each.
+    const U32 oldMax = sPcCarMax != 0 ? sPcCarMax : (U32)eDamage3;
+    const U32 newMax = target != 0 ? target : (U32)eDamage3;
+    const U32 lost = oldMax > hp ? oldMax - hp : 0;
+    const U32 newHp = newMax - (lost < newMax ? lost : newMax - 1);
+    sPcCarMax = target;
+    sPcCarHp = target != 0 ? newHp : 0;
+    car->ModelSwap(target != 0 ? PcCarDamageFor(newHp) : (eDamage)(eDamage3 - newHp), false);
+    iGameplaySyncSlideDriveHealth();
+    globals.player.spongepat.Health = newHp;
+    printf("tssm: car: hit points %u of %u, now %u of %u (the driving health changed)\n", (unsigned)hp,
+           (unsigned)oldMax, (unsigned)newHp, (unsigned)newMax);
+    fflush(stdout);
+}
+
+void zCarPcTestSetHealth(zCar* car, U32 hp)
+{
+    if (car == NULL || car->pEnt == NULL)
+    {
+        return;
+    }
+    const U32 most = sPcCarMax != 0 ? sPcCarMax : (U32)eDamage3;
+    hp = hp < 1 ? 1 : (hp > most ? most : hp);
+    if (sPcCarMax != 0)
+    {
+        sPcCarHp = hp;
+        car->ModelSwap(PcCarDamageFor(hp), false);
+    }
+    else
+    {
+        car->ModelSwap((eDamage)(eDamage3 - hp), false);
+    }
+}
+
 void zCarPcSyncFullHealth()
 {
     // A save's load sets the health upgrades after the car's own reset (zSceneLoad runs after

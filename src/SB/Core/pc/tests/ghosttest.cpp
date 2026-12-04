@@ -571,8 +571,8 @@ static void TestExchange()
     F32 t = 0.0f;
     CHECK(guest.PartnerBest('BB01', 2, &t, NULL) && t == fast.finish);
     CHECK(host.PartnerBest('BB01', 2, &t, NULL) && t == slow.finish);
-    // Nothing asked: no ghost travels.
-    CHECK(toGuest.bytes == kBestSize && toHost.bytes == kBestSize);
+    // Nothing asked: no ghost travels (the host's MODE and BEST, the guest's BEST).
+    CHECK(toGuest.bytes == kModeSize + kBestSize && toHost.bytes == kBestSize);
 
     // "Fastest player": the guest asks for the host's ghost; the host never asks for the slower.
     host.SetHostMode(false);
@@ -684,7 +684,204 @@ static void TestExchange()
     h3.Pump(10, SendTo, &blocked);
     blocked.full = false;
     h3.Pump(20, SendTo, &blocked);
-    CHECK(blocked.q.size() == 1 && blocked.q.front()[0] == MSG_BEST);
+    CHECK(blocked.q.size() == 2 && blocked.q.front()[0] == MSG_MODE &&
+          blocked.q.back()[0] == MSG_BEST);
+}
+
+static bool GhostLevel(U32 scene)
+{
+    static const U32 kLevels[] = { 'BB01', 'GG02', 'PT02', 'TT02', 'DE02', 'SC02', 'TR01' };
+    for (size_t i = 0; i < sizeof(kLevels) / sizeof(kLevels[0]); i++)
+    {
+        if (kLevels[i] == scene)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Finding 10: the host's "Co-op ghost" reaches the guest at the session's
+// start (MODE), before any challenge and whether or not either races with a
+// ghost; again when it changes; only from a host.
+static void TestMode()
+{
+    using namespace iGhostNet;
+    U8 buf[8];
+    bool mine = false;
+    CHECK(EncodeMode(true, buf, sizeof(buf)) == kModeSize && DecodeMode(buf, kModeSize, &mine) && mine);
+    CHECK(EncodeMode(false, buf, sizeof(buf)) == kModeSize && DecodeMode(buf, kModeSize, &mine) &&
+          !mine);
+    CHECK(EncodeMode(true, buf, 1) == 0);
+    CHECK(!DecodeMode(buf, 1, &mine) && !DecodeMode(buf, 3, &mine));
+    for (int bit = 1; bit < 8; bit++)
+    {
+        buf[1] = (U8)(1u << bit);
+        CHECK(!DecodeMode(buf, kModeSize, &mine));
+    }
+    buf[0] = MSG_BEST;
+    buf[1] = 0;
+    CHECK(!DecodeMode(buf, kModeSize, &mine));
+
+    Exchange host;
+    Exchange guest;
+    host.Reset(true);
+    guest.Reset(false);
+    CHECK(!guest.HostModeKnown());
+    Wire toGuest = {};
+    // No challenge, no best: only the choice goes, and only once.
+    host.SetHostMode(true);
+    host.PumpMode(SendTo, &toGuest);
+    host.Pump(100, SendTo, &toGuest);
+    CHECK(toGuest.q.size() == 1 && toGuest.bytes == kModeSize);
+    Deliver(toGuest, guest, 100);
+    CHECK(guest.HostModeKnown() && guest.HostModeMine());
+    host.SetHostMode(false);
+    host.PumpMode(SendTo, &toGuest);
+    Deliver(toGuest, guest, 200);
+    CHECK(guest.HostModeKnown() && !guest.HostModeMine());
+    // A blocked wire: the MODE waits and goes later.
+    Wire blocked = {};
+    blocked.full = true;
+    host.SetHostMode(true);
+    host.PumpMode(SendTo, &blocked);
+    blocked.full = false;
+    host.PumpMode(SendTo, &blocked);
+    CHECK(blocked.q.size() == 1 && blocked.q.front()[0] == MSG_MODE);
+    // A new session: the host says it again; the guest forgets it.
+    host.Reset(true);
+    guest.Reset(false);
+    CHECK(!guest.HostModeKnown());
+    host.SetHostMode(true);
+    host.Pump(300, SendTo, &toGuest);
+    Deliver(toGuest, guest, 300);
+    CHECK(guest.HostModeKnown() && guest.HostModeMine());
+    // A guest's MODE: the host drops it; a guest sends none.
+    EncodeMode(false, buf, sizeof(buf));
+    const U32 dropped = host.Dropped();
+    CHECK(!host.Receive(buf, kModeSize, 400) && host.Dropped() == dropped + 1);
+    Wire fromGuest = {};
+    guest.Pump(400, SendTo, &fromGuest);
+    guest.PumpMode(SendTo, &fromGuest);
+    CHECK(fromGuest.q.empty());
+}
+
+// N2: a partner's BESTs for levels without a ghost are dropped, so they
+// cannot fill the 40 places and keep out a real challenge's best.
+static void TestSceneFilter()
+{
+    using namespace iGhostNet;
+    U8 buf[kMaxMessage];
+    for (int filtered = 0; filtered < 2; filtered++)
+    {
+        Exchange g;
+        g.Reset(false);
+        if (filtered)
+        {
+            g.SetSceneFilter(GhostLevel);
+        }
+        int kept = 0;
+        for (U32 i = 0; i < 60; i++)
+        {
+            Best junk = { 'XX00' + i, (U8)(1 + i % 5), kBestHost, 0.0f, 0, 0 };
+            size_t n = EncodeBest(junk, buf, sizeof(buf));
+            kept += g.Receive(buf, n, 1000) ? 1 : 0;
+        }
+        Best real = { 'BB01', 2, kBestHost, 0.0f, 0, 0 };
+        size_t n = EncodeBest(real, buf, sizeof(buf));
+        const bool took = g.Receive(buf, n, 1000);
+        U32 s = 0;
+        U8 t = 0;
+        bool answer = false;
+        bool realNews = false;
+        while (g.TakeNews(&s, &t, &answer))
+        {
+            realNews = realNews || (s == 'BB01' && t == 2);
+        }
+        if (filtered)
+        {
+            CHECK(kept == 0 && took && realNews && g.Dropped() == 60);
+        }
+        else
+        {
+            // Without it (as before): 40 junk bests, and the real one refused.
+            CHECK(kept == (int)kMaxBests && !took && !realNews);
+        }
+        printf("ghosttest: %s, 60 BESTs for other levels: %d kept; BB01's then %s\n",
+               filtered ? "with the level check" : "without it", kept,
+               realNews ? "taken" : "refused (the table is full)");
+    }
+    // The filter stays across a new session.
+    Exchange g;
+    g.SetSceneFilter(GhostLevel);
+    g.Reset(false);
+    Best junk = { 'MNU3', 1, kBestHost, 0.0f, 0, 0 };
+    size_t n = EncodeBest(junk, buf, sizeof(buf));
+    CHECK(!g.Receive(buf, n, 1));
+}
+
+// N3: copies of a part already here do not keep a stalled transfer alive:
+// with only copies coming, it starts over (a new WANT) after kReceiveTimeoutMs.
+static void TestPartTimeout()
+{
+    using namespace iGhostNet;
+    iGhost::Run run;
+    CHECK(Record(60.0f, 30.0f, &run));
+    std::vector<U8> blob;
+    CHECK(iGhost::Encode(run, blob) && blob.size() > kPartData);
+    U8 buf[kMaxMessage];
+    Exchange g;
+    g.Reset(false);
+    const U32 crc = iGhost::BlobCrc(&blob[0], blob.size());
+    Best b = { run.scene, run.task, (U8)(kBestHas | kBestHost), run.finish, (U32)blob.size(), crc };
+    size_t n = EncodeBest(b, buf, sizeof(buf));
+    CHECK(g.Receive(buf, n, 1000));
+    g.Request(run.scene, run.task);
+    Wire w = {};
+    g.Pump(1000, SendTo, &w);
+    CHECK(w.q.size() == 1 && w.q.front()[0] == MSG_WANT);
+    w.q.clear();
+    Part p = { run.scene, run.task, crc, 0, (U16)kPartData, &blob[0] };
+    n = EncodePart(p, buf, sizeof(buf));
+    CHECK(g.Receive(buf, n, 1000));
+    // Only copies of part 0, every second, for 40 s.
+    bool restarted = false;
+    U64 at = 0;
+    for (U64 t = 2000; t <= 41000 && !restarted; t += 1000)
+    {
+        g.Receive(buf, n, t);
+        g.Pump(t, SendTo, &w);
+        if (!w.q.empty())
+        {
+            restarted = w.q.front()[0] == MSG_WANT;
+            at = t;
+            w.q.clear();
+        }
+    }
+    CHECK(restarted && at > 1000 + kReceiveTimeoutMs && at <= 1000 + kReceiveTimeoutMs + 1000);
+    printf("ghosttest: a transfer fed only copies of a part starts over after %.0f s\n",
+           (at - 1000) / 1000.0);
+    // New parts do keep it alive: part 1 every 20 s, never past the limit.
+    Exchange g2;
+    g2.Reset(false);
+    n = EncodeBest(b, buf, sizeof(buf));
+    g2.Receive(buf, n, 1000);
+    g2.Request(run.scene, run.task);
+    g2.Pump(1000, SendTo, &w);
+    w.q.clear();
+    U32 parts = (U32)((blob.size() + kPartData - 1) / kPartData);
+    bool restarted2 = false;
+    for (U32 k = 0; k + 1 < parts; k++)
+    {
+        const U32 off = k * kPartData;
+        Part q = { run.scene, run.task, crc, off, (U16)kPartData, &blob[off] };
+        n = EncodePart(q, buf, sizeof(buf));
+        g2.Receive(buf, n, 1000 + (U64)k * 20000);
+        g2.Pump(1000 + (U64)k * 20000 + 1, SendTo, &w);
+        restarted2 = restarted2 || !w.q.empty();
+        w.q.clear();
+    }
+    CHECK(!restarted2);
 }
 
 static void TestPick()
@@ -846,8 +1043,8 @@ static void TestOneSideStarts()
     F32 t = 0.0f;
     CHECK(guest.ex.PartnerBest('BB01', 2, &t, NULL) && t == slow.finish);
     CHECK(host.ex.PartnerBest('BB01', 2, &t, NULL) && t == fast.finish);
-    // One BEST each way: an answer is not answered.
-    CHECK(toGuest.bytes == kBestSize && toHost.bytes == kBestSize);
+    // One BEST each way (and the host's MODE): an answer is not answered.
+    CHECK(toGuest.bytes == kModeSize + kBestSize && toHost.bytes == kBestSize);
     for (int f = 0; f < 60 * 10 && host.ex.PartnerGhost('BB01', 2) == NULL; f++)
     {
         Run2(host, guest, toGuest, toHost, now, 1);
@@ -904,7 +1101,7 @@ static void TestOneSideStarts()
     Run2(h2, g2, w1, w2, now, 30);
     CHECK(g2.ex.HostModeKnown() && g2.ex.HostModeMine());
     CHECK(g2.ex.PartnerBest('SC02', 4, &t, NULL) && t == fast.finish);
-    CHECK(w2.bytes == kBestSize && w1.bytes == kBestSize);
+    CHECK(w2.bytes == kBestSize && w1.bytes == kModeSize + kBestSize);
 
     // The saved ghosts deleted: the partner hears "none" and is not sent one.
     host.ex.ClearLocal();
@@ -926,6 +1123,9 @@ int main(int argc, char** argv)
     TestPick();
     TestMessages();
     TestExchange();
+    TestMode();
+    TestSceneFilter();
+    TestPartTimeout();
     TestOneSideStarts();
     if (sFailures != 0)
     {

@@ -611,6 +611,8 @@ void zGameLoop()
         // Online co-op (docs/MULTIPLAYER.md): this player's state out, the
         // partner's placed. Returns at once when co-op is off.
         iCoopFrame(sTimeElapsed, isPaused);
+        // The sliding and driving health as co-op's setting and upgrades change it.
+        zEntPlayerPcCoopHealthFrame();
 #endif
 
         xAntennaUpdate(sTimeElapsed);
@@ -926,6 +928,10 @@ static void zGameUpdateMode()
     }
     else if (gGameState == eGameState_LoseChance)
     {
+#ifdef PLATFORM_PC
+        printf("tssm: a lost chance: the level is reset\n");
+        fflush(stdout);
+#endif
         zSceneReset();
         zGameStateSwitch(eGameState_Play);
     }

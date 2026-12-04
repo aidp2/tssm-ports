@@ -1449,6 +1449,25 @@ guest's "defeated" flag (it stops targeting the guest meanwhile) and logs it;
 nothing of the host's changes. A guest whose host has gone (the session
 ended, the host in another level) loses a chance as in single-player.
 
+**The Patty Wagon and the out-of-bounds hand** (0.9.9's review). A guest's wrecked car
+(`zEntPlayerCarUpdateHealth`, where the game would lose a chance) comes back the same way: the
+player's reset puts the car back together (`zCar::Reset`: whole, its health full) and it is put
+beside the host's. A guest the hand takes out of bounds (`zEntPlayerOOBState.cpp`, where the grab
+would lose a chance) is not put back by a level reset either: the screen stays dark until co-op has
+put it beside the host (`iCoopGuestRespawns`), and the hand lowers it there instead of at its own
+checkpoint; its health is not refilled (it was not defeated). Without a host to come back to
+(none, or in another level) both lose a chance as in single-player. `tools/coop_test.py --variant
+car-wreck` and `--variant oob`.
+
+**Sliding and driving health** (0.9.9's review). The car's hit points and the slide's health are
+the game's own only where it resets them (a level's start, a lost chance); co-op changes what they
+come from in the middle of a level (the host's "Full health on sliding and driving levels" and its
+health upgrades as a guest takes them, its own back as it leaves). While co-op is on, and for 2 s
+after, `zEntPlayerPcCoopHealthFrame` (after `iCoopFrame`) puts them to the count those give, the hit
+points already lost kept: joining a host with six from three loses nothing, and leaving with two of
+six lost leaves one of three, never a refill and never a wreck. `tools/coop_test.py --variant
+car-health`.
+
 **The host's defeat** keeps the game's own rules: the host loses a life, its
 level resets to its checkpoint (its enemies and pickups as at the checkpoint),
 or the game ends. The guest is not touched while the host is defeated (its
@@ -2899,7 +2918,9 @@ these, and each milestone's review checks them.
 9. **Rate limits, inbound:** before the session, 4 packets/s per address (an
    IPv6 /64 counts as one) and 100/s for everyone together, checked in that
    order so packets an address's own limit refuses do not spend the shared
-   allowance; in the session,
+   allowance (past the shared 100/s, the address of the last join let in is
+   still answered within its own 4/s, so forged sources that use up the shared
+   allowance cannot keep its guest from joining again); in the session,
    240 packets/s, counted after the tag check so spoofed packets cannot use up
    the partner's allowance. Packets from any address other than the partner's
    are dropped before any crypto.
@@ -5221,7 +5242,7 @@ Three more 0.9.9 options:
 | `[game] bash_momentum` | the host's | bit 22 of the record's port word (`ICHEATS_SHARED_GP_BASH_MOMENTUM`, in `kCheatsPortGameplay`), read through `iGameplayShared.h` as the other Gameplay changes (17.1); a joiner's Bash row shows the host's, greyed |
 | `[game] skip_all_movies` | each player's own | a movie plays inside each game's own `iFMVPlay` (a level script's PlayMovie runs in the game whose script it is; 15.5), and the session rides out the other game being inside one (`STALL`, 5.11), so a skipped movie is the same as a player pressing X |
 | `[ghost] time_trial` | each player's own | each records and keeps their own runs, beside their own save |
-| `[ghost] coop` | the host's | the host's BEST says it (`kBestMine`); a guest's row shows it, greyed (`docs/GHOST.md`, "Co-op") |
+| `[ghost] coop` | the host's | the host's MODE says it at the start of every session and whenever it changes, ghost on or off (and its BEST, `kBestMine`); a guest's row is greyed from the moment it joins and shows it (`docs/GHOST.md`, "Co-op") |
 
 **GHOST (type 17, either side).** The time trial ghost's exchange (`iGhostNet.h`: each player's
 best time for a challenge, and the ghost itself only when the other asks for it) needs its messages
@@ -5229,14 +5250,16 @@ whole, in order and once. Each goes in a `GHOST` of its own, in a datagram of it
 (the sender's number for it, from 0 each session), `ack` u16 (the next number the sender expects
 from the other side), then the message, 1 to 976 bytes; `id` 0 and no message is an
 acknowledgement alone. The parser takes a body only when the ghost's own decoders do (BEST 19
-bytes, WANT 10, PART 16 plus 1 to 960; tasks 1 to 5, times finite and within an hour, sizes within
+bytes, WANT 10, PART 16 plus 1 to 960, MODE 2; tasks 1 to 5, times finite and within an hour, sizes within
 the ghost's cap, reserved flags zero: `iNetGhost.cpp`), so the message is canonical like every
 other. `iNetProto.h`'s `GhostOut` and `GhostIn` are the link's two ends, pure: at most 16 messages
-on their way, each sent again every 250 ms until acknowledged; the receiver takes only the next
-number (later ones come again). The I/O thread (`iCoop.cpp`) sends at most 4 a pass and 120 a
+on their way, each sent again after 250 ms, then 500 ms, 1 s and every 2 s until acknowledged (the
+wait goes back to 250 ms whenever an acknowledgement moves on: only a partner that takes nothing is
+backed off from, not a lossy link); the receiver takes only the next number (later ones come
+again). The I/O thread (`iCoop.cpp`) sends at most 4 a pass and 120 a
 second (the receiver's rate limit is 240), an acknowledgement alone within 20 ms of a message, and
-keeps at most 32 that came for the game thread, which takes them in `iCoopFrame` and hands them to
-`iGhostCoopReceive`; a full inbox takes no more (they stay unacknowledged and come again). The
+keeps at most 32 that came for the game thread, which takes them in `iCoopFrame` (and at the title
+in `iCoopMenuFrame`) and hands them to `iGhostCoopReceive`; a full inbox takes no more (they stay unacknowledged and come again). The
 exchange itself limits the ghost to 64 KB a second, so a 4-minute race's ghost (about 145 KB) takes
 about two and a half seconds, once per challenge, and only when the partner is faster.
 
@@ -5248,7 +5271,7 @@ handshake.
 
 Tests: `tssm_nettest` (the bash bit in the port byte; every kind of `GHOST` body, each malformed one
 refused by the body check and the parser, 100,000 random bodies taken only when canonical, the link's
-window, acknowledgement, resend and wrap, and 600 messages each way in order over a loopback that
+window, acknowledgement, resend, backoff and wrap, and 600 messages each way in order over a loopback that
 loses 30% and reorders; the build ID's known answers at protocol 14; the fuzz target reaches the
 `GHOST` paths), `tssm_tweaktest` (a joiner follows the host's bash and has its own back after), and
 `tools/coop_test.py --variant settings` (the host's bash on, the guest's off) and `--variant ghost`

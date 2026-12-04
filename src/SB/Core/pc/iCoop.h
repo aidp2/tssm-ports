@@ -137,6 +137,11 @@ bool iCoopStandInNear(const F32* pos);
 // chance.
 bool iCoopGuestRespawn();
 
+// Guest, the out-of-bounds hand (zEntPlayerOOBState.cpp), after an
+// iCoopGuestRespawn: how many times this player has come back beside the host,
+// and (`pending`, may be NULL) whether the one asked for is still to come.
+U32 iCoopGuestRespawns(bool* pending);
+
 // Guest, CheckPickupAgainstPlayer, when this player touches pickup `b`: TRUE
 // when the pickup is the host's (it is asked of the host; nothing happens
 // here).

@@ -1821,6 +1821,7 @@ void ghost_out_reset(GhostOut* o)
     o->count = 0;
     memset(o->len, 0, sizeof(o->len));
     memset(o->sent_at, 0, sizeof(o->sent_at));
+    memset(o->sends, 0, sizeof(o->sends));
 }
 
 bool ghost_out_push(GhostOut* o, const uint8_t* d, size_t n)
@@ -1831,6 +1832,7 @@ bool ghost_out_push(GhostOut* o, const uint8_t* d, size_t n)
     memcpy(o->data[k], d, n);
     o->len[k] = (uint16_t)n;
     o->sent_at[k] = 0;
+    o->sends[k] = 0;
     o->count++;
     return true;
 }
@@ -1847,9 +1849,21 @@ bool ghost_out_ack(GhostOut* o, uint16_t next)
         size_t k = (uint16_t)(o->base + i) % kGhostWindow;
         o->len[k] = 0;
         o->sent_at[k] = 0;
+        o->sends[k] = 0;
     }
     o->base = (uint16_t)(o->base + done);
     o->count = (uint8_t)(o->count - done);
+    if (done > 0)
+    {
+        // The partner takes again: what is still on its way goes back to the
+        // first wait (only a partner that takes nothing is backed off from).
+        for (uint8_t i = 0; i < o->count; i++)
+        {
+            size_t k = (uint16_t)(o->base + i) % kGhostWindow;
+            if (o->sends[k] > 1)
+                o->sends[k] = 1;
+        }
+    }
     return true;
 }
 
@@ -1858,9 +1872,17 @@ bool ghost_out_next(GhostOut* o, uint64_t now, uint64_t resend, GhostMsg* out)
     for (uint8_t i = 0; i < o->count; i++)
     {
         size_t k = (uint16_t)(o->base + i) % kGhostWindow;
-        if (o->sent_at[k] != 0 && now - o->sent_at[k] < resend)
-            continue;
+        if (o->sent_at[k] != 0)
+        {
+            // Sent n times: the next waits resend << (n - 1), at most << kGhostBackoff.
+            unsigned shift = o->sends[k] > 1 ? (unsigned)o->sends[k] - 1 : 0;
+            shift = shift > (unsigned)kGhostBackoff ? (unsigned)kGhostBackoff : shift;
+            if (now - o->sent_at[k] < (resend << shift))
+                continue;
+        }
         o->sent_at[k] = now != 0 ? now : 1;
+        if (o->sends[k] < 255)
+            o->sends[k]++;
         out->id = (uint16_t)(o->base + i);
         out->len = o->len[k];
         memcpy(out->data, o->data[k], o->len[k]);

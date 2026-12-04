@@ -2105,6 +2105,56 @@ static void HealthReset()
     globals.player.s->Health = globals.player.s->MaxHealth;
 }
 
+#ifdef PLATFORM_PC
+void zEntPlayerPcCoopHealthFrame()
+{
+#ifdef TSSM_NO_COOP
+    // A build without co-op (iCoopNull.cpp): nothing changes these in a level.
+}
+#else
+    // Co-op changes the setting and the upgrades in the middle of a level (joining, the
+    // host's progress, leaving); the game itself only sets this health where it resets it.
+    // Two seconds past co-op's end too, for what is given back as it ends.
+    static iTime sWatchUntil = 0;
+    static iCoopStatus sStatus; // 1 KB, not on the stack every frame
+    const iTime now = iTimeGet();
+    iCoopGetStatus(&sStatus);
+    if (sStatus.role != ICOOP_ROLE_OFF)
+    {
+        sWatchUntil = now + 2 * ITIME_TICKS_PER_SECOND;
+    }
+    else if (sWatchUntil == 0 || now > sWatchUntil)
+    {
+        sWatchUntil = 0;
+        return;
+    }
+    if (gCurrentPlayer == eCurrentPlayerCar)
+    {
+        zCarPcReconcileHealth(zEntPlayerCarGetCar());
+        return;
+    }
+    if (gCurrentPlayer != eCurrentPlayerSpongePat)
+    {
+        return;
+    }
+    zPlayerSettings& s = globals.player.spongepat;
+    const U32 newMax = iGameplaySlideDriveMaxHealth();
+    if (s.MaxHealth == newMax || s.Health == 0)
+    {
+        return;
+    }
+    // The hit points already lost are kept: neither a refill nor a defeat.
+    const U32 lost = s.MaxHealth > s.Health ? s.MaxHealth - s.Health : 0;
+    printf("tssm: slide: health %u of %u, now %u of %u (the sliding health changed)\n",
+           (unsigned)s.Health, (unsigned)s.MaxHealth, (unsigned)(newMax - (lost < newMax ? lost : newMax - 1)),
+           (unsigned)newMax);
+    fflush(stdout);
+    s.MaxHealth = newMax;
+    s.Health = newMax - (lost < newMax ? lost : newMax - 1);
+}
+#endif // TSSM_NO_COOP
+#endif
+
 void zEntPlayerHealthResetAll()
 {
     globals.player.sb.Health = globals.player.sb.MaxHealth;

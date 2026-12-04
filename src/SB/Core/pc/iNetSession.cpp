@@ -185,8 +185,8 @@ static bool session_apply(Session& s, const DataHeader& h, const Payload& p, con
     else if (p.has & HAS_PSTATE)
         s.peer_stall_since = 0;
     if ((p.has & (HAS_PSTATE | HAS_SNAPSHOT | HAS_SNAP_ACK | HAS_STALL | HAS_EVENT | HAS_REL_ACK |
-                  HAS_PICKUPS | HAS_PROGRESS | HAS_LEVEL_BLOCK | HAS_LEVEL_STATE | HAS_SAVE_PART |
-                  HAS_GHOST)) &&
+                  HAS_PICKUPS | HAS_PROGRESS | HAS_COUNTERS | HAS_LEVEL_BLOCK | HAS_LEVEL_STATE |
+                  HAS_SAVE_PART | HAS_GHOST)) &&
         io.on_payload)
         io.on_payload(io.ctx, p);
     return true;
@@ -319,6 +319,8 @@ bool Host::init(const HostConfig& cfg, const NetIO& io, uint64_t now)
     pbkdf2_sha256((const uint8_t*)cfg.password, pwlen, salt_, kSaltSize, cfg.iters, key_, 32);
     cfg_.password = nullptr; // not kept
     global_.init(100, 200, now);
+    known_ = false;
+    memset(known_key_, 0, sizeof known_key_);
     memset(src_, 0, sizeof src_);
     memset(bans_, 0, sizeof bans_);
     fail_window_ = 0;
@@ -356,7 +358,11 @@ bool Host::source_ok(const NetAddr& a, uint64_t now)
     }
     hit->seen = now;
     if (!hit->tb.take(now)) return false;
-    return global_.take(now);
+    if (global_.take(now)) return true;
+    // The global allowance is used up (forged sources from all over can do
+    // that): the address of the last join let in still has its own (its
+    // per-address limit above), so its guest's rejoin gets through.
+    return known_ && memcmp(key, known_key_, 16) == 0;
 }
 
 // Bans are only ever created from a cookie-verified AUTH (an address that
@@ -545,6 +551,8 @@ void Host::handle_auth(const NetAddr& from, const uint8_t* d, size_t n, uint64_t
     Session s;
     s.active = true;
     s.peer = from;
+    addr_key(from, known_key_);
+    known_ = true;
     do { os_random(&s.id, sizeof s.id); } while (s.id == 0);
     s.slot = 1;
     s.peer_slot = 1;

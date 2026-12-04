@@ -462,6 +462,13 @@ xAnimTable* zSpongePat_AnimTable();
 void zEntPlayerExit(xEnt*);
 void zEntPlayerPreReset();
 void zEntPlayerHealthResetAll();
+#ifdef PLATFORM_PC
+// zGameLoop, after co-op's frame: while co-op is on (and a moment after), the sliding and
+// driving health follows the host's "Full health on sliding and driving levels" and health
+// upgrades as they are taken or given back, the damage already taken kept. Nothing when
+// co-op is off.
+void zEntPlayerPcCoopHealthFrame();
+#endif
 void zEntPlayerReset(xEnt* ent);
 void zEntPlayer_LoadSounds();
 void zEntPlayer_UnloadSounds();
