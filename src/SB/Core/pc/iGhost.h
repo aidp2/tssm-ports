@@ -66,6 +66,10 @@ typedef bool (*iGhostCoopSendFn)(const U8* data, size_t n, void* ctx);
 void iGhostCoopSetTransport(iGhostCoopSendFn send, void* ctx);
 void iGhostCoopReceive(const U8* data, size_t n);
 
+// For the Enhancements tab: TRUE while this game is a co-op guest that knows
+// the host's "Co-op ghost" (`mine`: My own), which is then the session's.
+bool iGhostCoopHostChoice(bool* mine);
+
 // For a build whose co-op is not iCoop.h's: the session's state, by hand.
 void iGhostCoopSession(bool connected, bool isHost);
 

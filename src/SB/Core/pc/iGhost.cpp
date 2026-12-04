@@ -442,16 +442,23 @@ namespace
     {
         bool connected = sManualSession;
         bool host = sManualHost;
+        U32 session = 0;
 #ifdef IGHOST_COOP
         if (!connected)
         {
-            iCoopStatus st;
+            static iCoopStatus st; // 1 KB, not on the stack every frame
             iCoopGetStatus(&st);
             connected = st.connected;
             host = st.role == ICOOP_ROLE_HOST;
+            session = st.session;
         }
 #endif
-        if (connected != sSession || (connected && host != sIsHost))
+        // A new session (co-op's number changed, a rejoin between two frames
+        // included) starts the exchange over, as both ends' links do.
+        static U32 sSessionId;
+        const bool fresh = connected && sSession && session != sSessionId;
+        sSessionId = session;
+        if (connected != sSession || (connected && host != sIsHost) || fresh)
         {
             sSession = connected;
             sIsHost = host;
@@ -1355,6 +1362,19 @@ void iGhostCoopReceive(const U8* data, size_t n)
                    (unsigned)sEx.Dropped());
         }
     }
+}
+
+bool iGhostCoopHostChoice(bool* mine)
+{
+    if (!sSession || sIsHost || !sEx.HostModeKnown())
+    {
+        return false;
+    }
+    if (mine != NULL)
+    {
+        *mine = sEx.HostModeMine();
+    }
+    return true;
 }
 
 void iGhostCoopSession(bool connected, bool isHost)

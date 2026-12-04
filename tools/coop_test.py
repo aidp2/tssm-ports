@@ -446,6 +446,8 @@ import math
 import os
 import re
 import secrets
+import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -1085,6 +1087,42 @@ def drag_window(proc, log_path, marker, seconds, got):
     u32.SetCursorPos(cursor.x, cursor.y)
 
 
+def ghost_finish(path):
+    """A ghost file's finish time (iGhostData.h: f32 at byte 24)."""
+    with open(path, "rb") as f:
+        head = f.read(28)
+    return struct.unpack_from("<f", head, 24)[0]
+
+
+def ghost_checks(row, a, host, guest):
+    """The ghost variant: each copy that started the race draws the run the session's choice
+    says, settled before the player has control, and nothing of the exchange is dropped."""
+    row("host connected", "coop: connected (hosting)" in host)
+    row("guest connected", "coop: connected (joined)" in guest)
+    row("the ghost saw the session on both", "ghost: co-op session on (host)" in host and
+        "ghost: co-op session on (guest)" in guest, "")
+    fast_t, slow_t = (ghost_finish(p) for p in a.ghost_files)
+    for side, log in (("host", host), ("guest", guest)):
+        if a.ghost_start not in ("both", side):
+            row("the %s started nothing and drew no ghost" % side, GHOST_DRAWING.search(log) is None, "")
+            continue
+        own_fast = a.ghost_faster == side
+        if a.ghost_mode == "fastest":
+            want = ("this player's", fast_t) if own_fast else ("the partner's", fast_t)
+        else:
+            want = ("this player's", fast_t if own_fast else slow_t)
+        lines = [(m.group(1), float(m.group(2)), float(m.group(3))) for m in GHOST_DRAWING.finditer(log)]
+        settled = [l for l in lines if l[2] < GHOST_CONTROL]
+        last = settled[-1] if settled else None
+        row("the %s draws %s best (%.3f s)" % (side, want[0], want[1]),
+            last is not None and last[0] == want[0] and abs(last[1] - want[1]) < 0.002,
+            "; ".join("%s %.3f at %.3f s" % l for l in lines) or "no drawing line")
+        row("the %s's ghost did not change once it had control" % side,
+            all(l[2] < GHOST_CONTROL for l in lines), "")
+    row("no ghost message dropped", "ghost: a co-op message was dropped" not in host + guest and
+        "ghost messages never sent" not in host + guest, "")
+
+
 def run(a, scene, variant):
     """One two-copy run; returns (passed, out folder)."""
     exe = os.path.abspath(a.exe)
@@ -1527,6 +1565,25 @@ def run(a, scene, variant):
         guest_extra["CONFIG"] = guest_extra.get("CONFIG", "") + SETTINGS_GUEST
         guest_extra["TSSM_TEST_CHEATLOG"] = "30"
         guest_extra["TSSM_TEST_REPLAY"] = SETTINGS_GUEST_REPLAY
+    if variant == "ghost":
+        # Protocol 14: each copy's own best beside its slot; the host's choice decides.
+        fast, slow = a.ghost_files
+        other = "mine" if a.ghost_mode == "fastest" else "fastest"
+        for d, more, own, mode, side in ((host_dir, host_extra, a.ghost_faster == "host", a.ghost_mode, "host"),
+                                         (guest_dir, guest_extra, a.ghost_faster == "guest", other, "guest")):
+            os.makedirs(os.path.join(d, "save"), exist_ok=True)
+            shutil.copyfile(fast if own else slow, os.path.join(d, "save", GHOST_FILE))
+            more["CONFIG"] = more.get("CONFIG", "") + "[ghost]\ntime_trial = on\ncoop = %s\n" % mode
+            more["TSSM_TEST_GHOSTSLOT"] = "A1"
+            more["TSSM_TEST_GHOSTLOG"] = "30"
+            if a.ghost_start in ("both", side):
+                more["TSSM_TEST_SEND"] = "%d:MINDY_2_START_SCRIPT" % GHOST_START
+        exit_frame = GHOST_EXIT
+        timing = {
+            "host": {"exit": GHOST_EXIT + 200, "frames": GHOST_FRAMES, "hud": GHOST_EXIT - 100,
+                     "gui": GHOST_EXIT - 60},
+            "join": {"exit": GHOST_EXIT, "frames": GHOST_FRAMES, "hud": GHOST_EXIT - 100, "gui": GHOST_EXIT - 60},
+        }
     password = secrets.token_hex(8)
     guest_password = password if variant != "wrong-password" else secrets.token_hex(8)
     if variant == "tab":
@@ -1800,6 +1857,8 @@ def run(a, scene, variant):
             re.search(r"next_rings\s*=\s*5", cfg) is not None and
             re.search(r"tasks\s*=\s*on", cfg) is not None and
             re.search(r"no_time_limit\s*=\s*on", cfg) is None, "")
+    elif variant == "ghost":
+        ghost_checks(row, a, host, guest)
     elif variant == "kick":
         row("host connected", "coop: connected (hosting)" in host)
         row("guest connected", "coop: connected (joined)" in guest)
@@ -3932,6 +3991,20 @@ MATRIX = [("BB02", "normal"), ("DE01", "normal"), ("TT01", "normal"), ("PT01", "
           ("BB02", "wrong-password"), ("PT01", "press"), ("PT01", "press-pressed"), ("PT01", "press-refused"),
           ("PT01", "join-title")]
 
+# The ghost variant (protocol 14, docs/GHOST.md "Co-op", docs/MULTIPLAYER.md 19), in BB01:
+# each copy has its own best of BB01's time race (task 2) beside its save slot A1, a fast
+# one and a slow one (--ghost-files); a copy starts the race (the level's own
+# MINDY_2_START_SCRIPT, TSSM_TEST_SEND) at GHOST_START, with nobody on the gas, so the ghost
+# drives off ahead of the car. The host's "Co-op ghost" (--ghost-mode) is the session's: the
+# guest's own config.ini says the other one. The player has control 4.5 s into the start's
+# countdown (iGhost.cpp's kControlCar): the ghost drawn must be settled by then.
+GHOST_START = 1400
+GHOST_EXIT = 2000
+GHOST_FRAMES = [GHOST_START + 60, GHOST_START + 330, GHOST_START + 430]
+GHOST_CONTROL = 4.5
+GHOST_FILE = "SpongeBobMovie01-BB01-2.ghost"
+GHOST_DRAWING = re.compile(r"tssm: ghost: drawing (the partner's|this player's) best \(([\d.]+) s\) at ([\d.]+) s")
+
 # The press variants (protocol 9, docs/MULTIPLAYER.md 15.5), in PT01: the frame
 # of the first press, where the host watches from (looking at the spike field,
 # out of the button's camera show) and where the button is pressed from
@@ -4546,10 +4619,20 @@ def main():
                                           "kick", "blackout", "netsim", "follow", "stay", "stall-host",
                                           "stall-guest", "drag-host", "drag-guest", "combat", "respawn",
                                           "host-death", "bowl", "host-paused", "levels", "look", "persist", "save", "own-show",
-                                          "look-flood", "replay-show", "title", "tab", "join-title", "settings") + LAN_VARIANTS +
+                                          "look-flood", "replay-show", "title", "tab", "join-title", "settings",
+                                          "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
                     LOCAL_VARIANTS + PRESS_VARIANTS,
                     default="normal")
+    ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
+                    help="ghost variant: the copy whose own best is the fast one")
+    ap.add_argument("--ghost-start", choices=("both", "host", "guest"), default="both",
+                    help="ghost variant: who starts the race (the other only answers)")
+    ap.add_argument("--ghost-mode", choices=("fastest", "mine"), default="fastest",
+                    help="ghost variant: the host's Co-op ghost (the guest's own says the other)")
+    ap.add_argument("--ghost-files", nargs=2, metavar=("FAST", "SLOW"), default=None,
+                    help="ghost variant (needed): two .ghost files of BB01's time race (task 2), "
+                    "the faster first (TSSM_TEST_GHOSTSLOT runs write them)")
     ap.add_argument("--fight", choices=sorted(FIGHTS), default=None,
                     help="M3: run the stall, drag or netsim variant over that fight (DE01; bowl: TT01)")
     ap.add_argument("--stall-frame", type=int, default=0,
@@ -4587,6 +4670,10 @@ def main():
         size, scale = a.phone.split(":")
         w, h = size.lower().split("x")
         PHONE = (int(w), int(h), scale)
+    if a.variant == "ghost":
+        if a.scene not in (None, "BB01") or not a.ghost_files:
+            ap.error("the ghost variant runs in BB01 and needs --ghost-files FAST SLOW")
+        a.scene = "BB01"
     if a.scene is None and a.variant in LOCAL_VARIANTS:
         a.scene = "BB02" if a.variant == "local" else "DE01"
     if a.scene is None and (a.variant in PRESS_VARIANTS or a.variant == "join-title"):

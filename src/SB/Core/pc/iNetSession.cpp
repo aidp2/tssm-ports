@@ -185,7 +185,8 @@ static bool session_apply(Session& s, const DataHeader& h, const Payload& p, con
     else if (p.has & HAS_PSTATE)
         s.peer_stall_since = 0;
     if ((p.has & (HAS_PSTATE | HAS_SNAPSHOT | HAS_SNAP_ACK | HAS_STALL | HAS_EVENT | HAS_REL_ACK |
-                  HAS_PICKUPS | HAS_PROGRESS | HAS_LEVEL_BLOCK | HAS_LEVEL_STATE | HAS_SAVE_PART)) &&
+                  HAS_PICKUPS | HAS_PROGRESS | HAS_LEVEL_BLOCK | HAS_LEVEL_STATE | HAS_SAVE_PART |
+                  HAS_GHOST)) &&
         io.on_payload)
         io.on_payload(io.ctx, p);
     return true;

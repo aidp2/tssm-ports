@@ -1977,7 +1977,22 @@ void iGui::DrawEnhancements()
         static const Choice kCoopGhost[] = { { "fastest", "Fastest player" },
                                              { "mine", "My own" } };
         Row("Co-op ghost");
-        ChoiceCombo("##ghostcoop", "ghost.coop", kCoopGhost, 2, "fastest");
+        bool hostMine = false;
+        if (iGhostCoopHostChoice(&hostMine))
+        {
+            // A guest: the host's choice is the session's; this game's own waits.
+            ImGui::BeginDisabled();
+            ControlWidth();
+            if (ImGui::BeginCombo("##ghostcoophost", kCoopGhost[hostMine ? 1 : 0].label))
+            {
+                ImGui::EndCombo();
+            }
+            ImGui::EndDisabled();
+        }
+        else
+        {
+            ChoiceCombo("##ghostcoop", "ghost.coop", kCoopGhost, 2, "fastest");
+        }
         HelpMarker("Whose ghost both players race in co-op. The host decides.");
 #endif
 

@@ -86,6 +86,10 @@ struct FuzzRig
     uint64_t presses_seen = 0, press_acks_seen = 0, presses_delivered = 0, press_acks_delivered = 0;
     // Protocol 9's Join level: SAVE_PART parsed and delivered, EV_JOIN_REQ and EV_JOIN_ACK that reached a host.
     uint64_t parts_parsed = 0, parts_delivered = 0, join_reqs_seen = 0, join_acks_seen = 0;
+    // Protocol 14's GHOST: parsed, reached a session, and taken in order by a link's receiving end.
+    uint64_t ghosts_parsed = 0, ghosts_delivered = 0, ghosts_taken = 0;
+    GhostOut host_gout, client_gout; // each side's GHOST link, as iCoop.cpp's I/O thread keeps it
+    GhostIn host_gin, client_gin;
     ReliableOut host_out, client_out; // M3: each side's reliable queues, as iCoop.cpp's I/O thread keeps them
     ReliableIn host_in, client_in;
     LookInbox looks = {}; // M4: delivered looks, as iCoopLook.cpp keeps the partner's

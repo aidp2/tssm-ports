@@ -172,7 +172,7 @@ These figures (2026-12-04) replace the first measurement's.
 | Key | Default | |
 |---|---|---|
 | `[ghost] time_trial` | `off` | **Time trial ghost**: record and draw. On the 3DS, Switch and Android the row is **Ghost**, **Race my best**. |
-| `[ghost] coop` | `fastest` | **Co-op ghost**: `fastest` (Fastest player) or `mine` (My own), below. The row is shown only in a build with co-op (`IGHOST_COOP`, `iGhost.h`): not on the 3DS or any `TSSM_COOP=OFF` build, and not before v099-coop is merged. |
+| `[ghost] coop` | `fastest` | **Co-op ghost**: `fastest` (Fastest player) or `mine` (My own), below. The row is shown only in a build with co-op (`IGHOST_COOP`, `iGhost.h`): not on the 3DS or any `TSSM_COOP=OFF` build; a guest's shows the host's, greyed. |
 
 The row **Saved ghosts** (**Saved** on the small screens) shows how many ghosts the save in use
 has, and deletes them after a second press (**Yes, delete**). In the launcher it says they are shown
@@ -198,25 +198,33 @@ faster ghost has not come whole by then, this player's own is drawn for that run
 used from the next attempt); a run with no ghost of its own may still get the partner's later, where
 it is on the clock.
 
-**The code on this branch.** The exchange is `iGhostNet.h`'s `Exchange` (pure; `tssm_ghosttest`
-runs a host and a guest through a loopback and feeds it random messages). The game side
-(`iGhost.cpp`) uses co-op only where `IGHOST_COOP` is defined (`iGhost.h`): `iCoop.h` exists
-(`__has_include`, as v099-enemies' `zNMETypeStdPopper.cpp` does) and the build is not one without
-co-op (`TSSM_NO_COOP`, which `TSSM_COOP=OFF` defines and which links `iCoopNull.cpp`, where
-`iCoopGetStatus` does not exist). Then it asks `iCoopGetStatus` every frame, and again as each
-message comes in, whether a session is up and who hosts, and pumps the exchange. Checked against
-v099-coop (d66010ee)'s headers: with co-op `iGhost.cpp` needs `iCoopGetStatus`, with
-`TSSM_NO_COOP=1` it needs no co-op symbol, and the Co-op ghost row is compiled only with co-op. What
-is left for the merge of v099-coop is carrying the messages:
+**How co-op carries it** (co-op protocol 14, `docs/MULTIPLAYER.md` 19). The exchange is
+`iGhostNet.h`'s `Exchange` (pure; `tssm_ghosttest` runs a host and a guest through a loopback and
+feeds it random messages). The game side (`iGhost.cpp`) uses co-op only where `IGHOST_COOP` is
+defined (`iGhost.h`): `iCoop.h` exists and the build is not one without co-op (`TSSM_NO_COOP`,
+which `TSSM_COOP=OFF` defines and which links `iCoopNull.cpp`, where `iCoopGetStatus` does not
+exist). Then it asks `iCoopGetStatus` every frame, and again as each message comes in, whether a
+session is up, who hosts and which session it is (`iCoopStatus::session`, which changes with every
+session, so a rejoin between two frames starts the exchange over too), and pumps the exchange.
+Co-op carries the messages:
 
-```cpp
-// iGhost.h
-typedef bool (*iGhostCoopSendFn)(const U8* data, size_t n, void* ctx);
-void iGhostCoopSetTransport(iGhostCoopSendFn send, void* ctx); // co-op gives its sender
-void iGhostCoopReceive(const U8* data, size_t n);               // co-op passes each message in
-```
+- `iCoopPuppet.cpp`'s `iCoopFrame` gives the ghost its sender once (`iGhostCoopSetTransport`) and
+  hands it every message that came, in order (`iCoopGhostTake`, then `iGhostCoopReceive`).
+- The sender queues one message for the I/O thread (`iCoopGhostSend`): FALSE with no session or a
+  full window, and the exchange tries again next frame.
+- On the wire each message is a `GHOST` (type 17, either side) of its own: its number, how far the
+  partner's came, then the message. The I/O thread sends it in a datagram of its own, again every
+  250 ms until the partner's acknowledgement covers it, at most 16 on their way and 120 datagrams a
+  second; the receiver takes only the next number (later ones come again) and keeps at most 32 for
+  the game thread. An acknowledgement alone goes out within 20 ms. So messages arrive whole, in
+  order and once, as the exchange needs.
+- The parser takes a `GHOST` only when its body is one the exchange's own decoders take (BEST,
+  WANT or PART at its exact size, every field in range: `iNetGhost.cpp`); anything else is a
+  protocol violation, counted like any other. A 0.9.9 co-op build of protocol 13 and this one
+  refuse each other at the handshake.
+- A guest's **Co-op ghost** row shows the host's choice, greyed (`iGhostCoopHostChoice`).
 
-Without a transport nothing is sent and each player sees their own ghost.
+Without a session nothing is sent and each player sees their own ghost.
 
 **The messages** (`iGhostNet.h`; little-endian, first byte the type):
 
@@ -237,34 +245,14 @@ must decode (`iGhost::Decode`) and match the scene, task and CRC announced; one 
 dropped and not asked for again. The partner's bests are kept for at most 40 challenges. Bad input
 is counted and dropped, never a crash.
 
-**Integration step (the merge of v099-coop):**
-
-0. Nothing to guard: `IGHOST_COOP` (`iGhost.h`) already keeps `iGhost.cpp` from calling
-   `iCoopGetStatus` and hides the Co-op ghost row in a build without co-op. If `iCoopNull.cpp`
-   ever gains `iCoopGetStatus`, that changes nothing here. Build both `TSSM_COOP=ON` and `OFF`
-   (link, not only compile) after the merge.
-1. Protocol 13 (`iNetProto.h` `kProtoVersion`): a new message `MSG_GHOST = 17`, both directions,
-   whose body is one `iGhostNet` message as it is (1 to 976 bytes, under `kMaxPayload`). It must
-   arrive whole and in order: carry it on the reliable channel the M3 EVENTs use (resent until
-   acknowledged), or give it its own small acknowledgement as `SAVE_PART` has. Its parser accepts
-   only a body `iGhostNet` can decode (BEST, WANT or PART at their exact sizes); the fuzz targets
-   (`tests/netfuzz.cpp`) get the type; the version comment gets the line "13: the time trial
-   ghost's bests and ghosts (docs/GHOST.md)".
-2. In `iCoop.cpp`, at session start: `iGhostCoopSetTransport(send, ctx)` with a function that
-   queues a `MSG_GHOST` on the game thread's outgoing mailbox (FALSE when the queue is full; the
-   exchange tries again next frame); every `MSG_GHOST` taken from the incoming mailbox on the game
-   thread goes to `iGhostCoopReceive`. At session end, `iGhostCoopSetTransport(NULL, NULL)`.
-3. The bandwidth: a ghost of a 4-minute race is about 145 KB, about 150 datagrams at 64 KB/s,
-   two and a half seconds, once per challenge and only when the partner is faster. If co-op's
-   congestion control wants less, lower `kSendBytesPerSec` in `iGhostNet.h`.
-4. The Co-op tab can show "Co-op ghost: the host's choice" for a guest (`iGhostNet::Exchange::
-   HostModeMine`); the Enhancements row's help already says the host decides.
-5. Tests: a loopback co-op run (`TSSM_COOP_*`, docs/MULTIPLAYER.md) in BB01 with both players'
-   ghosts saved beforehand (TSSM_TEST_GHOSTSLOT, below): with Fastest player both logs say
-   "drawing the partner's best" on the slower side and "this player's" on the faster; with the
-   host's My own, each draws its own. Run it twice more with only one player starting the
-   challenge (the host, then the guest): the same lines, and the "drawing" line only before the
-   player has control (its clock under 4.5 s).
+**Tests of the co-op side:** `tssm_nettest` (the `GHOST` message: every kind of body, each
+malformed one refused by the body check and the parser, 100,000 random bodies taken only when
+canonical, the link's window, acknowledgement and resend, and 600 messages each way in order over a
+loopback that loses 30% and reorders; the fuzz target reaches it), and `tools/coop_test.py
+--variant ghost` (two copies in BB01, each with its own best of the time race beside slot A1;
+`--ghost-faster`, `--ghost-start`, `--ghost-mode`): with Fastest player the slower side draws "the
+partner's best" and the faster "this player's", each settled before the player has control and
+never changed after; with the host's My own each draws its own, the guest's own setting aside.
 
 Both players' levels must be the same challenge for the ghost to make sense; a partner's ghost for
 another challenge is kept (for 40) but only drawn in its own.

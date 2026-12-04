@@ -289,6 +289,14 @@ void validate_payload(const Payload& p, Role from)
             for (unsigned i = n; i < (n + 7u) / 8u * 8u; i++)
                 CHECK(!(s.bits[f][i / 8] & (1u << (i % 8))));
     }
+    if (p.has & HAS_GHOST)
+    {
+        // Protocol 14: either side's; an acknowledgement alone has no number,
+        // and a message is one the ghost's own decoders take.
+        const GhostMsg& g = p.ghost;
+        CHECK(g.len <= kGhostMsgMax && ghost_msg_valid(g));
+        CHECK(g.len > 0 ? ghost_body_valid(g.data, g.len) : g.id == 0);
+    }
     if (p.has & HAS_SAVE_PART)
     {
         // Protocol 9: only the host's, for a request and a level; the progress
@@ -813,6 +821,37 @@ static void reliable_side(FuzzRig* r, ReliableOut& out, ReliableIn& in, const Pa
     }
 }
 
+// Protocol 14: a GHOST at one end of the link. A bad acknowledgement changes
+// nothing; the receiving end takes only the next message, and moves by one.
+static void ghost_side(FuzzRig* r, GhostOut& out, GhostIn& in, const Payload& p)
+{
+    if (!(p.has & HAS_GHOST))
+        return;
+    r->ghosts_delivered++;
+    uint16_t base0 = out.base;
+    uint8_t count0 = out.count;
+    bool ok = ghost_out_ack(&out, p.ghost.ack);
+    CHECK(out.count <= count0 && out.count <= kGhostWindow);
+    CHECK(ok || (out.base == base0 && out.count == count0));
+    uint16_t expect0 = in.expect;
+    if (ghost_in_offer(&in, p.ghost))
+    {
+        CHECK(p.ghost.id == expect0 && in.expect == (uint16_t)(expect0 + 1) && p.ghost.len > 0);
+        r->ghosts_taken++;
+    }
+    else
+        CHECK(in.expect == expect0);
+    // A few of this side's own waiting, so acknowledgements have something to clear.
+    static const uint8_t want[10] = { 2, 'B', 'B', '0', '1', 2, 1, 2, 3, 4 };
+    while (out.count < 4)
+    {
+        bool pushed = ghost_out_push(&out, want, sizeof want);
+        CHECK(pushed);
+        if (!pushed)
+            break;
+    }
+}
+
 static void host_on_payload(void* ctx, const Payload& p)
 {
     validate_payload(p, Role::Client);
@@ -827,6 +866,7 @@ static void host_on_payload(void* ctx, const Payload& p)
         r->join_acks_seen += p.ev[i].type == EV_JOIN_ACK ? 1 : 0;
     }
     reliable_side(r, r->host_out, r->host_in, p);
+    ghost_side(r, r->host_gout, r->host_gin, p);
 }
 
 static void client_on_payload(void* ctx, const Payload& p)
@@ -881,6 +921,7 @@ static void client_on_payload(void* ctx, const Payload& p)
         r->press_acks_seen += p.ev[i].type == EV_PRESS_ACK ? 1 : 0;
     if (p.has & (HAS_EVENT | HAS_REL_ACK | HAS_PICKUPS)) r->events_seen++;
     reliable_side(r, r->client_out, r->client_in, p);
+    ghost_side(r, r->client_gout, r->client_gin, p);
 }
 
 void FuzzRig::pump()
@@ -1101,6 +1142,7 @@ void FuzzRig::run(uint8_t target, const uint8_t* d, size_t n)
             if (p.has & HAS_LEVEL_BLOCK) blocks_parsed++;
             if (p.has & HAS_LEVEL_STATE) states_parsed++;
             if (p.has & HAS_SAVE_PART) parts_parsed++;
+            if (p.has & HAS_GHOST) ghosts_parsed++;
             validate_payload(p, from);
             if (p.has & HAS_COUNTERS)
                 take_counters(p.cnt, n ? d[n - 1] : 0);
@@ -1858,6 +1900,35 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
             n = encode_payload(sp, Role::Host, b, sizeof b);
             s.emplace_back(b, b + n);
         }
+    }
+    // Protocol 14: GHOST from either side: a BEST, a WANT, a PART, an
+    // acknowledgement alone.
+    {
+        static Payload gp;
+        static const uint8_t best[19] = { 1, 'B', 'B', '0', '1', 2, 0x3, 0, 0, 0x80, 0x41,
+                                          0x00, 0x28, 0, 0, 0x78, 0x56, 0x34, 0x12 };
+        static const uint8_t want[10] = { 2, 'B', 'B', '0', '1', 2, 0x78, 0x56, 0x34, 0x12 };
+        static uint8_t part[16 + 40];
+        static const uint8_t head[16] = { 3, 'D', 'E', '0', '2', 1, 0x78, 0x56, 0x34, 0x12, 0xC0, 3, 0, 0, 40, 0 };
+        memcpy(part, head, 16);
+        for (size_t i = 16; i < sizeof part; i++)
+            part[i] = (uint8_t)(i * 37);
+        const uint8_t* bodies[4] = { best, want, part, NULL };
+        const size_t lens[4] = { sizeof best, sizeof want, sizeof part, 0 };
+        for (int k = 0; k < 4; k++)
+            for (int role = 0; role < 2; role++)
+            {
+                payload_clear(&gp);
+                gp.has = HAS_GHOST;
+                gp.ghost.id = lens[k] ? (uint16_t)k : 0;
+                gp.ghost.ack = (uint16_t)(3 - k);
+                gp.ghost.len = (uint16_t)lens[k];
+                if (lens[k])
+                    memcpy(gp.ghost.data, bodies[k], lens[k]);
+                n = encode_payload(gp, role ? Role::Client : Role::Host, b, sizeof b);
+                if (n)
+                    s.emplace_back(b, b + n);
+            }
     }
     // A reserved later-milestone message, so the loop keeps knocking on it.
     uint8_t ev[8] = { MSG_INPUT, 4, 0, 1, 0, 0, 0, 0 };

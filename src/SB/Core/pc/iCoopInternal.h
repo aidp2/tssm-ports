@@ -90,6 +90,15 @@ void iCoopPostLevelState(const iNet::LevelState& s);
 // Guest: the newest of a part that came since the last call (one part a call,
 // each once; an older one that came after a newer one is never seen).
 bool iCoopTakeLevelState(iNet::LevelState* out);
+// Protocol 14 (docs/MULTIPLAYER.md 19): the time trial ghost's exchange
+// (iGhost.h), either side. Queues one iGhostNet message for the partner, sent
+// in a datagram of its own until the partner says it came, in order and once;
+// FALSE (nothing queued) with no session, a full window (kGhostWindow), or a
+// message GHOST does not allow.
+bool iCoopGhostSend(const U8* data, size_t n);
+// The partner's next ghost message, in order and once each; FALSE when none
+// waits. `cap` at least iNet::kGhostMsgMax.
+bool iCoopGhostTake(U8* out, size_t cap, size_t* n);
 // Protocol 9, Join level from the title (iCoopJoin.cpp, docs/MULTIPLAYER.md
 // 15.6). Host: the guest's newest EV_JOIN_REQ since the last call (each once),
 // and when it came (iCoopNowNs).

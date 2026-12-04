@@ -313,9 +313,16 @@ set(NET_SOURCES
   ${PC_DIR}/iNetCrypto.cpp
   ${PC_DIR}/iNetDisc.cpp
   ${PC_DIR}/iNetProto.cpp
+  # GHOST's body (protocol 14): the time trial ghost's own message check.
+  ${PC_DIR}/iNetGhost.cpp
   ${PC_DIR}/iNetSession.cpp
   ${PC_DIR}/iNetSockCommon.cpp
   ${PC_DIR}/iCoopLocalCore.cpp)
+# What iNetGhost.cpp needs where NET_SOURCES are built alone (tssm_nettest,
+# tssm_netfuzz): the ghost's pure message code and the PC types.h. The game
+# already has both in tssm_platform.
+set(NET_GHOST_SOURCES ${PC_DIR}/iGhostNet.cpp ${PC_DIR}/iGhostData.cpp)
+set(NET_GHOST_INCLUDES ${PC_DIR}/compat ${CMAKE_CURRENT_SOURCE_DIR}/include)
 if(WIN32)
   list(APPEND NET_SOURCES ${PC_DIR}/iNetSockWin32.cpp)
   set(NET_LIBS ws2_32 bcrypt iphlpapi)
@@ -1605,8 +1612,11 @@ endif()
 # cases and a fixed-seed fuzz loop (src/SB/Core/pc/tests/nettest.cpp). No game
 # code, no window, nothing reachable from the network.
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
-  add_executable(tssm_nettest ${PC_DIR}/tests/nettest.cpp ${PC_DIR}/tests/netfuzzcore.cpp ${NET_SOURCES})
-  target_include_directories(tssm_nettest PRIVATE ${PC_DIR} ${PC_DIR}/tests ${TSSM_COOP_ID_DIR})
+  # GHOST's bodies (iNetGhost.cpp) are checked by the time trial ghost's own decoders.
+  add_executable(tssm_nettest ${PC_DIR}/tests/nettest.cpp ${PC_DIR}/tests/netfuzzcore.cpp ${NET_SOURCES}
+    ${NET_GHOST_SOURCES})
+  target_include_directories(tssm_nettest PRIVATE ${PC_DIR} ${PC_DIR}/tests ${TSSM_COOP_ID_DIR}
+    ${NET_GHOST_INCLUDES})
   add_dependencies(tssm_nettest tssm_coop_id)
   target_link_libraries(tssm_nettest PRIVATE ${NET_LIBS})
   add_test(NAME tssm_nettest COMMAND tssm_nettest)
@@ -1615,8 +1625,9 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   # milestone (docs/MULTIPLAYER.md, 4.7). Needs a clang that ships libFuzzer.
   option(TSSM_NETFUZZ "Build tssm_netfuzz (libFuzzer + ASan) for the co-op network code" OFF)
   if(TSSM_NETFUZZ)
-    add_executable(tssm_netfuzz ${PC_DIR}/tests/netfuzz.cpp ${PC_DIR}/tests/netfuzzcore.cpp ${NET_SOURCES})
-    target_include_directories(tssm_netfuzz PRIVATE ${PC_DIR} ${PC_DIR}/tests)
+    add_executable(tssm_netfuzz ${PC_DIR}/tests/netfuzz.cpp ${PC_DIR}/tests/netfuzzcore.cpp ${NET_SOURCES}
+      ${NET_GHOST_SOURCES})
+    target_include_directories(tssm_netfuzz PRIVATE ${PC_DIR} ${PC_DIR}/tests ${NET_GHOST_INCLUDES})
     target_compile_options(tssm_netfuzz PRIVATE -fsanitize=fuzzer,address -g -O1)
     target_link_options(tssm_netfuzz PRIVATE -fsanitize=fuzzer,address)
     target_link_libraries(tssm_netfuzz PRIVATE ${NET_LIBS})

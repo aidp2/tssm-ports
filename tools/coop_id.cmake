@@ -29,7 +29,7 @@ endif()
 # So is iCoopNull.cpp, a build without co-op (which has no partner).
 set(kTrees src/SB/Game src/SB/Core/x src/SB/Core/gc include src/rwsdk src/dolphin)
 set(kPcDir src/SB/Core/pc)
-set(kPcFiles "^src/SB/Core/pc/(iCoop[A-Za-z0-9_]*\\.(cpp|h)|iCheats(Game)?\\.(cpp|h)|iNetProto\\.(cpp|h)|iNetSession\\.(cpp|h)|iNetWire\\.h|iNetDisc\\.(cpp|h)|iCutscene\\.cpp)$")
+set(kPcFiles "^src/SB/Core/pc/(iCoop[A-Za-z0-9_]*\\.(cpp|h)|iCheats(Game)?\\.(cpp|h)|iNetProto\\.(cpp|h)|iNetSession\\.(cpp|h)|iNetWire\\.h|iNetDisc\\.(cpp|h)|iNetGhost\\.cpp|iGhost(Net|Data)\\.(cpp|h)|iCutscene\\.cpp)$")
 set(kPcSkip "^src/SB/Core/pc/iCoop(Local|Null)")
 
 function(coop_covered path out)

@@ -383,6 +383,10 @@ struct iCoopStatus
     // Finding games (iCoopFindGames): asking, and for how many more seconds.
     bool finding;
     U32 findLeftSec;
+    // A number that changes with every session (and as one ends): a game that
+    // keeps something per session (the time trial ghost, iGhost.cpp) starts
+    // over when it changes, even across a quick rejoin between two frames.
+    U32 session;
 };
 
 void iCoopGetStatus(iCoopStatus* out);

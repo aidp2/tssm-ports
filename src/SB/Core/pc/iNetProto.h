@@ -23,7 +23,7 @@
 // the button press events (EV_PRESS from the guest, EV_PRESS_ACK from the
 // host), and Join level's SAVE_PART (host to guest), EV_JOIN_REQ and
 // EV_JOIN_ACK (from the guest) and PS_TITLE; protocol 10 adds EV_EXTRAS (from
-// the host). INPUT, reserved for later, is a
+// the host); protocol 14 adds GHOST (either side). INPUT, reserved for later, is a
 // protocol violation until its parser, tests and fuzz targets exist.
 #ifndef INETPROTO_H
 #define INETPROTO_H
@@ -52,10 +52,11 @@ namespace iNet {
 // 0.9.9 game, and the record's port word carries the Developer tab's two switches and Enhancements >
 // Gameplay changes (kCheatsPortBits); 13: the record's version 2, four bytes longer, whose last word
 // carries Enhancements > Challenges (kCheatsChallengeBits), and the 0.9.9 game with the challenge and
-// replay options
+// replay options; 14: the bash momentum's bit in the record's port word (kCheatsPortGameplay), and the
+// time trial ghost's bests and ghosts (GHOST, docs/GHOST.md)
 enum : uint16_t
 {
-    kProtoVersion = 13
+    kProtoVersion = 14
 };
 extern const uint8_t kMagic[4]; // "TSCP"
 
@@ -168,6 +169,7 @@ enum MsgType : uint8_t
     MSG_LEVEL_BLOCK = 14, // host to guest (protocol 9): the host's save block of a level the guest asked for
     MSG_LEVEL_STATE = 15, // host to guest (protocol 9): one part of the level's state table as the host has it
     MSG_SAVE_PART = 16, // host to guest (protocol 9, Join level): a part of the host's save the guest asked for
+    MSG_GHOST = 17, // both (protocol 14): one message of the time trial ghost's exchange, and how far the partner's came
     MSG_END
 };
 
@@ -425,7 +427,8 @@ enum : uint8_t
 // word may have only these bits (ICHEATS_SHARED_PORT_BITS; iCoopExtras.cpp holds
 // the two equal): the port's three cheats, the Developer tab's two switches
 // (bits 16, 17), Enhancements > Gameplay changes' four (bits 18 to 21, protocol 12)
-// and the bash momentum (bit 22, protocol 14), and the springboard bounce's percent from bit 24, 0 or 5 to 50. Its last word
+// and the bash momentum (bit 22, protocol 14), and the springboard bounce's
+// percent from bit 24, 0 or 5 to 50. Its last word
 // (protocol 13) has only kCheatsChallengeBits: Enhancements > Challenges' rings
 // shown at once less one (0 to 4) in the low three bits, and four switches.
 enum : uint32_t
@@ -928,6 +931,72 @@ inline size_t save_part_msg_size(uint8_t part)
     return 3 + kSavePartHeader + 4 * save_part_words(part);
 }
 
+// GHOST (protocol 14, either side; docs/GHOST.md "Co-op"): the time trial
+// ghost's exchange (iGhostNet.h), whose messages must arrive whole, in order and
+// once. Each GHOST carries at most one of them, numbered `id` (the sender's
+// count, from 0 each session), and `ack`, the next number the sender expects
+// from the other side (every one before it came). `len` 0 is an
+// acknowledgement alone (its `id` is then 0). A message is one iGhostNet can
+// decode, BEST, WANT or PART at its exact size (ghost_body_valid); anything
+// else is a protocol violation. Each GHOST goes in a datagram of its own: an
+// unacknowledged message is sent again every kGhostResend, at most
+// kGhostWindow are on their way at once, and a receiver takes only the next one
+// it expects (later ones come again).
+enum : size_t
+{
+    kGhostHeader = 2 + 2,  // id u16, ack u16
+    kGhostMsgMax = 976,    // iGhostNet::kMaxMessage (iNetGhost.cpp holds the two equal)
+    kGhostWindow = 16,     // messages sent and not acknowledged yet
+};
+struct GhostMsg
+{
+    uint16_t id;  // with len > 0: this message's number; 0 with len 0
+    uint16_t ack; // the next number the sender expects
+    uint16_t len; // 0 (an acknowledgement alone), or 1..kGhostMsgMax
+    uint8_t data[kGhostMsgMax];
+};
+// The body, one iGhostNet message: BEST, WANT or PART that iGhostNet decodes
+// (iNetGhost.cpp, which links the ghost's own decoders).
+bool ghost_body_valid(const uint8_t* d, size_t n);
+bool ghost_msg_valid(const GhostMsg& g);
+inline size_t ghost_msg_size(const GhostMsg& g)
+{
+    return 3 + kGhostHeader + g.len;
+}
+
+// The two ends of the GHOST link, pure (iCoop.cpp's I/O thread runs them under
+// its lock; tests/nettest.cpp runs them over a lossy loopback).
+struct GhostOut
+{
+    uint8_t data[kGhostWindow][kGhostMsgMax];
+    uint16_t len[kGhostWindow];
+    uint64_t sent_at[kGhostWindow]; // 0: not sent yet
+    uint16_t base;  // the number of the oldest unacknowledged message
+    uint8_t count;  // messages queued
+};
+void ghost_out_reset(GhostOut* o);
+// Queues one message (ghost_body_valid); FALSE when the window is full or it is
+// not valid (nothing queued).
+bool ghost_out_push(GhostOut* o, const uint8_t* d, size_t n);
+// The partner expects `next` now: every message before it came. FALSE for a
+// number past what was sent (nothing changes); an older one that came late
+// changes nothing either.
+bool ghost_out_ack(GhostOut* o, uint16_t next);
+// The oldest message due at `now`: never sent, or sent `resend` ago or more
+// (`now` is never 0). Fills `out` (its `ack` left to the caller) and marks it
+// sent; FALSE when none is due.
+bool ghost_out_next(GhostOut* o, uint64_t now, uint64_t resend, GhostMsg* out);
+struct GhostIn
+{
+    uint16_t expect; // the next number to take
+    bool ack_due;    // a message came since the last acknowledgement went out
+};
+void ghost_in_reset(GhostIn* in);
+// A GHOST came: TRUE when its message is the next expected (the caller takes
+// it; `expect` moves on). A copy of one taken, or one past a gap, is not taken
+// (the sender sends it again); either way an acknowledgement is due.
+bool ghost_in_offer(GhostIn* in, const GhostMsg& g);
+
 // The checks the guest's game makes of the host's parts before its game reads
 // a bit of them, pure (no game types), as zSceneLoad reads them (the game's
 // own bit order, as block_check's). PLYR: the progress, each value within the
@@ -980,9 +1049,11 @@ enum : uint32_t
     HAS_LEVEL_BLOCK = 1u << MSG_LEVEL_BLOCK,
     HAS_LEVEL_STATE = 1u << MSG_LEVEL_STATE,
     HAS_SAVE_PART = 1u << MSG_SAVE_PART,
+    HAS_GHOST = 1u << MSG_GHOST,
     HAS_M1_ALL = HAS_PSTATE | HAS_PING | HAS_PONG | HAS_DISCONNECT,
     HAS_ALL = HAS_M1_ALL | HAS_SNAPSHOT | HAS_SNAP_ACK | HAS_STALL | HAS_EVENT | HAS_REL_ACK |
-        HAS_PICKUPS | HAS_PROGRESS | HAS_COUNTERS | HAS_LEVEL_BLOCK | HAS_LEVEL_STATE | HAS_SAVE_PART,
+        HAS_PICKUPS | HAS_PROGRESS | HAS_COUNTERS | HAS_LEVEL_BLOCK | HAS_LEVEL_STATE | HAS_SAVE_PART |
+        HAS_GHOST,
     // only the host sends these
     HAS_HOST_ONLY = HAS_SNAPSHOT | HAS_PICKUPS | HAS_PROGRESS | HAS_COUNTERS | HAS_LEVEL_BLOCK |
         HAS_LEVEL_STATE | HAS_SAVE_PART,
@@ -1020,13 +1091,15 @@ struct Payload
     LevelState lst;
     // SAVE_PART (protocol 9, host only): one part a datagram.
     SavePart part;
+    // GHOST (protocol 14, either side): one a datagram.
+    GhostMsg ghost;
 };
 
 void payload_clear(Payload* p);
 
 // Message framing is [type u8][len u16][body], types in strictly ascending
 // order (each at most once), no trailing bytes. `from` is who sent it: M1's
-// four types, STALL, EVENT and REL_ACK come from either side (EV_HIT and
+// four types, STALL, EVENT, REL_ACK and GHOST come from either side (EV_HIT and
 // EV_PICKUP only from the guest, EV_DAMAGE and EV_GRANT only from the host),
 // SNAPSHOT, PICKUPS, PROGRESS, COUNTERS, LEVEL_BLOCK, LEVEL_STATE and
 // SAVE_PART only from the host and SNAP_ACK only from the guest.

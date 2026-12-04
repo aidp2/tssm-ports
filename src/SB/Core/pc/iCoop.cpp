@@ -246,6 +246,26 @@ namespace
     LevelState sStateOut[kStateParts];
     bool sStateOutPending[kStateParts];
     StateInbox sStateIn; // iNetProto's rule
+    // Protocol 14: the time trial ghost's messages (docs/MULTIPLAYER.md 19).
+    // Out: queued by the game thread, each sent in a datagram of its own and
+    // again every kGhostResend until the partner's `ack` covers it. In: taken in
+    // order once each, for the game thread; a full inbox takes no more, so they
+    // stay unacknowledged and come again.
+    GhostOut sGhostOut;
+    GhostIn sGhostIn;
+    const S32 kGhostInbox = 32;
+    struct GhostQueued
+    {
+        U16 len;
+        U8 data[kGhostMsgMax];
+    };
+    GhostQueued sGhostInbox[kGhostInbox];
+    S32 sGhostInHead, sGhostInCount;
+    U32 sGhostBadLogged;
+    const U64 kGhostResend = 250 * kNsPerMs;
+    const U64 kGhostAckEvery = 20 * kNsPerMs; // an acknowledgement alone waits at most this long
+    const S32 kGhostPerPass = 4;               // datagrams of ghost messages per I/O pass
+    const double kGhostRate = 120.0;           // ... and a second (16 at once)
 
     iCoopSample sQueue[kSampleQueue];
     S32 sQueueCount;
@@ -673,6 +693,33 @@ namespace
             // Protocol 9: the newest of each part (state_inbox_offer); the
             // game thread checks its level and table.
             state_inbox_offer(&sStateIn, p.lst);
+        }
+        if (p.has & HAS_GHOST)
+        {
+            // Protocol 14: how far ours came, and the partner's next message
+            // (ghost_in_offer) while the inbox has room.
+            if (!ghost_out_ack(&sGhostOut, p.ghost.ack) && sGhostBadLogged < 4)
+            {
+                sGhostBadLogged++;
+                Log("coop: an acknowledgement for ghost messages never sent was ignored");
+            }
+            if (p.ghost.len > 0)
+            {
+                if (sGhostInCount < kGhostInbox)
+                {
+                    if (ghost_in_offer(&sGhostIn, p.ghost))
+                    {
+                        GhostQueued& q = sGhostInbox[(sGhostInHead + sGhostInCount) % kGhostInbox];
+                        q.len = p.ghost.len;
+                        memcpy(q.data, p.ghost.data, p.ghost.len);
+                        sGhostInCount++;
+                    }
+                }
+                else
+                {
+                    sGhostIn.ack_due = true; // where this side is; the rest comes again
+                }
+            }
         }
         if (!(p.has & HAS_PSTATE))
         {
@@ -1254,6 +1301,10 @@ namespace
         {
             sStateOutPending[i] = false;
         }
+        ghost_out_reset(&sGhostOut);
+        ghost_in_reset(&sGhostIn);
+        sGhostInHead = 0;
+        sGhostInCount = 0;
         sStatus.worldShared = false;
         sStatus.worldThings = 0;
         sStatus.worldMismatch = 0;
@@ -1931,6 +1982,13 @@ namespace
             bool haveSt[kStateParts] = {};
             static SavePart outPart[SP_END]; // protocol 9, Join level: this thread's own
             bool haveParts = false;
+            static GhostMsg outGhost[kGhostPerPass]; // protocol 14: this thread's own
+            S32 ghostCount = 0;
+            bool ghostAckDue = false;
+            U16 ghostAck = 0;
+            static U64 ghostAckAt;
+            static double ghostTokens = 16.0;
+            static U64 ghostTokensAt;
             GameEvent evs[kMaxEventsPerMsg];
             U8 evCount = 0;
             U16 evFirst = 0;
@@ -2046,6 +2104,31 @@ namespace
                         outPart[SP_CNTR] = sPartOut[SP_CNTR];
                         haveParts = true;
                         sPartOutSentAt = t;
+                    }
+                }
+                // Protocol 14: the time trial ghost's messages due (never sent,
+                // or not acknowledged for kGhostResend), rate limited, and the
+                // acknowledgement of the partner's.
+                {
+                    U64 t = NowNs();
+                    if (ghostTokensAt != 0)
+                    {
+                        ghostTokens += (double)(t - ghostTokensAt) / (double)kNsPerSec * kGhostRate;
+                        ghostTokens = ghostTokens > 16.0 ? 16.0 : ghostTokens;
+                    }
+                    ghostTokensAt = t;
+                    while (ghostCount < kGhostPerPass && ghostTokens >= 1.0 &&
+                           ghost_out_next(&sGhostOut, t, kGhostResend, &outGhost[ghostCount]))
+                    {
+                        ghostCount++;
+                        ghostTokens -= 1.0;
+                    }
+                    ghostAck = sGhostIn.expect;
+                    ghostAckDue = sGhostIn.ack_due && (ghostCount > 0 || t - ghostAckAt >= kGhostAckEvery);
+                    if (ghostCount > 0 || ghostAckDue)
+                    {
+                        sGhostIn.ack_due = false;
+                        ghostAckAt = t;
                     }
                 }
                 // Protocol 9: the parts of the level's state the game thread
@@ -2316,6 +2399,31 @@ namespace
                     sp.has = HAS_LEVEL_STATE;
                     sp.lst = outSt[k];
                     io->host.send(sp, now);
+                }
+            }
+
+            // Protocol 14: each ghost message in a datagram of its own (992
+            // bytes at most), with how far the partner's came; or that alone.
+            if (up && (ghostCount > 0 || ghostAckDue))
+            {
+                static Payload gp; // this thread's own
+                for (S32 k = 0; k < (ghostCount > 0 ? ghostCount : 1); k++)
+                {
+                    payload_clear(&gp);
+                    gp.has = HAS_GHOST;
+                    if (ghostCount > 0)
+                    {
+                        gp.ghost = outGhost[k];
+                    }
+                    gp.ghost.ack = ghostAck;
+                    if (io->role == ICOOP_ROLE_HOST)
+                    {
+                        io->host.send(gp, now);
+                    }
+                    else
+                    {
+                        io->client.send(gp, now);
+                    }
                 }
             }
 
@@ -2637,6 +2745,39 @@ void iCoopPostLevelState(const LevelState& s)
     }
     sStateOut[s.part] = s;
     sStateOutPending[s.part] = true;
+}
+
+bool iCoopGhostSend(const U8* data, size_t n)
+{
+    if (!sRunning)
+    {
+        return false;
+    }
+    std::lock_guard<std::mutex> hold(sLock);
+    return sStatus.connected && ghost_out_push(&sGhostOut, data, n);
+}
+
+bool iCoopGhostTake(U8* out, size_t cap, size_t* n)
+{
+    if (!sRunning || out == NULL || n == NULL)
+    {
+        return false;
+    }
+    std::lock_guard<std::mutex> hold(sLock);
+    if (sGhostInCount == 0)
+    {
+        return false;
+    }
+    const GhostQueued& q = sGhostInbox[sGhostInHead];
+    sGhostInHead = (sGhostInHead + 1) % kGhostInbox;
+    sGhostInCount--;
+    if (q.len > cap)
+    {
+        return false;
+    }
+    memcpy(out, q.data, q.len);
+    *n = q.len;
+    return true;
 }
 
 bool iCoopTakeLevelState(LevelState* out)
@@ -3116,6 +3257,7 @@ void iCoopGetStatus(iCoopStatus* out)
     {
         std::lock_guard<std::mutex> hold(sLock);
         *out = sStatus;
+        out->session = sEpoch;
     }
     U32 ms = 0;
     out->partnerStallMs = iCoopPartnerStalled(&ms) ? ms : 0;

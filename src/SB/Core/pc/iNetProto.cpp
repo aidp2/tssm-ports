@@ -1782,11 +1782,108 @@ uint8_t cntr_check(uint32_t w[kCntrWords], size_t counters, size_t* at, size_t* 
     return PF_OK;
 }
 
-// M1's four types, STALL, EVENT and REL_ACK from either side; SNAPSHOT,
-// PICKUPS, PROGRESS, COUNTERS, LEVEL_BLOCK, LEVEL_STATE and SAVE_PART only
-// from the host and SNAP_ACK only from the guest (M2, M3, protocol 7,
-// protocol 9). Everything else, INPUT (reserved) included, is a protocol
-// violation.
+// M1's four types, STALL, EVENT, REL_ACK and GHOST from either side;
+// SNAPSHOT, PICKUPS, PROGRESS, COUNTERS, LEVEL_BLOCK, LEVEL_STATE and SAVE_PART
+// only from the host and SNAP_ACK only from the guest (M2, M3, protocol 7,
+// protocol 9, protocol 14). Everything else, INPUT (reserved) included, is a
+// protocol violation.
+// --- GHOST (protocol 14) ---------------------------------------------------------------
+
+bool ghost_msg_valid(const GhostMsg& g)
+{
+    if (g.len > kGhostMsgMax)
+        return false;
+    if (g.len == 0)
+        return g.id == 0;
+    return ghost_body_valid(g.data, g.len);
+}
+
+static void get_ghost(Reader& r, size_t len, GhostMsg* g)
+{
+    if (len < kGhostHeader || len > kGhostHeader + kGhostMsgMax)
+    {
+        r.fail();
+        return;
+    }
+    g->id = r.u16();
+    g->ack = r.u16();
+    g->len = (uint16_t)(len - kGhostHeader);
+    r.bytes(g->data, g->len);
+    if (r.ok && !ghost_msg_valid(*g))
+        r.fail();
+}
+
+void ghost_out_reset(GhostOut* o)
+{
+    o->base = 0;
+    o->count = 0;
+    memset(o->len, 0, sizeof(o->len));
+    memset(o->sent_at, 0, sizeof(o->sent_at));
+}
+
+bool ghost_out_push(GhostOut* o, const uint8_t* d, size_t n)
+{
+    if (o->count >= kGhostWindow || d == NULL || n == 0 || n > kGhostMsgMax || !ghost_body_valid(d, n))
+        return false;
+    size_t k = (uint16_t)(o->base + o->count) % kGhostWindow;
+    memcpy(o->data[k], d, n);
+    o->len[k] = (uint16_t)n;
+    o->sent_at[k] = 0;
+    o->count++;
+    return true;
+}
+
+bool ghost_out_ack(GhostOut* o, uint16_t next)
+{
+    uint16_t done = (uint16_t)(next - o->base);
+    if (done >= 0x8000)
+        return true; // an older acknowledgement that came late: nothing new
+    if (done > o->count)
+        return false;
+    for (uint16_t i = 0; i < done; i++)
+    {
+        size_t k = (uint16_t)(o->base + i) % kGhostWindow;
+        o->len[k] = 0;
+        o->sent_at[k] = 0;
+    }
+    o->base = (uint16_t)(o->base + done);
+    o->count = (uint8_t)(o->count - done);
+    return true;
+}
+
+bool ghost_out_next(GhostOut* o, uint64_t now, uint64_t resend, GhostMsg* out)
+{
+    for (uint8_t i = 0; i < o->count; i++)
+    {
+        size_t k = (uint16_t)(o->base + i) % kGhostWindow;
+        if (o->sent_at[k] != 0 && now - o->sent_at[k] < resend)
+            continue;
+        o->sent_at[k] = now != 0 ? now : 1;
+        out->id = (uint16_t)(o->base + i);
+        out->len = o->len[k];
+        memcpy(out->data, o->data[k], o->len[k]);
+        return true;
+    }
+    return false;
+}
+
+void ghost_in_reset(GhostIn* in)
+{
+    in->expect = 0;
+    in->ack_due = false;
+}
+
+bool ghost_in_offer(GhostIn* in, const GhostMsg& g)
+{
+    if (g.len == 0)
+        return false;
+    in->ack_due = true;
+    if (g.id != in->expect)
+        return false;
+    in->expect = (uint16_t)(in->expect + 1);
+    return true;
+}
+
 static bool msg_allowed(uint8_t type, Role from)
 {
     switch (type)
@@ -1797,7 +1894,8 @@ static bool msg_allowed(uint8_t type, Role from)
     case MSG_DISCONNECT:
     case MSG_STALL:
     case MSG_EVENT:
-    case MSG_REL_ACK: return true;
+    case MSG_REL_ACK:
+    case MSG_GHOST: return true;
     case MSG_SNAPSHOT:
     case MSG_PICKUPS:
     case MSG_PROGRESS:
@@ -1879,6 +1977,9 @@ bool parse_payload(const uint8_t* d, size_t n, Role from, Payload* p)
             break;
         case MSG_SAVE_PART:
             get_save_part(b, len, &p->part);
+            break;
+        case MSG_GHOST:
+            get_ghost(b, len, &p->ghost);
             break;
         }
         if (!b.done()) return false; // short, malformed, or trailing bytes
@@ -2015,6 +2116,16 @@ size_t encode_payload(const Payload& p, Role from, uint8_t* out, size_t cap)
             return 0;
         at = begin_msg(w, MSG_SAVE_PART);
         put_save_part(w, p.part);
+        end_msg(w, at);
+    }
+    if (p.has & HAS_GHOST)
+    {
+        if (!ghost_msg_valid(p.ghost))
+            return 0;
+        at = begin_msg(w, MSG_GHOST);
+        w.u16(p.ghost.id);
+        w.u16(p.ghost.ack);
+        w.bytes(p.ghost.data, p.ghost.len);
         end_msg(w, at);
     }
     return w.ok ? w.len : 0;

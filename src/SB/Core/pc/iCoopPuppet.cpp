@@ -24,6 +24,7 @@
 #include "iCoop.h"
 #include "iCoopInternal.h"
 #include "iCoopWorldInternal.h"
+#include "iGhost.h"
 #include "iXboxWater.h"
 
 #include "xAnim.h"
@@ -603,6 +604,30 @@ namespace
     // Further down, with iCoopRenderPartner.
     void DrawBody();
     void WaterPartner();
+
+    // Protocol 14: the time trial ghost's messages go out and come in through
+    // co-op (docs/GHOST.md "Co-op", docs/MULTIPLAYER.md 19).
+    bool GhostSend(const U8* data, size_t n, void*)
+    {
+        return iCoopGhostSend(data, n);
+    }
+
+    void GhostPump()
+    {
+        static bool sSet;
+        if (!sSet)
+        {
+            sSet = true;
+            iGhostCoopSetTransport(GhostSend, NULL);
+        }
+        static U8 sMsg[iNet::kGhostMsgMax];
+        size_t n = 0;
+        // Every message that came, each once: the inbox holds at most 32.
+        while (iCoopGhostTake(sMsg, sizeof(sMsg), &n))
+        {
+            iGhostCoopReceive(sMsg, n);
+        }
+    }
 } // namespace
 
 void iCoopFrame(F32 dt, S32 paused)
@@ -617,6 +642,7 @@ void iCoopFrame(F32 dt, S32 paused)
         iCoopExtrasReset();
         return;
     }
+    GhostPump();
     if (!InGameplay())
     {
         iCoopSetNameTag(false, 0.0f, 0.0f, false);

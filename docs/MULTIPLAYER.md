@@ -5204,3 +5204,45 @@ protocol 13), `tssm_cheattest` (the 28 bytes, version 1 and bad words refused), 
 (a host's own word as sent, a joiner following it, its own back after) and `tools/coop_test.py
 --variant settings` (two copies with different challenge, replay and enemy settings: the guest's
 log shows the host's word while joined and its own after the kick).
+
+## 19. Bash momentum, Skip all movies and the time trial ghost (protocol version 14)
+
+Three more 0.9.9 options:
+
+| Setting | In co-op | How |
+|---|---|---|
+| `[game] bash_momentum` | the host's | bit 22 of the record's port word (`ICHEATS_SHARED_GP_BASH_MOMENTUM`, in `kCheatsPortGameplay`), read through `iGameplayShared.h` as the other Gameplay changes (17.1); a joiner's Bash row shows the host's, greyed |
+| `[game] skip_all_movies` | each player's own | a movie plays inside each game's own `iFMVPlay` (a level script's PlayMovie runs in the game whose script it is; 15.5), and the session rides out the other game being inside one (`STALL`, 5.11), so a skipped movie is the same as a player pressing X |
+| `[ghost] time_trial` | each player's own | each records and keeps their own runs, beside their own save |
+| `[ghost] coop` | the host's | the host's BEST says it (`kBestMine`); a guest's row shows it, greyed (`docs/GHOST.md`, "Co-op") |
+
+**GHOST (type 17, either side).** The time trial ghost's exchange (`iGhostNet.h`: each player's
+best time for a challenge, and the ghost itself only when the other asks for it) needs its messages
+whole, in order and once. Each goes in a `GHOST` of its own, in a datagram of its own: `id` u16
+(the sender's number for it, from 0 each session), `ack` u16 (the next number the sender expects
+from the other side), then the message, 1 to 976 bytes; `id` 0 and no message is an
+acknowledgement alone. The parser takes a body only when the ghost's own decoders do (BEST 19
+bytes, WANT 10, PART 16 plus 1 to 960; tasks 1 to 5, times finite and within an hour, sizes within
+the ghost's cap, reserved flags zero: `iNetGhost.cpp`), so the message is canonical like every
+other. `iNetProto.h`'s `GhostOut` and `GhostIn` are the link's two ends, pure: at most 16 messages
+on their way, each sent again every 250 ms until acknowledged; the receiver takes only the next
+number (later ones come again). The I/O thread (`iCoop.cpp`) sends at most 4 a pass and 120 a
+second (the receiver's rate limit is 240), an acknowledgement alone within 20 ms of a message, and
+keeps at most 32 that came for the game thread, which takes them in `iCoopFrame` and hands them to
+`iGhostCoopReceive`; a full inbox takes no more (they stay unacknowledged and come again). The
+exchange itself limits the ghost to 64 KB a second, so a 4-minute race's ghost (about 145 KB) takes
+about two and a half seconds, once per challenge, and only when the partner is faster.
+
+`iCoopStatus::session` changes with every session, so the ghost starts its exchange over on a
+rejoin even between two frames. The co-op version's fingerprint (`tools/coop_id.cmake`) covers
+`iNetGhost.cpp`, `iGhostNet.*` and `iGhostData.*` too: the ghost's file form and messages must be
+the same on both sides. A 0.9.9 co-op build of protocol 13 and this one refuse each other at the
+handshake.
+
+Tests: `tssm_nettest` (the bash bit in the port byte; every kind of `GHOST` body, each malformed one
+refused by the body check and the parser, 100,000 random bodies taken only when canonical, the link's
+window, acknowledgement, resend and wrap, and 600 messages each way in order over a loopback that
+loses 30% and reorders; the build ID's known answers at protocol 14; the fuzz target reaches the
+`GHOST` paths), `tssm_tweaktest` (a joiner follows the host's bash and has its own back after), and
+`tools/coop_test.py --variant settings` (the host's bash on, the guest's off) and `--variant ghost`
+(`docs/GHOST.md`, "Co-op").

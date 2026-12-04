@@ -1429,23 +1429,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 13: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 13, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 14: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 14, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 13[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 14[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "e9ae4cba99d0dccc4fd6bab8f731a2d2",
+    EXPECT(hex(id, kBuildIdSize) == "869d777d52d5483870288566567baa97",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "3d18a4587f3a6f8e0bc2974fe18c1e68", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "7ec2982bc9d3ee935f043bebd02ddecd", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "ad49384fdeeef8b8aeb4a882056b6bba", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "21f4d6a2e558dde0d2d3fa886b5cc92a", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "ad49384f") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "21f4d6a2") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
@@ -3730,6 +3730,390 @@ static void test_discovery()
     }
 }
 
+// ---------------------------------------------------------------------------
+// 3b. Protocol 14: GHOST, the time trial ghost's messages (docs/GHOST.md
+// "Co-op", docs/MULTIPLAYER.md 19): the body check, the message's bytes, and
+// the link (in order, once each) over a lossy, reordering loopback.
+
+static void put32(uint8_t* p, uint32_t v)
+{
+    for (int i = 0; i < 4; i++) p[i] = (uint8_t)(v >> (8 * i));
+}
+
+static const uint32_t kBB01 = 'B' | 'B' << 8 | '0' << 16 | '1' << 24;
+
+// iGhostNet's BEST: scene, task, flags, time, size, crc.
+static size_t ghost_best(uint8_t* m, uint8_t task, uint8_t flags, float time, uint32_t size, uint32_t crc)
+{
+    m[0] = 1;
+    put32(m + 1, kBB01);
+    m[5] = task;
+    m[6] = flags;
+    uint32_t t;
+    memcpy(&t, &time, 4);
+    put32(m + 7, t);
+    put32(m + 11, size);
+    put32(m + 15, crc);
+    return 19;
+}
+
+static size_t ghost_want(uint8_t* m, uint8_t task, uint32_t crc)
+{
+    m[0] = 2;
+    put32(m + 1, kBB01);
+    m[5] = task;
+    put32(m + 6, crc);
+    return 10;
+}
+
+static size_t ghost_part(uint8_t* m, uint32_t offset, uint16_t length, uint8_t fill)
+{
+    m[0] = 3;
+    put32(m + 1, kBB01);
+    m[5] = 2;
+    put32(m + 6, 0x12345678u);
+    put32(m + 10, offset);
+    m[14] = (uint8_t)length;
+    m[15] = (uint8_t)(length >> 8);
+    memset(m + 16, fill, length);
+    return 16 + (size_t)length;
+}
+
+// A GHOST payload with this body (n 0: an acknowledgement alone), parsed back
+// from `from`'s side and encoded again.
+static bool ghost_round_trip(const uint8_t* body, size_t n, uint16_t id, uint16_t ack, Role from)
+{
+    static Payload p, q;
+    payload_clear(&p);
+    p.has = HAS_GHOST;
+    p.ghost.id = id;
+    p.ghost.ack = ack;
+    p.ghost.len = (uint16_t)n;
+    if (n) memcpy(p.ghost.data, body, n);
+    uint8_t buf[kMaxPayload], again[kMaxPayload];
+    size_t len = encode_payload(p, from, buf, sizeof buf);
+    if (len == 0 || len != ghost_msg_size(p.ghost)) return false;
+    if (!parse_payload(buf, len, from, &q) || q.has != HAS_GHOST) return false;
+    if (q.ghost.id != id || q.ghost.ack != ack || q.ghost.len != n || memcmp(q.ghost.data, body, n) != 0)
+        return false;
+    return encode_payload(q, from, again, sizeof again) == len && memcmp(again, buf, len) == 0;
+}
+
+// The raw GHOST message [17][len][id][ack][body], parsed from either side.
+static bool ghost_raw_parses(const uint8_t* body, size_t n, uint16_t id)
+{
+    static uint8_t d[kMaxPayload + 64];
+    size_t len = 4 + n;
+    d[0] = MSG_GHOST;
+    d[1] = (uint8_t)len;
+    d[2] = (uint8_t)(len >> 8);
+    d[3] = (uint8_t)id;
+    d[4] = (uint8_t)(id >> 8);
+    d[5] = 0;
+    d[6] = 0;
+    if (n) memcpy(d + 7, body, n);
+    static Payload p;
+    bool host = parse_payload(d, 7 + n, Role::Host, &p);
+    bool guest = parse_payload(d, 7 + n, Role::Client, &p);
+    return host && guest;
+}
+
+static void test_ghost(Rng& rng)
+{
+    printf("[3b] protocol 14: GHOST (the time trial ghost's messages)\n");
+    EXPECT(MSG_GHOST == 17 && HAS_GHOST == (1u << 17) && (HAS_ALL & HAS_GHOST) && !(HAS_HOST_ONLY & HAS_GHOST) &&
+               !(HAS_GUEST_ONLY & HAS_GHOST),
+           "GHOST is type 17, from either side");
+    EXPECT(kGhostMsgMax == 976 && 3 + kGhostHeader + kGhostMsgMax <= kMaxPayload,
+           "the largest GHOST (a 960-byte part) fits a datagram");
+
+    uint8_t m[1100];
+    size_t n;
+    // Good bodies, each side, round trip.
+    n = ghost_best(m, 2, 0x1, 16.5f, 10122, 0xCAFEF00Du);
+    EXPECT(ghost_body_valid(m, n) && ghost_round_trip(m, n, 0, 0, Role::Host) &&
+               ghost_round_trip(m, n, 7, 65535, Role::Client),
+           "a BEST with a ghost, either side");
+    n = ghost_best(m, 5, 0xF, 300.0f, 250000, 1);
+    EXPECT(ghost_body_valid(m, n), "a BEST with every flag");
+    n = ghost_best(m, 1, 0x2, 0.0f, 0, 0);
+    EXPECT(ghost_body_valid(m, n) && ghost_round_trip(m, n, 1, 2, Role::Host), "a BEST with no ghost");
+    n = ghost_want(m, 3, 0x11223344u);
+    EXPECT(ghost_body_valid(m, n) && ghost_round_trip(m, n, 65535, 0, Role::Client), "a WANT");
+    n = ghost_part(m, 0, 960, 0xAB);
+    EXPECT(ghost_body_valid(m, n) && n == kGhostMsgMax && ghost_round_trip(m, n, 3, 3, Role::Host),
+           "a whole part, the largest message");
+    n = ghost_part(m, 960 * 12, 17, 0x00);
+    EXPECT(ghost_body_valid(m, n) && ghost_round_trip(m, n, 4, 3, Role::Client), "the last, short part");
+    EXPECT(ghost_round_trip(m, 0, 0, 9, Role::Host) && ghost_round_trip(m, 0, 0, 0, Role::Client),
+           "an acknowledgement alone");
+
+    // Malformed ghost messages: the body check refuses each, and so does the parser.
+    struct Bad
+    {
+        const char* what;
+        size_t n;
+        uint8_t m[1100];
+    };
+    static Bad bad[32];
+    int nb = 0;
+    auto add = [&](const char* what, const uint8_t* b, size_t len) {
+        bad[nb].what = what;
+        bad[nb].n = len;
+        memcpy(bad[nb].m, b, len);
+        nb++;
+    };
+    uint8_t t[1100];
+    n = ghost_best(t, 2, 0x1, 16.5f, 10122, 7);
+    add("a BEST a byte short", t, n - 1);
+    t[n] = 0;
+    add("a BEST a byte long", t, n + 1);
+    n = ghost_best(t, 0, 0x1, 16.5f, 10122, 7);
+    add("a BEST for task 0", t, n);
+    n = ghost_best(t, 6, 0x1, 16.5f, 10122, 7);
+    add("a BEST for task 6", t, n);
+    n = ghost_best(t, 2, 0x10, 16.5f, 10122, 7);
+    add("a BEST with a reserved flag", t, n);
+    n = ghost_best(t, 2, 0x1, NAN, 10122, 7);
+    add("a BEST whose time is not a number", t, n);
+    n = ghost_best(t, 2, 0x1, -1.0f, 10122, 7);
+    add("a BEST with a negative time", t, n);
+    n = ghost_best(t, 2, 0x1, 4000.0f, 10122, 7);
+    add("a BEST past an hour", t, n);
+    n = ghost_best(t, 2, 0x1, 16.5f, 47, 7);
+    add("a BEST whose ghost is smaller than a header", t, n);
+    n = ghost_best(t, 2, 0x1, 16.5f, 300 * 1024, 7);
+    add("a BEST whose ghost is past the cap", t, n);
+    n = ghost_best(t, 2, 0x0, 16.5f, 0, 0);
+    add("a BEST with no ghost but a time", t, n);
+    n = ghost_want(t, 7, 1);
+    add("a WANT for task 7", t, n);
+    add("a WANT a byte short", t, n - 1);
+    n = ghost_part(t, 0, 0, 0);
+    add("a PART of no bytes", t, n);
+    n = ghost_part(t, 100, 40, 1);
+    add("a PART off the 960-byte grid", t, n);
+    n = ghost_part(t, 960 * 400, 40, 1);
+    add("a PART past the cap", t, n);
+    n = ghost_part(t, 0, 40, 1);
+    add("a PART whose length says more than it has", t, n - 1);
+    t[n] = 9;
+    add("a PART with a byte after its data", t, n + 1);
+    n = ghost_part(t, 0, 960, 1);
+    t[14] = (uint8_t)961;
+    t[15] = (uint8_t)(961 >> 8);
+    t[n] = 1;
+    add("a PART of 961 bytes", t, n + 1);
+    uint8_t u[4] = { 0, 1, 2, 3 };
+    add("an unknown type 0", u, 4);
+    u[0] = 4;
+    add("an unknown type 4", u, 4);
+    u[0] = 1;
+    add("a BEST of one byte", u, 1);
+    int refused = 0;
+    for (int i = 0; i < nb; i++)
+    {
+        bool body = ghost_body_valid(bad[i].m, bad[i].n);
+        bool parsed = ghost_raw_parses(bad[i].m, bad[i].n, 1);
+        EXPECT(!body && !parsed, "malformed ghost message accepted: %s", bad[i].what);
+        refused += !body && !parsed;
+    }
+    printf("  %d malformed ghost messages refused by the body check and the parser\n", refused);
+
+    // The GHOST message itself.
+    n = ghost_want(m, 3, 5);
+    EXPECT(ghost_raw_parses(m, n, 1) && ghost_raw_parses(m, 0, 0) && !ghost_raw_parses(m, 0, 1),
+           "an acknowledgement alone has no number");
+    {
+        static uint8_t d[16];
+        static Payload p;
+        uint8_t short3[6] = { MSG_GHOST, 3, 0, 0, 0, 0 };
+        EXPECT(!parse_payload(short3, 6, Role::Host, &p), "a GHOST shorter than its header refused");
+        memcpy(d, short3, 6);
+        EXPECT(!parse_payload(d, 7, Role::Client, &p), "a GHOST whose length is not its bytes refused");
+        static uint8_t big[kMaxPayload];
+        size_t len = 4 + kGhostMsgMax + 1;
+        big[0] = MSG_GHOST;
+        big[1] = (uint8_t)len;
+        big[2] = (uint8_t)(len >> 8);
+        n = ghost_part(big + 7, 0, 960, 3);
+        big[7 + n] = 0;
+        EXPECT(!parse_payload(big, 3 + len, Role::Host, &p), "a GHOST past 976 bytes of body refused");
+        // GHOST after SAVE_PART is in order; before PING it is not.
+        static Payload pp;
+        payload_clear(&pp);
+        pp.has = HAS_PING | HAS_GHOST;
+        pp.ping = 5;
+        pp.ghost.len = 0;
+        uint8_t buf[kMaxPayload];
+        size_t pl = encode_payload(pp, Role::Client, buf, sizeof buf);
+        EXPECT(pl == 7 + 7 && buf[0] == MSG_PING && buf[7] == MSG_GHOST && parse_payload(buf, pl, Role::Client, &p),
+               "a GHOST beside a PING, after it");
+        uint8_t swapped[14];
+        memcpy(swapped, buf + 7, 7);
+        memcpy(swapped + 7, buf, 7);
+        EXPECT(!parse_payload(swapped, 14, Role::Client, &p), "a GHOST before a PING refused (order)");
+        static Payload bp;
+        payload_clear(&bp);
+        bp.has = HAS_GHOST;
+        bp.ghost.len = 5;
+        memset(bp.ghost.data, 0xEE, 5);
+        EXPECT(encode_payload(bp, Role::Host, buf, sizeof buf) == 0, "nothing invalid is encoded");
+        bp.ghost.len = 0;
+        bp.ghost.id = 3;
+        EXPECT(encode_payload(bp, Role::Host, buf, sizeof buf) == 0, "an acknowledgement with a number is not sent");
+    }
+
+    // Random bytes as a body: taken only when canonical.
+    uint64_t taken = 0;
+    for (int i = 0; i < 100000; i++)
+    {
+        size_t len = 1 + rng.below(40);
+        if (rng.below(8) == 0) len = 16 + rng.below(961);
+        for (size_t k = 0; k < len; k++) t[k] = (uint8_t)rng.next();
+        t[0] = (uint8_t)(1 + rng.below(4));
+        if (t[0] == 1 && rng.below(2)) len = 19;
+        if (t[0] == 2 && rng.below(2)) len = 10;
+        if (!ghost_body_valid(t, len)) continue;
+        taken++;
+        EXPECT(ghost_round_trip(t, len, (uint16_t)i, (uint16_t)(i * 3), (i & 1) ? Role::Host : Role::Client),
+               "a body taken is canonical (%u bytes, type %u)", (unsigned)len, (unsigned)t[0]);
+    }
+    printf("  100,000 random bodies: %llu taken, each canonical\n", (unsigned long long)taken);
+
+    // The link: the window, the acknowledgement, the resend.
+    {
+        static GhostOut o;
+        static GhostIn in;
+        ghost_out_reset(&o);
+        ghost_in_reset(&in);
+        n = ghost_want(m, 2, 9);
+        int pushed = 0;
+        while (ghost_out_push(&o, m, n)) pushed++;
+        EXPECT(pushed == (int)kGhostWindow && o.count == kGhostWindow, "the window holds %d", pushed);
+        EXPECT(!ghost_out_push(&o, m, 0) && !ghost_out_push(&o, u, 4), "nothing invalid is queued");
+        GhostMsg g;
+        int first = 0;
+        while (ghost_out_next(&o, 1000, 250, &g)) first++;
+        EXPECT(first == (int)kGhostWindow && !ghost_out_next(&o, 1249, 250, &g),
+               "each sent once, none again before the resend time");
+        EXPECT(ghost_out_next(&o, 1250, 250, &g) && g.id == 0, "the oldest again at the resend time");
+        EXPECT(!ghost_out_ack(&o, 17) && o.count == kGhostWindow && o.base == 0,
+               "an acknowledgement past what was sent changes nothing");
+        EXPECT(ghost_out_ack(&o, 5) && o.base == 5 && o.count == kGhostWindow - 5 && ghost_out_ack(&o, 5) &&
+                   o.count == kGhostWindow - 5,
+               "an acknowledgement clears what it covers, once");
+        EXPECT(ghost_out_ack(&o, 4) && o.base == 5 && o.count == kGhostWindow - 5,
+               "an older acknowledgement that came late changes nothing");
+        EXPECT(ghost_out_push(&o, m, n) && o.count == kGhostWindow - 4, "room again");
+        // The receiving end: the next only.
+        GhostMsg x;
+        memset(&x, 0, sizeof x);
+        x.len = (uint16_t)n;
+        memcpy(x.data, m, n);
+        x.id = 1;
+        EXPECT(!ghost_in_offer(&in, x) && in.expect == 0 && in.ack_due, "one past a gap is not taken");
+        in.ack_due = false;
+        x.id = 0;
+        EXPECT(ghost_in_offer(&in, x) && in.expect == 1 && in.ack_due, "the next is taken");
+        EXPECT(!ghost_in_offer(&in, x) && in.expect == 1, "a copy is not taken again");
+        x.len = 0;
+        in.ack_due = false;
+        EXPECT(!ghost_in_offer(&in, x) && !in.ack_due, "an acknowledgement alone takes nothing");
+        // Numbers wrap.
+        ghost_out_reset(&o);
+        o.base = 65530;
+        for (int i = 0; i < 10; i++) ghost_out_push(&o, m, n);
+        EXPECT(ghost_out_ack(&o, 3) && o.base == 3 && o.count == 1, "the numbers wrap");
+    }
+
+    // Both ways over a loopback that loses 30%, delays and reorders: every
+    // message comes once, in order, and both windows empty.
+    {
+        static GhostOut out[2];
+        static GhostIn in[2];
+        struct Wire
+        {
+            uint64_t at;
+            GhostMsg g;
+        };
+        static std::vector<Wire> wire[2];
+        std::vector<uint32_t> got[2];
+        uint32_t next[2] = { 0, 0 };
+        bool order = true;
+        for (int s = 0; s < 2; s++)
+        {
+            ghost_out_reset(&out[s]);
+            ghost_in_reset(&in[s]);
+            wire[s].clear();
+        }
+        const uint32_t kEach = 600;
+        uint64_t now = 1;
+        uint64_t sent = 0;
+        for (int step = 0; step < 200000 && (got[0].size() < kEach || got[1].size() < kEach || out[0].count ||
+                                             out[1].count);
+             step++, now += 4)
+        {
+            for (int s = 0; s < 2; s++)
+            {
+                // The game queues a part numbered by its order.
+                while (next[s] < kEach)
+                {
+                    size_t len = ghost_part(m, 960 * (next[s] % 200), 40, (uint8_t)s);
+                    put32(m + 16, next[s]);
+                    if (!ghost_out_push(&out[s], m, len)) break;
+                    next[s]++;
+                }
+                // The I/O pass: up to 4 due, each with the acknowledgement; or that alone.
+                int k = 0;
+                GhostMsg g;
+                while (k < 4 && ghost_out_next(&out[s], now, 250, &g))
+                {
+                    g.ack = in[s].expect;
+                    k++;
+                    sent++;
+                    if (rng.below(10) >= 3) wire[s].push_back({ now + 10 + rng.below(60), g });
+                }
+                if (k == 0 && in[s].ack_due)
+                {
+                    memset(&g, 0, sizeof g);
+                    g.ack = in[s].expect;
+                    if (rng.below(10) >= 3) wire[s].push_back({ now + 10 + rng.below(60), g });
+                }
+                if (k > 0 || in[s].ack_due) in[s].ack_due = false;
+            }
+            for (int s = 0; s < 2; s++)
+            {
+                int r = 1 - s;
+                for (size_t i = 0; i < wire[s].size();)
+                {
+                    if (wire[s][i].at > now)
+                    {
+                        i++;
+                        continue;
+                    }
+                    const GhostMsg& g = wire[s][i].g;
+                    ghost_out_ack(&out[r], g.ack);
+                    if (ghost_in_offer(&in[r], g))
+                    {
+                        uint32_t v = (uint32_t)g.data[16] | (uint32_t)g.data[17] << 8 | (uint32_t)g.data[18] << 16 |
+                                     (uint32_t)g.data[19] << 24;
+                        order = order && v == got[r].size() && g.data[5] == 2;
+                        got[r].push_back(v);
+                    }
+                    wire[s].erase(wire[s].begin() + (ptrdiff_t)i);
+                }
+            }
+        }
+        EXPECT(order && got[0].size() == kEach && got[1].size() == kEach && out[0].count == 0 &&
+                   out[1].count == 0,
+               "both ways, 30%% lost: %u and %u of %u in order, windows %u %u", (unsigned)got[0].size(),
+               (unsigned)got[1].size(), (unsigned)kEach, (unsigned)out[0].count, (unsigned)out[1].count);
+        printf("  the link: %u messages each way in order over 30%% loss, %llu sent in all\n", (unsigned)kEach,
+               (unsigned long long)sent);
+    }
+}
+
 static void test_reliable(Rng& rng)
 {
     printf("[3] reliable layer (M3's events): in memory, 30%% loss\n");
@@ -5477,6 +5861,11 @@ static void test_fuzz(uint64_t iters, Rng& rng)
            (unsigned long long)rig.inbox_taken, (unsigned long long)rig.accepted[FT_INBOX]);
     EXPECT(rig.inbox_taken > 0 && rig.accepted[FT_INBOX] > 0 && rig.tried[FT_INBOX] > rig.accepted[FT_INBOX],
            "the fuzzer reached the guest's mailboxes, taking and not");
+    printf("  protocol 14: %llu GHOST messages parsed, %llu reached a session, %llu taken in order by a link\n",
+           (unsigned long long)rig.ghosts_parsed, (unsigned long long)rig.ghosts_delivered,
+           (unsigned long long)rig.ghosts_taken);
+    EXPECT(rig.ghosts_parsed > 0 && rig.ghosts_delivered > 0 && rig.ghosts_taken > 0,
+           "the fuzzer reached the GHOST paths");
     EXPECT(rig.accepted[FT_PARSE_PAYLOAD] > 0 && rig.accepted[FT_PARSE_PRE] > 0 &&
                rig.accepted[FT_HOST_SEALED] > 0 && rig.accepted[FT_CLIENT_SEALED] > 0 &&
                rig.accepted[FT_ADDR] > 0 && rig.accepted[FT_LOCAL_LINE] > 0 &&
@@ -5545,6 +5934,7 @@ int main(int argc, char** argv)
     test_inboxes();
     test_discovery();
     test_reliable(rng);
+    test_ghost(rng);
     test_session(rng);
     test_hostile(rng);
     test_m5();
