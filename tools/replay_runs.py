@@ -30,8 +30,8 @@ third not (the 83% test save; a run whose task is not finished in the save fails
                    and a chance lost in it restarts task 4 (its restart dispatcher on, task
                    3's off).
   sc02_task3_off   with it off, SC02's task 3 (its Ring Race, current in the save) chosen and won
-                   with the same end script as in sc02_new_task: the original's first finish,
-                   one token, its autosave.
+                   with the same end script as in sc02_new_task (enabled first): the original's
+                   first finish, one token, its autosave.
   sc02_after_off   as sc02_after_new on the save sc02_task3_off wrote: the reference the rows
                    above must match.
   sc02_leave       SC02's Time Race replayed and won, then a story level chosen (DE01, not
@@ -94,8 +94,11 @@ RUNS = {
     "sc02_after_new": dict(on=False, warp=[(WARP_AT, 15, 4)], input=presses(1500, 2600, 60),
                            send="", cheat="2900:losechance", exit=3600,
                            saves_from="sc02_new_task"),
-    "sc02_task3_off": dict(on=False, warp=[(WARP_AT, 15, 3)], input=presses(1500, 2500),
-                           send="2600:RACE_3_END_SCRIPT", exit=3600),
+    # After the save's reload RACE_3_END_SCRIPT is off (in sc02_new_task, where Mindy offers the
+    # task in the same visit, it is on), so it is enabled first, as B401's below; presses go on
+    # through Mindy's success talk.
+    "sc02_task3_off": dict(on=False, warp=[(WARP_AT, 15, 3)], input=presses(1500, 3800),
+                           send="2600:RACE_3_END_SCRIPT:1,2601:RACE_3_END_SCRIPT", exit=4200),
     "sc02_after_off": dict(on=False, warp=[(WARP_AT, 15, 4)], input=presses(1500, 2600, 60),
                            send="", cheat="2900:losechance", exit=3600,
                            saves_from="sc02_task3_off"),

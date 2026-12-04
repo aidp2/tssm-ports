@@ -3,7 +3,8 @@
 `[replay] tasks` (Enhancements > Replay > **Start a finished task fresh**), off by default. With it
 off the game plays exactly as the original. The code is `src/SB/Core/pc/iReplay.h`,
 `iReplay.cpp` and `iReplayRules.cpp`; the hooks in the game's files are all `PLATFORM_PC`, so the
-GameCube build is unchanged. Every platform has it (one build); the 3DS names it **Replay tasks**.
+GameCube build is unchanged. Every platform has it (one build); the 3DS, Switch and Android name
+it **Replay tasks**.
 
 ## What the player sees
 

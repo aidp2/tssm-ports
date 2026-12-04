@@ -285,12 +285,13 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       other short labels on the 3DS, Switch and Android: **Rings**, **Time: Both times**,
       **Tokens: One run**.
   - **Replay**, after Challenges, off by default (off, the game plays as the original):
-    - **Start a finished task fresh** (`[replay] tasks`; on the 3DS **Replay tasks**, **On**): a
-      task you already have the token for, chosen in the pause menu's task select, starts again
-      from its own beginning instead of where the level was left. Mindy's driving and sliding
-      challenges start with her talk for that task (skippable as usual); the bosses and the small
-      side levels (Patty Wagon chases, bonus areas, arenas) start as on a first visit, cutscenes
-      included. Afterwards the level is as you left it. Only progress is kept, and only upwards:
+    - **Start a finished task fresh** (`[replay] tasks`; on the 3DS, Switch and Android
+      **Replay tasks**, **On**): a task you already have the token for, chosen in the pause
+      menu's task select, starts again from its own beginning instead of where the level was
+      left. Mindy's driving and sliding challenges start with her talk for that task (skippable
+      as usual); the bosses and the small side levels (Patty Wagon chases, bonus areas,
+      arenas) start as on a first visit, cutscenes included. Afterwards the level is as you
+      left it. Only progress is kept, and only upwards:
       task counters never go down, a task finished for the first time during a replay gives its
       token, a better best time is kept, and nothing else changes; shinies and treasure chests
       found in a replay give nothing and stay in your real level. Story levels work as before for

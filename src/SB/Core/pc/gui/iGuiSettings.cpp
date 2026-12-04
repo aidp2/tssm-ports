@@ -1528,7 +1528,7 @@ void iGui::SettingsReplay()
         return;
     }
 
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
     Row("Replay tasks");
 #else
     Row("Replay finished tasks");
@@ -1540,7 +1540,7 @@ void iGui::SettingsReplay()
     }
     else
     {
-#ifdef __3DS__
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
         BoolSetting("On##replaytasks", "replay.tasks", false);
 #else
         BoolSetting("Start a finished task fresh##replaytasks", "replay.tasks", false);
