@@ -3437,6 +3437,7 @@ void iCoopWorldSceneReset()
 {
     // The level's scripts and timers start again: none is the partner's.
     iCoopPressSceneExit();
+    iCoopCombatSceneResetAlways();
     if (iCoopRunning())
     {
         iCoopCombatSceneReset();

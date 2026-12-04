@@ -1462,11 +1462,12 @@ car-wreck` and `--variant oob`.
 **Sliding and driving health** (0.9.9's review). The car's hit points and the slide's health are
 the game's own only where it resets them (a level's start, a lost chance); co-op changes what they
 come from in the middle of a level (the host's "Full health on sliding and driving levels" and its
-health upgrades as a guest takes them, its own back as it leaves). While co-op is on, and for 2 s
-after, `zEntPlayerPcCoopHealthFrame` (after `iCoopFrame`) puts them to the count those give, the hit
-points already lost kept: joining a host with six from three loses nothing, and leaving with two of
-six lost leaves one of three, never a refill and never a wreck. `tools/coop_test.py --variant
-car-health`.
+health upgrades as a guest takes them, its own back as it leaves). While this game is a guest, and
+for 2 s after, `zEntPlayerPcCoopHealthFrame` (after `iCoopFrame`) puts them to the count those give,
+the hit points already lost kept: joining a host with six from three loses nothing, and leaving with
+two of six lost leaves one of three, never a refill and never a wreck. The host's are never changed
+by co-op: a change of its own setting takes effect at its next full health, as in single-player.
+`tools/coop_test.py --variant car-health`.
 
 **The host's defeat** keeps the game's own rules: the host loses a life, its
 level resets to its checkpoint (its enemies and pickups as at the checkpoint),
@@ -5296,7 +5297,10 @@ unchanged (no message changed); the co-op version changes with the code.
   ("your level goes back to your own game's first") and autosaves are skipped; leaving the level
   meanwhile writes the kept block too. A level the host left for 3 s (13.3: the guest's own again,
   its pickups count) is not reset later. Local co-op's Player 2 and a run joined from the title
-  never save, and are not reset.
+  never save, and are not reset. A new session before that reset (the guest kicked in a pause or a
+  cutscene, then joining or hosting again): joining a host in that level, the block kept the first
+  time stays for the new session (`KeepOwnLevel` takes no new one from the old host's world);
+  hosting, the reset runs in the host's first plain play (`iCoopCombatFrame`).
 - **The task counters.** The menu's task counters (`TASK COUNTER GROUP`, saved in `CNTR`) are kept
   aside with the guest's own progress, the first time the host's world or progress reaches a level,
   and put back with it (leaving the level, the host 3 s away, the session over). A task the guest's
@@ -5305,7 +5309,10 @@ unchanged (no message changed); the co-op version changes with the code.
 - **A pickup still flying to the guest** when the guest's own progress comes back (one the host
   gave: a chest, a shiny object; not a token, whose reward is given at once, nor health, which is
   the guest's own) gives nothing when it lands (`iCoopPickupNoAward` in `zEntPickup_GivePickup`):
-  the host's save counted it.
+  the host's save counted it. A level reset ends every flight without its reward
+  (`zEntPickup_Reset`), so it clears every such mark, co-op on or off
+  (`iCoopCombatSceneResetAlways` in `iCoopWorldSceneReset`): the pickup, back in the level, gives
+  its reward when it is taken again.
 - **The host's cheats and settings** are given back as soon as no session is left: joining again
   keeps them (8.3), and when joining again gives up or is refused the session epoch changes, so the
   session's reset runs again (`iCoopWorldReset`, `iCoopExtrasReset`); `iCoopExtrasFrame` gives them

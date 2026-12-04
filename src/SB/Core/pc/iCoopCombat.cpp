@@ -1830,6 +1830,17 @@ namespace
         {
             return; // kept the first time the host came this visit: what the host changed since stays out
         }
+        if (sEndScene == scene && sOwnBlockScene == scene)
+        {
+            // The last session's end had not put this level back yet (EndInPlaceFrame waits for
+            // plain play): it still holds that host's world, and the block kept then is still
+            // this game's own. That block stays for this session.
+            sInPlaceScene = scene;
+            sEndScene = 0;
+            printf("tssm: coop: this level's block kept as the last session left it (its reset was still due)\n");
+            fflush(stdout);
+            return;
+        }
         // The block from this game's own state now, as an autosave writes it
         // (this game's own progress too: the host's is not shown yet).
         zSceneSave(globals.sceneCur);
@@ -2575,6 +2586,20 @@ void iCoopCombatSceneReset()
     }
 }
 
+void iCoopCombatSceneResetAlways()
+{
+    if (sOrphans <= 0)
+    {
+        return;
+    }
+    for (size_t i = 0; i < sPicks.size(); i++)
+    {
+        sPicks[i].orphan = false;
+        sPicks[i].grantFlight = false;
+    }
+    sOrphans = 0;
+}
+
 void iCoopCombatSceneExit()
 {
     // Before the level's own save into memory (zSceneSave): this player's
@@ -2713,6 +2738,9 @@ void iCoopCombatFrame(U64 now, const PlayerState* partner, U64 partnerAt)
 
     if (!guest)
     {
+        // A level the last session (this game a guest then) left due to go back to this game's
+        // own before it saves (sEndScene): hosting now, the reset runs in the first plain play.
+        EndInPlaceFrame();
         HostPicks(now);
         HostProgress(now);
         sInvulnOn = sameLevel;

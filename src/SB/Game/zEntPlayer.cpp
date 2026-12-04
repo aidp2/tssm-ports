@@ -2112,14 +2112,15 @@ void zEntPlayerPcCoopHealthFrame()
     // A build without co-op (iCoopNull.cpp): nothing changes these in a level.
 }
 #else
-    // Co-op changes the setting and the upgrades in the middle of a level (joining, the
+    // Co-op changes a guest's setting and upgrades in the middle of a level (joining, the
     // host's progress, leaving); the game itself only sets this health where it resets it.
-    // Two seconds past co-op's end too, for what is given back as it ends.
+    // Two seconds past a guest's session too, for what is given back as it ends. Never the
+    // host's: its own changes take effect at its next full health, as solo.
     static iTime sWatchUntil = 0;
     static iCoopStatus sStatus; // 1 KB, not on the stack every frame
     const iTime now = iTimeGet();
     iCoopGetStatus(&sStatus);
-    if (sStatus.role != ICOOP_ROLE_OFF)
+    if (sStatus.role == ICOOP_ROLE_JOIN)
     {
         sWatchUntil = now + 2 * ITIME_TICKS_PER_SECOND;
     }

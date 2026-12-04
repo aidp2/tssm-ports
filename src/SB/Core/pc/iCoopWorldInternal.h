@@ -189,6 +189,10 @@ void iCoopCombatOffline();
 void iCoopCombatSceneExit();
 // The level was reset without leaving it (zSceneReset).
 void iCoopCombatSceneReset();
+// The same, also with no session running: the reset ended every pickup's
+// flight without its reward (zEntPickup_Reset), so none the host gave is
+// still on its way.
+void iCoopCombatSceneResetAlways();
 // Guest: this player's own progress back once the session is over (no
 // session, and not joining again); `why` is constant text for the log.
 void iCoopCombatProgressDone(const char* why);

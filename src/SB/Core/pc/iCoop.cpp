@@ -2280,7 +2280,7 @@ namespace
             if (up && dead >= kStallLimit)
             {
                 printf("tssm: coop: this game ran no frame for %d s; the session is closed (DC_STALLED)\n",
-                       (int)(stalled / kNsPerSec));
+                       (int)(dead / kNsPerSec));
                 fflush(stdout);
                 io->stallEnded = true;
                 if (io->role == ICOOP_ROLE_HOST)
