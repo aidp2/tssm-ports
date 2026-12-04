@@ -158,6 +158,7 @@
 #include "iXboxDistort.h"
 #include "iLoadFrame.h"
 #include "iEnemyHealth.h"
+#include "iChallenges.h"
 #endif
 
 #include <stdlib.h>
@@ -3512,6 +3513,7 @@ static void zSceneRenderPostFX()
     xDrawTextRender();
 #ifdef PLATFORM_PC
     iEnemyHealthRender();
+    iChallengesRender();
 #endif
 
     if (globals.sceneCur->enableDrawing)

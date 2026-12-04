@@ -899,6 +899,9 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iGameplay.cpp
   # Enhancements > Gameplay changes: the Popper and Spinner options (iEnemyTweaks.h).
   ${PC_DIR}/iEnemyTweaks.cpp
+  # The Enhancements tab's "Challenges" ([rings], [time]; iChallenges.h).
+  ${PC_DIR}/iChallenges.cpp
+  ${PC_DIR}/iChallengeConfig.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
   ${PC_DIR}/iConfigEdit.cpp
@@ -1663,7 +1666,7 @@ endif()
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
     ${PC_DIR}/iEnemyTweaks.cpp
-    ${PC_DIR}/iDevExtras.cpp ${PC_DIR}/iCheats.cpp
+    ${PC_DIR}/iDevExtras.cpp ${PC_DIR}/iCheats.cpp ${PC_DIR}/iChallengeConfig.cpp
     ${PC_DIR}/iDrawDist.cpp ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp
     ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
   target_include_directories(tssm_tweaktest PRIVATE ${TSSM_INCLUDES})

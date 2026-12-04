@@ -3,6 +3,7 @@
 #include "iCapture.h"
 
 #include "iAudioSDLTest.h"
+#include "iChallenges.h"
 #include "iFrameGrab.h"
 #include "iLowHeap.h"
 #include "iPadBind.h"
@@ -275,6 +276,7 @@ namespace
 
         iTestEventsFrame(sFrame);
         iTestSendFrame(sFrame);
+        iChallengesTestFrame(sFrame);
         iAudioSDLTestFrame(sFrame);
 
         if (sScripted)

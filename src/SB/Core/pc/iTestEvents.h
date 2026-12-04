@@ -123,6 +123,26 @@
 //                           health units), host:... (a co-op host's state) and
 //                           release.
 //
+//   TSSM_TEST_CHALLENGE=<list>
+//                           Enhancements > Challenges' checks (iChallenges.h,
+//                           tools/challenge_runs.py), a comma-separated list of
+//                           "frame:what": task:<n> (Mindy's tasks before n done, her
+//                           talk for task n started), ring (the player put through
+//                           the ring to pass, over two frames), goto:<name> (the
+//                           player put at a scene object's place, facing the ring to
+//                           pass), after:<name> (the ring right after a scene object
+//                           made the one to pass, those before it passed), fail (the
+//                           running ring challenge failed, as a ring running out does),
+//                           spongebob (the player made SpongeBob) and
+//                           slot:<folder>:<game> (that save slot in use, as the load
+//                           screen leaves it: the records file goes beside it).
+//
+//   TSSM_TEST_CHALLENGELOG=<n>
+//                           every n frames, logs the ring control, the ring to pass,
+//                           the clock and checkpoint, the lap triggers and counter,
+//                           Mindy's tasks, the race timers, the level's records and
+//                           the token count.
+//
 //   TSSM_TEST_CHEATLOG=<n>  every n frames, logs the cheats' state: the game's cheat
 //                           word, points multiplier, health, moves, the developers'
 //                           switches, the Extras items that are on, the task

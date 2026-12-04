@@ -321,6 +321,37 @@ const iConfigSetting kConfigSettings[] = {
       "With spinner_dizzy on: the seconds a Spinner spins before it gets dizzy,\n"
       "; 1 to 60; tenths count (7.5).",
       ICONFIG_FLOAT, NULL, 1.0f, 60.0f, "spinner_dizzy" },
+    // TSSM: the Enhancements tab's "Challenges" (iChallengeConfig.h). Each off by
+    // default; off, the challenges are as the original.
+    { "rings", "next_rings", "1",
+      "How many rings of a ring challenge show at once: 1 (the original) to 5, the\n"
+      "; most the game can draw. The ring to go through is bright, the ones after it\n"
+      "; darker. Applies when a ring challenge starts.",
+      ICONFIG_INT, NULL, 1.0f, 5.0f },
+    { "rings", "checkpoints", "off",
+      "Mindy's ring challenges in the Patty Wagon and sliding levels restart at the\n"
+      "; last checkpoint passed, at the ring reached there, instead of the start; the\n"
+      "; time keeps counting. Sliding: the checkpoint flags the level's other\n"
+      "; challenges use. The Patty Wagon levels have no checkpoints of their own, so\n"
+      "; there the six lap points are used. The first ring after a restart gets 2 s\n"
+      "; more with the Patty Wagon and 4 s more sliding, for starting from a\n"
+      "; standstill. The Sonic Wave Guitar's rings have none.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "rings", "no_time_limit", "off",
+      "Rings never run out or flash red, and the Sonic Wave Guitar's wave does not\n"
+      "; run out during its ring challenge: a ring challenge cannot be lost on time. A\n"
+      "; clock shows how long it takes, and the best time for each level is kept in a\n"
+      "; file beside the save slot (not in the save).",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "time", "show_both", "off",
+      "Mindy's Time Challenge also shows Macho Time's time, and Macho Time the Time\n"
+      "; Challenge's, below the two timer boxes.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "time", "both_tokens", "off",
+      "A Time Challenge finished in Macho Time's time also wins Macho Time. Its token\n"
+      "; is given when Macho Time would come up, after the Ring Challenge, as the game\n"
+      "; orders the tasks. Kept in a file beside the save slot until then.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     // TSSM: the Developer tab (iDevExtras.h): switches the original developers left in
     // the game, each off by default; off, the game plays as the original. None is part
     // of a save.

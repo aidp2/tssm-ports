@@ -17,6 +17,9 @@
 
 #include "iModel.h"
 #include "xRand.h"
+#ifdef PLATFORM_PC
+#include "iChallenges.h"
+#endif
 
 xVec3 zRing::bubblePos[300];
 xVec3 zRing::bubbleVel[300];
@@ -280,6 +283,14 @@ void zRing::DrawShadow(xMat4x3* Mat, RwRaster* rwras, F32 factor, F32 distance)
 void zRing::Update(F32 dt, xModelInstance* modelInstance)
 {
     U32 count;
+
+#ifdef PLATFORM_PC
+    // rings.no_time_limit: the ring waits, never turning red or running out.
+    if (iRingsNoTimeLimit())
+    {
+        return;
+    }
+#endif
 
     switch (state)
     {

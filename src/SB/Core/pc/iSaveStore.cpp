@@ -462,6 +462,32 @@ static void iSS_removeStill(S32 target, S32 game)
     iHostRemoveFile(still);
 }
 
+static U32 sRecordsDropped;
+
+void iSaveStoreRecordsPath(S32 target, S32 game, char* out, size_t outsize)
+{
+    char path[512];
+    iSaveStoreSlotPath(target, game, path, sizeof(path));
+    snprintf(out, outsize, "%s.challenges", path);
+}
+
+U32 iSaveStoreRecordsDropped()
+{
+    return sRecordsDropped;
+}
+
+// The slot now holds another game (or none): its challenge records go.
+static void iSS_removeRecords(S32 target, S32 game)
+{
+    char records[540];
+    iSaveStoreRecordsPath(target, game, records, sizeof(records));
+    if (iHostPathExists(records))
+    {
+        iHostRemoveFile(records);
+    }
+    sRecordsDropped++;
+}
+
 // --- what is there -----------------------------------------------------------------------
 
 bool iSaveStoreSlot(S32 target, S32 game, iSaveSlotInfo* out)
@@ -1077,6 +1103,7 @@ bool iSaveStoreImportData(const U8* data, size_t n, const char* name, const iSav
                 }
                 else
                 {
+                    iSS_removeRecords(item.target, item.game);
                     if (f.haveCard)
                     {
                         iSS_writeHead(item.target, item.game, &f.payload[0], f.dentry, &f.head[0]);
@@ -1495,6 +1522,8 @@ bool iSaveStoreRestore(S32 target, S32 game, S32 which, char* err, size_t errsiz
     {
         return false;
     }
+    // A backup may be another game than the one whose records are there.
+    iSS_removeRecords(target, game);
 
     char slot[512];
     iSaveStoreSlotPath(target, game, slot, sizeof(slot));
@@ -1524,6 +1553,7 @@ bool iSaveStoreDelete(S32 target, S32 game, char* err, size_t errsize)
     }
 
     iSS_removeStill(target, game);
+    iSS_removeRecords(target, game);
     return true;
 }
 

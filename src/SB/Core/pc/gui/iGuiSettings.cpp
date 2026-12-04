@@ -19,6 +19,7 @@
 
 #include "gui/iGuiInternal.h"
 
+#include "iChallengeConfig.h"
 #include "iCheats.h"
 #include "iConfig.h"
 #include "iDevExtras.h"
@@ -1209,6 +1210,94 @@ void iGui::SettingsGameplayChanges()
     ImGui::EndTable();
 }
 
+// Options for Mindy's challenges and the ring challenges ([rings], [time],
+// iChallengeConfig.h), each off by default.
+void iGui::SettingsChallenges()
+{
+    ImGui::SeparatorText("Challenges");
+    if (!BeginRows("challenges"))
+    {
+        return;
+    }
+
+    // The 3DS, the Switch and Android get the short labels (small or far screens).
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+#define CHALLENGE_LABEL(longText, shortText) shortText
+#else
+#define CHALLENGE_LABEL(longText, shortText) longText
+#endif
+
+    // A slider from 1, the original, to the most rings the game can draw
+    // (ICHALLENGE_MAX_NEXT_RINGS). Saved when it is let go.
+    Row(CHALLENGE_LABEL("Rings shown at once", "Rings shown"));
+    {
+        int rings = iChallengeNextRings();
+        char format[32];
+        if (rings <= 1)
+        {
+            snprintf(format, sizeof(format), CHALLENGE_LABEL("1 (original)", "1 (orig.)"));
+        }
+        else
+        {
+            snprintf(format, sizeof(format), "%%d");
+        }
+        ControlWidth();
+        if (ImGui::SliderInt("##nextrings", &rings, 1, ICHALLENGE_MAX_NEXT_RINGS, format,
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
+        {
+            iGui::CommitInt("rings.next_rings", rings, false);
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit())
+        {
+            iGui::CommitInt("rings.next_rings", rings, true);
+        }
+    }
+    HelpMarker("How many rings of a ring challenge you see at once: the one to go through, "
+               "bright, and the next ones, each a little darker. 1 is the original; 5 is the "
+               "most the game can draw. It applies when a ring challenge starts.");
+
+    Row(CHALLENGE_LABEL("Ring checkpoints", "Checkpoints"));
+    BoolSetting(CHALLENGE_LABEL("Restart ring challenges at checkpoints##ringcp", "On##ringcp"),
+                "rings.checkpoints", false);
+    HelpMarker("Mindy's ring challenges in the Patty Wagon and sliding levels start again from "
+               "the last checkpoint you passed, at the ring you had reached there, instead of "
+               "from the start. The time keeps counting, so a restart never shortens it. In the "
+               "sliding levels the checkpoints are the flags the level's other challenges use. "
+               "The Patty Wagon levels have no checkpoints of their own, so there they are the "
+               "six lap points around the course. The first ring after a restart gets extra "
+               "time for starting from a standstill: 2 seconds more with the Patty Wagon, 4 "
+               "seconds more sliding. The Sonic Wave Guitar's ring challenges have none: the "
+               "wave always starts from SpongeBob.");
+
+    Row("No time limit");
+    BoolSetting(CHALLENGE_LABEL("Rings never run out##ringnolimit", "Rings##ringnolimit"),
+                "rings.no_time_limit", false);
+    HelpMarker("Rings never flash red or run out, and the Sonic Wave Guitar's wave keeps going "
+               "during its ring challenge, so a ring challenge can't be lost on time. A clock "
+               "shows how long you take, and your best time in each level shows at the finish. "
+               "With ring checkpoints on, the time before a restart counts too. Best times are "
+               "kept in a file beside your save slot, not in the save.");
+
+    Row(CHALLENGE_LABEL("Time challenges", "Time"));
+    BoolSetting(CHALLENGE_LABEL("Show the Time and Macho Time times##timeboth",
+                                "Both times##timeboth"),
+                "time.show_both", false);
+    HelpMarker("Mindy's Time Challenge also shows the Macho Time Challenge's time below its own "
+               "timer, and the Macho Time Challenge the Time Challenge's.");
+
+    Row(CHALLENGE_LABEL("Both tokens", "Tokens"));
+    BoolSetting(CHALLENGE_LABEL("Both tokens from one run##timetokens", "One run##timetokens"),
+                "time.both_tokens", false);
+    HelpMarker("Finishing the Time Challenge within the Macho Time Challenge's time wins both, "
+               "in the Patty Wagon and the sliding levels. Macho Time's token is held until "
+               "you have done the Ring Challenge, because Mindy gives the challenges in that "
+               "order: when Macho Time would come up, she hands it over. The win is kept in a "
+               "file beside your save slot until then.");
+#undef CHALLENGE_LABEL
+
+    ImGui::EndTable();
+}
+
 namespace
 {
     // A switch of the Developer tab. While a co-op host is followed, one the host
@@ -1723,6 +1812,21 @@ void iGui::DrawEnhancements()
     SettingsExtras();
     ImGui::Spacing();
     SettingsGameplayChanges();
+    ImGui::Spacing();
+    SettingsChallenges();
+
+    // TSSM_GUI_ENHANCEMENTS_SCROLL=<0..1>: as TSSM_GUI_SAVES_SCROLL, for a capture of the
+    // rows below the first screenful (docs/GUI.md, debug switches).
+    static float sDebugScroll = -1.0f;
+    if (sDebugScroll < 0.0f)
+    {
+        const char* scroll = getenv("TSSM_GUI_ENHANCEMENTS_SCROLL");
+        sDebugScroll = (scroll != NULL && scroll[0] != '\0') ? (float)atof(scroll) : 0.0f;
+    }
+    if (sDebugScroll > 0.0f)
+    {
+        ImGui::SetScrollY(ImGui::GetScrollMaxY() * (sDebugScroll > 1.0f ? 1.0f : sDebugScroll));
+    }
 }
 
 void iGui::DrawSettings()
