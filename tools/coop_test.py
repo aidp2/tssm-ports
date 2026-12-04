@@ -3943,12 +3943,13 @@ PRESS_VARIANTS = ("press", "press-pressed", "press-refused")
 # each copy's own challenge options and the record's challenges word each gives
 # (ICHEATS_SHARED_CH_*: rings shown less one in bits 0-2, checkpoints 3, no time limit 4,
 # show both 5, both tokens 6), and different replay and enemy settings (the host's decide).
+# Protocol 14: the host's bash momentum (bit 22); the guest's is off.
 SETTINGS_HOST = ("[developer]\nalways_portal = on\n[gameplay]\nmanliness_max = on\nslide_drive_health = on\n"
                  "popper_sneak = on\n"
-                 "[game]\npatrick_air_spin = on\npatrick_flop_button = r\nspringboard_boost = 35\n"
+                 "[game]\npatrick_air_spin = on\npatrick_flop_button = r\nspringboard_boost = 35\nbash_momentum = on\n"
                  "[rings]\nnext_rings = 3\nno_time_limit = on\n[time]\nboth_tokens = on\n"
                  "[replay]\ntasks = off\n")
-SETTINGS_HOST_PORT = (1 << 16) | (1 << 18) | (1 << 19) | (1 << 20) | (1 << 21) | (35 << 24)
+SETTINGS_HOST_PORT = (1 << 16) | (1 << 18) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22) | (35 << 24)
 SETTINGS_HOST_CHALLENGES = 2 | (1 << 4) | (1 << 6)
 SETTINGS_GUEST = ("[developer]\ncharacter_switch = on\n[gameplay]\nspinner_dizzy = on\n"
                   "spinner_dizzy_seconds = 4\n[game]\nspringboard_boost = 10\n"

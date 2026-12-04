@@ -49,6 +49,20 @@ ends Mindy's start-of-level talk whenever it comes, then the player is put down 
                wind-up starts.
   spinner_off  the same with it off: it is never stunned.
 
+The bash's momentum (src/SB/Core/pc/iPlayerMoves.h) is read from TSSM_TEST_PLAYERLOG. In PT01
+SpongeBob runs (w) from frame 1460, lets go of w and bashes (q): on the level's start platform,
+about 8 units over the ground, at 1484 (on it) or 1524 (just off its edge).
+
+  bash_ground_on   on the platform, [game] bash_momentum = on: the bash carries him on in the
+                   direction he ran, more than 3 units before he lands, and rises 4 to 5 units
+                   as with it off.
+  bash_ground_off  the same with it off: he does not move sideways from the bash to the
+                   landing, as the original.
+  bash_ledge_on    a real ledge: from the level's start he runs off the platform's edge and
+                   bashes in the half second before the fall takes over (jump state 1):
+                   carried on the same way, rises 4 to 5 units.
+  bash_ledge_off   the same with it off: no sideways move, as the original.
+
 Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
 Python standard library is used.
 """
@@ -371,6 +385,19 @@ POPPER_FRONT = nme_env("1450:5.02:7.41:-52.99:-159", "1450-1650", "1410:w+lctrl/
 SPINNER_HOLD = nme_env("1450:13.7:12.6:47:180", "1450-4400", "1440:z/40,1460:c/4")
 SPINNER_CHEATS = "[cheats]\nno_damage = on\nfly = on\n"
 
+# The bash runs: the player log, every move's power-up on (the bash), keys as above.
+# Both on the level's start platform, away from the Popper (which hits him on the flat ground
+# by it, now and then before the bash).
+BASH_GROUND = {"TSSM_TEST_PLAYERLOG": "1450-1700", "TSSM_TEST_POWERUP": "1440:1",
+               "TSSM_TEST_PLACE": "1450:35.60:10.00:51.00:180",
+               "TSSM_TEST_KEYS": QUIT_KEYS + ",1460:w/24,1484:q/4"}
+BASH_LEDGE = {"TSSM_TEST_PLAYERLOG": "1450-1700", "TSSM_TEST_POWERUP": "1440:1",
+              "TSSM_TEST_PLACE": "1450:35.61:9.80:45.88:180",
+              "TSSM_TEST_KEYS": QUIT_KEYS + ",1460:w/64,1524:q/4"}
+BASH_CHEATS = "[cheats]\nno_damage = on\n"
+PLAYER = re.compile(r"tssm: test: frame (\d+): player at \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\) "
+                    r"vel y (-?[\d.]+) jump (\d+) anim (\S+)")
+
 
 def nme_goals(text, who):
     """(frame, seconds, goal) of every line about that enemy."""
@@ -417,6 +444,36 @@ def check_spinner(text, rows, seconds, code):
     rows.add("recovers and spins again", "battle" in after, "then: %s" % " ".join(after[:4]))
 
 
+def check_bash(text, rows, on, code, midair):
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    log = [(int(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)),
+            int(m.group(6)), m.group(7)) for m in PLAYER.finditer(text)]
+    log = [r for r in log if r[0] > 1470]
+    bash = next((i for i, r in enumerate(log) if r[5].startswith("BbashStart")), None)
+    want = 1 if midair else 0
+    rows.add("the bash started %s" % ("off the ledge" if midair else "on the ground"),
+             bash is not None and bash > 0 and log[bash - 1][4] == want,
+             "jump state before it %s" % (log[bash - 1][4] if bash else None))
+    if not bash:
+        return
+    land = next((i for i in range(bash, len(log)) if log[i][4] == 0), None)
+    rows.add("he lands", land is not None)
+    if land is None:
+        return
+    b, l, pre = log[bash], log[land], log[bash - 1]
+    dist = ((l[1] - b[1]) ** 2 + (l[3] - b[3]) ** 2) ** 0.5
+    rise = max(r[2] for r in log[bash:land + 1]) - b[2]
+    rows.add("rises 4 to 5 units, as the original", 4.0 <= rise <= 5.0, "%.3f" % rise)
+    if on:
+        # The direction he ran in: the step into the bash.
+        rx, rz = b[1] - pre[1], b[3] - pre[3]
+        along = ((l[1] - b[1]) * rx + (l[3] - b[3]) * rz) / max(1e-6, (rx * rx + rz * rz) ** 0.5)
+        rows.add("carried on more than 3 units, the way he ran", dist > 3.0 and along > 0.99 * dist,
+                 "%.3f units, %.3f along" % (dist, along))
+    else:
+        rows.add("no sideways move from the bash to the landing", dist < 0.001, "%.4f units" % dist)
+
+
 RUNS = {
     "points_on": ("PT03", "[gameplay]\nmanliness_max = on\n", POINTS_EVENTS, POINTS_EXIT,
                   "310,370,460,490"),
@@ -444,6 +501,12 @@ RUNS = {
                     SOUND_ENV),
     "sound_max_quiet": ("PT03", "[gameplay]\nmanliness_max = on\nmanliness_quiet = on\n",
                         SOUND_EVENTS, SOUND_EXIT, "", SOUND_ENV),
+    "bash_ground_on": ("PT01", "bash_momentum = on\n" + BASH_CHEATS, [], 1700, "1545",
+                       BASH_GROUND),
+    "bash_ground_off": ("PT01", BASH_CHEATS, [], 1700, "1545", BASH_GROUND),
+    "bash_ledge_on": ("PT01", "bash_momentum = on\n" + BASH_CHEATS, [], 1700, "1540",
+                      BASH_LEDGE),
+    "bash_ledge_off": ("PT01", BASH_CHEATS, [], 1700, "1540", BASH_LEDGE),
 }
 # Each muted run and the run with the same cap and the sound on.
 SOUND_PAIRS = [("sound_off", "sound_quiet"), ("sound_max", "sound_max_quiet")]
@@ -483,6 +546,8 @@ def main():
                      "HUD '%s'" % s.get(470, {}).get("hud"))
         elif name.startswith("popper"):
             check_popper(text, rows, name != "popper_on", code)
+        elif name.startswith("bash"):
+            check_bash(text, rows, name.endswith("_on"), code, "_ledge" in name)
         elif name.startswith("spinner"):
             seconds = {"spinner_on": 10.0, "spinner_secs": 4.5}.get(name)
             check_spinner(text, rows, seconds, code)

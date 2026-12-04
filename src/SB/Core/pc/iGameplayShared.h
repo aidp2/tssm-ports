@@ -22,6 +22,8 @@ enum iGameplayShared
     iGAMEPLAY_AIR_SPIN,
     // game.patrick_flop_button = r (iPlayerMoves.h); what it does needs the spin on.
     iGAMEPLAY_FLOP_ON_R,
+    // game.bash_momentum (iPlayerMoves.h).
+    iGAMEPLAY_BASH_MOMENTUM,
     iGAMEPLAY_SHARED_COUNT
 };
 

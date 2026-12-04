@@ -5152,11 +5152,12 @@ point cost or one-time effect happens again) and has its own back when the sessi
 | `[gameplay] slide_drive_health` | 19 | the host's |
 | `[game] patrick_air_spin` | 20 | the host's |
 | `[game] patrick_flop_button` = `r` | 21 | the host's (needs the spin) |
+| `[game] bash_momentum` | 22 (protocol 14, section 19) | the host's |
 | `[game] springboard_boost` | 24-29: the percent, 0 or 5 to 50 | the host's |
 | `[gameplay] manliness_quiet`, `[developer] safe_area` | - | each player's own (only heard or drawn) |
 | `[video] draw_distance`, `race_timer_60ths`, `ui_edges_paused`, `[camera] *_cam_off`, `[input] dpad_move_off`, the startup and movie settings | - | each player's own (picture, camera, controls) |
 
-The game reads the five gameplay changes through `iGameplayShared.h`
+The game reads the six gameplay changes (five from protocol 12, the bash from 14) through `iGameplayShared.h`
 (`iGameplayInForce`, `iGameplaySpringboardPercent`), which answers with the host's while
 `iCheatsFollowing`, as `iDevExtraInForce` does for the Developer tab. The guest's config.ini
 is never written; its Enhancements and Developer rows show the host's, greyed, under a line

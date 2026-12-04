@@ -25,6 +25,8 @@
 //   - Patrick's belly flop button (iPlayerMoves.h): game.patrick_flop_button in
 //     the table as attack|r, written as attack, on R only with the midair spin
 //     on and the value r, saved; and the one frame an R press is kept from it.
+//   - the bash's momentum (iPlayerMoves.h): game.bash_momentum in the table as an
+//     on/off setting that is off, written off, answered off, on once set, saved.
 //   - the enemy options (iEnemyTweaks.h): gameplay.popper_sneak and
 //     gameplay.spinner_dizzy in the table as on/off settings that are off,
 //     written off, each on by itself and saved; gameplay.spinner_dizzy_seconds
@@ -324,6 +326,34 @@ static void TestManliness(const char* scratch)
 
     iConfigSet("gameplay.manliness_max", "off");
     CHECK(iConfigSave());
+}
+
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestBashMomentum(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+
+    const iConfigSetting* row = iConfigTableFind("game.bash_momentum");
+    CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+          row->comment != NULL);
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "bash_momentum = off") != NULL);
+
+    // Off by default: the original bash.
+    CHECK(!iPlayerMovesBashMomentum());
+    iConfigSet("game.bash_momentum", "on");
+    CHECK(iPlayerMovesBashMomentum());
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "bash_momentum = on") != NULL);
+
+    iConfigSet("game.bash_momentum", "off");
+    CHECK(!iPlayerMovesBashMomentum());
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "bash_momentum = off") != NULL);
 }
 
 // After TestConfig: the config layer is loaded, over the scratch folder's file.
@@ -903,7 +933,7 @@ static void TestChallengesCoop()
 static void TestGameplayCoop()
 {
     static const char* kBools[] = { "gameplay.manliness_max", "gameplay.slide_drive_health",
-                                    "game.patrick_air_spin" };
+                                    "game.patrick_air_spin", "game.bash_momentum" };
     for (size_t i = 0; i < sizeof(kBools) / sizeof(kBools[0]); i++)
     {
         iConfigSet(kBools[i], "off");
@@ -913,7 +943,8 @@ static void TestGameplayCoop()
 
     // The bits sit above the Developer tab's and below nothing else, and the check allows them.
     const U32 gp = ICHEATS_SHARED_GP_MANLINESS_MAX | ICHEATS_SHARED_GP_SLIDE_DRIVE_HEALTH |
-                   ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R;
+                   ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R |
+                   ICHEATS_SHARED_GP_BASH_MOMENTUM;
     CHECK((gp & (ICHEATS_SHARED_DEV_ALWAYS_PORTAL | ICHEATS_SHARED_DEV_CHARACTER_SWITCH |
                  ((1u << iCHEAT_PORT_COUNT) - 1u) | ICHEATS_SHARED_GP_SPRINGBOARD_MASK)) == 0);
     CHECK((ICHEATS_SHARED_PORT_BITS & gp) == gp);
@@ -921,11 +952,12 @@ static void TestGameplayCoop()
           iCheatsSharedPortValid(5u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
           !iCheatsSharedPortValid(4u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
           !iCheatsSharedPortValid(51u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
-          !iCheatsSharedPortValid(1u << 22) && !iCheatsSharedPortValid(1u << 8));
+          !iCheatsSharedPortValid(1u << 23) && !iCheatsSharedPortValid(1u << 8));
 
     // Not in co-op: config.ini's, nothing on.
     CHECK(!iCheatsFollowing() && iGameplaySharedBits() == 0);
     CHECK(!iPlayerMovesAirSpin() && !iPlayerMovesFlopOnR() && iPlayerMovesSpringboardScale() == 1.0f);
+    CHECK(!iPlayerMovesBashMomentum());
 
     // A host: its own, as the game reads them (a hand-typed 3 is 5).
     iConfigSet("gameplay.manliness_max", "on");
@@ -937,6 +969,10 @@ static void TestGameplayCoop()
                                     (5u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)));
     iConfigSet("game.springboard_boost", "35");
     CHECK(iGameplaySpringboardPercent() == 35 && iPlayerMovesFlopOnR());
+    iConfigSet("game.bash_momentum", "on");
+    CHECK(iGameplaySharedBits() == (ICHEATS_SHARED_GP_MANLINESS_MAX | ICHEATS_SHARED_GP_AIR_SPIN |
+                                    ICHEATS_SHARED_GP_FLOP_ON_R | ICHEATS_SHARED_GP_BASH_MOMENTUM |
+                                    (35u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)));
 
     // Over the wire and back.
     iCheatsShared host;
@@ -957,11 +993,23 @@ static void TestGameplayCoop()
     CHECK(iCheatsFollowing());
     CHECK(!iGameplayInForce(iGAMEPLAY_MANLINESS_MAX) &&
           iGameplayInForce(iGAMEPLAY_SLIDE_DRIVE_HEALTH) && !iPlayerMovesAirSpin() &&
-          !iPlayerMovesFlopOnR() && iGameplaySpringboardPercent() == 20 &&
+          !iPlayerMovesFlopOnR() && !iPlayerMovesBashMomentum() &&
+          iGameplaySpringboardPercent() == 20 &&
           iPlayerMovesSpringboardScale() == 1.0f + 0.01f * 20.0f);
     // Its own settings are untouched.
     CHECK(iGameplayOwnOn(iGAMEPLAY_MANLINESS_MAX) && iGameplayOwnOn(iGAMEPLAY_AIR_SPIN) &&
-          iGameplayOwnOn(iGAMEPLAY_FLOP_ON_R) && iGameplayOwnSpringboardPercent() == 35);
+          iGameplayOwnOn(iGAMEPLAY_FLOP_ON_R) && iGameplayOwnOn(iGAMEPLAY_BASH_MOMENTUM) &&
+          iGameplayOwnSpringboardPercent() == 35);
+
+    // The host's bash momentum: the joiner's own off follows it.
+    iConfigSet("game.bash_momentum", "off");
+    host.port = ICHEATS_SHARED_GP_BASH_MOMENTUM;
+    iCheatsSharedPack(&host, wire);
+    CHECK(wire[6] == 0x40 && iCheatsSharedUnpack(wire, sizeof(wire), &got) &&
+          got.port == ICHEATS_SHARED_GP_BASH_MOMENTUM);
+    iCheatsSharedSet(&got);
+    CHECK(iPlayerMovesBashMomentum() && !iGameplayOwnOn(iGAMEPLAY_BASH_MOMENTUM));
+    iConfigSet("game.bash_momentum", "on");
 
     // The host's spin with the flop on R: the joiner's flop is on R, its own button aside.
     host.port = ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R;
@@ -977,7 +1025,7 @@ static void TestGameplayCoop()
     iCheatsSharedRelease();
     CHECK(!iCheatsFollowing() && iGameplayInForce(iGAMEPLAY_MANLINESS_MAX) &&
           !iGameplayInForce(iGAMEPLAY_SLIDE_DRIVE_HEALTH) && iPlayerMovesAirSpin() &&
-          !iPlayerMovesFlopOnR() && iGameplaySpringboardPercent() == 35);
+          !iPlayerMovesFlopOnR() && iPlayerMovesBashMomentum() && iGameplaySpringboardPercent() == 35);
 
     for (size_t i = 0; i < sizeof(kBools) / sizeof(kBools[0]); i++)
     {
@@ -1008,6 +1056,7 @@ int main(int argc, char** argv)
     TestDevExtrasCoop();
     TestGameplayCoop();
     TestFlopButton(argv[1]);
+    TestBashMomentum(argv[1]);
     TestDrawDistance(argv[1]);
     TestEnemyTweaks(argv[1]);
     TestChallenges(argv[1]);

@@ -1,7 +1,7 @@
 #ifndef IPLAYERMOVES_H
 #define IPLAYERMOVES_H
 
-// Three of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
+// Four of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
 // them. All are off by default, and off the game plays as the original.
 //
 //   game.patrick_air_spin     Patrick's spin attack in the air.
@@ -15,8 +15,10 @@
 //                             at any time from landing on it until the game lets
 //                             you jump again, and for at least 0.2 s
 //                             (zEntPlayer.cpp, sPCSpringboardLate).
+//   game.bash_momentum        SpongeBob's bash keeps the speed he was moving at as
+//                             it rises, instead of stopping dead.
 //
-// In co-op the host's three are in force for a joiner (iGameplayShared.h).
+// In co-op the host's four are in force for a joiner (iGameplayShared.h).
 
 #include "iConfig.h"
 #include "iGameplayShared.h"
@@ -58,6 +60,12 @@ inline S32 iPlayerMovesRTaken()
 inline F32 iPlayerMovesSpringboardScale()
 {
     return 1.0f + 0.01f * (F32)iGameplaySpringboardPercent();
+}
+
+// Read once, as the bash starts (BubbleBashCB): a change takes effect at the next bash.
+inline S32 iPlayerMovesBashMomentum()
+{
+    return iGameplayInForce(iGAMEPLAY_BASH_MOMENTUM) ? TRUE : FALSE;
 }
 
 #endif

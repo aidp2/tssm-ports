@@ -18,6 +18,8 @@ namespace
             return "gameplay.slide_drive_health";
         case iGAMEPLAY_AIR_SPIN:
             return "game.patrick_air_spin";
+        case iGAMEPLAY_BASH_MOMENTUM:
+            return "game.bash_momentum";
         default:
             return NULL;
         }
@@ -35,6 +37,8 @@ namespace
             return ICHEATS_SHARED_GP_AIR_SPIN;
         case iGAMEPLAY_FLOP_ON_R:
             return ICHEATS_SHARED_GP_FLOP_ON_R;
+        case iGAMEPLAY_BASH_MOMENTUM:
+            return ICHEATS_SHARED_GP_BASH_MOMENTUM;
         default:
             return 0;
         }

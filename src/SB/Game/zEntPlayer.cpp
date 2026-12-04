@@ -1107,6 +1107,91 @@ static inline void PlayerArrive(xEnt* ent, xBase* base)
         a = a + 2 * PI;                                                                            \
     }
 
+#ifdef PLATFORM_PC
+// PLATFORM_PC: Enhancements > Gameplay changes > "Keep momentum into bash" (iPlayerMoves.h).
+// The bash (BbashStart01/02, anim flags 0xe) starts only from the ground states: on the
+// ground, or off a ledge before the fall (FallCheck) takes over; never from a jump. The
+// original then stops him dead: PlayerAbsControl's 0xe case moves him only as he falls back
+// below bbash_start_ht + 3, the stick's share rising to all of it 1.5 units lower. With the
+// option on every bash keeps the speed he was moving at in place of that missing share: all
+// of it while he rises, then less as the stick's share grows, none once the stick has it all.
+// Every bash alike, so a single frame of ground contact (a bump, a step down, a slope) does
+// not decide it. A speed, so the same path at any frame rate. Only in the bash's rise: a hit
+// (BbashStrike01), the end of the animation (Fall01) or a landing hands him to the original
+// controls. vel.y and the height are untouched.
+static xVec3 sPcBashCarry; // units a second; y unused
+static S32 sPcBashCarryOn;
+// The ledge climb moves him by its animation, and its last frame (LedgeFinishCB) hands him to
+// Idle01, from which he can bash at once: that movement is the climb's, not a run, so it is
+// not kept. sPcBashLedgeDone: LedgeFinishCB ran since the speed was last measured;
+// sPcBashLedgeVel: the last measured speed (tslide_lastrealvel) was a climb's.
+static S32 sPcBashLedgeDone;
+static S32 sPcBashLedgeVel;
+
+static void PcBashMomentumStart()
+{
+    sPcBashCarryOn = 0;
+    if (sPcBashLedgeVel || sPcBashLedgeDone || !iPlayerMovesBashMomentum())
+    {
+        return;
+    }
+
+    // Last frame's real speed (zEntPlayer_Update), less vel's share, which goes on by itself;
+    // no more than his top running speed, so a push out of a wall is not taken for speed.
+    xEnt* ent = xglobals->___player_ent_dont_use_directly;
+    F32 vx = tslide_lastrealvel.x - ent->frame->vel.x;
+    F32 vz = tslide_lastrealvel.z - ent->frame->vel.z;
+    F32 speed = xsqrt(vx * vx + vz * vz);
+    F32 top = globals.player.s->MoveSpeed[2] * globals.player.SpeedMult;
+    if (!(speed > 0.01f) || !(top > 0.0f))
+    {
+        return;
+    }
+    if (speed > top)
+    {
+        vx *= top / speed;
+        vz *= top / speed;
+    }
+    sPcBashCarry.x = vx;
+    sPcBashCarry.y = 0.0f;
+    sPcBashCarry.z = vz;
+    sPcBashCarryOn = 1;
+}
+
+// The share of the kept speed this step: 1 minus the stick's share (the original's dampen);
+// 0 outside the bash's rise, once he has landed, or while the game holds his controls.
+static F32 PcBashMomentumShare(xEnt* ent)
+{
+    if (!sPcBashCarryOn)
+    {
+        return 0.0f;
+    }
+    const char* name = ent->model->Anim->Single->State->Name;
+    if (globals.player.JumpState == 0 || globals.player.JumpState == 1 ||
+        globals.player.ControlOff ||
+        (strcmp(name, "BbashStart01") != 0 && strcmp(name, "BbashStart02") != 0))
+    {
+        sPcBashCarryOn = 0;
+        return 0.0f;
+    }
+
+    F32 dampen = 0.0f;
+    if (ent->frame->vel.y < 0.0f && ent->model->Mat->pos.y < 3.0f + bbash_start_ht)
+    {
+        dampen = 2.0f * ((3.0f + bbash_start_ht - ent->model->Mat->pos.y) / 3.0f);
+        if (dampen < 0.0f)
+        {
+            dampen = 0.0f;
+        }
+        if (dampen > 1.0f)
+        {
+            dampen = 1.0f;
+        }
+    }
+    return 1.0f - dampen;
+}
+#endif
+
 static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
 {
     U32 animUserFlag;
@@ -1125,6 +1210,9 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
     dir_dp = 0.0f;
     scalemag = 1.0f;
     turnfactor = 7.0f;
+#ifdef PLATFORM_PC
+    F32 pcBashShare = 0.0f; // "Keep momentum into bash" (PcBashMomentumShare)
+#endif
 
     if (sPlayerUpdateIndex == 0)
     {
@@ -1731,6 +1819,18 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
                     goto finish;
                 }
                 case 0x8 | 0x4 | 0x2:
+#ifdef PLATFORM_PC
+                    // "Keep momentum into bash": with the stick let go or pulled back the
+                    // original moves him not at all; the kept speed still does.
+                    pcBashShare = PcBashMomentumShare(ent);
+                    if (pcBashShare > 0.0f && dir_dp <= 0.0f && !globals.player.cheat_mode)
+                    {
+                        ent->frame->dpos.x = sPcBashCarry.x * (pcBashShare * dt);
+                        ent->frame->dpos.z = sPcBashCarry.z * (pcBashShare * dt);
+                        ent->frame->mode |= 0x2;
+                        break;
+                    }
+#endif
                     if (dir_dp <= 0.0f && !globals.player.cheat_mode)
                     {
                         break;
@@ -1845,6 +1945,15 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
                         ent->frame->dpos.x = mag * isin(angle);
                         ent->frame->dpos.z = mag * icos(angle);
                         ent->frame->mode |= 0x2;
+
+#ifdef PLATFORM_PC
+                        // "Keep momentum into bash": the kept speed beside the stick's share.
+                        if (pcBashShare > 0.0f)
+                        {
+                            ent->frame->dpos.x += sPcBashCarry.x * (pcBashShare * dt);
+                            ent->frame->dpos.z += sPcBashCarry.z * (pcBashShare * dt);
+                        }
+#endif
 
                         xVec3 dposBeforeAnim = ent->frame->dpos;
 
@@ -2342,6 +2451,9 @@ static U32 BubbleBashCB(xAnimTransition*, xAnimSingle*, void*)
         xglobals->___player_ent_dont_use_directly->frame->mat.pos.y + sPlayerCollAdjust;
     bbash_tmr = -globals.player.g.BBashDelay;
     bbash_end_tmr = 0.25f;
+#ifdef PLATFORM_PC
+    PcBashMomentumStart(); // "Keep momentum into bash"
+#endif
     globals.player.JumpState = 2;
     bbash_hit = 0;
 
@@ -3427,6 +3539,9 @@ static U32 LedgeFinishCB(xAnimTransition*, xAnimSingle*, void*)
     idle_tmr = 0.0f;
     globals.player.JumpState = 1;
     globals.player.JumpTimer = 0.0f;
+#ifdef PLATFORM_PC
+    sPcBashLedgeDone = 1; // "Keep momentum into bash": the climb's movement is not kept
+#endif
     return 0;
 }
 
@@ -9427,6 +9542,12 @@ catchtunnel_done:
         tslide_lastrealvel.x = (ent->model->Mat->pos.x - ent->frame->oldmat.pos.x) / dt;
         tslide_lastrealvel.y = (ent->model->Mat->pos.y - ent->frame->oldmat.pos.y) / dt;
         tslide_lastrealvel.z = (ent->model->Mat->pos.z - ent->frame->oldmat.pos.z) / dt;
+#ifdef PLATFORM_PC
+        // "Keep momentum into bash" (PcBashMomentumStart): whether this speed is a climb's.
+        sPcBashLedgeVel = sPcBashLedgeDone ||
+                          strcmp(ent->model->Anim->Single->State->Name, "LedgeGrab01") == 0;
+        sPcBashLedgeDone = 0;
+#endif
     }
 
     if (g_doPlayerUpdateAgainDueToPlayerSwitch)

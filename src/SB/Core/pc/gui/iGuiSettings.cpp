@@ -1224,6 +1224,18 @@ void iGui::SettingsGameplayChanges()
                "toward a ledge keep their aim. Off: the original height. In co-op the host "
                "decides.");
 
+    // iPlayerMoves.h. Read as each bash starts.
+    Row("Bash");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    GameplaySwitch("Keep momentum##bashmomentum", "game.bash_momentum", iGAMEPLAY_BASH_MOMENTUM,
+                   following);
+#else
+    GameplaySwitch("Keep momentum into bash##bashmomentum", "game.bash_momentum",
+                   iGAMEPLAY_BASH_MOMENTUM, following);
+#endif
+    HelpMarker("A bash keeps your running speed while it rises. Off: the original bash, "
+               "which stops you dead. In co-op the host decides.");
+
     // iEnemyTweaks.h. Read as the enemies use them, so they apply at once. In co-op the
     // host's game runs the enemies, so a joiner's own settings do nothing until the session
     // ends: its rows say so instead.

@@ -425,7 +425,7 @@ enum : uint8_t
 // word may have only these bits (ICHEATS_SHARED_PORT_BITS; iCoopExtras.cpp holds
 // the two equal): the port's three cheats, the Developer tab's two switches
 // (bits 16, 17), Enhancements > Gameplay changes' four (bits 18 to 21, protocol 12)
-// and the springboard bounce's percent from bit 24, 0 or 5 to 50. Its last word
+// and the bash momentum (bit 22, protocol 14), and the springboard bounce's percent from bit 24, 0 or 5 to 50. Its last word
 // (protocol 13) has only kCheatsChallengeBits: Enhancements > Challenges' rings
 // shown at once less one (0 to 4) in the low three bits, and four switches.
 enum : uint32_t
@@ -433,7 +433,7 @@ enum : uint32_t
     kCheatsVersion = 2,
     kCheatsPortCheats = 0x7u,
     kCheatsPortDev = 0x3u << 16,
-    kCheatsPortGameplay = 0xFu << 18,
+    kCheatsPortGameplay = 0x1Fu << 18,
     kCheatsSpringShift = 24,
     kCheatsSpringMask = 0x3Fu << 24,
     kCheatsSpringMax = 50,
