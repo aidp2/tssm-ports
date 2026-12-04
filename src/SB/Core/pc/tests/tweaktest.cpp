@@ -828,6 +828,8 @@ static void TestChallenges(const char* scratch)
         iConfigSet(keys[i], "off");
     }
     CHECK(iConfigSave());
+}
+
 // After TestDevExtrasCoop. Enhancements > Gameplay changes in co-op (iGameplayShared.h): a
 // host's in the record's port word; a joiner follows them and its own are back after.
 static void TestGameplayCoop()
