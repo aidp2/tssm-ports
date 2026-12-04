@@ -158,10 +158,10 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     Wagon and sliding challenges your best run is drawn as a see-through copy of you to race
     against; it has no collision, no sound and changes nothing in the game. A faster finish
     becomes the new best, kept in a file beside the save (the save itself is unchanged). It counts
-    from the next start of a challenge; turned off, a ghost is hidden at once. **Co-op ghost**:
-    **Fastest player** (the default: both players race the ghost of whoever has the better time
-    for that challenge) or **My own**; the host's choice is the session's, and a partner's ghost is
-    never saved. **Saved ghosts** shows how many the save in use has and deletes them after a
+    from the next start of a challenge; turned off, a ghost is hidden at once. **Co-op ghost**
+    (only in a build with co-op): **Fastest player** (the default: both players race the ghost of
+    whoever has the better time for that challenge) or **My own**; the host's choice is the
+    session's, and a partner's ghost is never saved. **Saved ghosts** shows how many the save in use has and deletes them after a
     second press (**Yes, delete**).
   - **Camera** (each off by default): **Frogfish**, **Dennis (first)**, **Dennis (second)** and
     **King Neptune**, each with **Keep my camera (no boss camera)**: that fight keeps your own

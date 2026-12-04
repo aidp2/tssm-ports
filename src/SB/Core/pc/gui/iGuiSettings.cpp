@@ -1690,19 +1690,16 @@ void iGui::DrawEnhancements()
         Row("Time trial ghost");
         BoolSetting("Race against my best run##ghost", "ghost.time_trial", false);
 #endif
-        HelpMarker("In Mindy's Patty Wagon and sliding challenges, your best run is drawn as a "
-                   "see-through copy of you (the Patty Wagon, SpongeBob or Patrick) to race "
-                   "against. It goes through everything, makes no sound and changes nothing in "
-                   "the game. A faster finish becomes the new best. The best runs are kept "
-                   "beside the save, one file per challenge; the save itself is unchanged.");
+        HelpMarker("In Mindy's races, a see-through copy of your best run to race against.");
 
+#ifdef IGHOST_COOP
+        // Only a build with co-op (iGhost.h): not the 3DS, not TSSM_COOP=OFF.
         static const Choice kCoopGhost[] = { { "fastest", "Fastest player" },
                                              { "mine", "My own" } };
         Row("Co-op ghost");
         ChoiceCombo("##ghostcoop", "ghost.coop", kCoopGhost, 2, "fastest");
-        HelpMarker("In co-op: Fastest player, both of you race the ghost of whoever has the "
-                   "better time for that challenge; My own, each races their own best. The "
-                   "host's choice is the session's. A partner's ghost is never saved.");
+        HelpMarker("Whose ghost both players race in co-op. The host decides.");
+#endif
 
         // How many the save in use has, looked up once a second; deleting asks twice.
         static double sCountAt = -10.0;
@@ -1752,8 +1749,7 @@ void iGui::DrawEnhancements()
             }
             ImGui::EndDisabled();
         }
-        HelpMarker("Deletes the best runs saved beside the save you are playing, so the next "
-                   "finish of each challenge becomes its ghost. Nothing else changes.");
+        HelpMarker("Deletes the ghosts saved beside the save you are playing.");
         ImGui::EndTable();
     }
 
