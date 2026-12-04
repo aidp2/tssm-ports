@@ -140,7 +140,11 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     shows, and where `config.ini` is.
 - **Enhancements** in the launcher and in-game settings contains these options.
   - **Window and taskbar icon** on Windows lets you choose a PNG or restore the built-in picture.
-  - **Startup** can skip the copyright screen and logo movies, or the logo movies alone. Both boxes are clear by default. Story movies play as usual.
+  - **Startup** can skip the copyright screen and logo movies, or the logo movies alone.
+    **Skip all movies** skips every fullscreen video, including story movies and the startup
+    logos, starting with the next movie. All three checkboxes are clear by default. In co-op
+    each player's own: each game plays its movies by itself, so skipping one is like pressing
+    X in it.
   - **View: Draw distance** (`[video] draw_distance`): how far away scenery and objects stay in
     the picture. **Original** (the default) is the game's own distances, where things pop in and
     out. **1.5x**, **2x**, **3x** and **4x** draw them that much farther and keep their full

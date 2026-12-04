@@ -160,8 +160,10 @@ static void TestConfig(const char* scratch)
     CHECK(ReadFile(path, text, sizeof(text)));
     CHECK(strstr(text, "[camera]") != NULL);
 
-    const char* keys[3 + iTWEAKBOSS_COUNT] = { "video.race_timer_60ths", "input.dpad_move_off" };
-    S32 n = 2;
+    const char* keys[3 + iTWEAKBOSS_COUNT] = {
+        "video.race_timer_60ths", "input.dpad_move_off", "game.skip_all_movies"
+    };
+    S32 n = 3;
     for (S32 i = 0; i < iTWEAKBOSS_COUNT; i++)
     {
         keys[n++] = iTweakBossCamKey((iTweakBoss)i);
@@ -191,6 +193,8 @@ static void TestConfig(const char* scratch)
     CHECK(iTweakRaceTimer60ths() && !iTweakDpadMoveOff());
     iConfigSet("input.dpad_move_off", "on");
     CHECK(iTweakDpadMoveOff());
+    iConfigSet("game.skip_all_movies", "on");
+    CHECK(iConfigGetBool("game.skip_all_movies", FALSE) && iConfigGetBool("game.intro_movies", FALSE));
     for (S32 i = 0; i < iTWEAKBOSS_COUNT; i++)
     {
         iConfigSet(iTweakBossCamKey((iTweakBoss)i), "on");
@@ -203,6 +207,7 @@ static void TestConfig(const char* scratch)
     CHECK(ReadFile(path, text, sizeof(text)));
     CHECK(strstr(text, "race_timer_60ths = on") != NULL);
     CHECK(strstr(text, "dpad_move_off = on") != NULL);
+    CHECK(strstr(text, "skip_all_movies = on") != NULL);
     CHECK(strstr(text, "neptune_cam_off = on") != NULL);
 
     for (S32 i = 0; i < n; i++)
