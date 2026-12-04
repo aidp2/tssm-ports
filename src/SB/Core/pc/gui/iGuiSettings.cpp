@@ -1390,6 +1390,31 @@ void iGui::DrawDeveloper()
          "original.");
 }
 
+// Replaying finished tasks ([replay], iReplay.h). Read when a task is chosen, so a change
+// applies to the next one.
+void iGui::SettingsReplay()
+{
+    ImGui::SeparatorText("Replay");
+    if (!BeginRows("replay"))
+    {
+        return;
+    }
+
+#ifdef __3DS__
+    Row("Replay tasks");
+    BoolSetting("On##replaytasks", "replay.tasks", false);
+#else
+    Row("Replay finished tasks");
+    BoolSetting("Start a finished task fresh##replaytasks", "replay.tasks", false);
+#endif
+    HelpMarker("Pick a task you already have the token for in the pause menu's task select "
+               "to play it again from its start (Mindy's challenges, bosses, side levels). "
+               "Afterwards the level is as you left it, and only new progress and better "
+               "times are kept.");
+
+    ImGui::EndTable();
+}
+
 void iGui::SettingsGame()
 {
     ImGui::SeparatorText("Game");
@@ -1814,6 +1839,8 @@ void iGui::DrawEnhancements()
     SettingsGameplayChanges();
     ImGui::Spacing();
     SettingsChallenges();
+    ImGui::Spacing();
+    SettingsReplay();
 
     // TSSM_GUI_ENHANCEMENTS_SCROLL=<0..1>: as TSSM_GUI_SAVES_SCROLL, for a capture of the
     // rows below the first screenful (docs/GUI.md, debug switches).

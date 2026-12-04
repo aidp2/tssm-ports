@@ -52,6 +52,7 @@
 #ifdef PLATFORM_PC
 #include "iCheats.h"
 #include "iDevExtras.h"
+#include "iReplay.h"
 #include "iTweaks.h"
 #include "iWindow.h"
 #include "iXboxWater.h"
@@ -345,7 +346,13 @@ void zGameSetup()
 
     zEnvStartingCamera(gCurEnv);
     xScrFxReset();
+#ifdef PLATFORM_PC
+    iReplayBeforeSceneLoad(globals.sceneCur->sceneID);
+#endif
     zSceneLoad(globals.sceneCur);
+#ifdef PLATFORM_PC
+    iReplayAfterSceneLoad();
+#endif
 
     if (globals.ForceAllCinematics)
     {

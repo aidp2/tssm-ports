@@ -38,6 +38,7 @@
 #ifdef PLATFORM_PC
 #include "iDrawDist.h"
 #include "iGameplay.h"
+#include "iReplay.h"
 #endif
 
 struct zEntPickup_cbData
@@ -935,7 +936,15 @@ void zEntPickup_GivePickup(zEntPickup* ent)
             }
             break;
         case 2:
+#ifdef PLATFORM_PC
+            // A replay gives a token only for a task finished for the first time (iReplay.h).
+            if (iReplayGiveToken())
+            {
+                globals.player.InvGoofyGoober++;
+            }
+#else
             globals.player.InvGoofyGoober++;
+#endif
 
             switch (gCurrentPlayer)
             {
@@ -988,10 +997,22 @@ void zEntPickup_GivePickup(zEntPickup* ent)
             }
             break;
         case 4:
+#ifdef PLATFORM_PC
+            // A chest found in a replay stays in the level as the player left it, to be
+            // counted there (iReplay.h).
+            if (iReplayGiveChest())
+            {
+                globals.player.InvTreasureChest[zSceneGetLevelIndex()]++;
+                globals.player.InvTreasureChestCurrentLevel =
+                    globals.player.InvTreasureChest[zSceneGetLevelIndex()];
+                zUICustomExtrasManager::GivePlayerTreasureChest(1);
+            }
+#else
             globals.player.InvTreasureChest[zSceneGetLevelIndex()]++;
             globals.player.InvTreasureChestCurrentLevel =
                 globals.player.InvTreasureChest[zSceneGetLevelIndex()];
             zUICustomExtrasManager::GivePlayerTreasureChest(1);
+#endif
 
             switch (gCurrentPlayer)
             {

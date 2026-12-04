@@ -269,6 +269,19 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       then the win is kept in the slot's `.challenges` file. Patty Wagon and sliding levels. The
       other short labels on the 3DS, Switch and Android: **Rings**, **Time: Both times**,
       **Tokens: One run**.
+  - **Replay**, after Challenges, off by default (off, the game plays as the original):
+    - **Start a finished task fresh** (`[replay] tasks`; on the 3DS **Replay tasks**, **On**): a
+      task you already have the token for, chosen in the pause menu's task select, starts again
+      from its own beginning instead of where the level was left. Mindy's driving and sliding
+      challenges start with her talk for that task (skippable as usual); the bosses and the small
+      side levels (Patty Wagon chases, bonus areas, arenas) start as on a first visit, cutscenes
+      included. Afterwards the level is as you left it. Only progress is kept, and only upwards:
+      task counters never go down, a task finished for the first time during a replay gives its
+      token, a better best time is kept, and nothing else changes; shinies and treasure chests
+      found in a replay give nothing and stay in your real level. Story levels work as before for
+      now. In co-op the host decides (a joined game starts no replay of its own), and Mindy's
+      challenges are not replayed in co-op yet. Read when a task is chosen. `docs/REPLAY.md` has
+      the details.
 - **Controls:** the connected controllers and what controller 1 is read as, then a table of every
   button the game reads (and the keyboard's stick rows) with what it does, its controller binding and
   its keyboard and mouse binding, then the `[input]` settings. `docs/CONTROLS.md` has the controls
@@ -417,6 +430,7 @@ saves then, so they are changed there.
 | `[gameplay] spinner_dizzy_seconds` | `10` | **Seconds spinning** under **Spinners**, above: 1 to 60, tenths count; read only while `spinner_dizzy` is on |
 | `[rings] next_rings` | `1` | **Rings shown at once** in Enhancements > Challenges: 1 to 5; a hand-typed value above 5 is used as 5 |
 | `[rings] checkpoints`, `no_time_limit`, `[time] show_both`, `both_tokens` | `off` | **Challenges** in the Enhancements tab, above |
+| `[replay] tasks` | `off` | **Replay** in the Enhancements tab, above: `on` starts a finished task fresh when it is chosen in the pause menu (`docs/REPLAY.md`). |
 | `[developer] super_guitar`, `always_portal`, `character_switch`, `safe_area` | `off` | the **Developer** tab, above: the developers' own switches. `character_switch` may break a level. In co-op the host's first three are in force for a joiner. |
 | `[audio] master_volume`, `music_volume`, `sfx_volume`, `movie_volume` | `100` | 0 to 100. At 100 the sound is exactly what it would be without them. They count in a build without the overlay too. See "Panels other modules fill" below. |
 

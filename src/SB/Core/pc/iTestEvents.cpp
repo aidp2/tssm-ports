@@ -13,6 +13,7 @@
 #include "iMouseLook.h"
 #include "iPadKeyboard.h"
 #include "iPadTokens.h"
+#include "iReplay.h"
 #include "xAnim.h"
 #include "xEnt.h"
 #include "xMath3.h"
@@ -757,6 +758,8 @@ void iTestEventsFrame(S32 frame)
 
     // TSSM_TEST_CHEAT, TSSM_TEST_CHEATLOG (iCheats.h).
     iCheatsTestFrame(frame);
+    // TSSM_TEST_REPLAY, TSSM_TEST_REPLAYLOG (iReplay.h).
+    iReplayTestFrame(frame);
 
     // TSSM_TEST_NMELOG (iEnemyTest.h).
     iEnemyTestFrame(frame);

@@ -897,6 +897,8 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iEnemyHealth.cpp
   # The Enhancements tab's "Gameplay changes" ([gameplay], iGameplay.h).
   ${PC_DIR}/iGameplay.cpp
+  # Replaying finished tasks ([replay], iReplay.h): the settings and rules.
+  ${PC_DIR}/iReplayRules.cpp
   # Enhancements > Gameplay changes: the Popper and Spinner options (iEnemyTweaks.h).
   ${PC_DIR}/iEnemyTweaks.cpp
   # The Enhancements tab's "Challenges" ([rings], [time]; iChallenges.h).
@@ -1051,6 +1053,8 @@ target_compile_definitions(tssm_game PRIVATE NON_MATCHING)
 # TSSM_TEST_SEND, an event to a scene object at a frame (iTestSend.h): a game
 # unit too, for the same reason.
 target_sources(tssm_game PRIVATE ${PC_DIR}/iTestSend.cpp)
+# Replaying finished tasks (iReplay.h): its hooks, a game unit too.
+target_sources(tssm_game PRIVATE ${PC_DIR}/iReplay.cpp)
 # The HUD at the screen's real edges (iHudAnchor.h): a game unit too.
 target_sources(tssm_game PRIVATE ${PC_DIR}/iHudAnchor.cpp)
 # The Xbox release's water (iXboxWater.h): a game unit too. Its arithmetic
@@ -1667,7 +1671,7 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
     ${PC_DIR}/iEnemyTweaks.cpp
     ${PC_DIR}/iDevExtras.cpp ${PC_DIR}/iCheats.cpp ${PC_DIR}/iChallengeConfig.cpp
-    ${PC_DIR}/iDrawDist.cpp ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp
+    ${PC_DIR}/iDrawDist.cpp ${PC_DIR}/iReplayRules.cpp ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp
     ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
   target_include_directories(tssm_tweaktest PRIVATE ${TSSM_INCLUDES})
   target_compile_options(tssm_tweaktest PRIVATE ${TSSM_NO_WARNINGS})

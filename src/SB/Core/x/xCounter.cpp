@@ -4,6 +4,10 @@
 #include "xString.h"
 #include "zScene.h"
 
+#ifdef PLATFORM_PC
+#include "iReplay.h"
+#endif
+
 #include <stdio.h>
 
 void xCounterInit()
@@ -75,6 +79,14 @@ void xCounterLoad(_xCounter* ent, xSerial* s)
 void xCounterEventCB(xBase*, xBase* to, U32 toEvent, const F32* toParam, xBase* toParamWidget, U32)
 {
     _xCounter* t = (_xCounter*)to;
+
+#ifdef PLATFORM_PC
+    // While a finished task is replayed, its level's scripts cannot take a task back.
+    if (iReplayCounterEvent(to, toEvent, toParam, toParamWidget))
+    {
+        return;
+    }
+#endif
 
     switch (toEvent)
     {
