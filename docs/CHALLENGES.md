@@ -5,7 +5,11 @@ challenges and the ring challenges. Each is off by default, and with all of them
 are exactly the original's. Code: `src/SB/Core/pc/iChallenges.cpp` (the game side) and
 `iChallengeConfig.cpp` (settings, time text, records file); the game files call it under
 `PLATFORM_PC` only, so the GameCube build is unchanged. Every platform gets them (the 3DS with short
-labels). In co-op the host runs the level, so the host's settings apply.
+labels). Co-op is not in this branch yet: each game reads its own `config.ini`. In co-op each
+game runs its own level, so when co-op is merged these five settings must go in the host's
+shared word like the Gameplay changes (`iGameplayShared`), with the rows locked while following a
+host and a joiner neither writing the records file nor handing out Macho Time's token (the merge
+checklist has it).
 
 ## The ring challenges
 
@@ -52,29 +56,37 @@ levels). At the last ring the time stays on screen for 8 seconds with the best, 
 ### Ring checkpoints (`rings.checkpoints`)
 
 The owner's rule: the checkpoints are where the game already puts them in that level's other
-challenges.
+challenges. The sliding levels follow it exactly. The Patty Wagon levels' other challenges have no
+checkpoints, so there the lap triggers stand in (below); whether the owner wants that or no
+checkpoints at all in those levels is an open question.
 
 - **Sliding levels.** The time challenges and the main race use the checkpoint triggers of
   `CHECKPOINT_TRIG_GRP` (`Set Check Point` to a `CHECKPOINT_PTR_nn`, with the flag's fireworks). The
   ring challenge's own start script switches that group off and puts the checkpoint back at
   `START_POINTER`, and a death (a missed ring sends `OutOfBounds`) reruns that script from the start.
   With the option on, the group is switched back on when the rings run (less the triggers already
-  passed), each trigger passed records the ring to pass and the clock, and the start script's
-  `Set Check Point START_POINTER` is skipped while a checkpoint is held (`zDispatcher.cpp`). The death
-  then puts SpongeBob and Patrick at the flag as in the other challenges, and the restart begins at
-  the recorded ring.
+  passed), each trigger passed records the ring to pass, and the start script's
+  `Set Check Point START_POINTER` (the store back to where the level's checkpoint was before the
+  first ring checkpoint) is skipped while a checkpoint is held (`zDispatcher.cpp`); any other store
+  goes ahead, and a trigger is only looked at while the rings run. The death then puts SpongeBob
+  and Patrick at the flag as in the other challenges, and the restart begins at the recorded ring.
 - **Patty Wagon levels.** Their other challenges have no checkpoints: a failure always restarts the
   level. The only points of the course are the six lap triggers (`LAPCOUNTER_TRIG_01..06`), which
   count the laps of every challenge, so those are the checkpoints. When the car goes through one, its
   place and heading become the level's checkpoint (`zSceneStoreCheckPoint`, as a sliding trigger
-  does), with the ring to pass, the clock, which lap trigger it was and the ring challenge's lap
-  counter. A failed ring or a wreck restarts the level as before (the fail script, the 3-2-1), but
+  does), with the ring to pass, which lap trigger it was and the ring challenge's lap counter. A failed ring or a wreck restarts the level as before (the fail script, the 3-2-1), but
   the car is at the lap trigger, the next lap trigger is on, and the lap counter is counted down to
   where it was (by its own decrement events, so what the levels hang on counts happens again: GG02's
   gate at 11, TT02's propeller at 6).
 - A checkpoint is only taken while the ring to pass is still ahead of it, so a restart never leaves a
-  ring behind. When the challenge is won the level's checkpoint is put back to what it was, so the next
-  challenge restarts where it always did.
+  ring behind.
+- **The clock is not put back.** A restart goes on with the time taken so far (the clock stops from
+  the failure to the restart's run event), so a time with restarts is the time really spent on the
+  rings and a best time cannot be stitched together from checkpoint restarts.
+- **The end.** When the challenge is won, or left unfinished for another of Mindy's challenges (her
+  talk starts, or a race timer runs, while the rings are not running), the level's checkpoint is put
+  back to what it was, so the next challenge restarts where it always did, and in the sliding levels
+  the checkpoint triggers are switched off again, as the ring challenge's start script left them.
 - **Extra time for the first ring after a restart.** Each ring's time runs from the moment it becomes
   the one to pass, and the level sets it for arriving at speed from the ring before. After a restart
   that moment is the challenge's run event, with the player standing at the checkpoint, so that ring
@@ -125,22 +137,37 @@ Mindy's order of tasks (2, 3, 4). When Macho Time would start (`ztaskbox::start_
 set to success first, so Mindy says "You did it!" and her success signal runs the task's own end
 script: the token, the counters, the autosave. Nothing else is given early.
 
-A later Time Challenge won without Macho Time's time clears a mark left from an earlier game in the
-same slot, unless the Time Challenge was already done (a replay).
+The mark stays until a level starts with Macho Time's task done (the game's progress then has the
+token): the box completes a few seconds before the token's pickup and the autosave, so a quit in
+between gives the token again next time. A first Time Challenge win that does not earn Macho Time
+(or is won with the option off) clears a mark left from an earlier game in the same slot; a replay
+of a Time Challenge already done leaves it. Deleting the slot, restoring a backup into it or
+importing a save into it removes the records file (`iSaveStore.cpp`), so a mark never passes to
+another game.
 
 ## The records file
 
 `SpongeBobMovieNN.challenges` beside the save slot in use (`docs/SAVES.md`): text, one `[SCENE]` block
-per level with `ring_best = seconds` and `macho_held = 1`. Not part of the save and never exported;
-deleting the slot deletes it. Without a slot (a level started from `boot`) the records stay in memory.
+per level with `ring_best = seconds` and `macho_held = 1`. Not part of the save and never exported.
+The game's own saves keep it; deleting the slot, restoring a backup or importing a save into it
+removes it, and a copy held in memory is read again then and at each level load. It is written to
+a temporary file and renamed over the old one in one step (`iHostRenameReplace`). Without a slot
+(a level started from `boot`) the records stay in memory.
 
 ## Testing
 
 `tools/challenge_runs.py` boots the levels and drives the options with `TSSM_TEST_CHALLENGE`
-(`task:<n>`, `ring`, `goto:<name>`, `after:<name>`, `fail`, `spongebob`) and checks the state
+(`task:<n>`, `ring`, `goto:<name>`, `after:<name>`, `fail`, `spongebob`, `slot:<folder>:<game>`) and checks the state
 `TSSM_TEST_CHALLENGELOG` logs (`src/SB/Core/pc/iTestEvents.h`), which includes the player's speed
 along the ground, the ring's time and the Sonic Wave's own time. `tssm_tweaktest` checks the settings,
-the time text and the records file.
+the time text and the records file; `save_selftest` that the game's own saves keep a slot's
+records file and that an import over the slot, a restore and a delete remove it.
+
+The `slot_*` runs use a real slot: `--fixture-save` is copied into slot A1 and `slot:0:0` puts it
+in use as the load screen does. `slot_win` wins the Time Challenge under Macho Time's time, which
+writes `SpongeBobMovie01.challenges` beside it; `slot_token` starts the game again on that save
+folder, reads the mark back from the file, gets Macho Time's token from Mindy, and then the game's
+own `--delete-save A1` removes the file with the save.
 
 The `rs_*` runs are the restart measurement: in BB01, TT02, DE02, SC02 and TR01 the ring right after
 the level's first checkpoint becomes the one to pass (`after:`), the player is put through the

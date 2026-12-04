@@ -330,12 +330,12 @@ const iConfigSetting kConfigSettings[] = {
       ICONFIG_INT, NULL, 1.0f, 5.0f },
     { "rings", "checkpoints", "off",
       "Mindy's ring challenges in the Patty Wagon and sliding levels restart at the\n"
-      "; last checkpoint passed, with the ring and the time it had there, instead of\n"
-      "; the start. The checkpoints are the ones the level's other challenges use: the\n"
-      "; sliding levels' checkpoint flags, and in the Patty Wagon levels the six\n"
-      "; points of the lap. The first ring after a restart gets 2 s more with the\n"
-      "; Patty Wagon and 4 s more sliding, for starting from a standstill. The Sonic\n"
-      "; Wave Guitar's rings have none.",
+      "; last checkpoint passed, at the ring reached there, instead of the start; the\n"
+      "; time keeps counting. Sliding: the checkpoint flags the level's other\n"
+      "; challenges use. The Patty Wagon levels have no checkpoints of their own, so\n"
+      "; there the six lap points are used. The first ring after a restart gets 2 s\n"
+      "; more with the Patty Wagon and 4 s more sliding, for starting from a\n"
+      "; standstill. The Sonic Wave Guitar's rings have none.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "rings", "no_time_limit", "off",
       "Rings never run out or flash red, and the Sonic Wave Guitar's wave does not\n"

@@ -3,6 +3,7 @@
 #include "iChallengeConfig.h"
 
 #include "iConfig.h"
+#include "iHost.h"
 #include "iTweaks.h"
 
 #include <stdio.h>
@@ -123,7 +124,7 @@ bool iChallengeRecordsWrite(const char* path, const iChallengeRecords& r)
         return false;
     }
 
-    // Written whole, then put in place, so a crash leaves the old file.
+    // Written whole, then put in place, so a crash leaves the old file or the new one.
     char tmp[600];
     snprintf(tmp, sizeof(tmp), "%s.tmp", path);
     FILE* f = fopen(tmp, "wb");
@@ -151,12 +152,21 @@ bool iChallengeRecordsWrite(const char* path, const iChallengeRecords& r)
         }
     }
     const bool ok = fflush(f) == 0;
-    fclose(f);
-    if (!ok)
+    if (ok)
+    {
+        iHostFlushFile(f);
+    }
+    if (fclose(f) != 0 || !ok)
     {
         remove(tmp);
         return false;
     }
-    remove(path);
-    return rename(tmp, path) == 0;
+    // Put over the old file in one step (on Windows too, where rename() will not
+    // replace a file), so a stop at any point leaves one or the other whole.
+    if (!iHostRenameReplace(tmp, path))
+    {
+        remove(tmp);
+        return false;
+    }
+    return true;
 }

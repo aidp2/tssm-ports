@@ -1260,13 +1260,14 @@ void iGui::SettingsChallenges()
     BoolSetting(CHALLENGE_LABEL("Restart ring challenges at checkpoints##ringcp", "On##ringcp"),
                 "rings.checkpoints", false);
     HelpMarker("Mindy's ring challenges in the Patty Wagon and sliding levels start again from "
-               "the last checkpoint you passed, with the ring and the time you had there, "
-               "instead of from the start. The checkpoints are the ones the level's other "
-               "challenges use: the checkpoint flags of the sliding levels, and the six points "
-               "around the Patty Wagon's course. The first ring after a restart gets extra time "
-               "for starting from a standstill: 2 seconds more with the Patty Wagon, 4 seconds "
-               "more sliding. The Sonic Wave Guitar's ring challenges have none: the wave always "
-               "starts from SpongeBob.");
+               "the last checkpoint you passed, at the ring you had reached there, instead of "
+               "from the start. The time keeps counting, so a restart never shortens it. In the "
+               "sliding levels the checkpoints are the flags the level's other challenges use. "
+               "The Patty Wagon levels have no checkpoints of their own, so there they are the "
+               "six lap points around the course. The first ring after a restart gets extra "
+               "time for starting from a standstill: 2 seconds more with the Patty Wagon, 4 "
+               "seconds more sliding. The Sonic Wave Guitar's ring challenges have none: the "
+               "wave always starts from SpongeBob.");
 
     Row("No time limit");
     BoolSetting(CHALLENGE_LABEL("Rings never run out##ringnolimit", "Rings##ringnolimit"),
@@ -1274,7 +1275,8 @@ void iGui::SettingsChallenges()
     HelpMarker("Rings never flash red or run out, and the Sonic Wave Guitar's wave keeps going "
                "during its ring challenge, so a ring challenge can't be lost on time. A clock "
                "shows how long you take, and your best time in each level shows at the finish. "
-               "Best times are kept in a file beside your save slot, not in the save.");
+               "With ring checkpoints on, the time before a restart counts too. Best times are "
+               "kept in a file beside your save slot, not in the save.");
 
     Row(CHALLENGE_LABEL("Time challenges", "Time"));
     BoolSetting(CHALLENGE_LABEL("Show the Time and Macho Time times##timeboth",

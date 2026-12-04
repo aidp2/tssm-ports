@@ -248,10 +248,10 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       the game can draw; on the 3DS, Switch and Android **Rings shown**): the ring to go through and
       up to four after it, each a little darker. Applies when a ring challenge starts.
     - **Restart ring challenges at checkpoints** (`[rings] checkpoints`): Mindy's ring challenges
-      in the Patty Wagon and sliding levels start again from the last checkpoint passed, with the
-      ring and the time it had there. The checkpoints are the ones the level's other challenges
-      use: the sliding levels' checkpoint flags, and the six lap triggers around a Patty Wagon
-      course. The first ring after a restart gets 2 seconds more with the Patty Wagon and 4 more
+      in the Patty Wagon and sliding levels start again from the last checkpoint passed, at the
+      ring reached there; the time keeps counting. Sliding, the checkpoints are the flags the
+      level's other challenges use; the Patty Wagon levels have no checkpoints of their own, so
+      there they are the six lap triggers around the course. The first ring after a restart gets 2 seconds more with the Patty Wagon and 4 more
       sliding, measured for starting from a standstill. The Sonic Wave Guitar's ring challenges
       have none (the wave starts from SpongeBob). On the 3DS, Switch and Android: **Checkpoints**,
       **On**.

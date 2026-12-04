@@ -126,8 +126,9 @@ void ztaskbox::start_talk(zNPC::base* npc)
     }
 
 #ifdef PLATFORM_PC
-    // time.both_tokens: Macho Time already won starts at Mindy's success talk.
-    iTimeTaskTalk(*this);
+    // Challenges: a ring challenge left for another ends; time.both_tokens: Macho
+    // Time already won starts at Mindy's success talk.
+    iChallengesTaskTalk(*this);
 #endif
 
     const char* text = get_text(this->asset->stages[this->state]);

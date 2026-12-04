@@ -2,7 +2,7 @@
 """Scripted runs of Enhancements > Challenges (src/SB/Core/pc/iChallenges.h).
 
     python tools/challenge_runs.py --exe build-pc/tssm.exe --assets DIR --out DIR [--runs LIST]
-        [--lock DIR] [--rescore]
+        [--lock DIR] [--rescore] [--fixture-save FILE]
 
 Each run boots tssm.exe straight into a level with a config.ini, save folder and log of its own
 in --out. TSSM_TEST_CHALLENGE drives it: task:<n> finishes Mindy's tasks before n and starts her
@@ -27,13 +27,14 @@ already in --out again without running the game.
                and the challenge restarts there with ring 8, the next lap trigger on and the lap
                counter at 5.
   cp_clock     checkpoints and no time limit: the same checkpoint, then the Patty Wagon wrecked;
-               the restart puts the clock back to the checkpoint's.
+               the clock is not put back at the restart (the time before the wreck counts).
   cp_de02      DE02, sliding, checkpoints: three rings, then CHECKPOINT_TRIG_00; the next ring runs
                out and the slide restarts at its flag with ring 4.
   both         time.show_both: BB01's Time Challenge; frame 1000 shows Macho Time's time below the
                two timer boxes.
   tokens       time.both_tokens: BB01's Time Challenge won in a few seconds (the lap triggers, then
                the finish), Macho Time marked won; then Mindy's Macho Time talk gives its token.
+               The mark stays until a level starts with Macho Time done.
   tokens_de02  the same in DE02 (sliding): the finish line's own script (RACE_2_END_SCRIPT_W,
                which its trigger runs) a few seconds into the Time Challenge, then Macho Time's
                token.
@@ -46,6 +47,18 @@ already in --out again without running the game.
                given, the challenge's start script run): while the wave flies its own time (6 s)
                stays full, the clock runs and no ring turns red. Unsteered, the wave hits the
                scenery after a few seconds, which still ends it.
+  leave_bb01, leave_de02
+               rings.checkpoints, a checkpoint taken, then Mindy's Time Challenge talk while the
+               rings run (as a replay of another challenge would start it): the ring challenge
+               ends, the level's checkpoint is put back, and in DE02 the checkpoint triggers are
+               switched off again.
+  slot_win, slot_token
+               the records file beside a real save slot (--fixture-save is copied into slot A1;
+               slot:0:0 puts it in use as the load screen does): slot_win wins the Time Challenge
+               under Macho Time's time, which writes SpongeBobMovie01.challenges; slot_token
+               starts the game again with that save folder, reads the mark back from the file and
+               gets the token from Mindy; then tssm --delete-save A1 removes the file with the
+               save. Run them in that order.
 
 --gc-assets runs next5, cp_bb01, rs_de02, both and tokens again with the GameCube files (suffix _gc).
 Run it under the GPU lock when other jobs use the GPU (--lock: a folder made while a run holds
@@ -53,6 +66,7 @@ it). Exits 0 when every row passed. Only the Python standard library is used.
 """
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -64,7 +78,7 @@ LOG = re.compile(
     r"clock ([\d.]+)( running)? cp (\d+)/([\d.]+) player \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) "
     r"checkpoint \(([-\d.]+), ([-\d.]+), ([-\d.]+)\) laps ([0-9A-F]+) counter (-?\d+) "
     r"tasks (\S+) timers ([-\d.]+)/(-?\d+) ([-\d.]+)/(-?\d+) best ([\d.]+) held (\d) "
-    r"tokens (\d+) cruise (\d) char (\d+)(?: speed ([\d.]+) ringtime ([\d.]+)/([\d.]+))?(?: wave ([\d.]+))?")
+    r"tokens (\d+) cruise (\d) char (\d+)(?: speed ([\d.]+) ringtime ([\d.]+)/([\d.]+))?(?: wave ([\d.]+))?(?: cptrigs (-?\d+))?")
 
 A_TALK = ",".join("%d:a/4" % f for f in range(400, 760, 40))
 
@@ -114,7 +128,36 @@ RUNS = {
                   events=["600:spongebob"], input=presses(200, 600, 60), exit=1900,
                   capture="1000,1500",
                   env={"TSSM_TEST_POWERUP": "650:1", "TSSM_TEST_SEND": "700:CHALLENGE_START_SCRIPT"}),
+    # A ring challenge left for another of Mindy's challenges (her Time Challenge talk
+    # while the rings run, as a replay from the menu would start it): the session ends,
+    # the level's checkpoint is put back and, sliding, the checkpoint triggers are off.
+    "leave_bb01": dict(scene="BB01", config="[rings]\ncheckpoints = on\n",
+                       events=["200:task:3"] + rings(880, 7) +
+                       ["905:goto:LAPCOUNTER_TRIG_01", "1000:task:2"],
+                       input=A_TALK + "," + presses(1100, 1400), exit=1500, capture="1450"),
+    "leave_de02": dict(scene="DE02", config="[rings]\ncheckpoints = on\n",
+                       events=["200:task:3"] + rings(880, 3) +
+                       ["892:goto:CHECKPOINT_TRIG_00", "1000:task:2"],
+                       input=A_TALK + "," + presses(1100, 1400), exit=1500, capture="1450"),
+    # The records file beside a real slot (--fixture-save, copied into slot A1): slot_win
+    # wins the Time Challenge under Macho Time's time with slot A1 in use, which writes
+    # SpongeBobMovie01.challenges; slot_token, a new start of the game and the level with
+    # the same save folder, reads the mark back and Mindy gives Macho Time's token; then
+    # the slot is deleted with the game's own --delete-save, which removes the file.
+    "slot_win": dict(scene="BB01", config="[time]\nboth_tokens = on\n", fixture=True,
+                     events=["150:slot:0:0", "200:task:2"] +
+                     ["%d:goto:LAPCOUNTER_TRIG_%02d" % (900 + 20 * i, i + 1) for i in range(6)] +
+                     ["1030:goto:RACE_2_WIN_TRIG"],
+                     input=A_TALK, exit=1200, capture="1040"),
+    "slot_token": dict(scene="BB01", config="[time]\nboth_tokens = on\n", save_of="slot_win",
+                       events=["150:slot:0:0", "200:task:4"], input=A_TALK, exit=1300,
+                       capture="900", delete="A1"),
 }
+
+# The slot runs' save file and the records file beside it (slot A1, TSSM_SAVE_DIR's
+# own folder).
+SLOT_SAVE = "SpongeBobMovie01"
+SLOT_RECORDS = SLOT_SAVE + ".challenges"
 
 # rings.checkpoints' restart measurement and check, one per level: the ring after the
 # level's first checkpoint (a lap trigger, a sliding flag) to pass, the player put through
@@ -160,9 +203,46 @@ def drop_lock(lock):
     os.rmdir(lock)
 
 
-def run_game(exe, assets, folder, spec, timeout, lock):
+def records_text(save):
+    path = os.path.join(save, SLOT_RECORDS)
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="latin-1") as f:
+        return f.read()
+
+
+def write_facts(folder, facts):
+    with open(os.path.join(folder, "facts.txt"), "w") as f:
+        for k, v in facts.items():
+            f.write("%s=%s\n" % (k, json.dumps(v)))
+
+
+def read_facts(folder):
+    facts = {}
+    path = os.path.join(folder, "facts.txt")
+    if os.path.exists(path):
+        with open(path) as f:
+            for line in f:
+                k, _, v = line.rstrip("\n").partition("=")
+                facts[k] = json.loads(v)
+    return facts
+
+
+def run_game(exe, assets, folder, spec, timeout, lock, out=None, fixture=None):
     for sub in ("save", "mods-none", "frames"):
         os.makedirs(os.path.join(folder, sub), exist_ok=True)
+    save = os.path.join(folder, "save")
+    if spec.get("save_of"):
+        # The save folder another run left: the same slot, a new start of the game.
+        save = os.path.join(out, spec["save_of"], "save")
+    elif spec.get("fixture"):
+        import shutil
+        for name in os.listdir(save):
+            p = os.path.join(save, name)
+            if os.path.isfile(p):
+                os.remove(p)
+        shutil.copyfile(fixture, os.path.join(save, SLOT_SAVE))
+    facts = {"records_before": records_text(save)}
     with open(os.path.join(folder, "config.ini"), "w", newline="\r\n") as f:
         f.write("[video]\naspect = 4:3\nwidth = 640\nheight = 480\nbackend = d3d9\n"
                 "mode = windowed\n[game]\nintro_movies = off\nboot = %s\n" % spec["scene"] +
@@ -173,7 +253,7 @@ def run_game(exe, assets, folder, spec, timeout, lock):
     env.update({
         "TSSM_ASSETS": assets,
         "TSSM_CONFIG": os.path.join(folder, "config.ini"),
-        "TSSM_SAVE_DIR": os.path.join(folder, "save"),
+        "TSSM_SAVE_DIR": save,
         "TSSM_MODS_DIR": os.path.join(folder, "mods-none"),
         "TSSM_LOG": os.path.join(folder, "tssm.log"),
         "TSSM_CAPTURE_DIR": os.path.join(folder, "frames"),
@@ -199,6 +279,16 @@ def run_game(exe, assets, folder, spec, timeout, lock):
                 code = "timeout"
     finally:
         drop_lock(lock)
+    facts["records_after"] = records_text(save)
+    if spec.get("delete"):
+        # The slot deleted with the game's own save tools (iSaveStoreDelete).
+        with open(os.path.join(folder, "delete.txt"), "wb") as f:
+            facts["delete_exit"] = subprocess.call(
+                [exe, "--delete-save", spec["delete"], "--save-dir", save], cwd=folder, env=env,
+                stdout=f, stderr=subprocess.STDOUT, timeout=60)
+        facts["save_after_delete"] = os.path.exists(os.path.join(save, SLOT_SAVE))
+        facts["records_after_delete"] = records_text(save)
+    write_facts(folder, facts)
     text = ""
     log = os.path.join(folder, "tssm.log")
     if os.path.exists(log):
@@ -222,7 +312,7 @@ def states(text):
             "held": int(g[24]), "tokens": int(g[25]), "cruise": int(g[26]),
             "char": int(g[27]), "speed": float(g[28] or 0.0),
             "ringtime": float(g[29] or 0.0), "timeout": float(g[30] or 0.0),
-            "wave": float(g[31] or 0.0)}
+            "wave": float(g[31] or 0.0), "cptrigs": int(g[32]) if g[32] else -1}
     return out
 
 
@@ -335,7 +425,7 @@ class Rows:
         self.rows.append((self.run, what, bool(ok), detail))
 
 
-def check(name, s, text, rows):
+def check(name, s, text, rows, folder):
     base = name[:-3] if name.endswith("_gc") else name
     lines = [l for l in text.splitlines() if "tssm: challenges:" in l]
     if not s:
@@ -377,7 +467,9 @@ def check(name, s, text, rows):
         rows.add("the challenge restarts at it", bool(rs), rs[0] if rs else "")
         bonus = [l for l in lines if "ring 8 gets" in l]
         rows.add("ring 8 gets its extra time", bool(bonus), bonus[0] if bonus else "")
-        again = first(s, lambda x: x["rc"] == 2, 1300 if base == "cp_bb01" else 1200)
+        # The run after the restart (the challenge's start with a checkpoint held).
+        restarted = first(s, lambda x: x["rc"] == 1 and x["cp"] > 0, 1000)
+        again = restarted and first(s, lambda x: x["rc"] == 2, restarted)
         if again is None:
             rows.add("it runs again", False)
             return
@@ -389,11 +481,19 @@ def check(name, s, text, rows):
                  a["laps"] == 0x02 and a["counter"] == 5,
                  "laps %02X counter %d" % (a["laps"], a["counter"]))
         if base == "cp_clock":
+            # The time from the checkpoint to the wreck still counts.
             m = re.search(r"checkpoint: ring 8 of \d+, clock ([\d.]+)", "\n".join(lines))
             r = re.search(r"restart at the checkpoint: ring 8, clock ([\d.]+)", "\n".join(lines))
-            rows.add("the clock is put back to the checkpoint's",
-                     m is not None and r is not None and m.group(1) == r.group(1),
+            rows.add("the clock goes on from the failure, not put back to the checkpoint's",
+                     m is not None and r is not None and
+                     float(r.group(1)) > float(m.group(1)) + 1.0,
                      "%s / %s" % (m and m.group(1), r and r.group(1)))
+            restart = first(s, lambda x: x["rc"] == 1 and x["cp"] > 0, 1000)
+            after = restart and first(s, lambda x: x["running"], restart)
+            rows.add("and keeps counting from there after the restart",
+                     r is not None and after is not None and
+                     s[after]["clock"] >= float(r.group(1)) - 0.01,
+                     "frame %s: %.2f s" % (after, s[after]["clock"] if after else 0.0))
     elif base == "cp_de02":
         cp = [l for l in lines if "checkpoint: ring 4 " in l]
         rows.add("CHECKPOINT_TRIG_00 is a checkpoint at ring 4", bool(cp),
@@ -444,7 +544,51 @@ def check(name, s, text, rows):
         start = s[min(s)]["tokens"]
         rows.add("two tokens more (Time Challenge and Macho Time)", last["tokens"] - start == 2,
                  "%d -> %d" % (start, last["tokens"]))
-        rows.add("no longer held", last["held"] == 0)
+        # Kept until a level starts with Macho Time done (the autosave has the token
+        # by then); in this level the task is done, so the talk cannot give it twice.
+        rows.add("the mark kept to the level's next start", last["held"] == 1)
+    elif base in ("leave_bb01", "leave_de02"):
+        cp = [l for l in lines if "checkpoint: ring" in l]
+        rows.add("a ring checkpoint is taken", bool(cp), cp[0] if cp else "; ".join(lines[:3]))
+        left = [l for l in lines if "the ring challenge is left" in l]
+        rows.add("Mindy's Time Challenge talk ends the ring challenge", bool(left))
+        before = s.get(870)
+        after = first(s, lambda x: True, 1010)
+        rows.add("the level's checkpoint is put back",
+                 before is not None and after is not None and
+                 near(s[after]["checkpoint"], before["checkpoint"], 0.05),
+                 "%s -> %s" % (before and before["checkpoint"], after and s[after]["checkpoint"]))
+        rows.add("no ring checkpoint held after", after is not None and s[after]["cp"] == 0)
+        if base == "leave_de02":
+            on = s.get(990, {}).get("cptrigs", -1)
+            rows.add("the checkpoint triggers on while the rings ran, off after",
+                     on > 0 and after is not None and s[after]["cptrigs"] == 0,
+                     "%d -> %d" % (on, s[after]["cptrigs"] if after else -1))
+    elif base == "slot_win":
+        f = read_facts(folder)
+        rec = f.get("records_after") or ""
+        rows.add("SpongeBobMovie01.challenges written beside slot A1, Macho Time held",
+                 "[BB01]" in rec and "macho_held = 1" in rec, rec.replace("\n", " | "))
+        rows.add("no records file before", f.get("records_before") is None)
+    elif base == "slot_token":
+        f = read_facts(folder)
+        rows.add("the records file there at the start", "macho_held = 1" in
+                 (f.get("records_before") or ""))
+        slot = first(s, lambda x: x["held"] == 1)
+        rows.add("read back from the file once slot A1 is in use (a new start of the level)",
+                 slot is not None and slot >= 150, "frame %s" % slot)
+        given = [l for l in lines if "Macho Time's token" in l]
+        rows.add("Mindy gives Macho Time's token", bool(given))
+        last = s[max(s)]
+        start = s[min(s)]["tokens"]
+        rows.add("one token more, task 4 done",
+                 last["tokens"] - start == 1 and last["tasks"][3] == "x",
+                 "%d -> %d, tasks %s" % (start, last["tokens"], last["tasks"]))
+        rows.add("--delete-save A1 empties the slot",
+                 f.get("delete_exit") == 0 and f.get("save_after_delete") is False,
+                 "exit %s" % f.get("delete_exit"))
+        rows.add("and removes its records file", f.get("records_before") is not None and
+                 f.get("records_after_delete") is None)
     elif base == "sonic":
         run = first(s, lambda x: x["rc"] == 2)
         rows.add("the Sonic Wave ring challenge runs", run is not None, "frame %s" % run)
@@ -476,9 +620,18 @@ def main():
     ap.add_argument("--lock")
     ap.add_argument("--rescore", action="store_true",
                     help="check the logs already in --out again, without running the game")
+    ap.add_argument("--fixture-save",
+                    help="a save file (SpongeBobMovieNN) for the slot_* runs' slot A1; "
+                         "without it they are left out")
     args = ap.parse_args()
 
-    todo = [(n, args.assets) for n in args.runs.split(",")]
+    names = [n for n in args.runs.split(",")
+             if args.fixture_save or args.rescore or not RUNS[n].get("fixture") and
+             not RUNS[n].get("save_of")]
+    left = [n for n in args.runs.split(",") if n not in names]
+    if left:
+        print("left out without --fixture-save: %s" % ", ".join(left))
+    todo = [(n, args.assets) for n in names]
     if args.gc_assets:
         todo += [(n + "_gc", args.gc_assets) for n in GC_RUNS if n in args.runs.split(",")]
     all_rows = []
@@ -492,10 +645,11 @@ def main():
             code, secs = 0, 0.0
         else:
             code, text, secs = run_game(os.path.abspath(args.exe), assets, folder, spec,
-                                        args.timeout, args.lock)
+                                        args.timeout, args.lock, os.path.abspath(args.out),
+                                        args.fixture_save and os.path.abspath(args.fixture_save))
         rows = Rows(name)
         rows.add("exited by itself", code == 0, "exit %s" % code)
-        check(name, states(text), text, rows)
+        check(name, states(text), text, rows, folder)
         print("%s: %.0f s" % (name, secs))
         for run, what, ok, detail in rows.rows:
             print("  %s  %s%s" % ("PASS" if ok else "FAIL", what, " (%s)" % detail if detail else ""))

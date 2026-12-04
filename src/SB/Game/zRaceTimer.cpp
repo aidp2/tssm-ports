@@ -32,6 +32,10 @@ void zRaceTimer::EventHandler(xBase* from, xBase* to, U32 event, const F32* argf
     switch (event)
     {
     case eEventRun:
+#ifdef PLATFORM_PC
+        // Challenges: a ring challenge left unfinished ends.
+        iTimeRaceTimerRun(raceTimer);
+#endif
         raceTimer.Start();
         break;
     case eEventTimerAdd:

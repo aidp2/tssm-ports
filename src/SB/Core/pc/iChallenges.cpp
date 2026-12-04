@@ -40,6 +40,7 @@ namespace
     iChallengeRecords sRecords;
     char sRecordsPath[600];
     bool sRecordsLoaded;
+    U32 sRecordsDropped;
 
     // The slot in use, as the save screens left it; "" with none (a level booted
     // straight in), when the records stay in memory.
@@ -48,21 +49,23 @@ namespace
         out[0] = '\0';
         if (currentCard >= 0 && currentGame >= 0)
         {
-            char path[512];
-            iSaveStoreSlotPath(currentCard, currentGame, path, sizeof(path));
-            snprintf(out, size, "%s.challenges", path);
+            iSaveStoreRecordsPath(currentCard, currentGame, out, size);
         }
     }
 
+    // Read again for another slot, at each level load (iRingsLoad), and once the
+    // save screens have removed a slot's records (a delete, restore or import).
     iChallengeRecords& Records()
     {
         char path[600];
         SlotRecordsPath(path, sizeof(path));
-        if (!sRecordsLoaded || strcmp(path, sRecordsPath) != 0)
+        const U32 dropped = iSaveStoreRecordsDropped();
+        if (!sRecordsLoaded || dropped != sRecordsDropped || strcmp(path, sRecordsPath) != 0)
         {
             snprintf(sRecordsPath, sizeof(sRecordsPath), "%s", path);
             iChallengeRecordsRead(path[0] != '\0' ? path : NULL, sRecords);
             sRecordsLoaded = true;
+            sRecordsDropped = dropped;
         }
         return sRecords;
     }
@@ -98,6 +101,11 @@ namespace
         return globals.sceneCur != NULL ? zSceneFindObject(xStrHash(name)) : NULL;
     }
 
+    // Mindy's five challenges, in the order she gives them.
+    const char* const kMindyTasks[5] = { "MINDY_1_MAINCHAL_TASKBOX", "MINDY_2_TIMERACE_TASKBOX",
+                                         "MINDY_3_RINGRACE_TASKBOX", "MINDY_4_MANTIME_TASKBOX",
+                                         "MINDY_5_BESTTIME_TASKBOX" };
+
     // --- the ring challenge in progress ------------------------------------------------
 
     const S32 kLaps = 6;
@@ -121,7 +129,7 @@ namespace
     {
         bool valid;
         S32 ring;
-        F32 clock;
+        F32 clock; // for the log: the clock is not put back at a restart
         S32 lap; // Patty Wagon: the lap trigger, 0..5
         S16 counter; // Patty Wagon: the ring challenge's lap counter there
     };
@@ -129,16 +137,24 @@ namespace
     struct Session
     {
         zRingControl* rc;
-        bool active; // from the start to the success or the next level
+        // From the start to the success, another of Mindy's challenges or the
+        // next level (EndSession).
+        bool active;
         bool restart; // this start puts the checkpoint back
         S32 startRing;
+        // The challenge's time while the rings run. A checkpoint restart does not
+        // put it back, so a best time is always the time really taken.
         F32 clock;
         bool clockRunning;
         bool counterPending;
         Checkpoint cp;
 
+        // Sliding: CHECKPOINT_TRIG_GRP switched back on here; the ring challenge's
+        // start script had switched it off, and the end switches it off again.
+        bool slideOn;
+
         // The checkpoint the level had before the first ring checkpoint, put back
-        // when the challenge is won (the next challenge restarts from it).
+        // when the challenge ends (the next challenge restarts from it).
         bool origValid;
         xVec3 origPos;
         F32 origRot;
@@ -299,6 +315,40 @@ namespace
         return rc.player == ePattyWagon ? kRestartBonusPattyWagon : kRestartBonusSliding;
     }
 
+    // The challenge over: won, or left for another of Mindy's challenges. What the
+    // checkpoints changed goes back to what the level had: its own checkpoint (the
+    // next challenge restarts where it always did) and, sliding, the checkpoint
+    // triggers off again, as the ring challenge's start script left them.
+    void EndSession(zRingControl& rc)
+    {
+        EndBonus(rc);
+        s.clockRunning = false;
+        if (s.origValid)
+        {
+            globals.player.checkpoint.pos = s.origPos;
+            globals.player.checkpoint.rot = s.origRot;
+            globals.player.checkpoint.initCamID = s.origCam;
+        }
+        if (s.slideOn && s.cpGroup != NULL)
+        {
+            const U32 n = xGroupGetCount(s.cpGroup);
+            for (U32 i = 0; i < n; i++)
+            {
+                xBase* b = xGroupGetItemPtr(s.cpGroup, i);
+                if (b != NULL)
+                {
+                    xBaseDisable(b);
+                }
+            }
+        }
+        s.active = false;
+        s.restart = false;
+        s.cp.valid = false;
+        s.origValid = false;
+        s.slideOn = false;
+        s.passedCount = 0;
+    }
+
     void Finish(zRingControl& rc)
     {
         EndBonus(rc);
@@ -320,19 +370,7 @@ namespace
             printf("tssm: challenges: ring challenge done in %s (%.2f s)%s\n", t, s.clock,
                    s.newBest ? ", a new best" : "");
         }
-
-        // The next challenge restarts where the level's own checkpoint was.
-        if (s.origValid)
-        {
-            globals.player.checkpoint.pos = s.origPos;
-            globals.player.checkpoint.rot = s.origRot;
-            globals.player.checkpoint.initCamID = s.origCam;
-        }
-        s.active = false;
-        s.restart = false;
-        s.cp.valid = false;
-        s.origValid = false;
-        s.passedCount = 0;
+        EndSession(rc);
         fflush(stdout);
     }
 
@@ -373,6 +411,7 @@ namespace
     // off), less the ones already passed.
     void RestoreSlideCheckpoints()
     {
+        s.slideOn = true;
         const U32 n = xGroupGetCount(s.cpGroup);
         for (U32 i = 0; i < n; i++)
         {
@@ -549,8 +588,9 @@ U32 iRingsShowCount(U32 assetCount)
 
 void iRingsAfterShow(const zRingControl& rc)
 {
-    // One ring at a time keeps the original's arrays as they are.
-    if (rc.numNextRingsToShow <= 1 || rc.activeRing < 0 || rc.activeRing == s.bubbleRing)
+    // At 1 the original's arrays and colours stay as they are, whatever the level's
+    // own count (iRingsShowCount leaves it).
+    if (iChallengeNextRings() <= 1 || rc.activeRing < 0 || rc.activeRing == s.bubbleRing)
     {
         return;
     }
@@ -595,7 +635,12 @@ void iRingsEvent(zRingControl& rc, U32 event)
         s.restart = s.active && s.cp.valid && CheckpointsOn(rc);
         s.startRing = s.restart ? s.cp.ring : 0;
         s.bonusPending = s.restart;
-        s.clock = s.restart ? s.cp.clock : 0.0f;
+        // A restart goes on with the time taken so far (the time before the failure
+        // counts), so the clock never comes out shorter than the run really was.
+        if (!s.restart)
+        {
+            s.clock = 0.0f;
+        }
         s.clockRunning = false;
         s.counterPending = false;
         if (!s.active)
@@ -603,12 +648,14 @@ void iRingsEvent(zRingControl& rc, U32 event)
             s.passedCount = 0;
             s.cp.valid = false;
             s.origValid = false;
+            s.slideOn = false;
         }
         s.active = true;
         if (s.restart)
         {
-            printf("tssm: challenges: restart at the checkpoint: ring %d, clock %.2f s\n",
-                   (int)s.startRing + 1, s.clock);
+            printf("tssm: challenges: restart at the checkpoint: ring %d, clock %.2f s "
+                   "(%.2f s at the checkpoint)\n",
+                   (int)s.startRing + 1, s.clock, s.cp.clock);
             fflush(stdout);
         }
         break;
@@ -654,7 +701,7 @@ void iRingsRunUpdate(zRingControl& rc, F32 dt)
         return;
     }
 
-    // The challenge's time, shown with rings.no_time_limit and kept with a checkpoint.
+    // The challenge's time, shown with rings.no_time_limit; a checkpoint restart goes on with it.
     if (s.clockRunning)
     {
         s.clock += dt;
@@ -729,11 +776,65 @@ void iRingsRunUpdate(zRingControl& rc, F32 dt)
     }
 }
 
+namespace
+{
+    // Level loads (iRingsLoad), and the last one the done-task check below saw.
+    U32 sLoads;
+    U32 sLoadChecked;
+
+    // time.both_tokens: Macho Time's mark is kept until its task is seen done when a
+    // level is entered, that is once the game's progress has the token. Cleared any
+    // earlier (when Mindy hands it over, or when the box completes, seconds before
+    // the token's pickup and the autosave), a quit in between would lose it.
+    void ClearDoneMacho()
+    {
+        xBase* b4 = Find("MINDY_4_MANTIME_TASKBOX");
+        if (b4 == NULL || b4->baseType != eBaseTypeTaskBox ||
+            ((ztaskbox*)b4)->state != ztaskbox::STATE_INVALID)
+        {
+            return;
+        }
+        iChallengeRecord* rec = SceneRecord(false);
+        if (rec != NULL && rec->machoHeld)
+        {
+            rec->machoHeld = false;
+            SaveRecords();
+            printf("tssm: challenges: Macho Time is done; its mark goes\n");
+            fflush(stdout);
+        }
+    }
+
+    // Another of Mindy's challenges begins while a ring challenge is unfinished: that
+    // one is over. Her talk never comes while the rings run in the game's own flow
+    // (her ring challenge starts after it; a restart is the death's script), so a
+    // talk ends it whatever the controller is doing (a challenge replayed from the
+    // menu); a race timer's run only while the rings are not running (a level's
+    // ring challenge could run a timer of its own).
+    void LeaveRings(bool anyState)
+    {
+        zRingControl* rc = s.rc;
+        if (!s.active || rc == NULL || rc != zRingControl::ringControlForScene ||
+            (!anyState && rc->state != eRingControlIdle))
+        {
+            return;
+        }
+        printf("tssm: challenges: the ring challenge is left (another challenge begins)\n");
+        fflush(stdout);
+        EndSession(*rc);
+    }
+} // namespace
+
 void iRingsLoad()
 {
     memset(&s, 0, sizeof(s));
     s.bubbleRing = -1;
     s.bonusRing = -1;
+    sLoads++;
+    // The slot's records are read from the file again.
+    if (sRecordsPath[0] != '\0')
+    {
+        sRecordsLoaded = false;
+    }
 }
 
 bool iRingsNoTimeLimit()
@@ -750,29 +851,47 @@ bool iRingsSkipStoreCheckPoint(const xBase* from, const xVec3& pos, F32 yaw)
         return false;
     }
 
-    const bool trigger = from != NULL && InGroup(s.cpGroup, from);
-    if (trigger && rc->state == eRingControlRun && RingAhead(*rc, rc->activeRing, pos, yaw))
+    if (from != NULL && InGroup(s.cpGroup, from))
     {
-        KeepOriginalCheckpoint();
-        if (s.passedCount < kMaxPassed)
+        // A checkpoint trigger: only the running rings' own are this code's (the
+        // start script switches the group off; RestoreSlideCheckpoints on).
+        if (rc->state != eRingControlRun)
         {
-            s.passed[s.passedCount++] = from->id;
+            return false;
         }
-        TakeCheckpoint(*rc, -1);
-        return false;
+        if (RingAhead(*rc, rc->activeRing, pos, yaw))
+        {
+            KeepOriginalCheckpoint();
+            if (s.passedCount < kMaxPassed)
+            {
+                s.passed[s.passedCount++] = from->id;
+            }
+            TakeCheckpoint(*rc, -1);
+            return false;
+        }
+        // One that would leave the ring to pass behind: the last checkpoint stays.
+        return true;
     }
 
-    // The restart's own store (back to the start), or a checkpoint that would
-    // leave the next ring behind: the last checkpoint stays.
-    return s.cp.valid || trigger;
+    // The restart's own store: the ring challenge's start script, rerun by the
+    // death, puts the checkpoint back where it was before the first ring
+    // checkpoint (START_POINTER). Any other store goes ahead.
+    return s.cp.valid && s.origValid &&
+           xVec3Dist2(&pos, &s.origPos) < 0.01f * 0.01f;
 }
 
 // --- time challenges ---------------------------------------------------------------------
 
+void iTimeRaceTimerRun(const zRaceTimer& timer)
+{
+    (void)timer;
+    LeaveRings(false);
+}
+
 void iTimeRaceTimerStop(const zRaceTimer& timer)
 {
-    if (!iChallengeBothTokens() || timer.state == eRaceTimerIdle ||
-        timer.id != xStrHash("TIMERACE_TIMER"))
+    // A mark left from another game in the slot is checked with the option off too.
+    if (timer.state == eRaceTimerIdle || timer.id != xStrHash("TIMERACE_TIMER"))
     {
         return;
     }
@@ -794,48 +913,70 @@ void iTimeRaceTimerStop(const zRaceTimer& timer)
         return;
     }
 
-    iChallengeRecord* rec = SceneRecord(true);
-    if (rec == NULL)
+    const bool under = t < macho->victoryTime;
+    if (under && iChallengeBothTokens())
     {
+        iChallengeRecord* rec = SceneRecord(true);
+        printf("tssm: challenges: Time Challenge won in %.2f s, Macho Time's time %.0f s: "
+               "Macho Time won too\n",
+               t, macho->victoryTime);
+        fflush(stdout);
+        if (rec != NULL)
+        {
+            rec->machoHeld = true;
+            SaveRecords();
+            Say("Macho Time beaten too! Its token comes after the Ring Challenge.");
+        }
         return;
     }
-    const bool under = t < macho->victoryTime;
-    printf("tssm: challenges: Time Challenge won in %.2f s, Macho Time's time %.0f s: %s\n", t,
-           macho->victoryTime, under ? "Macho Time won too" : "not under it");
-    fflush(stdout);
-    if (under)
+    if (iChallengeBothTokens())
     {
-        rec->machoHeld = true;
-        SaveRecords();
-        Say("Macho Time beaten too! Its token comes after the Ring Challenge.");
+        printf("tssm: challenges: Time Challenge won in %.2f s, Macho Time's time %.0f s: "
+               "not under it\n",
+               t, macho->victoryTime);
+        fflush(stdout);
     }
-    else if (rec->machoHeld && task2.state != ztaskbox::STATE_INVALID)
+
+    // A first win of the Time Challenge that does not win Macho Time (or with the
+    // option off): a mark left from an earlier game in this slot goes.
+    iChallengeRecord* rec = SceneRecord(false);
+    if (rec != NULL && rec->machoHeld && task2.state != ztaskbox::STATE_INVALID)
     {
-        // A first win of the Time Challenge: a mark left from an earlier game in
-        // this slot goes.
         rec->machoHeld = false;
         SaveRecords();
+        printf("tssm: challenges: a first Time Challenge win clears an old Macho Time mark\n");
+        fflush(stdout);
     }
 }
 
-void iTimeTaskTalk(ztaskbox& box)
+void iChallengesTaskTalk(ztaskbox& box)
 {
+    // One of Mindy's talks: a ring challenge left unfinished is over.
+    for (S32 i = 0; i < 5; i++)
+    {
+        if (box.id == xStrHash(kMindyTasks[i]))
+        {
+            LeaveRings(true);
+            break;
+        }
+    }
+
     if (!iChallengeBothTokens() || box.id != xStrHash("MINDY_4_MANTIME_TASKBOX") ||
         (box.state != ztaskbox::STATE_BEGIN && box.state != ztaskbox::STATE_DESCRIPTION &&
          box.state != ztaskbox::STATE_REMINDER))
     {
         return;
     }
-    iChallengeRecord* rec = SceneRecord(false);
+    const iChallengeRecord* rec = SceneRecord(false);
     if (rec == NULL || !rec->machoHeld)
     {
         return;
     }
 
     // Mindy's "You did it!": the box's own success talk, whose signal runs the
-    // task's end script (the token, the counters).
-    rec->machoHeld = false;
-    SaveRecords();
+    // task's end script (the token, the counters, the autosave). The mark stays
+    // until the task is seen done at a level's start (ClearDoneMacho), so a quit
+    // before the autosave gives the token again next time.
     box.succeed();
     printf("tssm: challenges: Macho Time's token, won in the Time Challenge\n");
     fflush(stdout);
@@ -850,6 +991,13 @@ void iChallengesRender()
         return;
     }
     const F32 dt = gRealTimeElapsed > 0.0f && gRealTimeElapsed < 1.0f ? gRealTimeElapsed : 0.0f;
+
+    // Once a level is in play, its task boxes hold the game's progress.
+    if (sLoadChecked != sLoads)
+    {
+        sLoadChecked = sLoads;
+        ClearDoneMacho();
+    }
 
     if (iChallengeNoTimeLimit())
     {
@@ -908,10 +1056,6 @@ namespace
         player->SetCamera();
     }
 
-    const char* kTasks[5] = { "MINDY_1_MAINCHAL_TASKBOX", "MINDY_2_TIMERACE_TASKBOX",
-                              "MINDY_3_RINGRACE_TASKBOX", "MINDY_4_MANTIME_TASKBOX",
-                              "MINDY_5_BESTTIME_TASKBOX" };
-
     void TestDo(S32 frame, const char* what)
     {
         printf("tssm: test: frame %d: challenge %s\n", (int)frame, what);
@@ -921,7 +1065,7 @@ namespace
             // Mindy's tasks before n done, then her talk for task n, as a save that
             // has them done would start it.
             const S32 n = atoi(what + 5);
-            ztaskbox* first = (ztaskbox*)Find(kTasks[0]);
+            ztaskbox* first = (ztaskbox*)Find(kMindyTasks[0]);
             if (first == NULL || n < 1 || n > 5)
             {
                 printf("tssm: test: no Mindy tasks here\n");
@@ -930,7 +1074,7 @@ namespace
             first->stop_talk();
             for (S32 i = 0; i < n - 1; i++)
             {
-                ztaskbox* b = (ztaskbox*)Find(kTasks[i]);
+                ztaskbox* b = (ztaskbox*)Find(kMindyTasks[i]);
                 if (b != NULL && b->state != ztaskbox::STATE_INVALID)
                 {
                     b->set_state(ztaskbox::STATE_INVALID);
@@ -1016,6 +1160,20 @@ namespace
                 zEntEvent((xBase*)rc, eEventRingChallengeFailed);
             }
         }
+        else if (strncmp(what, "slot:", 5) == 0)
+        {
+            // The save slot in use, as the load screen leaves it after loading one.
+            int target = -1;
+            int game = -1;
+            if (sscanf(what + 5, "%d:%d", &target, &game) == 2)
+            {
+                currentCard = target;
+                currentGame = game;
+                char path[600];
+                SlotRecordsPath(path, sizeof(path));
+                printf("tssm: test: slot %d:%d in use, records %s\n", target, game, path);
+            }
+        }
         else if (strcmp(what, "spongebob") == 0)
         {
             // The swap stations' event: SpongeBob, who fires the Sonic Wave.
@@ -1051,7 +1209,7 @@ namespace
         char tasks[8];
         for (S32 i = 0; i < 5; i++)
         {
-            ztaskbox* b = (ztaskbox*)Find(kTasks[i]);
+            ztaskbox* b = (ztaskbox*)Find(kMindyTasks[i]);
             tasks[i] = b == NULL ? '-' :
                        b->state == ztaskbox::STATE_INVALID ? 'x' :
                                                               (char)('0' + (int)b->state);
@@ -1075,10 +1233,23 @@ namespace
         const zRing* ring = rc != NULL && rc->activeRing >= 0 && rc->activeRing < (S32)rc->ringCount ?
                                 rc->ringList[rc->activeRing] :
                                 NULL;
+        // Sliding: how many of the checkpoint triggers are on (-1: no such group).
+        S32 cpOn = -1;
+        xBase* g = Find("CHECKPOINT_TRIG_GRP");
+        if (g != NULL && g->baseType == eBaseTypeGroup)
+        {
+            cpOn = 0;
+            const U32 n = xGroupGetCount((xGroup*)g);
+            for (U32 i = 0; i < n; i++)
+            {
+                xBase* b = xGroupGetItemPtr((xGroup*)g, i);
+                cpOn += b != NULL && xBaseIsEnabled(b) ? 1 : 0;
+            }
+        }
         printf("tssm: test: frame %d: rings %d active %d of %u shown %u ring %s clock %.2f%s "
                "cp %d/%.2f player (%.1f, %.1f, %.1f) checkpoint (%.1f, %.1f, %.1f) laps %02X "
                "counter %d tasks %s timers %.2f/%d %.2f/%d best %.2f held %d tokens %u cruise %d char %d "
-               "speed %.2f ringtime %.2f/%.2f wave %.2f\n",
+               "speed %.2f ringtime %.2f/%.2f wave %.2f cptrigs %d\n",
                (int)frame, rc != NULL ? (int)rc->state : -1, rc != NULL ? (int)rc->activeRing : -1,
                rc != NULL ? (unsigned)rc->ringCount : 0,
                rc != NULL ? (unsigned)rc->numNextRingsToShow : 0,
@@ -1096,7 +1267,7 @@ namespace
                rec != NULL ? rec->ringBest : 0.0f, rec != NULL && rec->machoHeld ? 1 : 0,
                (unsigned)globals.player.InvGoofyGoober, (int)cruise_bubble::active(),
                (int)gCurrentPlayer, speed, ring != NULL ? ring->elapsedTime : 0.0f,
-               ring != NULL ? ring->timeOut : 0.0f, cruise_bubble::flying());
+               ring != NULL ? ring->timeOut : 0.0f, cruise_bubble::flying(), (int)cpOn);
         fflush(stdout);
     }
 } // namespace

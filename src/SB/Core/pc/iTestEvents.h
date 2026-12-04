@@ -132,8 +132,10 @@
 //                           player put at a scene object's place, facing the ring to
 //                           pass), after:<name> (the ring right after a scene object
 //                           made the one to pass, those before it passed), fail (the
-//                           running ring challenge failed, as a ring running out does)
-//                           and spongebob (the player made SpongeBob).
+//                           running ring challenge failed, as a ring running out does),
+//                           spongebob (the player made SpongeBob) and
+//                           slot:<folder>:<game> (that save slot in use, as the load
+//                           screen leaves it: the records file goes beside it).
 //
 //   TSSM_TEST_CHALLENGELOG=<n>
 //                           every n frames, logs the ring control, the ring to pass,
