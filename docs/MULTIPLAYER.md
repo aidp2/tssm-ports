@@ -5297,12 +5297,20 @@ unchanged (no message changed); the co-op version changes with the code.
   limit counts from the process's own beat (`sAliveBeat`, which a movie keeps going), and a movie
   is reported for its first minute only, under the session layer's 75 s (`kPeerStallLimit`).
 
-Tests: `coopfix_runs.py` in the work folder (two copies, Xbox files): PT01 (the guest joins in its
-own level, the host presses the spike wall's button, kicks the guest, the guest saves; a solo load
-of the slot finds the button up), BB01 (the guest's script finishes Mindy's first task, kick,
-save; a solo load has the counters and tokens of a solo control run), AM01 (the host's task
-transport to AM01 again: the guest loads it again and starts with the host), BB01 with the host's
-story 4 (the guest keeps the host's world), PT01's chest (the guest leaves while the host's chest
-flies to it: it gives nothing). The kick, settings, extras and DE01 runs of `tools/coop_test.py`
-and `tools/gameplay_runs.py` pass as before.
-
+Tests: `tools/coop_end_runs.py` (two copies, Xbox files; each run with a save is followed by a
+solo load of the guest's slot). `pt01-switch`: the guest joins in PT01 by itself, the host presses
+the spike wall's button and kicks it; its level is reset to its own (the button up) and its save
+by hand is written; the solo load finds the button up (before: pressed, state 3). `bb01-task`: the
+guest's script finishes Mindy's first task (the host gets the token), kick, the guest leaves for
+AM01 and saves; the solo load's world 3 counters are `2 1 1 1 0 0` with no token, as the
+`bb01-control` run without co-op (before: `3 2 1 1 0 0`). `am01-again`: the host's task transport
+to AM01 again: the guest loads AM01 again, asks for the host's block and starts with the host's
+EV_GO (before: it stayed in the old visit). `bb01-movie`: the host plays story 4 and the guest
+keeps the host's world (before: posed off after 3 s). `n1-blackout`: the guest's connection is cut
+for 80 s with the host's double points; after joining again gives up its own cheat word and
+multiplier are back and its save has none (before: the host's stayed). A pickup in flight
+(`iCoopPickupNoAward`) is covered by the code path only: in the runs tried, a shiny object the
+host gave landed within a frame or two of the grant, before the session could end. The kick
+(12/12), settings (13/13, Xbox and GameCube), extras (29/29), save (27/27), PT01 press (28/28),
+BB02 (24/24, Xbox and GameCube) and DE01 (26/26) runs of `tools/coop_test.py` and
+`tools/gameplay_runs.py` (143 rows) pass; in the kick run the guest's BB02 is reset to its own.

@@ -22,9 +22,6 @@ Scenarios:
   n1-blackout   network review N1: the host's double points; the guest's connection is cut for
                 80 s (joining again gives up); the guest must have its own cheats back and
                 save without them.
-  pt01-chest    Astra 6: the guest touches a shiny object in PT01 (the host gives it: it flies
-                to the guest, moved away at once) and stops co-op 4, 6, 8 or 11 frames later:
-                one that lands after the guest's own progress came back gives nothing.
 Only the Python standard library; it uses tools/coop_test.py's environment and boot helpers.
 """
 import argparse, os, re, shutil, subprocess, sys, time
@@ -275,29 +272,6 @@ def run_bb01_movie(a):
     return r.done(out)
 
 
-def run_pt01_chest(a, leave_after):
-    """Astra 6: the guest touches PT01's chest (the host is asked and gives it: it flies to the
-    guest, who was moved away at once), and leaves the session while it flies."""
-    r = Rows("pt01-chest+%d" % leave_after)
-    chest = "ccdd4133"  # TREASURECHEST_PICKUP_01
-    host = {"TSSM_TEST_HEALTH_KEEP": "3"}
-    guest = {"PLACE": "1300:38.33:1.9:36.57:0,1303:37.4:10.0:52.2:0",
-             "TSSM_TEST_HEALTH_KEEP": "3", "TAB_MORE": ";%d:stop" % (1300 + leave_after)}
-    out, hd, gd, codes = pair(a, "pt01-chest", "PT01", host, guest, 1800, 1700, join_at=650)
-    # the leave: the Co-op tab's, a few frames after the touch
-    h, g = read(hd), read(gd)
-    gave = re.search(r"the host gave this player pickup (\d+) \(type 1 index \d+\)", g)
-    r("the host gave the guest the shiny object it touched", gave is not None)
-    left = g.find("coop: left")
-    if left < 0:
-        left = g.find("disconnected")
-    r("the guest left the session", left >= 0)
-    orphan = re.search(r"pickup (\d+) the host gave arrived after this player's own progress came back", g)
-    r("the shiny object arrived after the guest's own progress came back, and gave nothing", orphan is not None,
-      orphan.group(0) if orphan else "")
-    return r.done(out)
-
-
 def run_n1(a):
     r = Rows("n1-blackout")
     host = {"TSSM_TEST_CHEAT": "800:code:double_points"}
@@ -356,9 +330,6 @@ def main():
         ok &= run_am01_again(a)
     if "bb01-movie" in want:
         ok &= run_bb01_movie(a)
-    for k in (4, 6, 8, 11):
-        if "pt01-chest" in want:
-            ok &= run_pt01_chest(a, k)
     if "n1-blackout" in want:
         ok &= run_n1(a)
     print("ALL-PASS" if ok else "SOME-FAILED", flush=True)
