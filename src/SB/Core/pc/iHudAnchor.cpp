@@ -152,7 +152,7 @@ void iHudAnchorBegin(const xhud::widget& w)
 #else
         false;
 #endif
-    const bool native = menu || iScreenUIModeInForce() == iSCREENUI_NATIVE;
+    const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
     const bool enlarge =
 #ifdef __3DS__
         i3DSScreensEnabled();
@@ -201,7 +201,7 @@ void iHudAnchorBegin(F32 x, F32 y)
 #else
         false;
 #endif
-    const bool native = menu || iScreenUIModeInForce() == iSCREENUI_NATIVE;
+    const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
     const bool enlarge =
 #ifdef __3DS__
         i3DSScreensEnabled();

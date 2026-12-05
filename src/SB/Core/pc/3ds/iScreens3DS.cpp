@@ -41,8 +41,12 @@ void i3DSScreensScaleHUD(S32 sideX, S32 sideY)
     const F32 scale = 1.20f;
     const F32 pivotX = iScreenAnchorX(0.5f + 0.5f * sideX);
     const F32 pivotY = iScreenAnchorY(0.5f + 0.5f * sideY);
-    const F32 pauseShift = i3DSScreensMenuActive() ? (sideY > 0 ? 0.10f : -0.035f) : 0.0f;
-    g3DSUIScale = { scale, (1.0f - scale) * pivotX, (1.0f - scale) * pivotY + pauseShift };
+    const bool splitMenu = i3DSScreensMenuActive();
+    const F32 pauseX = splitMenu ? sideX * iScreenUIOriginXF() / iScreenUIWidthF() -
+                                      iScreenAnchorX(0.0f) : 0.0f;
+    const F32 pauseY = splitMenu ? (sideY > 0 ? 0.10f : -0.035f) : 0.0f;
+    g3DSUIScale = { scale, (1.0f - scale) * pivotX + pauseX,
+                   (1.0f - scale) * pivotY + pauseY };
 }
 
 void i3DSScreensScaleText(F32 x, F32 y, F32 w, F32 h)
@@ -367,12 +371,16 @@ namespace
         snprintf(name, sizeof(name), "WORLD UIF %02d", world + 1);
         Panel({ 74, 153, 492, 230 });
         Panel({ 111, 102, 418, 90 });
-        Art("WARP_ARROW UII 01", eBaseTypeUIImage, { 300, 52, 40, 40 });
-        Art("WARP_ARROW UII 02", eBaseTypeUIImage, { 300, 201, 40, 40 });
+        Art("WARP_ARROW UII 01", eBaseTypeUIImage, { 300, 65, 40, 34 });
+        Art("WARP_ARROW UII 02", eBaseTypeUIImage, { 300, 194, 40, 34 });
         Label(WidgetText(name), { 122, 107, 396, 80 }, 32, kYellow);
         const bool confirm = Focused("_WARP CONFIRM MGR");
-        Label(WidgetText(confirm ? "WARP CONFIRM UIF" : "TRESURE CHEST COUNT UIF"),
-              { 100, 291, 440, 66 }, 28, kYellow);
+        const char* message = WidgetText(confirm ? "WARP CONFIRM UIF" : "TRESURE CHEST COUNT UIF");
+        if (confirm && (!message || !*message) && VisibleTaskArt(SelectedTask()) == TaskArt::Locked)
+        {
+            message = xTextFindString("WARP_DISABLED_TXT", NULL);
+        }
+        Label(message, { 100, 291, 440, 66 }, 28, kYellow);
     }
 
     void UpgradeBottom()
@@ -427,7 +435,7 @@ namespace
             const F32 y = 45.0f + (index / 3) * 135.0f;
             if (index == selected)
             {
-                Fill({ x - 16, y - 4, 156, 125 }, kSelected);
+                Fill({ x - 6, y - 4, 145, 125 }, kSelected);
             }
             if (kind == TaskArt::Locked)
             {
