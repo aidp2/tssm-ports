@@ -1,4 +1,3 @@
-
 """Emit host test input for the atlas DATA codes and corrected release codes."""
 import argparse
 import csv
@@ -22,14 +21,12 @@ def fixture(row, code, corrected=False):
     code_format = "IGECKO_FORMAT_AR" if code["source"] == "wiki-AR" else "IGECKO_FORMAT_GECKO"
     values = []
     for command, value, _ in code["lines"]:
-        if corrected and ident == "WA-63":
-            command, value = f"{int(command, 16) & 0x01FFFFFF:08x}", "00000001"
-        elif corrected and ident == "WA-64":
-            if command.lower() == "0436addb":
-                command = "04361ddb"
-            value = "07" + value[2:]
-        elif corrected and ident == "WA-53":
-            value = "02" + value[2:]
+        if corrected and ident in {"WA-53", "WA-63", "WA-64"}:
+            address = int(command, 16) & 0x01FFFFFF
+            if ident == "WA-64" and address == 0x36ADDB:
+                address = 0x361DDB
+            command = f"{address:08x}"
+            value = {"WA-53": "00000002", "WA-63": "00000001", "WA-64": "00000007"}[ident]
         values.append(f"{command} {value}")
     name = ident + ("-release" if corrected else "")
     return (f'    {{ "{name}", {code_format}, {status},\n'

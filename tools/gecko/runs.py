@@ -1,4 +1,3 @@
-
 """Script release codes with Xbox and GameCube game files on Windows."""
 import argparse
 import hashlib
@@ -19,6 +18,7 @@ CASES = {
     "WA-61-release": ("TR01", "sCustomLevelScales[0].scaling", "0"),
     "WA-63-release": ("PT03", "Fogger::Config::cfg_fogger_v2.health.pts_healthMax", "1"),
     "WA-64-release": ("PT03", "NME::DamageTable::dmg_table[5][1]", "7"),
+    "WA-61-release@BB01": ("BB01", "sCustomLevelScales[0].scaling", "0"),
     "WA-62": ("TR01", None, None),
 }
 
@@ -115,9 +115,10 @@ def main():
     for label, assets in (("xbox", args.xbox), ("gc", args.gc)):
         base = args.out / label
         if not args.skip_codes and not args.score_pictures:
-            for ident, (scene, field, expected) in CASES.items():
+            for case, (scene, field, expected) in CASES.items():
+                ident = case.split("@", 1)[0]
                 section, text = cases[ident]
-                report = run(args.exe, assets, base / ident, scene, code=fixture_ini(ident, section, text))
+                report = run(args.exe, assets, base / case, scene, code=fixture_ini(ident, section, text))
                 if field:
                     transition = re.search(rf"frame 0 {ident} line \d+ \[\d+\].*"
                                            rf"{re.escape(field)} [0-9A-F]+ -> {expected}(?:,|\r?\n)",
@@ -129,7 +130,7 @@ def main():
                 else:
                     ok = f"{ident} status 3" in report and "end-marker row is protected" in report
                     detail = "end marker refused"
-                print(f"{label} {ident}: {'PASS' if ok else 'FAIL'} {detail}", flush=True)
+                print(f"{label} {case}: {'PASS' if ok else 'FAIL'} {detail}", flush=True)
                 failures += not ok
 
             for rate in (() if args.skip_cadence else (30, 60, 120)):
