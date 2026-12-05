@@ -1760,8 +1760,8 @@ void iGui::DrawEnhancements()
     ImGui::Spacing();
     Settings3D();
     ImGui::Spacing();
-    BoolSetting("Larger HUD & Two-Screen Menus", k3DSScreensKey, false);
-    Note(k3DSScreensDescription);
+    BoolSetting(k3DSScreensName, k3DSScreensKey, false);
+    HelpMarker(k3DSScreensDescription);
 #endif
     ImGui::Spacing();
     SettingsExtras();

@@ -4,8 +4,11 @@
 #include <types.h>
 
 inline constexpr char k3DSScreensKey[] = "enh.3ds_screens";
+inline constexpr char k3DSScreensName[] = "Two-Screen Comfort";
 inline constexpr char k3DSScreensDescription[] =
-    "Enlarges the HUD and dialogue and puts upgrade and level choices on the touch screen.";
+    "Makes the HUD and the talk and text boxes bigger on the top screen, and spreads the "
+    "upgrades menu and the level select over both screens (touch or buttons). Buying and "
+    "warping work as in the game. Off is the game as it was.";
 
 bool i3DSScreensEnabled();
 
