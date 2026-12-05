@@ -11,6 +11,7 @@
 #include <string.h>
 #ifdef PLATFORM_PC
 #include "iChallenges.h"
+#include "iCheats.h"
 #include "iTweaks.h"
 #endif
 
@@ -185,7 +186,12 @@ void zRaceTimer::ParseTagRaceTimer(xtextbox::jot& j, const xtextbox&, const xtex
 
 void zRaceTimer::Update(F32 dt)
 {
+#ifdef PLATFORM_PC
+    // cheats.pause_timer (iCheats.h): every phase's clock stands still.
+    if (paused || iCheatsInForce(iCHEAT_PAUSE_TIMER))
+#else
     if (paused)
+#endif
     {
         return;
     }

@@ -2492,10 +2492,15 @@ static void test_join()
         GameEvent x;
         memset(&x, 0, sizeof x);
         x.type = EV_EXTRAS;
-        x.cheats[0] = 2;
+        x.cheats[0] = 3;
         x.cheats[4] = 3;
         x.cheats[20] = 2;
         x.cheats[24] = 0x12;
+        // Version 3 (protocol 14): the 0.9.9 port cheats' switches and values.
+        x.cheats[28] = 0x21;
+        x.cheats[30] = 0x0F;
+        x.cheats[32] = 0x26;
+        x.cheats[33] = 99;
         // Protocol 14: the player options, two upgrades off, the dash, Foggers at 150%.
         x.bits = 0x05u | 0x100u | (150u << 16);
         x.scene = kBB02;
@@ -2503,7 +2508,7 @@ static void test_join()
         x.level = XB_SPOTLIGHTS;
         size_t n = encode_events(&x, 1, Role::Host, buf, sizeof buf);
         uint8_t again[kMaxPayload];
-        EXPECT(n == 3 + kEventHeaderSize + 39 && event_size(EV_EXTRAS) == 39 && parse_payload(buf, n, Role::Host, &q) &&
+        EXPECT(n == 3 + kEventHeaderSize + 47 && event_size(EV_EXTRAS) == 47 && parse_payload(buf, n, Role::Host, &q) &&
                    !memcmp(x.cheats, q.ev[0].cheats, sizeof(x.cheats)) && q.ev[0].bits == x.bits &&
                    q.ev_count == 1 && q.ev[0].type == EV_EXTRAS && q.ev[0].scene == kBB02 && q.ev[0].kind == x.kind &&
                    q.ev[0].level == x.level && encode_payload(q, Role::Host, again, sizeof again) == n &&
@@ -2522,8 +2527,8 @@ static void test_join()
         EXPECT(!event_patched(x, Role::Host, 1, 'b'), "extras with a bad scene refused");
         // The cheats record from offset 7: version 7, port 11 to 14, multiplier 27 (protocol 12:
         // the port word's Developer and Gameplay bits and the springboard's percent).
-        EXPECT(!event_patched(x, Role::Host, 7, 1) && !event_patched(x, Role::Host, 7, 3) &&
-                   !event_patched(x, Role::Host, 7, 0),
+        EXPECT(!event_patched(x, Role::Host, 7, 1) && !event_patched(x, Role::Host, 7, 2) &&
+                   !event_patched(x, Role::Host, 7, 4) && !event_patched(x, Role::Host, 7, 0),
                "extras: a cheats record of another version refused");
         EXPECT(event_patched(x, Role::Host, 11, 0x07) && !event_patched(x, Role::Host, 11, 0x08) &&
                    !event_patched(x, Role::Host, 12, 0x01) && !event_patched(x, Role::Host, 12, 0x80),
@@ -2547,16 +2552,32 @@ static void test_join()
                    !event_patched(x, Role::Host, 31, 0x07) && !event_patched(x, Role::Host, 31, 0x80) &&
                    !event_patched(x, Role::Host, 32, 0x01) && !event_patched(x, Role::Host, 34, 0x80),
                "extras: the challenges word: at most five rings, the four switches, nothing above");
-        // Protocol 14: the player options word from offset 35: eight upgrade bits, the dash
+        // Version 3: the switches word from offset 35 (20 bits), the values word from 39: three
+        // choices of 0 to 2 (bits 0-5), the nitro limit 0 to 99 (bits 8-14), nothing else.
+        EXPECT(event_patched(x, Role::Host, 37, 0x0F) && !event_patched(x, Role::Host, 37, 0x10) &&
+                   !event_patched(x, Role::Host, 38, 0x01),
+               "extras: the 0.9.9 switches only in their twenty bits");
+        EXPECT(event_patched(x, Role::Host, 39, 0) && event_patched(x, Role::Host, 39, 0x2A) &&
+                   !event_patched(x, Role::Host, 39, 0x03) && !event_patched(x, Role::Host, 39, 0x0C) &&
+                   !event_patched(x, Role::Host, 39, 0x30) && !event_patched(x, Role::Host, 39, 0x40) &&
+                   event_patched(x, Role::Host, 40, 0) && event_patched(x, Role::Host, 40, 99) &&
+                   !event_patched(x, Role::Host, 40, 100) && !event_patched(x, Role::Host, 40, 0x80) &&
+                   !event_patched(x, Role::Host, 41, 0x01) && !event_patched(x, Role::Host, 42, 0x80),
+               "extras: the 0.9.9 values: choices 0 to 2, a nitro limit of 0 to 99, nothing else");
+        EXPECT(cheats_values_valid(kCheatsSwitchBits, (2u << 4) | (2u << 2) | 2u | (99u << 8)) &&
+                   !cheats_values_valid(1u << 20, 0) && !cheats_values_valid(0, 3u) &&
+                   !cheats_values_valid(0, 100u << 8) && !cheats_values_valid(0, 1u << 6),
+               "the cheats' version 3 words check");
+        // Protocol 14: the player options word from offset 43: eight upgrade bits, the dash
         // (bit 8), the Fogger percent in bits 16 to 24 (0, or 25 to 400 but not 100).
-        EXPECT(event_patched(x, Role::Host, 35, 0) && event_patched(x, Role::Host, 35, 0xFF) &&
-                   event_patched(x, Role::Host, 36, 0) && !event_patched(x, Role::Host, 36, 0x02) &&
-                   !event_patched(x, Role::Host, 36, 0x80),
+        EXPECT(event_patched(x, Role::Host, 43, 0) && event_patched(x, Role::Host, 43, 0xFF) &&
+                   event_patched(x, Role::Host, 44, 0) && !event_patched(x, Role::Host, 44, 0x02) &&
+                   !event_patched(x, Role::Host, 44, 0x80),
                "extras: the player options' upgrades and dash bits only");
-        EXPECT(event_patched(x, Role::Host, 37, 25) && event_patched(x, Role::Host, 37, 99) &&
-                   event_patched(x, Role::Host, 37, 101) && !event_patched(x, Role::Host, 37, 24) &&
-                   !event_patched(x, Role::Host, 37, 100) && !event_patched(x, Role::Host, 38, 0x02) &&
-                   !event_patched(x, Role::Host, 38, 0x80),
+        EXPECT(event_patched(x, Role::Host, 45, 25) && event_patched(x, Role::Host, 45, 99) &&
+                   event_patched(x, Role::Host, 45, 101) && !event_patched(x, Role::Host, 45, 24) &&
+                   !event_patched(x, Role::Host, 45, 100) && !event_patched(x, Role::Host, 46, 0x02) &&
+                   !event_patched(x, Role::Host, 46, 0x80),
                "extras: the Fogger size 25 to 400 percent, not 100, nothing above");
         EXPECT(player_opts_valid(0) && player_opts_valid(kPlayerOptsUpgradesOff | kPlayerOptsDash) &&
                    player_opts_valid(400u << kPlayerOptsFoggerShift) &&

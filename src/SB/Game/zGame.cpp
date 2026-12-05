@@ -599,8 +599,16 @@ void zGameLoop()
 
         if (!isPaused)
         {
+#ifdef PLATFORM_PC
+            // cheats.player_speed "double" (iCheats.h): the player's update runs on twice
+            // the time.
+            xglobals->___player_ent_dont_use_directly->update(
+                xglobals->___player_ent_dont_use_directly, globals.sceneCur,
+                sTimeElapsed * iCheatsPlayerTimeScale());
+#else
             xglobals->___player_ent_dont_use_directly->update(
                 xglobals->___player_ent_dont_use_directly, globals.sceneCur, sTimeElapsed);
+#endif
 #ifdef PLATFORM_PC
             // The time trial ghost (iGhost.h): the challenge's clock and the player's run.
             iGhostFrame(sTimeElapsed);

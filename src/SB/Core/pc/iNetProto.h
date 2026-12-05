@@ -53,8 +53,10 @@ namespace iNet {
 // Gameplay changes (kCheatsPortBits); 13: the record's version 2, four bytes longer, whose last word
 // carries Enhancements > Challenges (kCheatsChallengeBits), and the 0.9.9 game with the challenge and
 // replay options; 14: the bash momentum's bit in the record's port word (kCheatsPortGameplay), the
-// time trial ghost's bests and ghosts (GHOST, docs/GHOST.md), and EV_EXTRAS's player options word
-// (kPlayerOpts*, docs/MULTIPLAYER.md 20)
+// time trial ghost's bests and ghosts (GHOST, docs/GHOST.md), the record's version 3, eight bytes
+// longer: the 0.9.9 port cheats (kCheatsSwitchBits, kCheatsValueBits), and EV_EXTRAS's player options
+// word (kPlayerOpts*, docs/MULTIPLAYER.md 20). 14 was never published, so it changed in place; the
+// build ID (tools/coop_id.cmake) tells the builds apart.
 enum : uint16_t
 {
     kProtoVersion = 14
@@ -424,17 +426,20 @@ enum : uint8_t
     XB_MASK = 0x07,
 };
 
-// EV_EXTRAS's `cheats`: iCheats.h's iCheatsShared record (version 2), whose port
+// EV_EXTRAS's `cheats`: iCheats.h's iCheatsShared record (version 3), whose port
 // word may have only these bits (ICHEATS_SHARED_PORT_BITS; iCoopExtras.cpp holds
 // the two equal): the port's three cheats, the Developer tab's two switches
 // (bits 16, 17), Enhancements > Gameplay changes' four (bits 18 to 21, protocol 12)
 // and the bash momentum (bit 22, protocol 14), and the springboard bounce's
 // percent from bit 24, 0 or 5 to 50. Its last word
 // (protocol 13) has only kCheatsChallengeBits: Enhancements > Challenges' rings
-// shown at once less one (0 to 4) in the low three bits, and four switches.
+// shown at once less one (0 to 4) in the low three bits, and four switches. Version 3
+// adds two words: the 0.9.9 port cheats' switches (kCheatsSwitchBits) and their
+// values: three choices of 0 to 2 in bits 0-1, 2-3 and 4-5, and the nitro limit, 0 to
+// 99, in bits 8-14.
 enum : uint32_t
 {
-    kCheatsVersion = 2,
+    kCheatsVersion = 3,
     kCheatsPortCheats = 0x7u,
     kCheatsPortDev = 0x3u << 16,
     kCheatsPortGameplay = 0x1Fu << 18,
@@ -446,9 +451,17 @@ enum : uint32_t
     kCheatsChallengeBits = 0x7Fu,
     kCheatsRingsMask = 0x7u,
     kCheatsRingsMax = 4,
+    kCheatsSwitchBits = 0xFFFFFu,
+    kCheatsValueBits = 0x7F3Fu,
+    kCheatsChoiceMax = 2,
+    kCheatsNitroShift = 8,
+    kCheatsNitroMask = 0x7Fu,
+    kCheatsNitroMax = 99,
 };
 // TRUE for a record's port word within those bits and percents.
 bool cheats_port_valid(uint32_t port);
+// TRUE for a record's version 3 words within those bits and values.
+bool cheats_values_valid(uint32_t switches, uint32_t values);
 
 // EV_EXTRAS's `bits` (protocol 14): Enhancements > Player options, iGameplayShared.h's
 // word (iCoopExtras.cpp holds the two equal): the moves whose bought upgrade is turned
@@ -622,7 +635,7 @@ struct GameEvent
                       // was
     uint32_t bits;    // PRESS: the attack bits it pressed with, PB_* (within kPressBits, not 0);
                       // EXTRAS: the host's player options (kPlayerOptsBits, player_opts_valid)
-    uint8_t cheats[28]; // EV_EXTRAS: iCheatsSharedPack's little-endian record
+    uint8_t cheats[36]; // EV_EXTRAS: iCheatsSharedPack's little-endian record
 };
 
 // The bytes one event of this type takes on the wire (0: not a type).

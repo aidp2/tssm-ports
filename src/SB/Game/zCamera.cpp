@@ -8,6 +8,7 @@
 #include "zGlobals.h"
 #include "zMain.h"
 #ifdef PLATFORM_PC
+#include "iCheats.h"
 #include "iCoop.h"
 #endif
 
@@ -287,7 +288,10 @@ static S32 zCameraFlyUpdate(xCamera* cam, F32 dt)
 #ifdef PLATFORM_PC
     // Online co-op (docs/MULTIPLAYER.md 7.3): a guest does not skip the host's
     // fly-through (the host does, for both). TRUE at once when co-op is off.
-    if ((globals.pad0->pressed & 0x50000) && zcam_flytime > gSkipTimeFlythrough && iCoopMaySkipShow())
+    // cheats.flythrough_skip (iCheats.h): skippable from its first frame.
+    if ((globals.pad0->pressed & 0x50000) &&
+        zcam_flytime > (iCheatsInForce(iCHEAT_FLYTHROUGH_SKIP) ? 0.0f : gSkipTimeFlythrough) &&
+        iCoopMaySkipShow())
 #else
     if ((globals.pad0->pressed & 0x50000) && zcam_flytime > gSkipTimeFlythrough)
 #endif

@@ -43,6 +43,8 @@ void zCarPcReconcileHealth(zCar* car);
 // Tests (TSSM_TEST_HEALTH): the car's hit points set to `hp` (1 to its most), its damage model
 // with them.
 void zCarPcTestSetHealth(zCar* car, U32 hp);
+// cheats.quick_death in the Patty Wagon (iCheats.h): wrecked at once, as by its last hit.
+void zCarPcWreck(zCar* car);
 #endif
 
 enum zDrivingSurf

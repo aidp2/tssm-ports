@@ -1,5 +1,6 @@
 #include "zEntPlayerOOBState.h"
 #ifdef PLATFORM_PC
+#include "iCheats.h"
 #include "iCoop.h"
 #include "iScreen.h"
 #endif
@@ -312,7 +313,12 @@ namespace oob_state
                     }
                 }
 
+#ifdef PLATFORM_PC
+                // cheats.no_hans "all" (iCheats.h): the level's out-of-bounds floors bring no Hans.
+                return (oob && iCheatsValue(iCHEAT_NO_HANS) != 2) ? STATE_OUT : STATE_IN;
+#else
                 return oob ? STATE_OUT : STATE_IN;
+#endif
             }
         };
 
@@ -1298,6 +1304,13 @@ void oob_state::fx_render()
 
 void oob_state::force_start()
 {
+#ifdef PLATFORM_PC
+    // cheats.no_hans "all" (iCheats.h): eEventOutOfBounds brings no Hans either.
+    if (iCheatsValue(iCHEAT_NO_HANS) == 2)
+    {
+        return;
+    }
+#endif
     if ((shared.flags & 0x7) == 0x3)
     {
         shared.state->stop();

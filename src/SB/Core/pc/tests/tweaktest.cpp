@@ -486,8 +486,8 @@ static void TestDevExtrasCoop()
           iDevExtraHostDecides(iDEVEXTRA_ALWAYS_PORTAL) &&
           iDevExtraHostDecides(iDEVEXTRA_CHARACTER_SWITCH) &&
           !iDevExtraHostDecides(iDEVEXTRA_SAFE_AREA) && !iDevExtraHostDecides(iDEVEXTRA_COUNT));
-    CHECK((ICHEATS_SHARED_DEV_ALWAYS_PORTAL & ((1u << iCHEAT_PORT_COUNT) - 1u)) == 0 &&
-          (ICHEATS_SHARED_DEV_CHARACTER_SWITCH & ((1u << iCHEAT_PORT_COUNT) - 1u)) == 0 &&
+    CHECK((ICHEATS_SHARED_DEV_ALWAYS_PORTAL & ((1u << ICHEATS_PORT_WORD_CHEATS) - 1u)) == 0 &&
+          (ICHEATS_SHARED_DEV_CHARACTER_SWITCH & ((1u << ICHEATS_PORT_WORD_CHEATS) - 1u)) == 0 &&
           ICHEATS_SHARED_DEV_ALWAYS_PORTAL != ICHEATS_SHARED_DEV_CHARACTER_SWITCH);
     CHECK((ICHEATS_SHARED_PORT_BITS & ICHEATS_SHARED_DEV_ALWAYS_PORTAL) != 0 &&
           (ICHEATS_SHARED_PORT_BITS & ICHEATS_SHARED_DEV_CHARACTER_SWITCH) != 0);
@@ -961,7 +961,7 @@ static void TestGameplayCoop()
                    ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R |
                    ICHEATS_SHARED_GP_BASH_MOMENTUM;
     CHECK((gp & (ICHEATS_SHARED_DEV_ALWAYS_PORTAL | ICHEATS_SHARED_DEV_CHARACTER_SWITCH |
-                 ((1u << iCHEAT_PORT_COUNT) - 1u) | ICHEATS_SHARED_GP_SPRINGBOARD_MASK)) == 0);
+                 ((1u << ICHEATS_PORT_WORD_CHEATS) - 1u) | ICHEATS_SHARED_GP_SPRINGBOARD_MASK)) == 0);
     CHECK((ICHEATS_SHARED_PORT_BITS & gp) == gp);
     CHECK(iCheatsSharedPortValid(gp | (50u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)) &&
           iCheatsSharedPortValid(5u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
@@ -1049,6 +1049,37 @@ static void TestGameplayCoop()
     iConfigSet("game.patrick_flop_button", "attack");
     iConfigSet("game.springboard_boost", "0");
     CHECK(iGameplaySharedBits() == 0);
+}
+
+// After TestConfig. The 0.9.9 cheats' D-pad buttons (iCheats.h) follow input.dpad_move_off as
+// iTweakDpadMoveOff reads it: D-pad down for quick death and D-pad up for the character switch only
+// while the D-pad moves nothing; their [cheats] keys are in the table with their defaults.
+static void TestCheatsDpad()
+{
+    const char* keys[2] = { "cheats.quick_death_button", "cheats.character_switch_button" };
+    const char* defs[2] = { "lrz", "lb" };
+    const char* pads[2] = { "dpad_down", "dpad_up" };
+    for (S32 i = 0; i < 2; i++)
+    {
+        const iConfigSetting* row = iConfigTableFind(keys[i]);
+        CHECK(row != NULL && row->kind == ICONFIG_ENUM && strcmp(row->value, defs[i]) == 0 &&
+              row->comment != NULL && strstr(row->choices, pads[i]) != NULL);
+        iConfigSet(keys[i], pads[i]);
+    }
+    iConfigSet("input.dpad_move_off", "off");
+    CHECK(!iTweakDpadMoveOff() && !iCheatsDpadFree() && !iCheatsQuickDeathOnDpad() &&
+          !iCheatsCharSwitchOnDpad());
+    iConfigSet("input.dpad_move_off", "on");
+    CHECK(iTweakDpadMoveOff() && iCheatsDpadFree() && iCheatsQuickDeathOnDpad() &&
+          iCheatsCharSwitchOnDpad());
+    for (S32 i = 0; i < 2; i++)
+    {
+        iConfigSet(keys[i], defs[i]);
+    }
+    CHECK(!iCheatsQuickDeathOnDpad() && !iCheatsCharSwitchOnDpad());
+    iConfigSet("input.dpad_move_off", "off");
+    const iConfigSetting* row = iConfigTableFind("cheats.nitro_limit");
+    CHECK(row != NULL && row->kind == ICONFIG_INT && strcmp(row->value, "0") == 0 && row->max == 99.0f);
 }
 
 // After TestConfig: the config layer is loaded, over the scratch folder's file.
@@ -1219,6 +1250,7 @@ int main(int argc, char** argv)
 
     TestFormat();
     TestConfig(argv[1]);
+    TestCheatsDpad();
     TestDevExtras(argv[1]);
     TestDevExtrasCoop();
     TestGameplayCoop();

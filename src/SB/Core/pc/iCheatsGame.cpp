@@ -22,10 +22,20 @@
 #include "zCar.h"
 #include "zPlayerSB.h"
 #include "zRewards.h"
+#include "zCamera.h"
+#include "zEntCruiseBubble.h"
+#include "zEntPlayerBungeeState.h"
+#include "zEntPlayerOOBState.h"
+#include "zFX.h"
+#include "zRaceTimer.h"
+#include "iCoop.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+// zThrown.cpp (PLATFORM_PC): the lowest running fruit timer, or -1, for the cheat log.
+F32 zThrown_PcLowestKillTimer();
 
 namespace
 {
@@ -241,7 +251,381 @@ namespace
             fflush(stdout);
         }
     }
+
+    // --- the 0.9.9 cheats run here (iCheats.h) --------------------------------------------
+
+    // In play, as the community codes check their buttons: a level running, not
+    // paused, the player in control.
+    bool InPlay()
+    {
+        return gGameState == eGameState_Play && !zGameIsPaused() && !globals.player.ControlOff &&
+               globals.pad0 != NULL && globals.player.s != NULL &&
+               xglobals->___player_ent_dont_use_directly != NULL;
+    }
+
+    bool Held(U32 buttons)
+    {
+        return globals.pad0 != NULL && (globals.pad0->on & buttons) == buttons;
+    }
+
+    // The buttons (GameCube names in the comments; xPad.h's bits are the PS2's).
+    const U32 kMoonJump = XPAD_BUTTON_X | XPAD_BUTTON_TRIANGLE;               // A+B
+    const U32 kQuickDeath = XPAD_BUTTON_L1 | XPAD_BUTTON_R1 | XPAD_BUTTON_Z; // L+R+Z
+    const U32 kPointsButton = XPAD_BUTTON_L2 | XPAD_BUTTON_SQUARE;          // white+Y
+    const U32 kSpeedShoes = XPAD_BUTTON_L2 | XPAD_BUTTON_R1;                // white+R
+    // Moon jump's rise (the code's 0x4100 high half: 8.0 a second), the points
+    // button's rate (the code's 2 a frame at 60) and the upgrade points' floor.
+    const F32 kMoonJumpRise = 8.0f;
+    const F32 kPointsPerSecond = 120.0f;
+    const S16 kUpgradePoints = 30;
+
+    F32 sPointsCarry;
+
+    void HoldNewCheats()
+    {
+        xEnt* player = xglobals->___player_ent_dont_use_directly;
+        zPlayerSettings* s = globals.player.s;
+
+        // Filled up, but never revived at 0: the game's own death goes on.
+        if (iCheatsInForce(iCHEAT_INFINITE_HEALTH) && s != NULL && s->Health != 0 &&
+            s->Health < s->MaxHealth)
+        {
+            s->Health = s->MaxHealth;
+        }
+
+        if (iCheatsInForce(iCHEAT_UPGRADE_POINTS) &&
+            globals.player.CurrentUnusedSkillPoints < kUpgradePoints)
+        {
+            globals.player.CurrentUnusedSkillPoints = kUpgradePoints;
+        }
+
+        if (!InPlay())
+        {
+            sPointsCarry = 0.0f;
+            return;
+        }
+
+        // A speed, so the same at every frame rate.
+        if (iCheatsInForce(iCHEAT_MOON_JUMP) && player->frame != NULL &&
+            gCurrentPlayer != eCurrentPlayerCar && Held(kMoonJump))
+        {
+            player->frame->vel.y = kMoonJumpRise;
+        }
+
+        if (iCheatsInForce(iCHEAT_POINTS_BUTTON) && globals.player.rewardsMgr != NULL &&
+            Held(kPointsButton))
+        {
+            sPointsCarry += kPointsPerSecond * globals.update_dt;
+            const U32 n = (U32)sPointsCarry;
+            sPointsCarry -= (F32)n;
+            if (n != 0)
+            {
+                globals.player.rewardsMgr->IncManlinessPoints(n, false);
+            }
+        }
+        else
+        {
+            sPointsCarry = 0.0f;
+        }
+
+        // After the refill above, which skips 0, so the two work together. A fresh
+        // press: the buttons all held, one of them pressed this frame.
+        if (iCheatsInForce(iCHEAT_QUICK_DEATH) && s->Health != 0)
+        {
+            const bool press = iCheatsQuickDeathOnDpad() ?
+                                   (globals.pad0->pressed & XPAD_BUTTON_DOWN) != 0 :
+                                   Held(kQuickDeath) && (globals.pad0->pressed & kQuickDeath) != 0;
+            // While LT and RT are held for it, Back (Z) is the combo's, not the upgrade
+            // window's: its press is taken from this frame before the game reads it.
+            if (!iCheatsQuickDeathOnDpad() && Held(XPAD_BUTTON_L1 | XPAD_BUTTON_R1))
+            {
+                globals.pad0->pressed &= ~(XPAD_BUTTON_Z | XPAD_BUTTON_SELECT);
+            }
+            if (press && gCurrentPlayer == eCurrentPlayerCar)
+            {
+                // The Patty Wagon's damage is its own (zCar::damageLevel, one hit per spin):
+                // wrecked at once, and the game's own wreck takes it to the lost chance.
+                zCarPcWreck(zEntPlayerCarGetCar());
+                printf("tssm: cheats: quick death (Patty Wagon: wrecked)\n");
+                fflush(stdout);
+            }
+            else if (press)
+            {
+                // The game's own kill (eEventKill: the SpongeBall ended, a hit of all the
+                // health, the death's sounds and rewards), whatever No damage says; the
+                // code's plain 0 if the game refused it (a teleport box).
+                const U32 take = globals.player.g.TakeDamage;
+                globals.player.g.TakeDamage = 1;
+                zEntEvent(player, eEventKill);
+                globals.player.g.TakeDamage = take;
+                if (s->Health != 0)
+                {
+                    s->Health = 0;
+                }
+                printf("tssm: cheats: quick death\n");
+                fflush(stdout);
+            }
+        }
+    }
+
+    // --- the character switch and the SpongeBall swap ---------------------------------------
+    //
+    // Taken from co-op's switch (iCoopLook.cpp): a tap of the white button (under
+    // 0.6 s, with no other button pressed meanwhile, so flight's white+black and the
+    // white combos are not taps), or D-pad up while the D-pad is free, asks for a
+    // switch; it waits up to 3 s for a moment the game allows one, at most one per
+    // 0.7 s. In a SpongeBall level (BL01-BL04, the only ones that load the ball,
+    // and none has Patrick) the same tap swaps the ball. Nothing is saved: a switch
+    // lasts until the level ends, as the game's own switch events do.
+
+    const F32 kTapUnder = 0.6f;
+    const F32 kAskFor = 3.0f;
+    const F32 kSwitchGap = 0.7f;
+
+    enum Ask
+    {
+        ASK_NONE,
+        ASK_SPONGEBOB,
+        ASK_PATRICK,
+        ASK_BALL_ON,
+        ASK_BALL_OFF
+    };
+
+    iTime sWhiteDownAt;
+    bool sWhiteDown;
+    bool sWhiteSpoiled;
+    S32 sAsk = ASK_NONE;
+    iTime sAskAt;
+    iTime sLastSwitchAt;
+    bool sSwitchedOnce;
+    bool sRefreshBall;
+    xScene* sAskScene;
+
+    bool BallLevel()
+    {
+        return boulderVehicle != NULL && globals.player.model_spongebob != NULL &&
+               globals.player.model_patrick == NULL;
+    }
+
+    // Why the player cannot change now (NULL: it can). `ball`: a SpongeBall swap.
+    const char* WhyNot(bool ball)
+    {
+        xEnt* p = xglobals->___player_ent_dont_use_directly;
+        if (globals.sceneCur == NULL || p == NULL || p->model == NULL)
+        {
+            return "not in a level";
+        }
+        if (ball ? !BallLevel() || gCurrentPlayer != eCurrentPlayerSpongeBob :
+                   globals.player.model_spongebob == NULL || globals.player.model_patrick == NULL)
+        {
+            return ball ? "no SpongeBall in this level" : "this level has one character only";
+        }
+        if ((gCurrentPlayer != eCurrentPlayerSpongeBob &&
+             gCurrentPlayer != eCurrentPlayerPatrick) ||
+            gCurrentPlayer != lastgCurrentPlayer)
+        {
+            return "not now";
+        }
+        if (bungee_state::active() || cruise_bubble::active() || oob_state::enabled() ||
+            zEntPlayerIsInSlidingMode() || (!ball && player_is_sponge_ball()))
+        {
+            return "not in this move";
+        }
+        if (globals.cmgr != NULL || zCameraIsFlyCamRunning() || gGameState != eGameState_Play ||
+            zGameIsPaused())
+        {
+            return "not during a cutscene or a pause";
+        }
+        if (globals.player.ControlOff || globals.player.carry.grabbed != NULL ||
+            globals.player.s == NULL || globals.player.s->Health == 0 ||
+            globals.player.cheat_mode)
+        {
+            return "not right now";
+        }
+        return NULL;
+    }
+
+    const char* AskName(S32 ask)
+    {
+        return ask == ASK_SPONGEBOB ? "SpongeBob" :
+               ask == ASK_PATRICK   ? "Patrick" :
+               ask == ASK_BALL_ON   ? "the SpongeBall" :
+                                      "SpongeBob on foot";
+    }
+
+    // A tap of the switch's button this frame.
+    bool SwitchTapped(iTime now)
+    {
+        if (globals.pad0 == NULL)
+        {
+            return false;
+        }
+        if (iCheatsCharSwitchOnDpad())
+        {
+            sWhiteDown = false;
+            return (globals.pad0->pressed & XPAD_BUTTON_UP) != 0 && gGameState == eGameState_Play &&
+                   !zGameIsPaused();
+        }
+        // The buttons the white button goes with: flight's black, the points
+        // button's Y, the speed shoes' R, and the triggers.
+        const U32 kWith = XPAD_BUTTON_R2 | XPAD_BUTTON_Z | XPAD_BUTTON_SQUARE | XPAD_BUTTON_R1 |
+                          XPAD_BUTTON_L1;
+        const bool white = (globals.pad0->on & XPAD_BUTTON_L2) != 0;
+        if (white && !sWhiteDown)
+        {
+            sWhiteDown = true;
+            sWhiteDownAt = now;
+            sWhiteSpoiled = (globals.pad0->on & kWith) != 0;
+            return false;
+        }
+        if (white)
+        {
+            if ((globals.pad0->on & kWith) != 0)
+            {
+                sWhiteSpoiled = true;
+            }
+            return false;
+        }
+        if (!sWhiteDown)
+        {
+            return false;
+        }
+        sWhiteDown = false;
+        return !sWhiteSpoiled && iTimeDiffSec(sWhiteDownAt, now) < kTapUnder &&
+               gGameState == eGameState_Play && !zGameIsPaused();
+    }
+
+    void CharSwitchFrame()
+    {
+        const iTime now = iTimeGet();
+        // In co-op, co-op's own switch (iCoopLook.cpp) has the white button.
+        const bool chars = iCheatsInForce(iCHEAT_CHARACTER_SWITCH) && !iCoopHudActive();
+        const bool ball = iCheatsInForce(iCHEAT_SPONGEBALL_SWAP) && BallLevel();
+
+        // The frame after the ball ended: the game's own refresh (as the
+        // celebration's), so SpongeBob's model and frame take the ball's place.
+        if (sRefreshBall)
+        {
+            if (!player_is_sponge_ball())
+            {
+                sRefreshBall = false;
+                lastgCurrentPlayer = eCurrentPlayerCount;
+                gCurrentPlayer = eCurrentPlayerSpongeBob;
+            }
+            else if (iTimeDiffSec(sAskAt, now) > kAskFor)
+            {
+                sRefreshBall = false;
+            }
+        }
+
+        if (globals.sceneCur != sAskScene)
+        {
+            sAskScene = globals.sceneCur;
+            sAsk = ASK_NONE;
+            sRefreshBall = false;
+        }
+
+        if (!chars && !ball)
+        {
+            sWhiteDown = false;
+            sAsk = ASK_NONE;
+            return;
+        }
+
+        if (SwitchTapped(now))
+        {
+            if (ball && gCurrentPlayer == eCurrentPlayerSpongeBob)
+            {
+                sAsk = player_is_sponge_ball() ? ASK_BALL_OFF : ASK_BALL_ON;
+            }
+            else if (chars && gCurrentPlayer == eCurrentPlayerPatrick)
+            {
+                sAsk = ASK_SPONGEBOB;
+            }
+            else if (chars && gCurrentPlayer == eCurrentPlayerSpongeBob)
+            {
+                sAsk = ASK_PATRICK;
+            }
+            else
+            {
+                sAsk = ASK_NONE;
+            }
+            sAskAt = now;
+            const char* why = sAsk == ASK_NONE ? "only SpongeBob or Patrick switch" :
+                                                 WhyNot(sAsk >= ASK_BALL_ON);
+            printf("tssm: cheats: switch tapped: %s%s%s\n",
+                   sAsk == ASK_NONE ? "nothing to switch to" : AskName(sAsk),
+                   why != NULL && sAsk != ASK_NONE ? ", waiting: " : "",
+                   why != NULL && sAsk != ASK_NONE ? why : "");
+            fflush(stdout);
+        }
+
+        if (sAsk == ASK_NONE)
+        {
+            return;
+        }
+        const bool isBall = sAsk >= ASK_BALL_ON;
+        const char* why = WhyNot(isBall);
+        if (iTimeDiffSec(sAskAt, now) > kAskFor)
+        {
+            printf("tssm: cheats: could not switch to %s within 3 s (%s)\n", AskName(sAsk),
+                   why != NULL ? why : "?");
+            fflush(stdout);
+            sAsk = ASK_NONE;
+            return;
+        }
+        if (why != NULL || (sSwitchedOnce && iTimeDiffSec(sLastSwitchAt, now) < kSwitchGap))
+        {
+            return;
+        }
+
+        xEnt* p = xglobals->___player_ent_dont_use_directly;
+        if (isBall)
+        {
+            // The game's own start and stop (zEntPlayer_setBoulderMode), as a
+            // SpongeBall level starts the ball and as a hit ends it.
+            zEntPlayer_setBoulderMode(sAsk == ASK_BALL_ON ? 1 : 0);
+            sRefreshBall = sAsk == ASK_BALL_OFF;
+        }
+        else
+        {
+            F32 param[4] = { sAsk == ASK_PATRICK ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+            zEntEvent(p, eEventPlrSwitchCharacter, param);
+        }
+        printf("tssm: cheats: switched to %s\n", AskName(sAsk));
+        fflush(stdout);
+        sLastSwitchAt = now;
+        sSwitchedOnce = true;
+        sAsk = ASK_NONE;
+    }
 } // namespace
+
+bool iCheatsSwapTakesWhite()
+{
+    return iCheatsInForce(iCHEAT_SPONGEBALL_SWAP) && !iCheatsCharSwitchOnDpad() && BallLevel();
+}
+
+S32 iCheatsNitroLimit(S32 original)
+{
+    const S32 limit = iCheatsValue(iCHEAT_NITRO_LIMIT);
+    return limit > 0 ? limit : original;
+}
+
+F32 iCheatsPlayerTimeScale()
+{
+    return iCheatsValue(iCHEAT_PLAYER_SPEED) == 1 ? 2.0f : 1.0f;
+}
+
+F32 iCheatsRunScale()
+{
+    return iCheatsValue(iCHEAT_PLAYER_SPEED) == 2 && Held(kSpeedShoes) ? 2.0f : 1.0f;
+}
+
+bool iCheatsSuperJumpHeld()
+{
+    return iCheatsInForce(iCHEAT_SUPER_JUMP) &&
+           Held(XPAD_BUTTON_L1 | XPAD_BUTTON_X); // L+A
+}
 
 void iCheatsGameFrame()
 {
@@ -272,6 +656,8 @@ void iCheatsGameFrame()
     }
 
     HoldPortCheats();
+    HoldNewCheats();
+    CharSwitchFrame();
 }
 
 void iCheatsGameReleaseHost()
@@ -291,13 +677,9 @@ void iCheatsSharedGet(iCheatsShared* out)
 {
     memset(out, 0, sizeof(*out));
     out->version = ICHEATS_SHARED_VERSION;
-    for (S32 i = 0; i < iCHEAT_PORT_COUNT; i++)
-    {
-        if (iCheatsInForce((iCheatPort)i))
-        {
-            out->port |= 1u << i;
-        }
-    }
+    // The port's cheats: the first three in `port`, the 0.9.9 ones in `switches`
+    // and `values`.
+    iCheatsSharedPutCheats(out);
     // The Developer tab's switches the host decides (iDevExtras.h).
     out->port |= iDevExtrasSharedBits();
     // Enhancements > Gameplay changes (iGameplayShared.h).
@@ -452,7 +834,8 @@ namespace
         }
         else if (strncmp(what, "port:", 5) == 0)
         {
-            // port:<word>:on|off, or port:alloff. Set as the tab sets them, less
+            // port:<word>:on|off (a choice's word or a number for the 0.9.9
+            // choices and numbers), or port:alloff. Set as the tab sets them, less
             // the save.
             char word[48];
             snprintf(word, sizeof(word), "%s", what + 5);
@@ -466,7 +849,9 @@ namespace
             {
                 *colon = '\0';
                 const S32 cheat = iCheatPortFind(word);
-                if (cheat >= 0 && (strcmp(colon + 1, "on") == 0 || strcmp(colon + 1, "off") == 0))
+                const iCheatPortInfo* info = cheat >= 0 ? iCheatPortAt((iCheatPort)cheat) : NULL;
+                if (info != NULL && (info->kind != iCHEAT_KIND_SWITCH ||
+                                     strcmp(colon + 1, "on") == 0 || strcmp(colon + 1, "off") == 0))
                 {
                     iConfigSet(iCheatPortAt((iCheatPort)cheat)->key, colon + 1);
                     iCheatsApply();
@@ -487,16 +872,19 @@ namespace
         }
         else if (strncmp(what, "host:", 5) == 0)
         {
-            // host:<port>:<cheat word>:<extras low>:<extras high>:<multiplier>[:<challenges>],
-            // all hexadecimal: a host's state arriving, through the wire form.
+            // host:<port>:<cheat word>:<extras low>:<extras high>:<multiplier>[:<challenges>
+            // [:<switches>:<values>]], all hexadecimal: a host's state arriving, through the
+            // wire form.
             iCheatsShared in;
             memset(&in, 0, sizeof(in));
             in.version = ICHEATS_SHARED_VERSION;
-            unsigned port, flags, lo, hi, mult, challenges = 0;
-            if (sscanf(what + 5, "%x:%x:%x:%x:%x:%x", &port, &flags, &lo, &hi, &mult,
-                       &challenges) >= 5)
+            unsigned port, flags, lo, hi, mult, challenges = 0, switches = 0, values = 0;
+            if (sscanf(what + 5, "%x:%x:%x:%x:%x:%x:%x:%x", &port, &flags, &lo, &hi, &mult,
+                       &challenges, &switches, &values) >= 5)
             {
                 in.challenges = challenges;
+                in.switches = switches;
+                in.values = values;
                 in.port = port;
                 in.gameFlags = flags;
                 in.extrasOn[0] = lo;
@@ -556,6 +944,24 @@ namespace
         {
             // A lost chance, as running out of health gives one.
             zGameStateSwitch(eGameState_LoseChance);
+            ok = true;
+        }
+        else if (strncmp(what, "nitro:", 6) == 0 && gCurrentPlayer == eCurrentPlayerCar)
+        {
+            // That many nitros, one at a time, as pickups give them (zEntPickup.cpp asks
+            // CanPickupNitros first).
+            zCar* car = zEntPlayerCarGetCar();
+            for (S32 i = atoi(what + 6); i > 0 && car->CanPickupNitros(); i--)
+            {
+                car->AddNitros(1);
+            }
+            ok = true;
+        }
+        else if (strncmp(what, "upgrade:", 8) == 0)
+        {
+            // An upgrade bought in the upgrade window (eEventUpgradePowerUp).
+            F32 param[4] = { (F32)atoi(what + 8), 0.0f, 0.0f, 0.0f };
+            zEntEvent(xglobals->___player_ent_dont_use_directly, eEventUpgradePowerUp, param);
             ok = true;
         }
         else if (strcmp(what, "carhit") == 0 && gCurrentPlayer == eCurrentPlayerCar)
@@ -657,6 +1063,35 @@ namespace
                (int)p.CurrentUnusedSkillPoints, hud,
                gCurrentPlayer == eCurrentPlayerCar ? (int)zEntPlayerCarGetCar()->damageLevel : -1,
                sounds);
+
+        // The 0.9.9 cheats' checks: the character and the SpongeBall, Hans, the flying
+        // Sonic Wave's life, the Patty Wagon's nitros (-1 off the car), control, the
+        // challenge clocks (-1 without one), goo not normal, the lowest fruit timer
+        // (-1 without one), the player's vertical speed and the shared words.
+        S32 goo[4] = { 0, 0, 0, 0 };
+        for (S32 i = 0; i < 24; i++)
+        {
+            const U32 state = (U32)zFXGooInstances[i].state;
+            if (state < 4)
+            {
+                goo[state]++;
+            }
+        }
+        const zRaceTimer* time =
+            globals.sceneCur != NULL ? (const zRaceTimer*)zSceneFindObject(xStrHash("TIMERACE_TIMER")) : NULL;
+        const zRaceTimer* macho =
+            globals.sceneCur != NULL ? (const zRaceTimer*)zSceneFindObject(xStrHash("MANTIME_TIMER")) : NULL;
+        xEnt* pe = xglobals->___player_ent_dont_use_directly;
+        printf("tssm: test: frame %d: more char %d ball %d oob %d guitar %.2f nitros %d ctl %u "
+               "timers %.2f/%.2f goo %d/%d/%d fruit %.2f vy %.2f switches 0x%X values 0x%X\n",
+               (int)frame, (int)gCurrentPlayer, player_is_sponge_ball() ? 1 : 0,
+               oob_state::enabled() ? 1 : 0, cruise_bubble::flying(),
+               gCurrentPlayer == eCurrentPlayerCar ? (int)zEntPlayerCarGetCar()->numNitros : -1,
+               (unsigned)p.ControlOff, time != NULL ? time->elapsedTime : -1.0f,
+               macho != NULL ? macho->elapsedTime : -1.0f, goo[1], goo[2], goo[3],
+               zThrown_PcLowestKillTimer(),
+               pe != NULL && pe->frame != NULL ? pe->frame->vel.y : 0.0f, (unsigned)now.switches,
+               (unsigned)now.values);
         fflush(stdout);
     }
 } // namespace
