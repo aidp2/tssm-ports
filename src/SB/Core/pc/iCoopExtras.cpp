@@ -29,7 +29,9 @@
 // record's port word the Developer tab's Always Portal and character switch
 // (iDevExtras.h) and Enhancements > Gameplay changes (iGameplayShared.h), and since
 // protocol 13 in its challenges word Enhancements > Challenges (iChallengeConfig.h).
-// The guest follows them for the session and has its own back when it ends.
+// Beside the record, in the event's `bits`, Enhancements > Player options' word
+// (iGameplayShared.h, protocol 14). The guest follows them for the session and has its
+// own back when it ends.
 
 #include "iCoop.h"
 #include "iCoopInternal.h"
@@ -37,6 +39,7 @@
 
 #include "iExtras.h"
 #include "iCheats.h"
+#include "iGameplayShared.h"
 
 #include "zGlobals.h"
 #include "zScene.h"
@@ -69,6 +72,14 @@ namespace
     U32 sSentScene;
     U64 sSentAt;
     U8 sSentCheats[ICHEATS_SHARED_BYTES];
+    U32 sSentOpts;
+    static_assert(kPlayerOptsBits == IGAMEPLAY_OPTS_BITS && kPlayerOptsDash == IGAMEPLAY_OPTS_DASH &&
+                      kPlayerOptsUpgradesOff == IGAMEPLAY_OPTS_UPGRADES_OFF &&
+                      kPlayerOptsFoggerShift == IGAMEPLAY_OPTS_FOGGER_SHIFT &&
+                      kPlayerOptsFoggerMask == IGAMEPLAY_OPTS_FOGGER_MASK &&
+                      kPlayerOptsFoggerMin == IGAMEPLAY_OPTS_FOGGER_MIN &&
+                      kPlayerOptsFoggerMax == IGAMEPLAY_OPTS_FOGGER_MAX,
+                  "co-op player options word");
     static_assert(sizeof(GameEvent::cheats) == ICHEATS_SHARED_BYTES, "co-op cheat record size");
     // The parser's check of the record (iNetProto.h) and the record's own bits (iCheats.h).
     static_assert(kCheatsVersion == ICHEATS_SHARED_VERSION, "co-op cheat record version");
@@ -136,6 +147,11 @@ namespace
                why, LookName(iExtrasSetting(iEXTRAS_FRAME_LOCK) == iEXTRAS_XBOX),
                LookName(iExtrasSetting(iEXTRAS_SPOTLIGHTS) == iEXTRAS_XBOX),
                LookName(iExtrasSetting(iEXTRAS_CROWDS) == iEXTRAS_XBOX));
+        const U32 own = iGameplayOpts();
+        printf("tssm: coop: player options: this game's own are back: upgrades off 0x%02X, dash %s, Fogger "
+               "size %d%%\n",
+               (unsigned)(own & IGAMEPLAY_OPTS_UPGRADES_OFF), (own & IGAMEPLAY_OPTS_DASH) ? "on" : "off",
+               (int)iGameplayOwnFoggerPercent());
         fflush(stdout);
     }
 
@@ -171,8 +187,9 @@ namespace
         iCheatsSharedGet(&shared);
         U8 cheats[ICHEATS_SHARED_BYTES];
         iCheatsSharedPack(&shared, cheats);
+        const U32 opts = iGameplayOpts();
         if (sSent && sSentNow == cur && sSentAtLoad == atLoad && sSentScene == scene &&
-            memcmp(sSentCheats, cheats, sizeof(cheats)) == 0)
+            memcmp(sSentCheats, cheats, sizeof(cheats)) == 0 && sSentOpts == opts)
         {
             return;
         }
@@ -183,6 +200,7 @@ namespace
         e.kind = cur;
         e.level = atLoad;
         memcpy(e.cheats, cheats, sizeof(cheats));
+        e.bits = opts;
         if (!iCoopPushEvent(e))
         {
             sSent = false;
@@ -190,6 +208,7 @@ namespace
         }
         sSent = true;
         memcpy(sSentCheats, cheats, sizeof(cheats));
+        sSentOpts = opts;
         sSentNow = cur;
         sSentAtLoad = atLoad;
         sSentScene = scene;
@@ -299,6 +318,18 @@ void iCoopExtrasEvent(const GameEvent& e)
     {
         return;
     }
+    // The player options first: they are in force from the moment the record is.
+    if (iGameplayOpts() != e.bits || !iCheatsFollowing())
+    {
+        printf("tssm: coop: player options: the host's are in force: upgrades off 0x%02X, dash %s, "
+               "Fogger size %u%%\n",
+               (unsigned)(e.bits & IGAMEPLAY_OPTS_UPGRADES_OFF), (e.bits & IGAMEPLAY_OPTS_DASH) ? "on" : "off",
+               (e.bits & IGAMEPLAY_OPTS_FOGGER_MASK) ? (unsigned)((e.bits & IGAMEPLAY_OPTS_FOGGER_MASK) >>
+                                                                  IGAMEPLAY_OPTS_FOGGER_SHIFT) :
+                                                       100u);
+        fflush(stdout);
+    }
+    iGameplayOptsSetHost(e.bits);
     iCheatsSharedSet(&shared);
     if (!extras_inbox_take(&sIn, e) && sSet)
     {

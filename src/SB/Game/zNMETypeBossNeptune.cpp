@@ -29,6 +29,7 @@
 #include <PowerPC_EABI_Support/MSL_C/MSL_Common/stdlib.h>
 #ifdef PLATFORM_PC
 #include "iTweaks.h"
+#include "zEntPlayer.h"
 #endif
 
 // Placeholder for dead-stripped code, not recovered code: retail's .rodata keeps two unreferenced
@@ -1187,7 +1188,12 @@ namespace Neptune
             me->voTableHintCount = 1;
             me->voCruiseBubbleToggle = 0;
 
+#ifdef PLATFORM_PC
+            // Enhancements > Player options: a turned-off guitar upgrade is the plain guitar.
+            if (zEntPlayer_PcPowerUp(3) == 2)
+#else
             if (globals.player.g.PowerUp[3] == 2)
+#endif
             {
                 me->pts_health[me->bossStage] -= 3;
             }

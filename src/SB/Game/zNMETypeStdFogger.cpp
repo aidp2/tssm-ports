@@ -1,6 +1,10 @@
 #include "zNMETypeStdFogger.h"
 #include "zThrown.h"
 #include "zUICustom.h"
+#ifdef PLATFORM_PC
+#include "iGameplayShared.h"
+#include <stdio.h>
+#endif
 
 namespace Fogger
 {
@@ -641,6 +645,11 @@ void zNMEFogger::Process(F32 dt)
                                 Fogger::Cheat::scl_normal.z);
         }
     }
+
+#ifdef PLATFORM_PC
+    // Enhancements > Player options' Fogger size: nothing at 1x.
+    zNMEFogger_PcApplySize(this, false);
+#endif
 
     StdNME_SuicideIsPainless();
 }
@@ -1775,6 +1784,67 @@ bool zNMEFogger_PcBreathAnim(xEnt* ent, U32 anim)
     U32 t = (U32)((zNMENPCWrapper*)ent)->SelfType();
     return t >= NME_TYPE_FOGGER_V1 && t <= NME_TYPE_FOGGER_V3 &&
            anim == g_hash_stananim[STAN_ANIM_ATTACK_LOOP];
+}
+
+void zNMEFogger_PcApplySize(xEnt* ent, bool guestCopy)
+{
+    // The model's scale as Process sets it, times the multiplier: Process's own scales
+    // are the Tiny Foggers cheat's or none (0, drawn at 1).
+    if (ent == NULL)
+    {
+        return;
+    }
+    U32 t = (U32)((zNMENPCWrapper*)ent)->SelfType();
+    if (t < NME_TYPE_FOGGER_V1 || t > NME_TYPE_FOGGER_V3)
+    {
+        return;
+    }
+    const F32 mult = iGameplayFoggerScale();
+    if (mult == 1.0f)
+    {
+        // A guest's copy keeps the size it was last drawn at (its Process is not run): one
+        // this left scaled goes back to Process's own once the host's size is 1x again. Any
+        // other scale (none, or the cheat's) is left as it is.
+        if (guestCopy)
+        {
+            for (xModelInstance* minst = ent->model; minst != NULL; minst = minst->Next)
+            {
+                if (minst->Scale.x != 0.0f && minst->Scale.x != Fogger::Cheat::scl_cheat.x)
+                {
+                    if (zUICustomExtrasManager::IsCheatEnabled(eExtrasScreenCheats_TinyFoggers))
+                    {
+                        minst->Scale.assign(Fogger::Cheat::scl_cheat.x, Fogger::Cheat::scl_cheat.y,
+                                            Fogger::Cheat::scl_cheat.z);
+                    }
+                    else
+                    {
+                        minst->Scale.assign(0.0f, 0.0f, 0.0f);
+                    }
+                }
+            }
+        }
+        return;
+    }
+    F32 x = 1.0f, y = 1.0f, z = 1.0f;
+    if (zUICustomExtrasManager::IsCheatEnabled(eExtrasScreenCheats_TinyFoggers))
+    {
+        x = Fogger::Cheat::scl_cheat.x;
+        y = Fogger::Cheat::scl_cheat.y;
+        z = Fogger::Cheat::scl_cheat.z;
+    }
+    for (xModelInstance* minst = ent->model; minst != NULL; minst = minst->Next)
+    {
+        minst->Scale.assign(x * mult, y * mult, z * mult);
+    }
+    // Once a size, for the logs (tools/player_opts_runs.py's fogger runs).
+    static F32 sLogged = 1.0f;
+    if (sLogged != x * mult)
+    {
+        sLogged = x * mult;
+        printf("tssm: player options: a Fogger (%s) is drawn at %.3f times its model's size\n",
+               guestCopy ? "the host's, on this guest" : "this game's", x * mult);
+        fflush(stdout);
+    }
 }
 
 void zNMEFogger_PcBreathShown(xEnt* ent)

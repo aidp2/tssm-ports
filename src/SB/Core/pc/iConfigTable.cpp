@@ -338,6 +338,50 @@ const iConfigSetting kConfigSettings[] = {
       "With spinner_dizzy on: the seconds a Spinner spins before it gets dizzy,\n"
       "; 1 to 60; tenths count (7.5).",
       ICONFIG_FLOAT, NULL, 1.0f, 60.0f, "spinner_dizzy" },
+    // TSSM: the Enhancements tab's "Player options" (iPlayerOpts.h): Proboscis-2's
+    // suggestions, each off by default; off, the game plays as the original. In co-op the
+    // host decides all but the two buttons (iGameplayShared.h).
+    { "gameplay", "fogger_size", "1",
+      "Fogger size: Foggers are drawn this many times their size, 0.25 to 4; 1 is the\n"
+      "; original. Only the picture: where they reach, see and hit you is unchanged.\n"
+      "; With the Tiny Foggers cheat on, its small size is the one scaled. In co-op\n"
+      "; the host decides.",
+      ICONFIG_FLOAT, NULL, 0.25f, 4.0f },
+    { "gameplay", "hold_dash", "off",
+      "Hold to dash: while dash_button is held, SpongeBob and Patrick run twice as\n"
+      "; fast (the mod kit's \"Speed Shoes\"). A short tap of the button still does what\n"
+      "; it did (Back opens the upgrade window). In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "gameplay", "dash_button", "back",
+      "With hold_dash on: the button held to dash: back (the GameCube's Z, as in the\n"
+      "; mod kit), lb (white) or rb (black). Each player's own.",
+      ICONFIG_ENUM, "back|lb|rb", kNone, kNone, "hold_dash" },
+    { "upgrades", "karate_spin_off", "off",
+      "Upgrades turned off: on plays the move as before its upgrade was bought, while\n"
+      "; the save keeps the upgrade (only config.ini changes). Each move its own. In\n"
+      "; co-op the host decides. SpongeBob's Karate Spin.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "bash_off", "off", "SpongeBob's Bash, as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "spongebowl_off", "off",
+      "SpongeBob's SpongeBowl, as karate_spin_off. A change waits until no bowl is\n"
+      "; rolling.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "sonic_wave_off", "off", "SpongeBob's Sonic Wave (the guitar), as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "star_spin_off", "off", "Patrick's Star Spin, as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "cartwheel_off", "off", "Patrick's Cartwheel, as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "smash_off", "off", "Patrick's Smash, as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "throw_off", "off", "Patrick's Throw, as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "menu_button", "off",
+      "An Upgrades button beside Resume in the overlay: it closes the overlay and\n"
+      "; opens the game's own upgrade window, as Back does in play. Buying works as\n"
+      "; there. Each player's own.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     // TSSM: the Enhancements tab's "Challenges" (iChallengeConfig.h). Each off by
     // default; off, the challenges are as the original.
     { "rings", "next_rings", "1",

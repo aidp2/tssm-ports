@@ -30,6 +30,7 @@
 #include "iGhost.h"
 #include "iHDRGlow.h"
 #include "iHost.h"
+#include "iPlayerOpts.h"
 #include "iSaveText.h"
 #include "iScreen.h"
 #include "iScreenWarp.h"
@@ -1316,6 +1317,159 @@ void iGui::SettingsGameplayChanges()
     ImGui::EndTable();
 }
 
+// Enhancements > Player options (iPlayerOpts.h): Proboscis-2's suggestions, each off by
+// default. In co-op the host decides the Fogger size, the dash and the upgrades turned off
+// (iGameplayShared.h's word); the two buttons are each player's own.
+void iGui::SettingsPlayerOptions()
+{
+    ImGui::SeparatorText("Player options");
+    const bool following = iCheatsFollowing();
+    const U32 inForce = iGameplayOpts();
+    if (following)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.82f, 0.31f, 1.0f));
+        ImGui::TextWrapped("Co-op: the host's Fogger size, dash and upgrades are in force in this "
+                           "game. Your own settings are back when the session ends.");
+        ImGui::PopStyleColor();
+    }
+    if (!BeginRows("playeropts"))
+    {
+        return;
+    }
+
+    // In steps of 5%, 0.25x to 4x; 1x is off. A hand-typed value shows as it is read.
+    {
+        const U32 hostPercent =
+            (inForce & IGAMEPLAY_OPTS_FOGGER_MASK) >> IGAMEPLAY_OPTS_FOGGER_SHIFT;
+        const int percent = following ? (hostPercent == 0 ? 100 : (int)hostPercent)
+                                      : (int)iGameplayOwnFoggerPercent();
+        int steps = (percent + 2) / 5;
+        char format[32];
+        if (steps == 20)
+        {
+            snprintf(format, sizeof(format), "1x (original)");
+        }
+        else
+        {
+            snprintf(format, sizeof(format), "%d.%02dx", steps * 5 / 100, steps * 5 % 100);
+        }
+        Row("Fogger size");
+        ControlWidth();
+        ImGui::BeginDisabled(following);
+        if (ImGui::SliderInt("##foggersize", &steps, 5, 80, format,
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput) &&
+            !following)
+        {
+            iGui::CommitFloat("gameplay.fogger_size", 0.05f * (float)steps, false);
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit() && !following)
+        {
+            iGui::CommitFloat("gameplay.fogger_size", 0.05f * (float)steps, true);
+        }
+        ImGui::EndDisabled();
+        HelpMarker("Foggers are drawn this many times their size, from a quarter to four "
+                   "times; 1x is the original. Only how they look changes: where they reach, see "
+                   "and hit you is the same. With the Tiny Foggers cheat on, its small size is "
+                   "the one scaled. In co-op the host decides.");
+    }
+
+    // Hold to dash, and its button (each player's own).
+    {
+        Row("Hold to dash");
+        bool dash = following ? (inForce & IGAMEPLAY_OPTS_DASH) != 0
+                              : iConfigGetBool("gameplay.hold_dash", FALSE) != 0;
+        ImGui::BeginDisabled(following);
+#if defined(__3DS__)
+        if (ImGui::Checkbox("On##holddash", &dash) && !following)
+#else
+        if (ImGui::Checkbox("Run twice as fast while a button is held##holddash", &dash) &&
+            !following)
+#endif
+        {
+            iGui::Commit("gameplay.hold_dash", dash ? "on" : "off");
+        }
+        ImGui::EndDisabled();
+        HelpMarker("While the dash button (below) is held, SpongeBob and Patrick run twice as "
+                   "fast: the mod kit's Speed Shoes. A short tap of the button still does what it "
+                   "did, so Back still opens the upgrade window. In menus, cutscenes and the "
+                   "pause screen the button works as before. In co-op the host decides whether "
+                   "it is on; each player picks their own button.");
+
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        static const Choice kDashButtons[] = { { "back", "Back" }, { "lb", "White" }, { "rb", "Black" } };
+        Row("Dash button");
+#else
+        static const Choice kDashButtons[] = { { "back", "Back (the GameCube's Z)" },
+                                               { "lb", "LB (white)" },
+                                               { "rb", "RB (black)" } };
+        Row("Dash button");
+#endif
+        ImGui::BeginDisabled(!dash);
+        ChoiceCombo("##dashbutton", "gameplay.dash_button", kDashButtons, 3, "back");
+        ImGui::EndDisabled();
+        HelpMarker("The button held to dash. Back, as in the mod kit (the GameCube's Z), is the "
+                   "default: a tap of it still opens the upgrade window. White and black do "
+                   "nothing in normal play; the fly cheat uses both.");
+    }
+
+    // The moves whose bought upgrade is turned off. The save keeps what was bought.
+    {
+        static const char* const kMoves[IGAMEPLAY_UPGRADE_MOVES] = {
+            "Karate Spin", "Bash",       "SpongeBowl", "Sonic Wave",
+            "Star Spin",   "Cartwheel",  "Smash",      "Throw",
+        };
+        for (S32 i = 0; i < IGAMEPLAY_UPGRADE_MOVES; i++)
+        {
+            Row(kMoves[i]);
+            char id[48];
+            bool off = following ? (inForce & (1u << i)) != 0
+                                 : iConfigGetBool(iGameplayUpgradeKey(i), FALSE) != 0;
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+            snprintf(id, sizeof(id), "Upgrade off##upgradeoff%d", (int)i);
+#else
+            snprintf(id, sizeof(id), "Turn its upgrade off##upgradeoff%d", (int)i);
+#endif
+            ImGui::BeginDisabled(following);
+            if (ImGui::Checkbox(id, &off) && !following)
+            {
+                iGui::Commit(iGameplayUpgradeKey(i), off ? "on" : "off");
+            }
+            ImGui::EndDisabled();
+            const S32 level = iPlayerOptsBoughtLevel(i);
+            if (level >= 0)
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled(level >= 2 ? "(upgrade bought)" :
+                                    level == 1 ? "(not upgraded)" :
+                                                 "(not learned)");
+            }
+            if (i == 0)
+            {
+                HelpMarker("A ticked move plays as it did before its upgrade was bought, as long "
+                           "as it stays ticked. The save keeps the upgrade and your points: only "
+                           "this setting changes. Health upgrades are not here. The SpongeBowl "
+                           "changes once no bowl is rolling. In co-op the host decides.");
+            }
+        }
+    }
+
+    // The game's own upgrade window, from the overlay.
+    {
+        Row("Upgrades window");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        BoolSetting("Button##upgradesbutton", "upgrades.menu_button", false);
+#else
+        BoolSetting("Upgrades button beside Resume##upgradesbutton", "upgrades.menu_button", false);
+#endif
+        HelpMarker("Adds an Upgrades button beside Resume at the bottom of this window. It "
+                   "closes this window and opens the game's own upgrade window, as Back does in "
+                   "play, so buying works exactly as there. It works while you are playing a "
+                   "level, not paused.");
+    }
+
+    ImGui::EndTable();
+}
+
 namespace
 {
     // A Challenges switch (iChallengeConfig.h). While a co-op host is followed it shows
@@ -2098,6 +2252,8 @@ void iGui::DrawEnhancements()
     SettingsExtras();
     ImGui::Spacing();
     SettingsGameplayChanges();
+    ImGui::Spacing();
+    SettingsPlayerOptions();
     ImGui::Spacing();
     SettingsChallenges();
     ImGui::Spacing();

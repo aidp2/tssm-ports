@@ -29,6 +29,7 @@
 #include "iHost.h"
 #include "iPadControls.h"
 #include "iPadHost.h"
+#include "iPlayerOpts.h"
 #include "iScreen.h"
 #include "iWindow.h"
 
@@ -441,6 +442,19 @@ namespace
             if (ImGui::Button("Resume"))
             {
                 SetOpen(false);
+            }
+            // Enhancements > Player options' Upgrades button (iPlayerOpts.h): closes this and
+            // opens the game's own upgrade window, as Back does in play.
+            if (iConfigGetBool("upgrades.menu_button", FALSE) && !iGui::InLauncher())
+            {
+                ImGui::SameLine();
+                ImGui::BeginDisabled(!iPlayerOptsUpgradeWindowReady());
+                if (ImGui::Button("Upgrades"))
+                {
+                    iPlayerOptsQueueUpgradeWindow();
+                    SetOpen(false);
+                }
+                ImGui::EndDisabled();
             }
             ImGui::SameLine();
             if (ImGui::Button("Quit game"))

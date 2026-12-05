@@ -31,7 +31,7 @@ set(kTrees src/SB/Game src/SB/Core/x src/SB/Core/gc include src/rwsdk src/dolphi
 set(kPcDir src/SB/Core/pc)
 string(CONCAT kPcFiles "^src/SB/Core/pc/("
   "iCoop[A-Za-z0-9_]*\\.(cpp|h)|iCheats(Game)?\\.(cpp|h)|"
-  "iGameplayShared\\.(cpp|h)|iChallenge(Config|s)\\.(cpp|h)|iReplay(Rules)?\\.(cpp|h)|"
+  "iGameplayShared\\.(cpp|h)|iPlayerOpts\\.(cpp|h)|iChallenge(Config|s)\\.(cpp|h)|iReplay(Rules)?\\.(cpp|h)|"
   "iNetProto\\.(cpp|h)|iNetSession\\.(cpp|h)|iNetWire\\.h|iNetDisc\\.(cpp|h)|iNetGhost\\.cpp|"
   "iGhost(Net|Data|Settings|Files)?\\.(cpp|h)|iCutscene\\.cpp)$")
 set(kPcSkip "^src/SB/Core/pc/iCoop(Local|Null)")

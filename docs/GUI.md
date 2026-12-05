@@ -288,7 +288,38 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       60 is used as the nearest end. In co-op the host runs the enemies, so the host's setting
       is the one in force; a joiner's row says **Host decides** and its seconds box is hidden while
       the session lasts. Applies at once (`zNMETypeStdSpinner.cpp`, `zNMEGoalSpinBattle::Process`).
-  - **Challenges**, after Gameplay changes: options for Mindy's challenges and the ring
+  - **Player options**, after Gameplay changes: Proboscis-2's suggestions, each off by default (off,
+    the game plays as the original; `src/SB/Core/pc/iPlayerOpts.h`). In co-op a joiner plays with
+    the host's Fogger size, dash and upgrades: its rows show the host's, greyed, under a line saying
+    so, and its own are back when the session ends (`docs/MULTIPLAYER.md` 20). The two buttons are
+    each player's own:
+    - **Fogger size** (`[gameplay] fogger_size`): a slider from 0.25x to 4x in steps of 0.05; 1x is
+      the original. Foggers are drawn that many times their size, like the mod kit's Fogger Size
+      Modifier (which scales the three numbers `zNMEFogger::Process` gives the model). Only the
+      picture: where a Fogger reaches, sees and hits you is unchanged. With the Tiny Foggers cheat
+      on, its small size is the one scaled. A hand-typed value outside 0.25 to 4 is used as the
+      nearest end. Applies at once, also to a co-op guest's copies of the host's Foggers.
+    - **Hold to dash** (`[gameplay] hold_dash`; "On" on the 3DS) and **Dash button**
+      (`[gameplay] dash_button`: `back`, the default, as the mod kit's Speed Shoes held the
+      GameCube's Z; `lb`, white; `rb`, black): while the button is held, SpongeBob's and
+      Patrick's top running speed is doubled (the mod kit's "Speed Shoes", the only Z-held move
+      in its codes; the game has no dash move of its own). The speed is a speed, so it is the
+      same at any frame rate. A tap of the button shorter than 0.3 s still does what it did: the
+      game gets the press when it is let go (so Back still opens the upgrade window, a moment
+      later). In menus, cutscenes, the pause screen and the overlay the button works exactly as
+      before.
+    - **Karate Spin** to **Throw**, eight rows (`[upgrades] karate_spin_off`, `bash_off`,
+      `spongebowl_off`, `sonic_wave_off`, `star_spin_off`, `cartwheel_off`, `smash_off`,
+      `throw_off`; "Upgrade off" on the 3DS, Switch and Android): a ticked move plays as before its
+      upgrade was bought. The save keeps the upgrade and the points spent on it; only config.ini
+      changes. In a level each row says whether its upgrade is bought. Health upgrades are not
+      among them. Applies at once, but a SpongeBowl change waits until no bowl is rolling (the
+      plain and the upgraded bowl are two things in the level).
+    - **Upgrades window: Upgrades button beside Resume** (`[upgrades] menu_button`): adds an
+      **Upgrades** button to the overlay's bottom row. It closes the overlay and hands the game one
+      press of Back, so the game's own upgrade window opens and buying works exactly as there. It
+      is greyed out unless a level is being played (not paused, the player in control).
+  - **Challenges**, after Player options: options for Mindy's challenges and the ring
     challenges, each off by default (off, the challenges are as the original; `docs/CHALLENGES.md`
     has how each works). In co-op the host decides all five: a joiner's rows show the host's,
     greyed, under a line saying so, and its own are back when the session ends:
@@ -531,6 +562,10 @@ saves then, so they are changed there.
 | `[game] bash_momentum` | `off` | **Bash: Keep momentum into bash** in Enhancements > Gameplay changes: `on` and SpongeBob's bash keeps his speed while it rises, instead of stopping dead. In co-op the host decides. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
+| `[gameplay] fogger_size` | `1` | **Fogger size** in Enhancements > Player options: 0.25 to 4, the Foggers' drawn size; `1` is the original. In co-op the host decides. |
+| `[gameplay] hold_dash`, `dash_button` | `off`, `back` | **Hold to dash** and **Dash button** in Enhancements > Player options: `on` doubles the top running speed while `back`, `lb` or `rb` is held; a tap still does what the button did. In co-op the host decides whether it is on. |
+| `[upgrades] karate_spin_off`, `bash_off`, `spongebowl_off`, `sonic_wave_off`, `star_spin_off`, `cartwheel_off`, `smash_off`, `throw_off` | `off` | the move rows of Enhancements > Player options: `on` plays that move as before its upgrade was bought; the save is unchanged. In co-op the host decides. |
+| `[upgrades] menu_button` | `off` | **Upgrades button beside Resume** in Enhancements > Player options: an overlay button that opens the game's own upgrade window. |
 | `[ghost] time_trial` | `off` | **Time trial ghost** in Enhancements > Time trials: `on` records Mindy's challenges and draws the best run as a see-through ghost (`docs/GHOST.md`). |
 | `[ghost] coop` | `fastest` | **Co-op ghost** in Enhancements > Time trials: `fastest` (both players see the faster player's ghost) or `mine` (each their own); the host's choice is the session's. |
 | `[gameplay] popper_sneak`, `spinner_dizzy` | `off` | **Poppers** and **Spinners** in Enhancements > Gameplay changes, above: `on` and a Popper does not notice SpongeBob sneaking behind it; `on` and a Spinner gets dizzy after spinning for `spinner_dizzy_seconds` |

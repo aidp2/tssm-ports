@@ -89,6 +89,13 @@ U32 iMenuMouseUpdate(S32, U32 on)
     return iMouseLookSpentOut(on);
 }
 
+// The player options' button filter is a game unit too (it reads the game's state), and
+// with its options off it hands the buttons on unchanged.
+U32 iPlayerOptsPad(U32 on)
+{
+    return on;
+}
+
 // No packages are loaded, so no prompt asset exists; the prompt code is tested
 // on buffers below.
 void* xSTFindAsset(U32, U32* size)

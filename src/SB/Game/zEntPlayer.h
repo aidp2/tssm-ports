@@ -468,6 +468,10 @@ void zEntPlayerHealthResetAll();
 // upgrades as they are taken or given back, the damage already taken kept. Nothing when
 // co-op is off.
 void zEntPlayerPcCoopHealthFrame();
+// Enhancements > Player options (iPlayerOpts.h): globals.player.g.PowerUp[slot] as the
+// moves use it, 1 for a bought upgrade (2) that is turned off. The save's value is never
+// changed.
+U8 zEntPlayer_PcPowerUp(S32 slot);
 #endif
 void zEntPlayerReset(xEnt* ent);
 void zEntPlayer_LoadSounds();

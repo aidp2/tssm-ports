@@ -983,6 +983,9 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iChallengeConfig.cpp
   # Its settings as the game reads them, a co-op host's for a joiner (iGameplayShared.h).
   ${PC_DIR}/iGameplayShared.cpp
+  # Enhancements > Player options: the dash button and the overlay's Upgrades button
+  # (iPlayerOpts.h).
+  ${PC_DIR}/iPlayerOpts.cpp
   # Enhancements > Time trials: the time trial ghost's data, co-op exchange,
   # settings and files ([ghost], iGhostData.h, iGhostNet.h, iGhostSettings.h).
   ${PC_DIR}/iGhostData.cpp
