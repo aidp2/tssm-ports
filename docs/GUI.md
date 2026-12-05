@@ -304,10 +304,16 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       GameCube's Z; `lb`, white; `rb`, black): while the button is held, SpongeBob's and
       Patrick's top running speed is doubled (the mod kit's "Speed Shoes", the only Z-held move
       in its codes; the game has no dash move of its own). The speed is a speed, so it is the
-      same at any frame rate. A tap of the button shorter than 0.3 s still does what it did: the
+      same at any frame rate. On Back, a tap shorter than 0.3 s still does what it did: the
       game gets the press when it is let go (so Back still opens the upgrade window, a moment
-      later). In menus, cutscenes, the pause screen and the overlay the button works exactly as
-      before.
+      later), and no dash starts on a Back pressed with LT and RT down while Quick death is on
+      (that is Quick death's, at once). White and black do nothing alone in play, so they reach
+      the game while you dash: what goes with them still works (the fly cheat's white+black). White
+      is greyed out, and a dash on it does nothing, while the Cheats tab's character switch is on
+      white (its tap); in co-op, a long white press is the dash and changes no costume. In menus,
+      cutscenes, the pause screen and the overlay the button works exactly as before. This is the
+      one "hold to run faster" feature (the mod kit's Speed Shoes); the Player speed cheat has no
+      hold choice.
     - **Karate Spin** to **Throw**, eight rows (`[upgrades] karate_spin_off`, `bash_off`,
       `spongebowl_off`, `sonic_wave_off`, `star_spin_off`, `cartwheel_off`, `smash_off`,
       `throw_off`; "Upgrade off" on the 3DS, Switch and Android): a ticked move plays as before its
@@ -472,9 +478,14 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     away (Health and survival, Upgrades and points, Driving and guitar, Challenges and timing,
     Movement, Other, Characters), one row each with a (?) note: a switch, a choice (No Hans, Player
     speed, Spin stalling) or the Nitro limit slider, and under Quick death and the Character switch
-    the button each uses (the D-pad only while D-pad movement is off). Short labels on the 3DS,
-    the Switch and Android. A co-op guest's rows show the host's, greyed, except the character
-    switch and the buttons, which are each player's own.
+    the button each uses (the D-pad only while D-pad movement is off). The Points button's row
+    has a **Give points** button (**+1,000** on the small screens) next to its switch: 1,000
+    Manliness Points at once while the cheat is on and a level is running (a co-op guest's are its
+    own). Short labels on the 3DS, the Switch and Android. Every button named in the tab (labels,
+    notes, button choices, the game's button codes) follows the chosen glyphs
+    (`input.button_icons`: the Xbox's X reads Square with PlayStation glyphs). A co-op guest's rows
+    show the host's, greyed, except the character switch and the buttons, which are each player's
+    own.
 - **Developer:** switches the original developers left in the game, whose code and data are all
   in the GameCube release; the port only turns them on (`[developer]`,
   `src/SB/Core/pc/iDevExtras.h`). Each is off by default (off, the game plays as the original),
@@ -568,10 +579,10 @@ saves then, so they are changed there.
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you when jump is pressed or held from hitting it until you can jump again (at least a fifth of a second). `0` is off. |
 | `[game] bash_momentum` | `off` | **Bash: Keep momentum into bash** in Enhancements > Gameplay changes: `on` and SpongeBob's bash keeps his speed while it rises, instead of stopping dead. In co-op the host decides. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
-| `[cheats]` 0.9.9: `infinite_health` ... `spongeball_swap`, `no_hans`, `player_speed`, `spin_stall`, `nitro_limit`, `character_switch` | `off` (`nitro_limit` `0`) | **More port cheats** in the Cheats tab, under seven folding headings, one row and a (?) note each (`docs/CHEATS.md`); `quick_death_button` (`lrz`) and `character_switch_button` (`lb`) choose their buttons, the D-pad only while `[input] dpad_move_off` is on |
+| `[cheats]` 0.9.9: `infinite_health` ... `teleport_box`, `no_hans`, `player_speed` (`off`, `double`), `spin_stall`, `nitro_limit`, `character_switch` | `off` (`nitro_limit` `0`) | **More port cheats** in the Cheats tab, under seven folding headings, one row and a (?) note each (`docs/CHEATS.md`); `quick_death_button` (`lrz`) and `character_switch_button` (`lb`) choose their buttons, the D-pad only while `[input] dpad_move_off` is on |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
 | `[gameplay] fogger_size` | `1` | **Fogger size** in Enhancements > Player options: 0.25 to 4, the Foggers' drawn size; `1` is the original. In co-op the host decides. |
-| `[gameplay] hold_dash`, `dash_button` | `off`, `back` | **Hold to dash** and **Dash button** in Enhancements > Player options: `on` doubles the top running speed while `back`, `lb` or `rb` is held; a tap still does what the button did. With the cheat `player_speed = hold` also held, still twice, not four times. In co-op the host decides whether it is on. |
+| `[gameplay] hold_dash`, `dash_button` | `off`, `back` | **Hold to dash** and **Dash button** in Enhancements > Player options: `on` doubles the top running speed while `back`, `lb` or `rb` is held; a tap of Back still opens the upgrade window, and `lb` and `rb` reach the game while held. No dash on `lb` while the character switch cheat is on LB. In co-op the host decides whether it is on. |
 | `[upgrades] karate_spin_off`, `bash_off`, `spongebowl_off`, `sonic_wave_off`, `star_spin_off`, `cartwheel_off`, `smash_off`, `throw_off` | `off` | the move rows of Enhancements > Player options: `on` plays that move as before its upgrade was bought; the save is unchanged. In co-op the host decides. |
 | `[upgrades] menu_button` | `off` | **Upgrades button beside Resume** in Enhancements > Player options: an overlay button that opens the game's own upgrade window. |
 | `[ghost] time_trial` | `off` | **Time trial ghost** in Enhancements > Time trials: `on` records Mindy's challenges and draws the best run as a see-through ghost (`docs/GHOST.md`). |

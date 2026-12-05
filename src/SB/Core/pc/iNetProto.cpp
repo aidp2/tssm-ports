@@ -712,7 +712,7 @@ bool cheats_port_valid(uint32_t port)
 bool cheats_values_valid(uint32_t switches, uint32_t values)
 {
     return (switches & ~(uint32_t)kCheatsSwitchBits) == 0 && (values & ~(uint32_t)kCheatsValueBits) == 0 &&
-           (values & 0x3u) <= kCheatsChoiceMax && ((values >> 2) & 0x3u) <= kCheatsChoiceMax &&
+           (values & 0x3u) <= kCheatsChoiceMax && ((values >> 2) & 0x3u) <= kCheatsSpeedMax &&
            ((values >> 4) & 0x3u) <= kCheatsChoiceMax &&
            ((values >> kCheatsNitroShift) & kCheatsNitroMask) <= kCheatsNitroMax;
 }

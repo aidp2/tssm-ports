@@ -213,7 +213,7 @@ void validate_payload(const Payload& p, Role from)
                           (spring == 0 || (spring >= 5 && spring <= 50)) && mult <= 2 &&
                           (ch & ~(uint32_t)kCheatsChallengeBits) == 0 && (ch & 7u) <= 4 &&
                           (sw & ~(uint32_t)kCheatsSwitchBits) == 0 && (val & 3u) <= 2 &&
-                          ((val >> 2) & 3u) <= 2 && ((val >> 4) & 3u) <= 2 &&
+                          ((val >> 2) & 3u) <= 1 && ((val >> 4) & 3u) <= 2 &&
                           ((val >> 8) & 0x7Fu) <= 99 && (val & ~(uint32_t)kCheatsValueBits) == 0);
                     // Protocol 14: the player options word.
                     const uint32_t fog = (e.bits & kPlayerOptsFoggerMask) >> kPlayerOptsFoggerShift;
@@ -1876,8 +1876,8 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
             // Protocol 14: every 0.9.9 switch, the top choices and nitro limit.
             x[0].cheats[28] = 0xFF;
             x[0].cheats[29] = 0xFF;
-            x[0].cheats[30] = 0x0F;
-            x[0].cheats[32] = 0x2A;
+            x[0].cheats[30] = 0x07;
+            x[0].cheats[32] = 0x26;
             x[0].cheats[33] = 99;
             // Protocol 14: every upgrade off, the dash, Foggers at 400%.
             x[0].bits = 0xFFu | 0x100u | (400u << 16);

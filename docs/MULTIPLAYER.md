@@ -1807,6 +1807,10 @@ the middle of a level is worn from the next level (7.4).
   character being played. With none of that character's costumes unlocked in
   the player's save, a hold says so ("no costumes for Patrick are unlocked in
   your save") and changes and writes nothing.
+  An LB press with black, Back, Y, LT or RT down at any moment of it (the
+  cheats' combinations, the fly cheat's white+black) is neither a switch nor a
+  costume change, and with hold to dash on LB a long press is the dash's
+  (0.9.9 review fix, 19.2).
 - **Which are offered: the player's own unlocks.** An extras costume is
   offered when the player's own save has found its treasure chests (as the
   extras screen decides), a cheat costume while its cheat is on in the
@@ -5358,21 +5362,30 @@ the `iCheatsShared` record, which is now version 3 and 36 bytes (the 28 of secti
 
 | Setting | Where in the record | In co-op |
 |---|---|---|
-| the 20 switches from `infinite_health` to `spongeball_swap` | `switches`, bit (cheat - `ICHEATS_FIRST_SWITCH`), bits 0-19 | the host's |
-| `no_hans`, `player_speed`, `spin_stall` | `values` bits 0-1, 2-3, 4-5: 0 to 2 | the host's |
+| the 19 switches from `infinite_health` to `teleport_box` | `switches`, bit (cheat - `ICHEATS_FIRST_SWITCH`), bits 0-18 | the host's |
+| `no_hans`, `player_speed`, `spin_stall` | `values` bits 0-1, 2-3, 4-5: 0 to 2 (`player_speed` 0 or 1) | the host's |
 | `nitro_limit` | `values` bits 8-14: 0 to 99 | the host's |
 | `character_switch`, `character_switch_button`, `quick_death_button` | - | each player's own (in co-op, co-op's own switch on LB is used, as before) |
 
 The game reads them through `iCheatsInForce`/`iCheatsValue`, which answer with the host's while
 `iCheatsFollowing`; the guest's own keys wait, its rows show the host's, greyed, and its own are
 back when the session ends. Cheats on a button (moon jump, super jump, quick death, the points
-button, speed shoes, the SpongeBall swap) share only on/off: each game reads its own player's
-buttons and acts on its own character. In a SpongeBall level with the host's swap on, a tap of LB
-is the swap's, not co-op's character choice (`iCheatsSwapTakesWhite`, read by `iCoopLook.cpp`).
+button) share only on/off: each game reads its own player's buttons and acts on its own character.
+The Points button's **Give points** in the tab gives the guest's own points (its request is taken
+while following, `iCHEAT_REQUEST_POINTS`), only while the host's cheat is on. Co-op's LB follows the
+single-player switch's rule (`iCheatsWhiteWith`): an LB press with black, Back, Y, LT or RT down
+is neither a character switch nor a costume change, and with hold to dash on LB a long press is
+the dash's (no costume change).
+
+The review's fix pass (2026-12-05) changed this record in place, as protocol 14 was still
+unpublished: the SpongeBall swap is out of 0.9.9 (the owner wants it in every level on its own
+button, later), so `switches` has 19 bits (`kCheatsSwitchBits` 0x7FFFF), and `player_speed` lost
+its `hold` choice (one "hold to run faster" feature, hold to dash), so its field is 0 or 1
+(`kCheatsSpeedMax`). The co-op version changed with it, so builds from before refuse this one.
 
 `kCheatsVersion` is 3, `EV_EXTRAS` 43 bytes (47 with section 20's player options word). The parser
 allows version 3 only, a `switches` word within `kCheatsSwitchBits` and a `values` word within
-`kCheatsValueBits` with each choice at most 2 and the nitro limit at most 99 (`cheats_values_valid`; `iCheatsSharedUnpack` checks the same with
+`kCheatsValueBits` with each choice at most 2 (player speed at most 1) and the nitro limit at most 99 (`cheats_values_valid`; `iCheatsSharedUnpack` checks the same with
 `iCheatsSharedValuesValid`, held equal by `static_assert`s in `iCoopExtras.cpp`). Protocol 14 was
 never published, so it changed in place; the co-op version (the fingerprint of the shared code,
 `tools/coop_id.cmake`) changes, so a build from before (45edf790) and this one refuse each other
@@ -5391,7 +5404,7 @@ Proboscis-2's suggestions:
 | Setting | In co-op | How |
 |---|---|---|
 | `[gameplay] fogger_size` | the host's | the player options word, below. The host's game runs the enemies; a guest's copy of a host's Fogger (whose `Process` is not run, 5.5) is sized by `zNMEFogger_PcApplySize` from `iCoopWorld.cpp`, so both screens show the host's size. |
-| `[gameplay] hold_dash` | the host's | the word's bit 8: the guest dashes only with the host's on. The same twice-the-top-speed as the cheat `player_speed = hold` (19.2); with both on and held they do not stack (`PcRunScale` in `zEntPlayer.cpp` takes the larger) |
+| `[gameplay] hold_dash` | the host's | the word's bit 8: the guest dashes only with the host's on. Twice the top speed (`PcRunScale` in `zEntPlayer.cpp`); the only "hold to run faster" feature (the cheat `player_speed` has no hold choice) |
 | `[gameplay] dash_button` | each player's own | a button choice; each game reads its own player's buttons |
 | `[upgrades] karate_spin_off` ... `throw_off` | the host's | the word's bits 0 to 7, by PowerUp slot. A guest's moves are the host's save's already (13), so both play the same levels of them. |
 | `[upgrades] menu_button` | each player's own | it only presses Back for the game (the upgrade window, as in 13) |

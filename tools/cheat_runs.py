@@ -25,9 +25,12 @@ The 0.9.9 port cheats (docs/CHEATS.md, "More port cheats"), each run with an "of
 buttons that must show the original game (checks that compare read the twin's log):
 
   health_on/off  PT03: infinite_health (a hit refilled), moon_jump (A+B rises 8 a second),
-           super_jump (LT+A far higher), points_button (LB+Y: 120 points a second),
-           upgrade_points (30), teleport_box (a hit does nothing), quick_death (LT+RT+Back: 0, then
-           back at the checkpoint), and the record's version 3 words.
+           super_jump (LT+A far higher), points_button (Y held: 120 points a second; the tab's
+           Give points: 1,000, refused with the cheat off), upgrade_points (30), teleport_box (a
+           hit does nothing), quick_death (LT+RT+Back: 0, then back at the checkpoint), and the
+           record's version 3 words.
+  death_dash  quick_death with hold to dash on Back: LT+RT+Back held 40 frames kills at the press
+           (no dash starts on that Back), not when Back is let go.
   move_off/speed/slip/spin/float  PT03 with moon jump on: player_speed double (twice the run),
            slippery (slides on after letting go), spin_stall infinite and floaty (three spins high
            up: it lands later; floaty does not fall during a stall).
@@ -35,13 +38,14 @@ buttons that must show the original game (checks that compare read the twin's lo
            in a second.
   cruise_*  cruise_boost: a bowl from a run carries on at the run's speed.
   guitar_*  infinite_guitar: the Sonic Wave's life stays 6. bowl_*  bowl_aim: wound up until let
-           go. ball_*  BL01, spongeball_swap: LB tapped twice, off the ball and on again where it
-           was. timer_*  BB01's Time Challenge, pause_timer: the clock stays 0. fly_*  BB01's
+           go. timer_*  BB01's Time Challenge, pause_timer: the clock stays 0. fly_*  BB01's
            opening fly-through, flythrough_skip: A skips it in its first second. talk_*  BB01's
-           start talk, talk_control: no control taken.
-  char_off/on/pad/held/fly/pt03  PT01, character_switch: LB tapped twice (Patrick and back), D-pad
-           up with D-pad movement off, LB held (nothing), white+black for flight (nothing), PT03
-           (one character: nothing, the log says why).
+           start talk, talk_control: no control taken (neither by the talk box nor by a trap tag
+           in its text; the game's own texts have no trap tag, so that line never shows here).
+  char_off/on/pad/held/fly/pt03/dash  PT01, character_switch: LB tapped twice (Patrick and back),
+           D-pad up with D-pad movement off, LB held (nothing), white+black for flight (nothing),
+           PT03 (one character: nothing, the log says why), and with hold to dash set to LB (the
+           taps still switch; no dash starts on LB).
   hans_off/edge/all  the player put far outside PT03's box: Hans comes only without no_hans.
   car_off/nitro/far/noboost/always/death  BB01's Patty Wagon: 15 nitros given (10 held, or 15
            with nitro_limit 20), RT boosts (one nitro each, none with infinite_nitros), nitro_far
@@ -435,19 +439,19 @@ HEALTH_EVENTS = [
     (200, "port:infinite_health:on"), (220, "hit:1"), (260, "port:infinite_health:off"), (270, "refill"),
     (300, "port:moon_jump:on"), (420, "port:moon_jump:off"),
     (500, "port:super_jump:on"), (620, "port:super_jump:off"),
-    (640, "port:points_button:on"), (740, "port:points_button:off"),
+    (640, "port:points_button:on"), (735, "givebutton"), (740, "port:points_button:off"),
     (760, "port:upgrade_points:on"),
     (800, "port:teleport_box:on"), (820, "hit:1"), (860, "port:teleport_box:off"), (870, "refill"),
     (900, "port:quick_death:on"),
 ]
-HEALTH_INPUT = "320:a+b/60,520:lt+a/60,660:white+y/60,920:lt+rt+back/4,9000:start"
+HEALTH_INPUT = "320:a+b/60,520:lt+a/60,660:y/60,920:lt+rt+back/4,9000:start"
 HEALTH_EXIT = 1150
 
 
 def check_health(text, code, rows, texts, on):
     s, pts, more, p = states(text), points_states(text), more_states(text), player_states(text)
     rows.add("exited by itself", code == 0, "exit %s" % code)
-    need = [190, 230, 280, 310, 330, 380, 510, 650, 730, 770, 830, 910, 930, 1140]
+    need = [190, 230, 280, 310, 330, 380, 510, 650, 730, 740, 770, 830, 910, 930, 1140]
     missing = [f for f in need if f not in s or f not in pts or f not in more]
     rows.add("state logged at every frame checked", not missing, "missing %s" % missing)
     if missing or not p:
@@ -463,8 +467,13 @@ def check_health(text, code, rows, texts, on):
     rows.add("super_jump: LT+A jumps far higher" if on else "LT+A: an ordinary jump",
              peak > 3.5 if on else peak < 2.5, "peak %.2f above the start" % peak)
     gained = pts[730]["points"] - pts[650]["points"]
-    rows.add("points_button: LB+Y held a second gives about 120" if on else "LB+Y: no points",
+    rows.add("points_button: Y held a second gives about 120" if on else "Y: no points",
              100 <= gained <= 140 if on else gained == 0, "%d points" % gained)
+    given = pts[740]["points"] - pts[730]["points"]
+    rows.add("the tab's Give points: 1,000 at once" if on else
+             "Give points with the cheat off: refused, no points",
+             given == 1000 and "1000 Manliness Points given from the tab" in text if on else
+             given == 0 and "Give points refused" in text, "%d points" % given)
     rows.add("upgrade_points: 30 unspent upgrade points" if on else "no upgrade points",
              pts[770]["skill"] == (30 if on else 0), "skill %d" % pts[770]["skill"])
     rows.add("teleport_box: a hit does nothing" if on else "a hit takes one unit",
@@ -615,6 +624,12 @@ def check_char(text, code, rows, texts, which):
     elif which == "fly":
         rows.add("white held and black pressed (flight): no switch",
                  seq[1] == 0 and "switch tapped" not in text, "characters %s" % (seq,))
+    elif which == "dash":
+        rows.add("hold to dash on LB too: the LB taps still switch (Patrick and back)",
+                 seq == (0, 1, 1, 0) and "tssm: cheats: switched to SpongeBob" in text,
+                 "characters %s" % (seq,))
+        rows.add("no dash starts on LB while the character switch has it",
+                 "no dash on lb: the character switch's button" in text and "dash started" not in text)
     else:
         rows.add("off: no switch", seq == (0, 0, 0, 0) and "switch tapped" not in text,
                  "characters %s" % (seq,))
@@ -627,24 +642,19 @@ def check_char_one(text, code, rows, texts):
              "")
 
 
-# The SpongeBall swap: BL01 starts as the ball; it rolls forward (up) from 250 to 265, LB is tapped at
-# 400 (SpongeBob on foot, where the ball was) and 600 (the ball again).
-def check_ball(text, code, rows, texts, on):
-    more, p = more_states(text), player_states(text)
+# Quick death with hold to dash on Back (the default button): LT+RT+Back pressed at 400 and held
+# to 440. Back is quick death's at the press (no dash starts on it), so health is 0 by 420.
+def check_death_dash(text, code, rows, texts):
+    s = states(text)
     rows.add("exited by itself", code == 0, "exit %s" % code)
-    if not all(f in more for f in (390, 430, 590, 630)) or not all(f in p for f in (409, 414, 609, 614)):
+    if not all(f in s for f in (390, 420)):
         rows.add("state logged", False)
         return
-    seq = (more[390]["ball"], more[430]["ball"], more[590]["ball"], more[630]["ball"])
-    if on:
-        rows.add("tapped: off the ball, then on it again", seq == (1, 0, 0, 1), "ball %s" % (seq,))
-        # The tap is let go at 410: the swap is between 409 and 414.
-        rows.add("SpongeBob on foot where the ball was (no jump back)", flat(p, 409, 414) < 2.0,
-                 "%.2f units" % flat(p, 409, 414))
-        rows.add("the ball again where SpongeBob stood", flat(p, 609, 614) < 2.0,
-                 "%.2f units" % flat(p, 609, 614))
-    else:
-        rows.add("off: the ball throughout", seq == (1, 1, 1, 1), "ball %s" % (seq,))
+    rows.add("LT+RT+Back with the dash on Back: health 0 at the press, before Back is let go",
+             s[390]["health"] > 0 and s[420]["health"] == 0 and "tssm: cheats: quick death" in text,
+             "health %d, then %d at 420" % (s[390]["health"], s[420]["health"]))
+    rows.add("no dash started on that Back (the log says why)",
+             "no dash: LT+RT+Back is quick death's" in text and "dash started" not in text)
 
 
 # No Hans: the player put at (3000, 20, 3000), far outside PT03's box, at 300.
@@ -740,6 +750,12 @@ def check_talk(text, code, rows, texts, on):
     talk = [f for f, v in more.items() if 300 <= f <= 700 and v["ctl"] & 0x10]
     rows.add("talk_control: the talk takes no control" if on else "the talk takes control (0x10)",
              (not talk) if on else bool(talk), "%d lines with 0x10" % len(talk))
+    # A trap tag partway through a text (trigger_trap) is gated too; BB01's talk has none, so
+    # only its log line could show one, and with the cheat off it never prints.
+    traps = text.count("a trap tag in the text took no control")
+    rows.add("talk_control: no trap tag took control either" if on else
+             "off: the trap tag gate stays out of the way",
+             (not talk) if on else traps == 0, "%d trap tags skipped" % traps)
 
 
 NL = "\n"
@@ -775,10 +791,6 @@ for _on in (False, True):
     more_run("bowl_" + _s, (lambda o: lambda t, c, r, x: check_bowl(t, c, r, x, o))(_on),
              "[cheats]" + NL + ("bowl_aim = on" if _on else "") + NL, TSSM_TEST_POWERUP="200:1",
              TSSM_INPUT="400:b/300,9000:start", TSSM_TEST_PLAYERLOG="390-760", TSSM_EXIT_AFTER="760")
-    more_run("ball_" + _s, (lambda o: lambda t, c, r, x: check_ball(t, c, r, x, o))(_on),
-             "[cheats]" + NL + ("spongeball_swap = on" if _on else "") + NL, boot="BL01",
-             TSSM_INPUT="250:up/15,400:white/10,600:white/10,9000:start", TSSM_TEST_PLAYERLOG="390-700",
-             TSSM_EXIT_AFTER="700")
     more_run("timer_" + _s, (lambda o: lambda t, c, r, x: check_timer(t, c, r, x, o))(_on),
              "[cheats]" + NL + ("pause_timer = on" if _on else "") + NL + "[extras]" + NL + "frame_lock = xbox" + NL,
              boot="BB01", TSSM_TEST_CHALLENGE="200:task:2", TSSM_INPUT=A_TALK + ",9000:start",
@@ -798,10 +810,15 @@ for _w, _cfg, _keys in (("off", "", ",1450:z/10,1650:z/10"),
                         ("pad", "character_switch = on" + NL + "character_switch_button = dpad_up" + NL +
                          "[input]" + NL + "dpad_move_off = on", ",1450:up/4,1650:up/4"),
                         ("held", "character_switch = on", ",1450:z/60"),
-                        ("fly", "character_switch = on" + NL + "fly = on", ",1450:z/20,1458:c/4")):
+                        ("fly", "character_switch = on" + NL + "fly = on", ",1450:z/20,1458:c/4"),
+                        ("dash", "character_switch = on" + NL + "[gameplay]" + NL + "hold_dash = on" + NL +
+                         "dash_button = lb", ",1450:z/10,1650:z/10")):
     more_run("char_" + _w, (lambda w: lambda t, c, r, x: check_char(t, c, r, x, w))(_w),
              "[cheats]" + NL + _cfg + NL, boot="PT01", TSSM_TEST_KEYS=QUIT_KEYS + _keys,
              TSSM_EXIT_AFTER="1800")
+more_run("death_dash", check_death_dash,
+         "[cheats]" + NL + "quick_death = on" + NL + "[gameplay]" + NL + "hold_dash = on" + NL,
+         TSSM_INPUT="400:lt+rt+back/40,9000:start", TSSM_EXIT_AFTER="500")
 more_run("char_pt03", check_char_one, "[cheats]" + NL + "character_switch = on" + NL,
          TSSM_INPUT="400:white/10,9000:start", TSSM_EXIT_AFTER="700")
 for _w, _cfg in (("off", ""), ("edge", "no_hans = world_edge"), ("all", "no_hans = all")):

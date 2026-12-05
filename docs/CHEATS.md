@@ -123,7 +123,7 @@ enemy_health = off
 | Key | In the tab | What it does | Applies |
 |---|---|---|---|
 | `no_damage` | No damage | Hits knock you about but take no health. It is the developers' own switch (`zGlobalSettings::TakeDamage`, read by `zEntPlayer_Damage`). Falling off the level, and the few things that end a try at once, still do. | at once |
-| `fly` | Flight | The developers' flight (`CheatFlyToggle`). Hold white and press black (LB and RB on an Xbox controller, Z and C on the keyboard by default) to start and stop. While flying you pass through walls, nothing hurts you, Y rises, the Karate Spin button sinks, and holding a trigger flies faster. While it is on, Select and Z in menus are ignored while white is held, as the original does with its flight switch on; turned off outside a level, that lasts until the next level frame. | at once; turned off in mid-air, the buttons keep working until you have landed with them |
+| `fly` | Flight | The developers' flight (`CheatFlyToggle`). Hold white and press black (LB and RB on an Xbox controller, Z and C on the keyboard by default; the tab names them by the chosen glyphs) to start and stop. While flying you pass through walls, nothing hurts you, Y rises, the Karate Spin button sinks, and holding a trigger flies faster. While it is on, Select and Z in menus are ignored while white is held, as the original does with its flight switch on; turned off outside a level, that lasts until the next level frame. | at once; turned off in mid-air, the buttons keep working until you have landed with them |
 | `unlock_extras` | Extras without treasure chests | The tab switches every Extras item whatever the treasure chest count. The Extras screen itself still asks for the chests, and the count is not changed. | at once; items already on stay on until you switch them off (the tab still can) or go back to the title screen |
 | `enemy_health` | Enemy health | Shows each standard enemy's and barrel turret's health, such as 3/5, over its head. Display only; the bosses keep their own bars. Not shared in co-op: each player chooses. | at once |
 
@@ -143,7 +143,10 @@ written again in C++ as port cheats. Proboscis-2 suggested many of them and wrot
 codes; the port's versions are ours. Each is a `[cheats]` key, off by default; off, the game runs
 exactly as the original. They sit in the Cheats tab under **More port cheats**, under seven
 headings that fold away, as rows with a short (?) note (shorter labels on the 3DS, the Switch and
-Android).
+Android). Every button the tab names (in the labels, the (?) notes, the button choices and the
+game's own button codes) follows the player's chosen glyphs (Settings, `input.button_icons`): the
+Xbox's X reads Square with PlayStation glyphs, and a key's name with the keyboard's. The table
+below uses the Xbox's names.
 
 ```
 [cheats]
@@ -173,7 +176,6 @@ talk_control = off
 teleport_box = off
 character_switch = off
 character_switch_button = lb
-spongeball_swap = off
 ```
 
 | Key | In the tab | What it does | Differs from the code |
@@ -184,7 +186,7 @@ spongeball_swap = off
 | `quick_death` | Quick death | LT+RT+Back pressed together (the GameCube's L+R+Z; black also carries Z), or D-pad down with `quick_death_button = dpad_down` while `[input] dpad_move_off` is on: the game's own kill (`eEventKill`, even with No damage on), back to the last checkpoint for a chance; in the Patty Wagon, whose damage is its own, the car is wrecked at once and the game's own wreck brings the lost chance. While LT and RT are held for it, Back does not open the upgrade window. Covers Proboscis-2's "D-pad down quick reset". (WA-32) | a fresh press, not every frame held; the game's kill event instead of a plain 0 (the plain 0 is kept as a fallback, for a teleport box) |
 | `no_hans` | No Hans | `world_edge`: Hans does not come when you leave the level's outer box (`zEntPlayer.cpp`'s bounding box test, the Infinite World Bounding Box code); `all`: nor for a level's own out-of-bounds floors or the out-of-bounds event (Disable Hans). (WA-66, WA-72) | gates the tests instead of writing infinities into the box (which the light partition also reads) or clearing the state's flags, so a grab already started finishes |
 | `upgrade_points` | Infinite upgrade points | At least 30 unspent upgrade points, always. **Upgrades bought with them are saved.** (WA-27) | only raises the count, never lowers it |
-| `points_button` | Points button (LB+Y) | While LB and Y are held, 120 Manliness Points a second through the game's own `IncManlinessPoints` (the cap, double points, the upgrade ranges and the HUD all work). **The points are saved.** Y still bashes. (WA-29) | LB+Y instead of Y alone (Bash); per second, not per frame; through the game's bookkeeping |
+| `points_button` | Points button (hold Y) | While Y is held, 120 Manliness Points a second through the game's own `IncManlinessPoints` (the cap, double points, the upgrade ranges and the HUD all work). Y also bashes, as with the code. Next to the switch, **Give points** (**+1,000** on the small screens) gives 1,000 at once the same way, while the cheat is on and a level is running. In co-op the host decides whether the cheat is on, and a guest's Give points gives the guest's own points. **The points are saved.** (WA-29) | per second, not per frame; through the game's bookkeeping; the Give points button is the port's |
 | `infinite_nitros` | Infinite nitros | A boost uses no nitro; it still needs one to start. (WA-43) | - |
 | `nitro_far` | Nitros send you far | A boost pushes at full strength at every speed (`boostAccelFactor` 1). (WA-44) | - |
 | `always_boost` | Always boosting | The Patty Wagon boosts all the time, no nitro and no RT needed; a wrecked car still stops. Includes Infinite nitros. (WA-14) | - |
@@ -194,32 +196,38 @@ spongeball_swap = off
 | `bowl_aim` | Infinite bowling aim | The SpongeBowl's wind-up lasts while the button is held. (WA-33) | the timer still runs, so the power and the aim lane grow as normal (the code holds it at 0) |
 | `flythrough_skip` | Instant fly-through skips | A level fly-through can be skipped at once, not after its first second (`gSkipTimeFlythrough`). (WG-22, KM-29) | - |
 | `cruise_boost` | Cruise boost | A bowl started from a run keeps the whole speed (`BbowlCB`'s `speed2` without its 0.2), and the guitar fires while bowling. The code's other changes are gated too: a bowl is not refused while the last bowl's button is held or the guitar is up, and it starts on a fresh press. (WA-37; WA-34 and WA-36 map to it) | no L toggle (WA-34), no one-time 5.0 (WA-36) |
-| `player_speed` | Player speed | `double`: the player's update runs on twice the time step (moves, jumps, animations; the world does not). `hold`: the run speed is doubled while LB and RT are held; with Enhancements > Player options' hold to dash also on and held, still twice, not four times. (WG-03, KE-14) | Speed Shoes multiply the run speed while held instead of overwriting it every frame, on LB+RT instead of Z (Back) |
+| `player_speed` | Player speed | `double`: the player's update runs on twice the time step (moves, jumps, animations; the world does not). The Speed Shoes (run faster while a button is held) are Enhancements > Player options' **Hold to dash** (`[gameplay] hold_dash`, `docs/GUI.md`), the one "hold to run faster" feature the owner chose; the old `hold` word reads as `off`. (WG-03; KE-14 maps to hold to dash) | - |
 | `slippery` | Everything is slippery | Every floor gets the slickest ratio (1.0). (WA-60) | - |
 | `spin_stall` | Spin stalling | `infinite`: every Karate Spin in a jump stalls the fall, not only the first; `floaty`: a spin stops the fall too. (WA-70, KM-11, WA-04) | the counter still counts (Patrick's air spin reads it); the stall test is gated instead |
 | `goo_frozen` | Goo stays frozen | Frozen goo's clock stands still. (WA-13) | only frozen goo (the code also stops freezing and melting goo) |
 | `fruit_no_decay` | No fruit decay | Thrown fruit's timers stand still. (WA-58) | at once, not from the next level load |
-| `talk_control` | Move while talking | A talk box with `trap` takes no control. A `trap` tag inside a text still does, as with the code. A and RT may answer the box and also act. (WA-57) | - |
+| `talk_control` | Move while talking | A talk box with `trap` takes no control, nor does a `trap` tag partway through a text (`trigger_trap`; the game's own texts have none, so this is for mods' texts). A and RT may answer the box and also act. (WA-57) | also the mid-text `trap` tag, which the code leaves |
 | `teleport_box` | Teleport box mode | `zEntTeleportBox_playerIn()` is true: no hits, enemies do not see you, no Bash, Karate Spin, bowl or cartwheel. (WA-41) | - |
-| `character_switch` | Character switch | A tap of LB (white; under 0.6 s, no other button pressed meanwhile, so flight's white+black, LB+Y and LB+RT are not taps), or D-pad up with `character_switch_button = dpad_up` while `[input] dpad_move_off` is on, switches SpongeBob and Patrick in levels with both. Co-op's switch, moved into the normal build: a switch waits up to 3 s for a moment the game allows one (not mid-move, cutscene, pause, flight, carry, Hans or at 0 health), at most one per 0.7 s; nothing is saved. Each player's own, never shared; in co-op, co-op's own switch is used. Covers Proboscis-2's "D-pad up changes the character". (B2; WA-22 maps to it) | the game's own switch event, not a write of `gCurrentPlayer` |
-| `spongeball_swap` | SpongeBall swap | In BL01-BL04 (the only levels that load the ball, none with Patrick), the character switch's button swaps between the SpongeBall and SpongeBob on foot where you are: the game's own start and stop (`zEntPlayer_setBoulderMode`), then the celebration's model refresh. Needs no character switch. The BL levels are built for the ball: on foot you may not be able to finish them. | - |
+| `character_switch` | Character switch | A tap of LB (white; under 0.6 s, with none of black, Back, Y, LT or RT down meanwhile, so flight's white+black is not a tap), or D-pad up with `character_switch_button = dpad_up` while `[input] dpad_move_off` is on, switches SpongeBob and Patrick in levels with both. Co-op's switch, moved into the normal build: a switch waits up to 3 s for a moment the game allows one (not mid-move, cutscene, pause, flight, carry, Hans or at 0 health), at most one per 0.7 s; nothing is saved. Each player's own, never shared; in co-op, co-op's own switch is used (it follows the same rule: an LB press with one of those buttons down is neither a switch nor a costume change). While it is on LB, hold to dash cannot use LB (greyed in Enhancements). Covers Proboscis-2's "D-pad up changes the character". (B2; WA-22 maps to it) | the game's own switch event, not a write of `gCurrentPlayer` |
+
+The **SpongeBall swap** is not in 0.9.9. The owner wants it in every level and on its own button,
+not only in BL01-BL04 on the character switch's button (`plans/reports/port-cheats-099.md`, answer
+11), which needs the ball loaded outside its four levels: a later job. The design and the BL-only
+version are in that report and in commit `f8f5c96f`.
 
 - **Buttons** are each player's own and never shared: `quick_death_button` (`lrz` or `dpad_down`)
-  and `character_switch_button` (`lb` or `dpad_up`, also the SpongeBall swap's). The D-pad's choice
+  and `character_switch_button` (`lb` or `dpad_up`). The D-pad's choice
   is greyed in the tab while D-pad movement is on, and read as the default then.
 - **Saves:** none of the keys is in a save. Two cheats give things that are: the upgrades bought
   with Infinite upgrade points and the Points button's points.
 - **Turn all port cheats off** sets every key above off (`nitro_limit` to 0); the two button choices
   stay.
-- **Owner's questions** (`plans/reports/port-cheats-099.md`, "Owner to decide"): until they are
-  answered, each recommendation there is used and each is one value to change: 1 (Infinite health
-  separate from No damage), 2 (the GameCube combos; the Points button on LB+Y), 3 (quick death one
-  cheat with a button choice), 4 (No world edge as a choice inside No Hans), 5 (nitro limit top 99:
-  `ICHEATS_SHARED_VAL_NITRO_MAX`), 6 (player speed x2 fixed, Speed Shoes on LB+RT: `kSpeedShoes` in
-  `iCheatsGame.cpp`), 7 (Cruise boost = WA-37 only), 8 (the intent, differences listed above), 9
-  (talk control leaves the mid-text tag), 10 (LB, D-pad up as a choice; no on-screen notice, the
-  log says why a switch did not happen), 11 (the swap on the switch's button, its own on/off), 12
-  (the All Upgrades codes stay the game's own codes) and 13 (one route per id, for the code list).
+- **Owner's questions** (`plans/reports/port-cheats-099.md`, "Owner to decide"). Answered by the
+  owner (2026-12-04): 2 (the GameCube combos kept; the Points button is Y alone, plus Give points
+  in the tab), 6 (one "hold to run faster" feature: hold to dash; player speed is `off|double`), 8
+  (the intent, differences listed above), 9 (talk control also skips the mid-text `trap` tag) and
+  11 (the SpongeBall swap in every level on its own button, later). Until the others are answered,
+  each recommendation there is used and each is one value to change: 1 (Infinite health separate
+  from No damage), 3 (quick death one cheat with a button choice), 4 (No world edge as a choice
+  inside No Hans), 5 (nitro limit top 99: `ICHEATS_SHARED_VAL_NITRO_MAX`), 7 (Cruise boost = WA-37
+  only), 10 (LB, D-pad up as a choice; no on-screen notice, the log says why a switch did not
+  happen), 12 (the All Upgrades codes stay the game's own codes) and 13 (one route per id, for the
+  code list).
 - **Co-op:** all but the character switch and the buttons are the host's (the record's version 3
   words, below and `docs/MULTIPLAYER.md` 19.1). Button cheats share only on/off: each game reads its
   own player's buttons and acts on its own character. The guest's own are back when it leaves.
@@ -254,8 +262,8 @@ The BfBB PC port's cheats were the starting point. Of those that fit this game:
 | `src/SB/Game/zGame.cpp` | under `PLATFORM_PC`: `iCheatsGameFrame()` in `zGameLoop`, right after `zGameExtras_SceneUpdate` (where the original takes its codes) |
 | `src/SB/Game/zGameExtras.cpp` | under `PLATFORM_PC`: `zGameExtras_PCCheat`, `zGameExtras_PCEnterCheat` (what `zGameCheatsUpdate` does on a match), `zGameExtras_PCSetCheatFlags` |
 | `src/SB/Game/zMenuSB.cpp` | under `PLATFORM_PC`: `zMenuSB_PCExtraCount`, `zMenuSB_PCExtra`, `zMenuSB_PCToggleExtra` (what the Extras screen's select does), `zMenuSB_PCSetExtraStatus` |
-| 0.9.9's game files, each a `PLATFORM_PC` gate | `zEntPlayer.cpp` (super jump, the world's edge, bowl aim, cruise boost, speed shoes, slippery, spin stall), `zEntPlayerOOBState.cpp` (No Hans), `zCar.cpp` and `zEntPlayerCar.cpp` (nitros), `zEntCruiseBubble.cpp` (guitar, cruise boost), `zRaceTimer.cpp`, `zCamera.cpp`, `zFX.cpp` (goo), `zThrown.cpp` (fruit; and `zThrown_PcLowestKillTimer` for the log), `zTalkBox.cpp`, `zEntTeleportBox.cpp`, `zGame.cpp` (player speed's time step) |
-| `src/SB/Core/pc/iCheatsGame.cpp` | also the 0.9.9 cheats that act each frame (infinite health, moon jump, quick death, upgrade points, points button) and the character switch and SpongeBall swap (`CharSwitchFrame`, taken from `iCoopLook.cpp`) |
+| 0.9.9's game files, each a `PLATFORM_PC` gate | `zEntPlayer.cpp` (super jump, the world's edge, bowl aim, cruise boost, slippery, spin stall; the run speed's `PcRunScale` is hold to dash's), `zEntPlayerOOBState.cpp` (No Hans), `zCar.cpp` and `zEntPlayerCar.cpp` (nitros), `zEntCruiseBubble.cpp` (guitar, cruise boost), `zRaceTimer.cpp`, `zCamera.cpp`, `zFX.cpp` (goo), `zThrown.cpp` (fruit; and `zThrown_PcLowestKillTimer` for the log), `zTalkBox.cpp`, `zEntTeleportBox.cpp`, `zGame.cpp` (player speed's time step) |
+| `src/SB/Core/pc/iCheatsGame.cpp` | also the 0.9.9 cheats that act each frame (infinite health, moon jump, quick death, upgrade points, points button and its Give points request) and the character switch (`CharSwitchFrame`, taken from `iCoopLook.cpp`; `iCheatsWhiteWith`, the buttons that spoil a white tap, shared with co-op's) |
 
 The tab never changes the game from the drawing code. A click queues a request (`iCheatsRequest`);
 `iCheatsGameFrame` takes it on the next frame of `zGameLoop`. The tab knows a level is running from
@@ -321,7 +329,7 @@ has them off, and a reader of the bits below 16 is not changed by them.
   `port:alloff`, `hit:<n>` (a hit of n health units through `zEntPlayer_Damage`),
   `host:<port>:<word>:<extras low>:<extras high>:<multiplier>[:<challenges>[:<switches>:<values>]]`
   (hexadecimal; a host's state arriving), `release`, `nitro:<n>` (n nitros given to the Patty Wagon
-  one at a time, through the pickup check) and `upgrade:<slot>` (an upgrade bought, as the upgrade
+  one at a time, through the pickup check), `givebutton` (the Points button's Give points, as a click asks for it) and `upgrade:<slot>` (an upgrade bought, as the upgrade
   window's event; it plays the upgrade's movie). For the Enhancements
   tab's Gameplay changes (`tools/gameplay_runs.py`) also: `points:<n>` (the Manliness Points set
   to n, as a save's are loaded), `give:<n>` (n points added, as a pickup adds them), `shiny:<n>`

@@ -103,7 +103,7 @@ enum iCheatPort
     iCHEAT_SUPER_JUMP,       // LT+A held: a jump's gravity is 1.0
     iCHEAT_QUICK_DEATH,      // LT+RT+Back (or D-pad down): health to 0
     iCHEAT_UPGRADE_POINTS,   // the unused upgrade points never below 30
-    iCHEAT_POINTS_BUTTON,    // LB+Y held: Manliness Points, 120 a second
+    iCHEAT_POINTS_BUTTON,    // Y held: Manliness Points, 120 a second (and the tab's Give points)
     iCHEAT_INFINITE_NITROS,  // a boost takes no nitro
     iCHEAT_NITRO_FAR,        // a boost pushes at full strength at every speed
     iCHEAT_ALWAYS_BOOST,     // the Patty Wagon always boosts
@@ -117,10 +117,12 @@ enum iCheatPort
     iCHEAT_FRUIT_NO_DECAY,   // thrown fruit never rots
     iCHEAT_TALK_CONTROL,     // a talk box takes no control away
     iCHEAT_TELEPORT_BOX,     // the game thinks you are in a teleport box
-    iCHEAT_SPONGEBALL_SWAP,  // the character switch's button swaps the SpongeBall (BL01-BL04)
+    // (The SpongeBall swap is not in 0.9.9: the owner wants it in every level, on its own
+    // button, as a later job; plans/reports/port-cheats-099.md, answer 11.)
     // Choices and numbers, in iCheatsShared::values (ICHEATS_SHARED_VAL_*).
     iCHEAT_NO_HANS,          // 0 off, 1 the world's edge only, 2 everywhere
-    iCHEAT_PLAYER_SPEED,     // 0 off, 1 double, 2 double while LB+RT are held
+    iCHEAT_PLAYER_SPEED,     // 0 off, 1 double (the owner's answer 6: no "hold" choice; hold to
+                             // run faster is Enhancements > Player options' hold to dash)
     iCHEAT_SPIN_STALL,       // 0 off, 1 infinite, 2 floaty (and infinite)
     iCHEAT_NITRO_LIMIT,      // 0 off (10, the original), else the most nitros held
     // Each player's own, never in iCheatsShared: in co-op, co-op's own switch
@@ -133,7 +135,8 @@ enum iCheatPort
 // iCHEAT_INFINITE_HEALTH on are bits of iCheatsShared::switches.
 #define ICHEATS_PORT_WORD_CHEATS 3
 #define ICHEATS_FIRST_SWITCH iCHEAT_INFINITE_HEALTH
-#define ICHEATS_SWITCH_COUNT (iCHEAT_SPONGEBALL_SWAP - iCHEAT_INFINITE_HEALTH + 1)
+#define ICHEATS_LAST_SWITCH iCHEAT_TELEPORT_BOX
+#define ICHEATS_SWITCH_COUNT (ICHEATS_LAST_SWITCH - ICHEATS_FIRST_SWITCH + 1)
 
 // What a cheat's setting is: on/off, one of a list of words, or a number.
 enum iCheatKind
@@ -161,6 +164,9 @@ struct iCheatPortInfo
 {
     const char* key;  // "cheats.no_damage"
     const char* word; // "no_damage"
+    // name, what and caution name the game's buttons as {a}, {b}, {x}, {y}, {lt}, {rt},
+    // {white}, {black}, {back} (kPadBindButtons' rows): iCheatsButtonText puts in what the
+    // player's glyphs call them.
     const char* name;
     const char* what;
     // What it can do to a game in progress; NULL when nothing.
@@ -195,13 +201,19 @@ S32 iCheatsOwnValue(iCheatPort cheat);
 bool iCheatsIsShared(iCheatPort cheat);
 
 // The buttons, each player's own (never shared): TRUE for D-pad down (quick
-// death) and D-pad up (the character switch and the SpongeBall swap), which
-// are only used while input.dpad_move_off is on; else LT+RT+Back and the
-// white button (LB).
+// death) and D-pad up (the character switch), which are only used while
+// input.dpad_move_off is on; else LT+RT+Back and the white button (LB).
 bool iCheatsQuickDeathOnDpad();
 bool iCheatsCharSwitchOnDpad();
 // Whether the D-pad is free for them (input.dpad_move_off).
 bool iCheatsDpadFree();
+
+// `text` with each {row} (a kPadBindButtons row name: {a}, {lt}, {white}, ...) replaced by
+// what `name` calls that button, or by this platform's printed name when `name` is NULL or
+// gives NULL; written to out (cut at size). The tab passes the player's chosen glyphs
+// (iPadPromptsButtonText).
+typedef const char* (*iCheatsButtonNamer)(const char* row);
+void iCheatsButtonText(const char* text, char* out, size_t size, iCheatsButtonNamer name);
 
 // Re-reads [cheats] from the config layer. iSystemInit calls it once; the tab
 // after it changes a key. They apply from the next frame of zGameLoop.
@@ -217,8 +229,14 @@ enum iCheatRequestKind
 {
     iCHEAT_REQUEST_CODE,  // value: the code's index
     iCHEAT_REQUEST_EXTRA, // value: the row of the Extras list
-    iCHEAT_REQUEST_REFILL // the port's one-shot: health to the maximum
+    iCHEAT_REQUEST_REFILL, // the port's one-shot: health to the maximum
+    // The Points button's Give points (value: the points), taken only while the Points
+    // button is in force. Each player's own points, so a co-op guest may ask too.
+    iCHEAT_REQUEST_POINTS
 };
+
+// What the tab's Give points button gives at a press.
+#define ICHEATS_GIVE_POINTS 1000
 
 struct iCheatRequest
 {
@@ -227,7 +245,7 @@ struct iCheatRequest
 };
 
 // Queues one for the next frame of zGameLoop. FALSE (and nothing queued) while
-// following a host, or when the queue is full.
+// following a host (but for iCHEAT_REQUEST_POINTS), or when the queue is full.
 bool iCheatsRequest(iCheatRequestKind kind, S32 value);
 // The oldest request, taken off the queue; FALSE when there is none.
 bool iCheatsNextRequest(iCheatRequest* out);
@@ -296,27 +314,29 @@ inline bool iCheatsSharedChallengesValid(U32 challenges)
 }
 
 // iCheatsShared::switches (version 3): a bit per 0.9.9 switch, from
-// ICHEATS_FIRST_SWITCH (bit 0) to iCHEAT_SPONGEBALL_SWAP (bit 19).
-#define ICHEATS_SHARED_SW_BITS 0xFFFFFu
+// ICHEATS_FIRST_SWITCH (bit 0) to ICHEATS_LAST_SWITCH (bit 18).
+#define ICHEATS_SHARED_SW_BITS 0x7FFFFu
 // iCheatsShared::values (version 3): the 0.9.9 choices and the nitro limit.
 #define ICHEATS_SHARED_VAL_NO_HANS_SHIFT 0
 #define ICHEATS_SHARED_VAL_SPEED_SHIFT 2
 #define ICHEATS_SHARED_VAL_SPIN_SHIFT 4
 #define ICHEATS_SHARED_VAL_CHOICE_MASK 0x3u
 #define ICHEATS_SHARED_VAL_CHOICE_MAX 2u
+// player_speed has two choices (off, double).
+#define ICHEATS_SHARED_VAL_SPEED_MAX 1u
 #define ICHEATS_SHARED_VAL_NITRO_SHIFT 8
 #define ICHEATS_SHARED_VAL_NITRO_MASK 0x7Fu
 #define ICHEATS_SHARED_VAL_NITRO_MAX 99u
 #define ICHEATS_SHARED_VAL_BITS 0x7F3Fu
 
 // TRUE for a `switches` and `values` a host may send: no bit outside the
-// switches, each choice 0 to 2 and the nitro limit 0 to 99.
+// switches, No Hans and spin stall 0 to 2, player speed 0 or 1 and the nitro limit 0 to 99.
 inline bool iCheatsSharedValuesValid(U32 switches, U32 values)
 {
     const U32 c = ICHEATS_SHARED_VAL_CHOICE_MASK;
     return (switches & ~ICHEATS_SHARED_SW_BITS) == 0 && (values & ~ICHEATS_SHARED_VAL_BITS) == 0 &&
            ((values >> ICHEATS_SHARED_VAL_NO_HANS_SHIFT) & c) <= ICHEATS_SHARED_VAL_CHOICE_MAX &&
-           ((values >> ICHEATS_SHARED_VAL_SPEED_SHIFT) & c) <= ICHEATS_SHARED_VAL_CHOICE_MAX &&
+           ((values >> ICHEATS_SHARED_VAL_SPEED_SHIFT) & c) <= ICHEATS_SHARED_VAL_SPEED_MAX &&
            ((values >> ICHEATS_SHARED_VAL_SPIN_SHIFT) & c) <= ICHEATS_SHARED_VAL_CHOICE_MAX &&
            ((values >> ICHEATS_SHARED_VAL_NITRO_SHIFT) & ICHEATS_SHARED_VAL_NITRO_MASK) <=
                ICHEATS_SHARED_VAL_NITRO_MAX;
@@ -400,13 +420,12 @@ bool iCheatsExtraRow(S32 row, S32* type, S32* id, S32* chestsNeeded, bool* on);
 S32 iCheatsNitroLimit(S32 original);
 // The player update's time step multiplier: 2 with player speed "double", else 1.
 F32 iCheatsPlayerTimeScale();
-// The run speed's multiplier: 2 with player speed "hold" while LB+RT are held, else 1.
-F32 iCheatsRunScale();
 // TRUE while super jump's LT+A are held in play.
 bool iCheatsSuperJumpHeld();
-// TRUE when a tap of the white button is the SpongeBall swap's in this level:
-// co-op's own switch (iCoopLook.cpp) then leaves the tap alone.
-bool iCheatsSwapTakesWhite();
+// The buttons the white button (LB) goes with (flight's black, the triggers, Y, and
+// Back/black's Z): a press of white during which any of them is down is neither a tap nor
+// a hold, for the character switch here and co-op's own (iCoopLook.cpp).
+U32 iCheatsWhiteWith();
 
 // TSSM_TEST_CHEAT and TSSM_TEST_CHEATLOG (iTestEvents.h), once per presented
 // frame.

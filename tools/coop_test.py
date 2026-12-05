@@ -1221,7 +1221,9 @@ def run(a, scene, variant):
         # again), the guest Patrick (two Patricks).
         mod = boot_mod(assets, out, "BB02")
         sc = dict(SCENES["BB02"])
-        sc["host_script"] = sc["host_script"] + ",1450:white/1"
+        # Then the host presses LB with Y held (0.75 s) and with LT (a tap): a press with
+        # another button is neither a costume change nor a switch (the cheats' combinations).
+        sc["host_script"] = sc["host_script"] + ",1450:white/1,1700:white+y/45,1780:white+lt/10"
         # Then the guest holds LB (a second): its save has no costume
         # unlocked, so nothing changes and nothing is written.
         sc["guest_script"] = sc["guest_script"] + ",1150:white/1,1650:white/1,1900:white/60"
@@ -2907,6 +2909,11 @@ def look_checks(row, host, guest, host_dir, guest_dir):
         m = re.search(r"^\s*character\s*=\s*(\w+)", cfg, re.M)
         row("%s's choice kept in config.ini ([coop] character = %s)" % (role, want), m is not None and m.group(1) == want,
             m.group(0).strip() if m else "no character line")
+    row("the host's LB with Y held and with LT: neither a costume change nor a switch",
+        host.count("coop: LB tapped") == 1 and "coop: LB held: the next costume" not in host and
+        "coop: LB held with another button: no costume change" in host and
+        "coop: LB pressed with another button: no switch" in host,
+        "%d taps" % host.count("coop: LB tapped"))
     row("the guest's LB hold with no costume unlocked changed nothing and wrote nothing",
         "coop: LB held: no costume of Patrick is unlocked in this save; nothing changed" in guest and
         "costume set to" not in guest and config_value(guest_dir, "costume_patrick") in (None, "game"),

@@ -434,9 +434,9 @@ enum : uint8_t
 // percent from bit 24, 0 or 5 to 50. Its last word
 // (protocol 13) has only kCheatsChallengeBits: Enhancements > Challenges' rings
 // shown at once less one (0 to 4) in the low three bits, and four switches. Version 3
-// adds two words: the 0.9.9 port cheats' switches (kCheatsSwitchBits) and their
-// values: three choices of 0 to 2 in bits 0-1, 2-3 and 4-5, and the nitro limit, 0 to
-// 99, in bits 8-14.
+// adds two words: the 0.9.9 port cheats' switches (kCheatsSwitchBits, 19) and their
+// values: three choices in bits 0-1, 2-3 and 4-5 (No Hans and spin stall 0 to 2, player
+// speed 0 or 1), and the nitro limit, 0 to 99, in bits 8-14.
 enum : uint32_t
 {
     kCheatsVersion = 3,
@@ -451,9 +451,10 @@ enum : uint32_t
     kCheatsChallengeBits = 0x7Fu,
     kCheatsRingsMask = 0x7u,
     kCheatsRingsMax = 4,
-    kCheatsSwitchBits = 0xFFFFFu,
+    kCheatsSwitchBits = 0x7FFFFu,
     kCheatsValueBits = 0x7F3Fu,
     kCheatsChoiceMax = 2,
+    kCheatsSpeedMax = 1,
     kCheatsNitroShift = 8,
     kCheatsNitroMask = 0x7Fu,
     kCheatsNitroMax = 99,

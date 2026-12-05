@@ -90,25 +90,23 @@ namespace
 
     // --- the port's cheats ---------------------------------------------------------------
 
-    // The game's buttons as each platform's controller prints them (the GameCube
-    // pad's names are in docs/CHEATS.md).
+    // The game's buttons as each platform's controller prints them, by kPadBindButtons'
+    // row: what iCheatsButtonText puts in when no glyph set names them (the GameCube pad's
+    // names are in docs/CHEATS.md). The tab names them by the player's chosen glyphs.
+    struct ButtonName
+    {
+        const char* row;
+        const char* name;
+    };
+    const ButtonName kButtonNames[] = {
 #if defined(__SWITCH__) || defined(__3DS__)
-#define B_A "B"
-#define B_B "A"
-#define B_Y "X"
-#define B_LT "ZL"
-#define B_RT "ZR"
-#define B_LB "L"
-#define B_BACK "-"
+        { "a", "B" },   { "b", "A" },   { "x", "Y" },     { "y", "X" },     { "lt", "ZL" },
+        { "rt", "ZR" }, { "white", "L" }, { "black", "R" }, { "back", "-" },
 #else
-#define B_A "A"
-#define B_B "B"
-#define B_Y "Y"
-#define B_LT "LT"
-#define B_RT "RT"
-#define B_LB "LB"
-#define B_BACK "Back"
+        { "a", "A" },   { "b", "B" },    { "x", "X" },     { "y", "Y" },     { "lt", "LT" },
+        { "rt", "RT" }, { "white", "LB" }, { "black", "RB" }, { "back", "Back" },
 #endif
+    };
 
     const char kStuck[] = "It can take you where a level never meant you to go, and you can get "
                           "stuck: Quick death is a way out.";
@@ -119,18 +117,13 @@ namespace
           "things that end a try at once still do.",
           NULL },
         { "cheats.fly", "fly", "Flight",
-#if defined(__SWITCH__) || defined(__3DS__)
-          // The game's Y is the button printed X here (gui/iGuiCheats.cpp).
-          "The developers' flight. Hold white and press black (L and R) to start and stop it. "
-          "While flying you pass through walls, nothing hurts you, X rises, "
-#elif defined(__ANDROID__)
-          "The developers' flight. Hold white and press black (LB and RB on a controller; the "
-          "touch controls have no white) to start and stop it. While flying you pass through walls, "
-          "nothing hurts you, Y rises, "
+#if defined(__ANDROID__)
+          "The developers' flight. Hold {white} and press {black} (on a controller; the touch "
+          "controls have no white) to start and stop it. While flying you pass through walls, "
+          "nothing hurts you, {y} rises, "
 #else
-          "The developers' flight. Hold white and press black (LB and RB on an Xbox controller, "
-          "Z and C on the keyboard by default) to start and stop it. While flying you pass through walls, "
-          "nothing hurts you, Y rises, "
+          "The developers' flight. Hold {white} and press {black} to start and stop it. While "
+          "flying you pass through walls, nothing hurts you, {y} rises, "
 #endif
           "the Karate Spin button sinks, and holding a trigger flies faster.",
           "You can fly past what a level expects you to do, and into places it never meant "
@@ -147,15 +140,15 @@ namespace
           "Your health fills up again after every hit. Hits still knock you about, and a fall "
           "or a hazard that ends a try at once still does. Not the Patty Wagon's damage.",
           NULL, "Infinite health", iCHEAT_GROUP_HEALTH },
-        { "cheats.moon_jump", "moon_jump", "Moon jump (" B_A "+" B_B ")",
-          "Hold " B_A " and " B_B " together to rise, for as long as you hold them.", kStuck,
+        { "cheats.moon_jump", "moon_jump", "Moon jump ({a}+{b})",
+          "Hold {a} and {b} together to rise, for as long as you hold them.", kStuck,
           "Moon jump", iCHEAT_GROUP_HEALTH },
-        { "cheats.super_jump", "super_jump", "Super jump (" B_LT "+" B_A ")",
-          "Hold " B_LT " and " B_A " while you jump to jump far higher. " B_LT
-          " also centres the camera, as always.",
+        { "cheats.super_jump", "super_jump", "Super jump ({lt}+{a})",
+          "Hold {lt} and {a} while you jump to jump far higher. {lt} also centres the camera, as "
+          "always.",
           kStuck, "Super jump", iCHEAT_GROUP_HEALTH },
         { "cheats.quick_death", "quick_death", "Quick death",
-          "Press " B_LT "+" B_RT "+" B_BACK " together (or D-pad down, below) to lose all your "
+          "Press {lt}+{rt}+{back} together (or D-pad down, below) to lose all your "
           "health at once (in the Patty Wagon, a wreck): back to the last checkpoint without "
           "reloading the level. It costs a chance, as any fall does.",
           NULL, "Quick death", iCHEAT_GROUP_HEALTH },
@@ -163,11 +156,12 @@ namespace
           "You always have at least 30 unused upgrade points to spend in the upgrade window.",
           "Upgrades you buy with them are saved with your game.", "Free upgrades",
           iCHEAT_GROUP_UPGRADES },
-        { "cheats.points_button", "points_button", "Points button (" B_LB "+" B_Y ")",
-          "Hold " B_LB " and " B_Y " to get Manliness Points, 120 a second, as if picked up: "
-          "the cap, double points and the upgrade levels all count.",
-          "The points are saved with your game. " B_Y " still bashes.", "Points button",
-          iCHEAT_GROUP_UPGRADES },
+        { "cheats.points_button", "points_button", "Points button (hold {y})",
+          "Hold {y} to get Manliness Points, 120 a second, as if picked up: the cap, double "
+          "points and the upgrade levels all count. Give points, next to it, gives 1,000 at once. "
+          "In co-op they are your own points.",
+          "The points are saved with your game. {y} also bashes, as with the original code.",
+          "Points button", iCHEAT_GROUP_UPGRADES },
         { "cheats.infinite_nitros", "infinite_nitros", "Infinite nitros",
           "A Patty Wagon boost uses no nitro. A boost still needs one to start.", NULL,
           "Infinite nitros", iCHEAT_GROUP_DRIVING },
@@ -176,12 +170,12 @@ namespace
           "the car gets faster.",
           NULL, "Far nitros", iCHEAT_GROUP_DRIVING },
         { "cheats.always_boost", "always_boost", "Always boosting",
-          "The Patty Wagon boosts all the time, with no nitro and no " B_RT
-          ". A wrecked car still stops.",
+          "The Patty Wagon boosts all the time, with no nitro and no {rt}. A wrecked car still "
+          "stops.",
           NULL, "Always boosting", iCHEAT_GROUP_DRIVING },
         { "cheats.infinite_guitar", "infinite_guitar", "Infinite guitar time",
           "The Sonic Wave Guitar's wave never runs out: it flies until it hits something or you "
-          "press " B_RT ".",
+          "press {rt}.",
           NULL, "Endless guitar", iCHEAT_GROUP_DRIVING },
         { "cheats.pause_timer", "pause_timer", "Pause challenge timers",
           "The clocks of timed challenges stand still, so they never run out.", NULL,
@@ -206,20 +200,14 @@ namespace
         { "cheats.fruit_no_decay", "fruit_no_decay", "No fruit decay",
           "Fruit never rots away.", NULL, "Fruit never rots", iCHEAT_GROUP_OTHER },
         { "cheats.talk_control", "talk_control", "Move while talking",
-          "You keep control while a talk box (Mindy and the others) is up.",
-          B_A " and " B_RT " may answer the talk box and also jump or act.", "Move while talking",
+          "You keep control while a talk box (Mindy and the others) is up, also where its text "
+          "would freeze you partway through.",
+          "{a} and {rt} may answer the talk box and also jump or act.", "Move while talking",
           iCHEAT_GROUP_OTHER },
         { "cheats.teleport_box", "teleport_box", "Teleport box mode",
           "The game thinks you are always in a teleport box: hits do nothing and enemies don't "
           "see you, but you can't Bash, Karate Spin, bowl or cartwheel.",
           NULL, "Teleport box mode", iCHEAT_GROUP_OTHER },
-        { "cheats.spongeball_swap", "spongeball_swap", "SpongeBall swap",
-          "In the four SpongeBall levels, tap the character switch's button (below; this needs "
-          "no character switch) to change between the SpongeBall and SpongeBob on foot, where "
-          "you are.",
-          "The SpongeBall levels are built for the ball: on foot you may not be able to finish "
-          "them.",
-          "SpongeBall swap", iCHEAT_GROUP_CHARACTER },
         { "cheats.no_hans", "no_hans", "No Hans",
           "Hans's hand no longer brings you back when you leave the level. World's edge: only "
           "past the level's outer edge; its own out-of-bounds floors still bring Hans. "
@@ -229,9 +217,10 @@ namespace
           "Off|World's edge|Everywhere", 2 },
         { "cheats.player_speed", "player_speed", "Player speed",
           "Double: everything you do runs twice as fast (moves, jumps, animations); the world "
-          "does not. While held: you run twice as fast while " B_LB " and " B_RT " are held.",
-          kStuck, "Player speed", iCHEAT_GROUP_MOVEMENT, iCHEAT_KIND_CHOICE, "off|double|hold",
-          "Off|Double|While " B_LB "+" B_RT " held", 2 },
+          "does not. To run faster only while a button is held (the Speed Shoes), use "
+          "Enhancements > Player options > Hold to dash.",
+          kStuck, "Player speed", iCHEAT_GROUP_MOVEMENT, iCHEAT_KIND_CHOICE, "off|double",
+          "Off|Double", (S32)ICHEATS_SHARED_VAL_SPEED_MAX },
         { "cheats.spin_stall", "spin_stall", "Spin stalling",
           "Every Karate Spin in a jump slows your fall, not only the first. Floaty: a spin stops "
           "the fall.",
@@ -242,7 +231,7 @@ namespace
           "Nitro limit", iCHEAT_GROUP_DRIVING, iCHEAT_KIND_NUMBER, NULL, NULL,
           (S32)ICHEATS_SHARED_VAL_NITRO_MAX },
         { "cheats.character_switch", "character_switch", "Character switch",
-          "Tap " B_LB " (or D-pad up, below) to switch between SpongeBob and Patrick in levels "
+          "Tap {white} (or D-pad up, below) to switch between SpongeBob and Patrick in levels "
           "that have both. A switch waits up to 3 seconds for a moment it can happen. In co-op, "
           "co-op's own switch is used.",
           NULL, "Switch character", iCHEAT_GROUP_CHARACTER },
@@ -290,7 +279,7 @@ namespace
             at.shift = cheat;
             at.mask = 1;
         }
-        else if (cheat <= iCHEAT_SPONGEBALL_SWAP)
+        else if (cheat <= ICHEATS_LAST_SWITCH)
         {
             at.word = 1;
             at.shift = cheat - ICHEATS_FIRST_SWITCH;
@@ -483,6 +472,44 @@ void iCheatsApply()
     }
 }
 
+void iCheatsButtonText(const char* text, char* out, size_t size, iCheatsButtonNamer name)
+{
+    if (size == 0)
+    {
+        return;
+    }
+    size_t n = 0;
+    for (const char* p = text != NULL ? text : ""; *p != '\0' && n + 1 < size;)
+    {
+        const char* close = *p == '{' ? strchr(p, '}') : NULL;
+        if (close != NULL && close - p - 1 > 0 && close - p - 1 < 16)
+        {
+            char row[16];
+            memcpy(row, p + 1, (size_t)(close - p - 1));
+            row[close - p - 1] = '\0';
+            const char* shown = name != NULL ? name(row) : NULL;
+            for (S32 i = 0; shown == NULL && i < (S32)(sizeof(kButtonNames) / sizeof(kButtonNames[0])); i++)
+            {
+                if (strcmp(kButtonNames[i].row, row) == 0)
+                {
+                    shown = kButtonNames[i].name;
+                }
+            }
+            if (shown != NULL)
+            {
+                for (; *shown != '\0' && n + 1 < size; shown++)
+                {
+                    out[n++] = *shown;
+                }
+                p = close + 1;
+                continue;
+            }
+        }
+        out[n++] = *p++;
+    }
+    out[n] = '\0';
+}
+
 bool iCheatsDpadFree()
 {
     return iConfigGetBool("input.dpad_move_off", FALSE) != 0;
@@ -512,7 +539,8 @@ void iCheatsAllPortOff()
 
 bool iCheatsRequest(iCheatRequestKind kind, S32 value)
 {
-    if (sState.following || sRequestCount >= kMaxRequests)
+    // A guest's own points are its own (the host decides only whether the cheat is on).
+    if ((sState.following && kind != iCHEAT_REQUEST_POINTS) || sRequestCount >= kMaxRequests)
     {
         return false;
     }
@@ -540,7 +568,7 @@ static_assert(ICHEATS_PORT_WORD_CHEATS <= 16, "iCheatsShared::port: the port's c
 static_assert(ICHEATS_FIRST_SWITCH == ICHEATS_PORT_WORD_CHEATS &&
                   ICHEATS_SHARED_SW_BITS == (1u << ICHEATS_SWITCH_COUNT) - 1u,
               "iCheatsShared::switches: one bit per 0.9.9 switch");
-static_assert(iCHEAT_NITRO_LIMIT == iCHEAT_SPONGEBALL_SWAP + 4 &&
+static_assert(iCHEAT_NITRO_LIMIT == ICHEATS_LAST_SWITCH + 4 &&
                   iCHEAT_CHARACTER_SWITCH == iCHEAT_PORT_COUNT - 1,
               "iCheatPort: the switches, then the four values, then the character switch");
 

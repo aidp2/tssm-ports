@@ -32,6 +32,7 @@
 #include "iCoopInternal.h"
 #include "iCoopWorldInternal.h"
 #include "iConfig.h"
+#include "iPlayerOpts.h"
 
 #include "xAnim.h"
 #include "xEnt.h"
@@ -462,6 +463,7 @@ namespace
     bool sLookDirty;
     U64 sLbDownAt;        // LB held since (0: not held)
     bool sLbHeldDone;     // this hold already changed the costume
+    bool sLbSpoiled;      // another button was down with it: neither a tap nor a hold
 
     // The partner's newest EV_LOOK, and the level it was sent from (0: none).
     bool sPartnerLook;
@@ -817,17 +819,33 @@ void iCoopLookFrame(U64 now, const PlayerState* partner)
     }
 
     // LB (the "white" button; Z on the keyboard): a tap switches the
-    // character, a hold of 0.6 s changes the costume.
-    bool lb = globals.pad0 != NULL && (globals.pad0->on & XPAD_BUTTON_L2) != 0;
+    // character, a hold of 0.6 s changes the costume. A press during which a
+    // button the white one goes with is down (iCheatsWhiteWith: flight's black,
+    // the triggers, Y) is neither, as with the single-player switch
+    // (iCheatsGame.cpp). With hold to dash on LB (iPlayerOpts.h) a long press is
+    // the dash's: no costume change.
+    const U32 pad = globals.pad0 != NULL ? globals.pad0->on : 0;
+    bool lb = (pad & XPAD_BUTTON_L2) != 0;
     if (lb && sLbDownAt == 0)
     {
         sLbDownAt = now;
         sLbHeldDone = false;
+        sLbSpoiled = false;
     }
-    else if (lb && !sLbHeldDone && now - sLbDownAt >= kLbHold)
+    if (lb && (pad & iCheatsWhiteWith()) != 0)
+    {
+        sLbSpoiled = true;
+    }
+    if (lb && !sLbHeldDone && now - sLbDownAt >= kLbHold)
     {
         sLbHeldDone = true;
-        if (gGameState == eGameState_Play && !zGameIsPaused())
+        if (sLbSpoiled || iPlayerOptsDashUses(XPAD_BUTTON_L2))
+        {
+            printf("tssm: coop: LB held %s: no costume change\n",
+                   sLbSpoiled ? "with another button" : "for the dash");
+            fflush(stdout);
+        }
+        else if (gGameState == eGameState_Play && !zGameIsPaused())
         {
             printf("tssm: coop: LB held: the next costume\n");
             CycleCostume(now);
@@ -835,10 +853,13 @@ void iCoopLookFrame(U64 now, const PlayerState* partner)
     }
     else if (!lb && sLbDownAt != 0)
     {
-        // In a SpongeBall level with the port's SpongeBall swap on, the tap is the swap's
-        // (iCheatsGame.cpp): no character asked for.
-        if (!sLbHeldDone && now - sLbDownAt < kLbHold && gGameState == eGameState_Play && !zGameIsPaused() &&
-            !iCheatsSwapTakesWhite())
+        if (sLbSpoiled && !sLbHeldDone)
+        {
+            printf("tssm: coop: LB pressed with another button: no switch\n");
+            fflush(stdout);
+        }
+        if (!sLbHeldDone && !sLbSpoiled && now - sLbDownAt < kLbHold && gGameState == eGameState_Play &&
+            !zGameIsPaused())
         {
             S32 ch = CurrentChar();
             printf("tssm: coop: LB tapped: %s\n",

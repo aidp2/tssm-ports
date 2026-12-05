@@ -95,6 +95,7 @@ namespace
     static_assert(kCheatsSwitchBits == ICHEATS_SHARED_SW_BITS &&
                       kCheatsValueBits == ICHEATS_SHARED_VAL_BITS &&
                       kCheatsChoiceMax == ICHEATS_SHARED_VAL_CHOICE_MAX &&
+                      kCheatsSpeedMax == ICHEATS_SHARED_VAL_SPEED_MAX &&
                       kCheatsNitroShift == ICHEATS_SHARED_VAL_NITRO_SHIFT &&
                       kCheatsNitroMask == ICHEATS_SHARED_VAL_NITRO_MASK &&
                       kCheatsNitroMax == ICHEATS_SHARED_VAL_NITRO_MAX &&

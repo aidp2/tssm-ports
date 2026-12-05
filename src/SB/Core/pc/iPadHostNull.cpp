@@ -180,6 +180,11 @@ bool iMouseLookHeld()
     return false;
 }
 
+const char* iPadPromptsButtonText(const char*)
+{
+    return NULL;
+}
+
 void iPadPromptsShutdown()
 {
 }

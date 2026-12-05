@@ -1111,14 +1111,12 @@ static inline void PlayerArrive(xEnt* ent, xBase* base)
 
 #ifdef PLATFORM_PC
 // PLATFORM_PC: the run's top speed scale while a speed button is held: Enhancements > Player
-// options' hold to dash (iPlayerOpts.h) or the Cheats tab's player_speed "hold" (iCheats.h).
-// Both are the kit's Speed Shoes (twice the top speed), so with both on and held they do not
-// stack: the larger is used.
+// options' hold to dash (iPlayerOpts.h), the kit's Speed Shoes (twice the top speed). The
+// owner's answer 6 made it the one "hold to run faster" feature: the Cheats tab's
+// player_speed has no hold choice.
 static F32 PcRunScale()
 {
-    const F32 dash = iPlayerOptsDashScale();
-    const F32 shoes = iCheatsRunScale();
-    return dash > shoes ? dash : shoes;
+    return iPlayerOptsDashScale();
 }
 #endif
 
@@ -1494,8 +1492,8 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
                     {
                         globals.player.Speed = 2;
 #ifdef PLATFORM_PC
-                        // Enhancements > Player options' hold to dash and cheats.player_speed
-                        // "hold": the run's top speed times PcRunScale while held (1 otherwise).
+                        // Enhancements > Player options' hold to dash: the run's top speed
+                        // times PcRunScale while held (1 otherwise).
                         const F32 pcRun = globals.player.s->MoveSpeed[2] * PcRunScale();
                         maxVelmag = pcRun * m;
 #else

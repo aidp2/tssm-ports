@@ -17,10 +17,14 @@
 //   gameplay.hold_dash       hold gameplay.dash_button to run twice as fast
 //                            (zEntPlayer.cpp's run speed).
 //
-// The dash button keeps its own job: in play, a press of it is held back from
-// the game while it is down; let go within kPlayerOptsTapSeconds, the game gets
-// the press then (Back still opens the upgrade window); held longer, it was a
-// dash only. Out of play (menus, the pause screen, a cutscene, the overlay) the
+// The dash button keeps its own job. Back: in play, a press of it is held back
+// from the game while it is down; let go within kPlayerOptsTapSeconds, the game
+// gets the press then (Back still opens the upgrade window); held longer, it was
+// a dash only. LB and RB (white and black, which do nothing alone in play) pass
+// through to the game, so the combinations made with them (flight's white+black,
+// the character switch's tap) still work. No dash starts on LB while the Cheats
+// tab's character switch is on LB, nor on Back while LT+RT are down for quick
+// death. Out of play (menus, the pause screen, a cutscene, the overlay) the
 // button is the game's as before.
 //
 // Test switches (tools/player_opts_runs.py, tools/coop_test.py --variant settings):
@@ -42,6 +46,14 @@ U32 iPlayerOptsPad(U32 on);
 
 // 1, or kPlayerOptsDashScale while the dash is on and its button held in play.
 F32 iPlayerOptsDashScale();
+
+// TRUE while hold to dash is in force and its button is the one setting `bit`
+// (XPAD_BUTTON_L2: co-op's LB then changes no costume on a long press).
+bool iPlayerOptsDashUses(U32 bit);
+
+// FALSE while the dash cannot use LB (the Cheats tab's character switch is on it): the
+// tab greys that choice out.
+bool iPlayerOptsDashLbOffered();
 
 // TRUE while the game's upgrade window can be asked for: in a level, playing,
 // not paused, the player in control.

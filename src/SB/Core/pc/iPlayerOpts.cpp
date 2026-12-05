@@ -34,11 +34,16 @@ namespace
         // and black both set Z as well).
         U32 own;
         U32 all;
+        // TRUE when the game is not to see the press while it is a dash: only Back, whose
+        // press opens the upgrade window. White and black do nothing alone in play, and are
+        // what other buttons go with (flight's white+black, the character switch's white
+        // tap), so they pass through.
+        bool holdBack;
     };
     const DashButton kDashButtons[] = {
-        { "back", XPAD_BUTTON_SELECT, XPAD_BUTTON_SELECT | XPAD_BUTTON_Z },
-        { "lb", XPAD_BUTTON_L2, XPAD_BUTTON_L2 },
-        { "rb", XPAD_BUTTON_R2, XPAD_BUTTON_R2 | XPAD_BUTTON_Z },
+        { "back", XPAD_BUTTON_SELECT, XPAD_BUTTON_SELECT | XPAD_BUTTON_Z, true },
+        { "lb", XPAD_BUTTON_L2, XPAD_BUTTON_L2, false },
+        { "rb", XPAD_BUTTON_R2, XPAD_BUTTON_R2 | XPAD_BUTTON_Z, false },
     };
     const S32 kDashButtonCount = (S32)(sizeof(kDashButtons) / sizeof(kDashButtons[0]));
 
@@ -56,9 +61,15 @@ namespace
         return kDashButtons[0];
     }
 
-    // The bits a button sets, less Z while another button that sets Z is down too.
+    // The bits held back from the game while a dash is on this button: none for a button
+    // that passes through; else the bits it sets, less Z while another button that sets Z
+    // is down too.
     U32 Withheld(const DashButton& b, U32 on)
     {
+        if (!b.holdBack)
+        {
+            return 0;
+        }
         U32 bits = b.all;
         if ((bits & XPAD_BUTTON_Z) != 0)
         {
@@ -72,6 +83,20 @@ namespace
             }
         }
         return bits;
+    }
+
+    // The Cheats tab's character switch on the white button (its own, never the host's).
+    bool CharSwitchOnWhite()
+    {
+        return iCheatsOwnValue(iCHEAT_CHARACTER_SWITCH) != 0 && !iCheatsCharSwitchOnDpad();
+    }
+
+    // Quick death in force on its default buttons, with LT and RT down.
+    bool QuickDeathCombo(U32 on)
+    {
+        const U32 triggers = XPAD_BUTTON_L1 | XPAD_BUTTON_R1;
+        return (on & triggers) == triggers && iCheatsInForce(iCHEAT_QUICK_DEATH) &&
+               !iCheatsQuickDeathOnDpad();
     }
 
     bool InPlay()
@@ -139,7 +164,12 @@ namespace
             // Let go: a short press was a tap, handed to the game next frame (this frame
             // the button is up, so the game sees a fresh press).
             const F32 held = iTimeDiffSec(sHeldSince, iTimeGet());
-            if (held < kPlayerOptsTapSeconds)
+            if (!sHeld->holdBack)
+            {
+                // The game saw the press all along: nothing to hand it.
+                Log("dash ended");
+            }
+            else if (held < kPlayerOptsTapSeconds)
             {
                 sTapBits = sHeld->all;
                 Log("dash button tapped: passed to the game");
@@ -161,6 +191,18 @@ namespace
         // Only a fresh press: one already down when play began stays the game's.
         if ((on & b.own) && !(prevRaw & b.own))
         {
+            if (b.own == XPAD_BUTTON_L2 && CharSwitchOnWhite())
+            {
+                // The character switch's tap has the white button (the tab greys lb out).
+                Log("no dash on lb: the character switch's button");
+                return on;
+            }
+            if (b.own == XPAD_BUTTON_SELECT && QuickDeathCombo(on))
+            {
+                // LT+RT+Back is quick death's: the press is the game's at once.
+                Log("no dash: LT+RT+Back is quick death's");
+                return on;
+            }
             sHeld = &b;
             sHeldSince = iTimeGet();
             sDashing = true;
@@ -278,6 +320,17 @@ U32 iPlayerOptsPad(U32 on)
     sPrevRaw = raw;
     TestLog();
     return on;
+}
+
+bool iPlayerOptsDashUses(U32 bit)
+{
+    return iGameplayDash() && (DashButtonSetting().own & bit) != 0 &&
+           !(DashButtonSetting().own == XPAD_BUTTON_L2 && CharSwitchOnWhite());
+}
+
+bool iPlayerOptsDashLbOffered()
+{
+    return !CharSwitchOnWhite();
 }
 
 F32 iPlayerOptsDashScale()

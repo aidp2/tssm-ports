@@ -1404,12 +1404,45 @@ void iGui::SettingsPlayerOptions()
                                                { "rb", "RB (black)" } };
         Row("Dash button");
 #endif
+        // White is offered only while the Cheats tab's character switch is not on it (its tap).
+        const bool lbOffered = iPlayerOptsDashLbOffered();
         ImGui::BeginDisabled(!dash);
-        ChoiceCombo("##dashbutton", "gameplay.dash_button", kDashButtons, 3, "back");
+        {
+            const char* current = iConfigGetString("gameplay.dash_button", "back");
+            S32 selected = 0;
+            for (S32 i = 0; i < 3; i++)
+            {
+                if (SDL_strcasecmp(current, kDashButtons[i].value) == 0)
+                {
+                    selected = i;
+                }
+            }
+            ControlWidth();
+            if (ImGui::BeginCombo("##dashbutton", kDashButtons[selected].label))
+            {
+                for (S32 i = 0; i < 3; i++)
+                {
+                    ImGui::BeginDisabled(i == 1 && !lbOffered);
+                    if (ImGui::Selectable(kDashButtons[i].label, i == selected) && i != selected)
+                    {
+                        iGui::Commit("gameplay.dash_button", kDashButtons[i].value);
+                    }
+                    ImGui::EndDisabled();
+                }
+                ImGui::EndCombo();
+            }
+        }
         ImGui::EndDisabled();
-        HelpMarker("The button held to dash. Back, as in the mod kit (the GameCube's Z), is the "
-                   "default: a tap of it still opens the upgrade window. White and black do "
-                   "nothing in normal play; the fly cheat uses both.");
+        HelpMarker(lbOffered ?
+                       "The button held to dash. Back, as in the mod kit (the GameCube's Z), is the "
+                       "default: a tap of it still opens the upgrade window. White and black pass "
+                       "through to the game while you dash, so what goes with them still works "
+                       "(the fly cheat's white+black, the character switch's white tap). While "
+                       "the Cheats tab's character switch is on white, white is not offered." :
+                       "The button held to dash. Back, as in the mod kit (the GameCube's Z), is the "
+                       "default: a tap of it still opens the upgrade window. White is not offered "
+                       "while the Cheats tab's character switch uses it (a dash on it does "
+                       "nothing then). White and black pass through to the game while you dash.");
     }
 
     // The moves whose bought upgrade is turned off. The save keeps what was bought.

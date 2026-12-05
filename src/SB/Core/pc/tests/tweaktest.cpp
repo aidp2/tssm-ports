@@ -1080,6 +1080,17 @@ static void TestCheatsDpad()
     iConfigSet("input.dpad_move_off", "off");
     const iConfigSetting* row = iConfigTableFind("cheats.nitro_limit");
     CHECK(row != NULL && row->kind == ICONFIG_INT && strcmp(row->value, "0") == 0 && row->max == 99.0f);
+    // The review's fix pass: player speed is off or double (hold to run faster is hold to dash),
+    // the Points button is Y alone, the SpongeBall swap is not a 0.9.9 key, and the dash's help
+    // says white and black reach the game.
+    row = iConfigTableFind("cheats.player_speed");
+    CHECK(row != NULL && row->kind == ICONFIG_ENUM && strcmp(row->choices, "off|double") == 0 &&
+          strstr(row->comment, "hold_dash") != NULL);
+    row = iConfigTableFind("cheats.points_button");
+    CHECK(row != NULL && strstr(row->comment, "Hold Y") != NULL && strstr(row->comment, "LB") == NULL);
+    CHECK(iConfigTableFind("cheats.spongeball_swap") == NULL);
+    row = iConfigTableFind("gameplay.dash_button");
+    CHECK(row != NULL && strstr(row->comment, "also reach the game") != NULL);
 }
 
 // After TestConfig: the config layer is loaded, over the scratch folder's file.

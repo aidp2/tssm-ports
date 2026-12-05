@@ -308,8 +308,8 @@ const iConfigSetting kConfigSettings[] = {
       "; saved with your game.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "cheats", "points_button", "off",
-      "Hold LB and Y for Manliness Points, 120 a second. They are saved with your\n"
-      "; game.",
+      "Hold Y for Manliness Points, 120 a second (Y also bashes); the Cheats tab's\n"
+      "; Give points gives 1,000. They are saved with your game.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "cheats", "infinite_nitros", "off",
       "A Patty Wagon boost uses no nitro.",
@@ -346,24 +346,21 @@ const iConfigSetting kConfigSettings[] = {
       "Fruit never rots away.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "cheats", "talk_control", "off",
-      "You keep control while a talk box is up.",
+      "You keep control while a talk box is up, also where its text would\n"
+      "; freeze you partway through.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "cheats", "teleport_box", "off",
       "The game thinks you are always in a teleport box: no hits, enemies don't\n"
       "; see you, no attacks.",
-      ICONFIG_BOOL, NULL, kNone, kNone },
-    { "cheats", "spongeball_swap", "off",
-      "In BL01-BL04, the character switch's button swaps between the SpongeBall\n"
-      "; and SpongeBob on foot.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "cheats", "no_hans", "off",
       "Hans no longer brings you back: off, world_edge (only past the level's\n"
       "; outer edge) or all (never). You can fall forever: use quick_death.",
       ICONFIG_ENUM, "off|world_edge|all", kNone, kNone },
     { "cheats", "player_speed", "off",
-      "off, double (everything you do runs twice as fast) or hold (twice the run\n"
-      "; speed while LB and RT are held).",
-      ICONFIG_ENUM, "off|double|hold", kNone, kNone },
+      "off, or double (everything you do runs twice as fast). To run faster only\n"
+      "; while a button is held: [gameplay] hold_dash.",
+      ICONFIG_ENUM, "off|double", kNone, kNone },
     { "cheats", "spin_stall", "off",
       "off, infinite (every spin in a jump slows the fall, not only the first) or\n"
       "; floaty (a spin stops the fall).",
@@ -377,7 +374,7 @@ const iConfigSetting kConfigSettings[] = {
       "; player's own; in co-op, co-op's own switch is used.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "cheats", "character_switch_button", "lb",
-      "The character switch's and the SpongeBall swap's button: lb, or dpad_up\n"
+      "The character switch's button: lb, or dpad_up\n"
       "; (only while input.dpad_move_off is on; else lb). Each player's own.",
       ICONFIG_ENUM, "lb|dpad_up", kNone, kNone },
     { "cheats", "quick_death_button", "lrz",
@@ -451,7 +448,8 @@ const iConfigSetting kConfigSettings[] = {
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "gameplay", "dash_button", "back",
       "With hold_dash on: the button held to dash: back (the GameCube's Z, as in the\n"
-      "; mod kit), lb (white) or rb (black). Each player's own.",
+      "; mod kit), lb (white) or rb (black); white and black also reach the game.\n"
+      "; No dash on lb while cheats.character_switch is on lb. Each player's own.",
       ICONFIG_ENUM, "back|lb|rb", kNone, kNone, "hold_dash" },
     { "upgrades", "karate_spin_off", "off",
       "Upgrades turned off: on plays the move as before its upgrade was bought, while\n"

@@ -271,6 +271,23 @@ static void TestConfig(const char* scratch)
               (row != NULL && row->choices != NULL && strcmp(row->choices, info->choices) == 0 &&
                strncmp(info->choices, "off|", 4) == 0));
         CHECK(info->kind != iCHEAT_KIND_NUMBER || (row != NULL && row->max == (F32)info->max));
+        if (info->kind == iCHEAT_KIND_CHOICE)
+        {
+            S32 words = 1, labels = 1;
+            for (const char* c = info->choices; *c != '\0'; c++)
+            {
+                words += *c == '|' ? 1 : 0;
+            }
+            for (const char* c = info->choiceLabels; *c != '\0'; c++)
+            {
+                labels += *c == '|' ? 1 : 0;
+            }
+            CHECK(words == labels && words == info->max + 1);
+        }
+        // Buttons are named as {row} for the glyphs, never by a fixed name in the text.
+        CHECK(strstr(info->name, "LB") == NULL && strstr(info->name, "LT") == NULL &&
+              (info->what == NULL || (strstr(info->what, " LB") == NULL && strstr(info->what, " RT") == NULL &&
+                                      strstr(info->what, " LT") == NULL)));
         // 0.9.9's have a heading and a short label for the small screens.
         CHECK(i < ICHEATS_PORT_WORD_CHEATS ||
               (info->group > iCHEAT_GROUP_FIRST && info->group < iCHEAT_GROUP_COUNT &&
@@ -333,6 +350,19 @@ static void TestRequests()
     CHECK(iCheatsNextRequest(&r) && r.kind == iCHEAT_REQUEST_REFILL);
     CHECK(!iCheatsNextRequest(&r));
 
+    // The Points button's Give points: queued, also while following a host (each player's own
+    // points); the other requests are refused then.
+    iCheatsShared host;
+    memset(&host, 0, sizeof(host));
+    host.version = ICHEATS_SHARED_VERSION;
+    host.pointsMultiplier = 1;
+    iCheatsSharedSet(&host);
+    CHECK(!iCheatsRequest(iCHEAT_REQUEST_CODE, 1) && !iCheatsRequest(iCHEAT_REQUEST_REFILL, 0));
+    CHECK(iCheatsRequest(iCHEAT_REQUEST_POINTS, ICHEATS_GIVE_POINTS));
+    CHECK(iCheatsNextRequest(&r) && r.kind == iCHEAT_REQUEST_POINTS && r.value == 1000);
+    CHECK(!iCheatsNextRequest(&r));
+    iCheatsSharedRelease();
+
     S32 taken = 0;
     for (S32 i = 0; i < 40; i++)
     {
@@ -359,8 +389,8 @@ static void TestShared()
     a.extrasOn[1] = 0x00000100;
     a.pointsMultiplier = 2;
     a.challenges = ICHEATS_SHARED_CH_BOTH_TOKENS | 4u;
-    // Infinite health (bit 0), move while talking (bit 17), the SpongeBall swap (bit 19).
-    a.switches = 0x000A0001;
+    // Infinite health (bit 0), move while talking (bit 17), teleport box mode (bit 18, the last).
+    a.switches = 0x00060001;
     a.values = (2u << ICHEATS_SHARED_VAL_NO_HANS_SHIFT) | (1u << ICHEATS_SHARED_VAL_SPIN_SHIFT) |
                (20u << ICHEATS_SHARED_VAL_NITRO_SHIFT);
 
@@ -370,7 +400,7 @@ static void TestShared()
     const U8 expect[ICHEATS_SHARED_BYTES] = { 3,    0,    0,    0,    5, 0, 0, 0, 0x78, 0x56,
                                               0x34, 0x12, 0x01, 0x00, 0x00, 0x80, 0, 1, 0, 0,
                                               2,    0,    0,    0,    0x44, 0, 0, 0,
-                                              0x01, 0,    0x0A, 0,    0x12, 20, 0, 0 };
+                                              0x01, 0,    0x06, 0,    0x12, 20, 0, 0 };
     CHECK(memcmp(wire, expect, ICHEATS_SHARED_BYTES) == 0);
     CHECK(wire[ICHEATS_SHARED_BYTES] == 0xEE);
 
@@ -395,13 +425,21 @@ static void TestShared()
     wire[0] = 3;
     // A version 2 record's length is too short now.
     CHECK(!iCheatsSharedUnpack(wire, 28, &c));
-    // Switches and values no host may send: a bit past the twenty switches, a choice
-    // of 3, a nitro limit of 100, a bit between the fields.
+    // Switches and values no host may send: a bit past the nineteen switches (19, where the
+    // SpongeBall swap was, or 20), a choice of 3, player speed 2 (it has off and double only),
+    // a nitro limit of 100, a bit between the fields.
     wire[30] = 0x10;
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
-    wire[30] = 0x0A;
+    wire[30] = 0x0E;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[30] = 0x06;
     wire[32] = 0x13;
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[32] = 0x1A;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[32] = 0x16;
+    CHECK(iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c) &&
+          ((c.values >> ICHEATS_SHARED_VAL_SPEED_SHIFT) & 3u) == 1u);
     wire[32] = 0x52;
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
     wire[32] = 0x12;
@@ -473,7 +511,7 @@ static void TestNewCheats()
 {
     iCheatsAllPortOff();
     // Every 0.9.9 cheat has its own place: a host with all of them on gives a record with
-    // all twenty switches and the top values, and nothing else.
+    // all nineteen switches and the top values, and nothing else.
     for (S32 i = ICHEATS_FIRST_SWITCH; i < iCHEAT_PORT_COUNT; i++)
     {
         const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
@@ -499,12 +537,26 @@ static void TestNewCheats()
     memset(&rec, 0, sizeof(rec));
     iCheatsSharedPutCheats(&rec);
     CHECK(rec.port == 0 && rec.switches == ICHEATS_SHARED_SW_BITS &&
-          rec.values == ((2u << 0) | (2u << 2) | (2u << 4) | (99u << 8)));
+          rec.values == ((2u << 0) | (1u << 2) | (2u << 4) | (99u << 8)));
+    CHECK(ICHEATS_SWITCH_COUNT == 19 && ICHEATS_SHARED_SW_BITS == 0x7FFFFu);
     CHECK(iCheatsSharedValuesValid(rec.switches, rec.values));
-    CHECK(iCheatsValue(iCHEAT_NO_HANS) == 2 && iCheatsValue(iCHEAT_PLAYER_SPEED) == 2 &&
+    CHECK(iCheatsValue(iCHEAT_NO_HANS) == 2 && iCheatsValue(iCHEAT_PLAYER_SPEED) == 1 &&
           iCheatsValue(iCHEAT_SPIN_STALL) == 2 && iCheatsValue(iCHEAT_NITRO_LIMIT) == 99 &&
           iCheatsInForce(iCHEAT_CHARACTER_SWITCH) && !iCheatsIsShared(iCHEAT_CHARACTER_SWITCH) &&
-          iCheatsIsShared(iCHEAT_SPONGEBALL_SWAP) && iCheatsIsShared(iCHEAT_NITRO_LIMIT));
+          iCheatsIsShared(iCHEAT_TELEPORT_BOX) && iCheatsIsShared(iCHEAT_NITRO_LIMIT));
+    // Player speed is off or double (the owner's answer 6): "hold" is an unknown word, so off,
+    // and a record with speed 2 or a twentieth switch is refused.
+    iConfigSet("cheats.player_speed", "hold");
+    iCheatsApply();
+    CHECK(iCheatsValue(iCHEAT_PLAYER_SPEED) == 0);
+    CHECK(!iCheatsSharedValuesValid(0, 2u << ICHEATS_SHARED_VAL_SPEED_SHIFT) &&
+          iCheatsSharedValuesValid(0, 1u << ICHEATS_SHARED_VAL_SPEED_SHIFT) &&
+          !iCheatsSharedValuesValid(1u << 19, 0) && iCheatsSharedValuesValid(1u << 18, 0));
+    {
+        const iConfigSetting* speed = iConfigTableFind("cheats.player_speed");
+        CHECK(speed != NULL && strcmp(speed->choices, "off|double") == 0);
+        CHECK(iConfigTableFind("cheats.spongeball_swap") == NULL && iCheatPortFind("spongeball_swap") == -1);
+    }
 
     // Words and numbers: a choice by its word, an unknown word or a bad number is off or held.
     iConfigSet("cheats.no_hans", "world_edge");
@@ -519,14 +571,14 @@ static void TestNewCheats()
     iCheatsApply();
     CHECK(iCheatsValue(iCHEAT_NITRO_LIMIT) == 0);
 
-    // Over the wire: a host with infinite health, the SpongeBall swap, Hans off everywhere,
+    // Over the wire: a host with infinite health, teleport box mode, Hans off everywhere,
     // floaty spins and 15 nitros; the joiner's own say otherwise.
     iCheatsShared host;
     memset(&host, 0, sizeof(host));
     host.version = ICHEATS_SHARED_VERSION;
     host.pointsMultiplier = 1;
     host.switches = (1u << (iCHEAT_INFINITE_HEALTH - ICHEATS_FIRST_SWITCH)) |
-                    (1u << (iCHEAT_SPONGEBALL_SWAP - ICHEATS_FIRST_SWITCH));
+                    (1u << (iCHEAT_TELEPORT_BOX - ICHEATS_FIRST_SWITCH));
     host.values = (2u << ICHEATS_SHARED_VAL_NO_HANS_SHIFT) | (2u << ICHEATS_SHARED_VAL_SPIN_SHIFT) |
                   (15u << ICHEATS_SHARED_VAL_NITRO_SHIFT);
     U8 wire[ICHEATS_SHARED_BYTES];
@@ -535,8 +587,8 @@ static void TestNewCheats()
     CHECK(iCheatsSharedUnpack(wire, sizeof(wire), &got) && got.switches == host.switches &&
           got.values == host.values);
     iCheatsSharedSet(&got);
-    CHECK(iCheatsInForce(iCHEAT_INFINITE_HEALTH) && iCheatsInForce(iCHEAT_SPONGEBALL_SWAP) &&
-          !iCheatsInForce(iCHEAT_MOON_JUMP) && !iCheatsInForce(iCHEAT_TELEPORT_BOX) &&
+    CHECK(iCheatsInForce(iCHEAT_INFINITE_HEALTH) && iCheatsInForce(iCHEAT_TELEPORT_BOX) &&
+          !iCheatsInForce(iCHEAT_MOON_JUMP) && !iCheatsInForce(iCHEAT_SLIPPERY) &&
           iCheatsValue(iCHEAT_NO_HANS) == 2 && iCheatsValue(iCHEAT_PLAYER_SPEED) == 0 &&
           iCheatsValue(iCHEAT_SPIN_STALL) == 2 && iCheatsValue(iCHEAT_NITRO_LIMIT) == 15);
     // Its own character switch stays its own; its own values wait.
@@ -550,7 +602,7 @@ static void TestNewCheats()
     // The session ends: its own are back.
     iCheatsSharedRelease();
     CHECK(iCheatsInForce(iCHEAT_MOON_JUMP) && iCheatsValue(iCHEAT_NO_HANS) == 1 &&
-          iCheatsValue(iCHEAT_NITRO_LIMIT) == 0 && iCheatsInForce(iCHEAT_TELEPORT_BOX));
+          iCheatsValue(iCHEAT_NITRO_LIMIT) == 0 && iCheatsInForce(iCHEAT_SLIPPERY));
 
     // The buttons: the D-pad's only while D-pad movement is off.
     iConfigSet("input.dpad_move_off", "off");
@@ -582,6 +634,42 @@ static void TestNewCheats()
     CHECK(iCheatGroupName(iCHEAT_GROUP_HEALTH)[0] != '\0' && iCheatGroupName(99)[0] == '\0');
 }
 
+// The button names: {row} by the namer, else this platform's own; anything else as written.
+static const char* PlayStationNames(const char* row)
+{
+    return strcmp(row, "x") == 0 ? "Square" : strcmp(row, "lt") == 0 ? "L2" : NULL;
+}
+
+static void TestButtonText()
+{
+    char out[128];
+    iCheatsButtonText("Hold {lt} and {a}; {x}!", out, sizeof(out), NULL);
+    CHECK(strcmp(out, "Hold LT and A; X!") == 0);
+    iCheatsButtonText("Hold {lt} and {a}; {x}!", out, sizeof(out), PlayStationNames);
+    CHECK(strcmp(out, "Hold L2 and A; Square!") == 0);
+    iCheatsButtonText("{white}+{black}, {back}, {rt}, {b}, {y}", out, sizeof(out), NULL);
+    CHECK(strcmp(out, "LB+RB, Back, RT, B, Y") == 0);
+    // Not a button: kept as written, braces and all; a cut-off buffer ends cleanly.
+    iCheatsButtonText("{nothing} {x", out, sizeof(out), NULL);
+    CHECK(strcmp(out, "{nothing} {x") == 0);
+    iCheatsButtonText("Hold {lt} now", out, 7, NULL);
+    CHECK(strcmp(out, "Hold L") == 0);
+    // Every cheat's text names only known buttons.
+    for (S32 i = 0; i < iCHEAT_PORT_COUNT; i++)
+    {
+        const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
+        const char* texts[3] = { info->name, info->what, info->caution };
+        for (S32 t = 0; t < 3; t++)
+        {
+            char big[1024];
+            iCheatsButtonText(texts[t], big, sizeof(big), NULL);
+            CHECK(strchr(big, '{') == NULL && strchr(big, '}') == NULL);
+        }
+    }
+    iCheatsButtonText(iCheatPortAt(iCHEAT_POINTS_BUTTON)->name, out, sizeof(out), NULL);
+    CHECK(strcmp(out, "Points button (hold Y)") == 0);
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -606,6 +694,7 @@ int main(int argc, char** argv)
     TestRequests();
     TestShared();
     TestNewCheats();
+    TestButtonText();
 
     if (sFailures != 0)
     {

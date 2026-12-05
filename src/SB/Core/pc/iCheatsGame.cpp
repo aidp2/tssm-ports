@@ -166,6 +166,21 @@ namespace
                        (unsigned)globals.player.s->Health);
             }
             break;
+        case iCHEAT_REQUEST_POINTS:
+            // The Points button's Give points: through the game's own bookkeeping, as a pickup
+            // (and the Y hold) gives them; this player's own points, also as a co-op guest.
+            if (iCheatsInForce(iCHEAT_POINTS_BUTTON) && globals.player.rewardsMgr != NULL &&
+                request.value > 0)
+            {
+                globals.player.rewardsMgr->IncManlinessPoints((U32)request.value, false);
+                printf("tssm: cheats: %d Manliness Points given from the tab, %u now\n",
+                       (int)request.value, (unsigned)globals.player.InvManlinessPoints);
+            }
+            else
+            {
+                printf("tssm: cheats: Give points refused (the Points button is off)\n");
+            }
+            break;
         }
         fflush(stdout);
     }
@@ -268,11 +283,11 @@ namespace
         return globals.pad0 != NULL && (globals.pad0->on & buttons) == buttons;
     }
 
-    // The buttons (GameCube names in the comments; xPad.h's bits are the PS2's).
+    // The buttons (GameCube names in the comments; xPad.h's bits are the PS2's). The
+    // Points button is Y alone, as the code's (the owner's answer 2), though Y also bashes.
     const U32 kMoonJump = XPAD_BUTTON_X | XPAD_BUTTON_TRIANGLE;               // A+B
     const U32 kQuickDeath = XPAD_BUTTON_L1 | XPAD_BUTTON_R1 | XPAD_BUTTON_Z; // L+R+Z
-    const U32 kPointsButton = XPAD_BUTTON_L2 | XPAD_BUTTON_SQUARE;          // white+Y
-    const U32 kSpeedShoes = XPAD_BUTTON_L2 | XPAD_BUTTON_R1;                // white+R
+    const U32 kPointsButton = XPAD_BUTTON_SQUARE;                           // Y
     // Moon jump's rise (the code's 0x4100 high half: 8.0 a second), the points
     // button's rate (the code's 2 a frame at 60) and the upgrade points' floor.
     const F32 kMoonJumpRise = 8.0f;
@@ -368,15 +383,15 @@ namespace
         }
     }
 
-    // --- the character switch and the SpongeBall swap ---------------------------------------
+    // --- the character switch -----------------------------------------------------------
     //
     // Taken from co-op's switch (iCoopLook.cpp): a tap of the white button (under
-    // 0.6 s, with no other button pressed meanwhile, so flight's white+black and the
-    // white combos are not taps), or D-pad up while the D-pad is free, asks for a
-    // switch; it waits up to 3 s for a moment the game allows one, at most one per
-    // 0.7 s. In a SpongeBall level (BL01-BL04, the only ones that load the ball,
-    // and none has Patrick) the same tap swaps the ball. Nothing is saved: a switch
-    // lasts until the level ends, as the game's own switch events do.
+    // 0.6 s, with none of iCheatsWhiteWith's buttons down meanwhile, so flight's
+    // white+black and other combinations are not taps), or D-pad up while the D-pad is
+    // free, asks for a switch; it waits up to 3 s for a moment the game allows one, at
+    // most one per 0.7 s. Nothing is saved: a switch lasts until the level ends, as the
+    // game's own switch events do. (The SpongeBall swap is left for later: the owner's
+    // answer 11 wants it in every level, on its own button.)
 
     const F32 kTapUnder = 0.6f;
     const F32 kAskFor = 3.0f;
@@ -386,9 +401,7 @@ namespace
     {
         ASK_NONE,
         ASK_SPONGEBOB,
-        ASK_PATRICK,
-        ASK_BALL_ON,
-        ASK_BALL_OFF
+        ASK_PATRICK
     };
 
     iTime sWhiteDownAt;
@@ -398,27 +411,19 @@ namespace
     iTime sAskAt;
     iTime sLastSwitchAt;
     bool sSwitchedOnce;
-    bool sRefreshBall;
     xScene* sAskScene;
 
-    bool BallLevel()
-    {
-        return boulderVehicle != NULL && globals.player.model_spongebob != NULL &&
-               globals.player.model_patrick == NULL;
-    }
-
-    // Why the player cannot change now (NULL: it can). `ball`: a SpongeBall swap.
-    const char* WhyNot(bool ball)
+    // Why the player cannot change now (NULL: it can).
+    const char* WhyNot()
     {
         xEnt* p = xglobals->___player_ent_dont_use_directly;
         if (globals.sceneCur == NULL || p == NULL || p->model == NULL)
         {
             return "not in a level";
         }
-        if (ball ? !BallLevel() || gCurrentPlayer != eCurrentPlayerSpongeBob :
-                   globals.player.model_spongebob == NULL || globals.player.model_patrick == NULL)
+        if (globals.player.model_spongebob == NULL || globals.player.model_patrick == NULL)
         {
-            return ball ? "no SpongeBall in this level" : "this level has one character only";
+            return "this level has one character only";
         }
         if ((gCurrentPlayer != eCurrentPlayerSpongeBob &&
              gCurrentPlayer != eCurrentPlayerPatrick) ||
@@ -427,7 +432,7 @@ namespace
             return "not now";
         }
         if (bungee_state::active() || cruise_bubble::active() || oob_state::enabled() ||
-            zEntPlayerIsInSlidingMode() || (!ball && player_is_sponge_ball()))
+            zEntPlayerIsInSlidingMode() || player_is_sponge_ball())
         {
             return "not in this move";
         }
@@ -447,10 +452,7 @@ namespace
 
     const char* AskName(S32 ask)
     {
-        return ask == ASK_SPONGEBOB ? "SpongeBob" :
-               ask == ASK_PATRICK   ? "Patrick" :
-               ask == ASK_BALL_ON   ? "the SpongeBall" :
-                                      "SpongeBob on foot";
+        return ask == ASK_SPONGEBOB ? "SpongeBob" : "Patrick";
     }
 
     // A tap of the switch's button this frame.
@@ -466,21 +468,18 @@ namespace
             return (globals.pad0->pressed & XPAD_BUTTON_UP) != 0 && gGameState == eGameState_Play &&
                    !zGameIsPaused();
         }
-        // The buttons the white button goes with: flight's black, the points
-        // button's Y, the speed shoes' R, and the triggers.
-        const U32 kWith = XPAD_BUTTON_R2 | XPAD_BUTTON_Z | XPAD_BUTTON_SQUARE | XPAD_BUTTON_R1 |
-                          XPAD_BUTTON_L1;
+        const U32 with = iCheatsWhiteWith();
         const bool white = (globals.pad0->on & XPAD_BUTTON_L2) != 0;
         if (white && !sWhiteDown)
         {
             sWhiteDown = true;
             sWhiteDownAt = now;
-            sWhiteSpoiled = (globals.pad0->on & kWith) != 0;
+            sWhiteSpoiled = (globals.pad0->on & with) != 0;
             return false;
         }
         if (white)
         {
-            if ((globals.pad0->on & kWith) != 0)
+            if ((globals.pad0->on & with) != 0)
             {
                 sWhiteSpoiled = true;
             }
@@ -500,32 +499,14 @@ namespace
         const iTime now = iTimeGet();
         // In co-op, co-op's own switch (iCoopLook.cpp) has the white button.
         const bool chars = iCheatsInForce(iCHEAT_CHARACTER_SWITCH) && !iCoopHudActive();
-        const bool ball = iCheatsInForce(iCHEAT_SPONGEBALL_SWAP) && BallLevel();
-
-        // The frame after the ball ended: the game's own refresh (as the
-        // celebration's), so SpongeBob's model and frame take the ball's place.
-        if (sRefreshBall)
-        {
-            if (!player_is_sponge_ball())
-            {
-                sRefreshBall = false;
-                lastgCurrentPlayer = eCurrentPlayerCount;
-                gCurrentPlayer = eCurrentPlayerSpongeBob;
-            }
-            else if (iTimeDiffSec(sAskAt, now) > kAskFor)
-            {
-                sRefreshBall = false;
-            }
-        }
 
         if (globals.sceneCur != sAskScene)
         {
             sAskScene = globals.sceneCur;
             sAsk = ASK_NONE;
-            sRefreshBall = false;
         }
 
-        if (!chars && !ball)
+        if (!chars)
         {
             sWhiteDown = false;
             sAsk = ASK_NONE;
@@ -534,25 +515,11 @@ namespace
 
         if (SwitchTapped(now))
         {
-            if (ball && gCurrentPlayer == eCurrentPlayerSpongeBob)
-            {
-                sAsk = player_is_sponge_ball() ? ASK_BALL_OFF : ASK_BALL_ON;
-            }
-            else if (chars && gCurrentPlayer == eCurrentPlayerPatrick)
-            {
-                sAsk = ASK_SPONGEBOB;
-            }
-            else if (chars && gCurrentPlayer == eCurrentPlayerSpongeBob)
-            {
-                sAsk = ASK_PATRICK;
-            }
-            else
-            {
-                sAsk = ASK_NONE;
-            }
+            sAsk = gCurrentPlayer == eCurrentPlayerPatrick   ? ASK_SPONGEBOB :
+                   gCurrentPlayer == eCurrentPlayerSpongeBob ? ASK_PATRICK :
+                                                               ASK_NONE;
             sAskAt = now;
-            const char* why = sAsk == ASK_NONE ? "only SpongeBob or Patrick switch" :
-                                                 WhyNot(sAsk >= ASK_BALL_ON);
+            const char* why = sAsk == ASK_NONE ? "only SpongeBob or Patrick switch" : WhyNot();
             printf("tssm: cheats: switch tapped: %s%s%s\n",
                    sAsk == ASK_NONE ? "nothing to switch to" : AskName(sAsk),
                    why != NULL && sAsk != ASK_NONE ? ", waiting: " : "",
@@ -564,8 +531,7 @@ namespace
         {
             return;
         }
-        const bool isBall = sAsk >= ASK_BALL_ON;
-        const char* why = WhyNot(isBall);
+        const char* why = WhyNot();
         if (iTimeDiffSec(sAskAt, now) > kAskFor)
         {
             printf("tssm: cheats: could not switch to %s within 3 s (%s)\n", AskName(sAsk),
@@ -580,18 +546,8 @@ namespace
         }
 
         xEnt* p = xglobals->___player_ent_dont_use_directly;
-        if (isBall)
-        {
-            // The game's own start and stop (zEntPlayer_setBoulderMode), as a
-            // SpongeBall level starts the ball and as a hit ends it.
-            zEntPlayer_setBoulderMode(sAsk == ASK_BALL_ON ? 1 : 0);
-            sRefreshBall = sAsk == ASK_BALL_OFF;
-        }
-        else
-        {
-            F32 param[4] = { sAsk == ASK_PATRICK ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
-            zEntEvent(p, eEventPlrSwitchCharacter, param);
-        }
+        F32 param[4] = { sAsk == ASK_PATRICK ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+        zEntEvent(p, eEventPlrSwitchCharacter, param);
         printf("tssm: cheats: switched to %s\n", AskName(sAsk));
         fflush(stdout);
         sLastSwitchAt = now;
@@ -600,9 +556,10 @@ namespace
     }
 } // namespace
 
-bool iCheatsSwapTakesWhite()
+U32 iCheatsWhiteWith()
 {
-    return iCheatsInForce(iCHEAT_SPONGEBALL_SWAP) && !iCheatsCharSwitchOnDpad() && BallLevel();
+    // Flight's black (R2, and the Z it and Back carry), Y, and the two triggers.
+    return XPAD_BUTTON_R2 | XPAD_BUTTON_Z | XPAD_BUTTON_SQUARE | XPAD_BUTTON_R1 | XPAD_BUTTON_L1;
 }
 
 S32 iCheatsNitroLimit(S32 original)
@@ -614,11 +571,6 @@ S32 iCheatsNitroLimit(S32 original)
 F32 iCheatsPlayerTimeScale()
 {
     return iCheatsValue(iCHEAT_PLAYER_SPEED) == 1 ? 2.0f : 1.0f;
-}
-
-F32 iCheatsRunScale()
-{
-    return iCheatsValue(iCHEAT_PLAYER_SPEED) == 2 && Held(kSpeedShoes) ? 2.0f : 1.0f;
 }
 
 bool iCheatsSuperJumpHeld()
@@ -914,6 +866,11 @@ namespace
             globals.player.InvManlinessPointsMultiplier = multiplier;
             ok = true;
         }
+        else if (strcmp(what, "givebutton") == 0)
+        {
+            // The tab's Give points button (the Points button's), as a click asks for it.
+            ok = iCheatsRequest(iCHEAT_REQUEST_POINTS, ICHEATS_GIVE_POINTS);
+        }
         else if (strncmp(what, "give:", 5) == 0 && globals.player.rewardsMgr != NULL)
         {
             // That many Manliness Points added, as a pickup adds them.
@@ -1064,7 +1021,7 @@ namespace
                gCurrentPlayer == eCurrentPlayerCar ? (int)zEntPlayerCarGetCar()->damageLevel : -1,
                sounds);
 
-        // The 0.9.9 cheats' checks: the character and the SpongeBall, Hans, the flying
+        // The 0.9.9 cheats' checks: the character and whether it is the SpongeBall, Hans, the flying
         // Sonic Wave's life, the Patty Wagon's nitros (-1 off the car), control, the
         // challenge clocks (-1 without one), goo not normal, the lowest fruit timer
         // (-1 without one), the player's vertical speed and the shared words.
