@@ -353,6 +353,9 @@ const iConfigSetting kConfigSettings[] = {
       "The game thinks you are always in a teleport box: no hits, enemies don't\n"
       "; see you, no attacks.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "spongeball_swap", "off",
+      "Switch between SpongeBob and the SpongeBall. The host decides in co-op.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "cheats", "no_hans", "off",
       "Hans no longer brings you back: off, world_edge (only past the level's\n"
       "; outer edge) or all (never). You can fall forever: use quick_death.",
@@ -377,6 +380,9 @@ const iConfigSetting kConfigSettings[] = {
       "The character switch's button: lb, or dpad_up\n"
       "; (only while input.dpad_move_off is on; else lb). Each player's own.",
       ICONFIG_ENUM, "lb|dpad_up", kNone, kNone },
+    { "cheats", "spongeball_swap_button", "rs",
+      "SpongeBall swap button: rs (right stick click) or dpad_right (with D-pad movement off).",
+      ICONFIG_ENUM, "rs|dpad_right", kNone, kNone, "spongeball_swap" },
     { "cheats", "quick_death_button", "lrz",
       "Quick death's button: lrz (LT+RT+Back), or dpad_down (only while\n"
       "; input.dpad_move_off is on; else lrz). Each player's own.",

@@ -5353,19 +5353,21 @@ host gave landed within a frame or two of the grant, before the session could en
 BB02 (24/24, Xbox and GameCube) and DE01 (26/26) runs of `tools/coop_test.py` and
 `tools/gameplay_runs.py` (143 rows) pass; in the kick run the guest's BB02 is reset to its own.
 
-### 19.2 The 0.9.9 port cheats: the cheat record's version 3
+### 19.2 The 0.9.9 port cheats and the shared cheat record
 
 0.9.9's Cheats tab gained 25 more port cheats (`docs/CHEATS.md`, "More port cheats"). All but the
 character switch change how the game plays, so the host decides them, through two more words of
-the `iCheatsShared` record, which is now version 3 and 36 bytes (the 28 of section 18, then
+the `iCheatsShared` record, which is now version 4 and 36 bytes (the 28 of section 18, then
 `switches` and `values`):
 
 | Setting | Where in the record | In co-op |
 |---|---|---|
 | the 19 switches from `infinite_health` to `teleport_box` | `switches`, bit (cheat - `ICHEATS_FIRST_SWITCH`), bits 0-18 | the host's |
+| `spongeball_swap` | `switches`, bit 19 | the host's |
 | `no_hans`, `player_speed`, `spin_stall` | `values` bits 0-1, 2-3, 4-5: 0 to 2 (`player_speed` 0 or 1) | the host's |
 | `nitro_limit` | `values` bits 8-14: 0 to 99 | the host's |
 | `character_switch`, `character_switch_button`, `quick_death_button` | - | each player's own (in co-op, co-op's own switch on LB is used, as before) |
+| `spongeball_swap_button` | - | each player's own |
 
 The game reads them through `iCheatsInForce`/`iCheatsValue`, which answer with the host's while
 `iCheatsFollowing`; the guest's own keys wait, its rows show the host's, greyed, and its own are
@@ -5377,14 +5379,12 @@ single-player switch's rule (`iCheatsWhiteWith`): an LB press with black, Back, 
 is neither a character switch nor a costume change, and with hold to dash on LB a long press is
 the dash's (no costume change).
 
-The review's fix pass (2026-12-05) changed this record in place, as protocol 14 was still
-unpublished: the SpongeBall swap is out of 0.9.9 (the owner wants it in every level on its own
-button, later), so `switches` has 19 bits (`kCheatsSwitchBits` 0x7FFFF), and `player_speed` lost
-its `hold` choice (one "hold to run faster" feature, hold to dash), so its field is 0 or 1
-(`kCheatsSpeedMax`). The co-op version changed with it, so builds from before refuse this one.
+When the host enables the swap, each player rolls independently. The player's snapshot uses
+model 26 for the SpongeBall and carries the ball's roll and pitch in the animation ID field.
+The receiver loads the model from its own PLY4 package and interpolates the ball's rotation.
 
-`kCheatsVersion` is 3, `EV_EXTRAS` 43 bytes (47 with section 20's player options word). The parser
-allows version 3 only, a `switches` word within `kCheatsSwitchBits` and a `values` word within
+`kCheatsVersion` is 4 and `EV_EXTRAS` is 47 bytes with section 20's player options word. The parser
+accepts version 4, a `switches` word within `kCheatsSwitchBits` and a `values` word within
 `kCheatsValueBits` with each choice at most 2 (player speed at most 1) and the nitro limit at most 99 (`cheats_values_valid`; `iCheatsSharedUnpack` checks the same with
 `iCheatsSharedValuesValid`, held equal by `static_assert`s in `iCoopExtras.cpp`). Protocol 14 was
 never published, so it changed in place; the co-op version (the fingerprint of the shared code,
@@ -5392,7 +5392,7 @@ never published, so it changed in place; the co-op version (the fingerprint of t
 at the handshake.
 
 Tests: `tssm_nettest` (each byte of the two words, accepted and refused; the event's 43 bytes, now 47),
-`tssm_cheattest` (the 36 bytes both ways, versions 1, 2 and 4 refused, a 28-byte record refused,
+`tssm_cheattest` (the 36 bytes both ways, versions 1 through 3 refused, a 28-byte record refused,
 bad switches and values refused, a joiner following the host's and keeping its own character
 switch, its own back after), the fuzz target's invariant, and `tools/coop_test.py`.
 

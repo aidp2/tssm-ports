@@ -29,11 +29,13 @@
 
 #include "xAnim.h"
 #include "xEnt.h"
+#include "xEntBoulder.h"
 #include "xEvent.h"
 #include "xMath3.h"
 #include "xModel.h"
 #include "xModelBucket.h"
 #include "zCamera.h"
+#include "zConfig.h"
 #include "zEntCruiseBubble.h"
 #include "zEntPlayer.h"
 #include "zEntPlayerBungeeState.h"
@@ -89,6 +91,7 @@ namespace
         iNet::PlayerState s; // the newest state
         xVec3 pos;
         F32 yaw;
+        xQuat ballRotation;
         U32 anim;
         F32 animTime;
     };
@@ -132,17 +135,22 @@ namespace
     // the player is not drawn as its plain model, so the puppet is hidden.
     // (M4: the Patty Wagon and the slide sled are plain models of their
     // levels, drawn as the partner like the characters.)
-    bool LocalSpecialMode()
+    bool LocalSpecialMode(bool ball)
     {
         bool character = gCurrentPlayer == eCurrentPlayerSpongeBob || gCurrentPlayer == eCurrentPlayerPatrick;
         return bungee_state::active() || cruise_bubble::active() || oob_state::enabled() ||
-               (character && zEntPlayerIsInSlidingMode()) || player_is_sponge_ball() ||
+               (character && zEntPlayerIsInSlidingMode()) || (!ball && player_is_sponge_ball()) ||
                (!character && gCurrentPlayer != eCurrentPlayerCar && gCurrentPlayer != eCurrentPlayerSpongePat);
     }
 
     U8 LocalCharacter()
     {
         return gCurrentPlayer == eCurrentPlayerPatrick ? iNet::CHAR_PATRICK : iNet::CHAR_SPONGEBOB;
+    }
+
+    U16 AngleWord(F32 angle)
+    {
+        return (U16)(S32)floorf(angle / kTwoPi * 65536.0f + 0.5f);
     }
 
     void ReadLocal(F32 dt, S32 paused, iNet::PlayerState* s)
@@ -153,13 +161,16 @@ namespace
         s->frame = sFrame;
         s->scene = globals.sceneCur->sceneID;
         s->character = LocalCharacter();
+        s->model = iCoopLookLocalModel();
+        const bool ball = s->model == SPONGEBALL_NORMAL;
+        const xModelInstance* model = ball ? boulderVehicle->model : ent->model;
 
         U8 flags = 0;
-        if (globals.player.Visible)
+        if (ball ? xEntIsVisible(boulderVehicle) : globals.player.Visible)
         {
             flags |= iNet::PS_VISIBLE;
         }
-        if (LocalSpecialMode())
+        if (LocalSpecialMode(ball))
         {
             flags |= iNet::PS_SPECIAL;
         }
@@ -186,8 +197,7 @@ namespace
         {
             yaw = 0.0f;
         }
-        S32 y = (S32)floorf(yaw / kTwoPi * 65536.0f + 0.5f);
-        s->yaw = (U16)(y & 0xFFFF);
+        s->yaw = AngleWord(yaw);
 
         if (!paused && dt > 1e-4f && ent->frame != NULL)
         {
@@ -206,8 +216,17 @@ namespace
             }
         }
 
-        xAnimPlay* play = ent->model->Anim;
-        if (play != NULL && play->Single != NULL && play->Single->State != NULL)
+        xAnimPlay* play = model->Anim;
+        if (ball)
+        {
+            // The ball rolls through its root transform. Its model index
+            // marks these as pitch/roll instead of an animation state ID.
+            xVec3 angles;
+            xMat3x3GetEuler((const xMat3x3*)model->Mat, &angles);
+            s->yaw = AngleWord(angles.x);
+            s->anim = AngleWord(angles.y) | (U32)AngleWord(angles.z) << 16;
+        }
+        else if (play != NULL && play->Single != NULL && play->Single->State != NULL)
         {
             s->anim = play->Single->State->ID;
             F32 t = play->Single->Time;
@@ -219,7 +238,7 @@ namespace
 
         U16 parts = 0;
         S32 i = 0;
-        for (xModelInstance* p = ent->model; p != NULL && i < kMaxParts; p = p->Next, i++)
+        for (const xModelInstance* p = model; p != NULL && i < kMaxParts; p = p->Next, i++)
         {
             if (p->Flags & 0x1)
             {
@@ -227,7 +246,6 @@ namespace
             }
         }
         s->parts = parts;
-        s->model = iCoopLookLocalModel();
 
         // Never hand the wire something it would refuse.
         for (int k = 0; k < 3; k++)
@@ -253,6 +271,30 @@ namespace
         return (F32)y / 65536.0f * kTwoPi;
     }
 
+    xQuat BallRotation(const iNet::PlayerState& s)
+    {
+        xMat3x3 mat;
+        xQuat q;
+        xMat3x3Euler(&mat, YawOf(s.yaw), YawOf((U16)s.anim), YawOf((U16)(s.anim >> 16)));
+        xQuatFromMat(&q, &mat);
+        return q;
+    }
+
+    void PlacePose(const iNet::PlayerState& s)
+    {
+        if (s.model == SPONGEBALL_NORMAL || sView.s.model == SPONGEBALL_NORMAL)
+        {
+            sView.s = s;
+        }
+        if (s.model == SPONGEBALL_NORMAL)
+        {
+            sView.ballRotation = BallRotation(s);
+        }
+        sView.yaw = YawOf(s.yaw);
+        sView.anim = s.anim;
+        sView.animTime = s.anim_time;
+    }
+
     F32 Dist(const iNet::PlayerState& a, const iNet::PlayerState& b)
     {
         F32 dx = a.pos[0] - b.pos[0], dy = a.pos[1] - b.pos[1], dz = a.pos[2] - b.pos[2];
@@ -273,9 +315,7 @@ namespace
             // from there when it runs again.
             const iNet::PlayerState& s = newest.s;
             sView.pos.assign(s.pos[0], s.pos[1], s.pos[2]);
-            sView.yaw = YawOf(s.yaw);
-            sView.anim = s.anim;
-            sView.animTime = s.anim_time;
+            PlacePose(s);
             return;
         }
 
@@ -294,9 +334,7 @@ namespace
             // Everything is newer than t (the partner just arrived): the oldest.
             const iNet::PlayerState& s = sHist[0].s;
             sView.pos.assign(s.pos[0], s.pos[1], s.pos[2]);
-            sView.yaw = YawOf(s.yaw);
-            sView.anim = s.anim;
-            sView.animTime = s.anim_time;
+            PlacePose(s);
             return;
         }
 
@@ -316,9 +354,7 @@ namespace
             }
             sView.pos.assign(sa.pos[0] + sa.vel[0] / 100.0f * sec, sa.pos[1] + sa.vel[1] / 100.0f * sec,
                           sa.pos[2] + sa.vel[2] / 100.0f * sec);
-            sView.yaw = YawOf(sa.yaw);
-            sView.anim = sa.anim;
-            sView.animTime = sa.anim_time;
+            PlacePose(sa);
             return;
         }
 
@@ -330,24 +366,30 @@ namespace
             // A stall between them: the newer one at once, no slow slide
             // from where the partner was before it.
             sView.pos.assign(sb.pos[0], sb.pos[1], sb.pos[2]);
-            sView.yaw = YawOf(sb.yaw);
-            sView.anim = sb.anim;
-            sView.animTime = sb.anim_time;
+            PlacePose(sb);
             return;
         }
         if (sa.scene != sb.scene || Dist(sa, sb) > kSnap)
         {
             // A teleport (a checkpoint, a level change): no slide.
             sView.pos.assign(sa.pos[0], sa.pos[1], sa.pos[2]);
-            sView.yaw = YawOf(sa.yaw);
-            sView.anim = sa.anim;
-            sView.animTime = sa.anim_time;
+            PlacePose(sa);
             return;
         }
         F32 f = B.at > A.at ? (F32)(t - A.at) / (F32)(B.at - A.at) : 1.0f;
         f = f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f);
         sView.pos.assign(sa.pos[0] + (sb.pos[0] - sa.pos[0]) * f, sa.pos[1] + (sb.pos[1] - sa.pos[1]) * f,
                       sa.pos[2] + (sb.pos[2] - sa.pos[2]) * f);
+        if (sa.model == SPONGEBALL_NORMAL || sb.model == SPONGEBALL_NORMAL)
+        {
+            PlacePose(f < 0.5f ? sa : sb);
+            if (sa.model == sb.model)
+            {
+                const xQuat qa = BallRotation(sa), qb = BallRotation(sb);
+                xQuatSlerp(&sView.ballRotation, &qa, &qb, f);
+            }
+            return;
+        }
         S16 dy = (S16)(U16)(sb.yaw - sa.yaw); // the short way round
         sView.yaw = YawOf(sa.yaw) + (F32)dy / 65536.0f * kTwoPi * f;
         if (sa.anim == sb.anim && sb.anim_time >= sa.anim_time)
@@ -820,10 +862,11 @@ void DrawBody()
         return;
     }
     xModelInstance* m = sPuppet;
+    const bool ball = sPuppetModel == SPONGEBALL_NORMAL;
 
     xAnimPlay* play = m->Anim;
     xAnimSingle* single = play->Single;
-    if (single->State == NULL || single->State->ID != sView.anim)
+    if (!ball && (single->State == NULL || single->State->ID != sView.anim))
     {
         xAnimState* st = xAnimTableGetStateID(play->Table, sView.anim);
         if (st != NULL)
@@ -842,7 +885,7 @@ void DrawBody()
     {
         return;
     }
-    if (single->State->ID == sView.anim)
+    if (!ball && single->State->ID == sView.anim)
     {
         // An unknown state leaves the last pose as it was, time included.
         F32 t = sView.animTime;
@@ -855,8 +898,20 @@ void DrawBody()
 
     // The root: the network's position and heading.
     xMat4x3& root = *(xMat4x3*)m->Mat;
-    xMat3x3Euler(&root, sView.yaw, 0.0f, 0.0f);
     root.pos = sView.pos;
+    if (ball)
+    {
+        xQuatToMat(&sView.ballRotation, &root);
+        const RwSphere& sphere = m->Data->boundingSphere;
+        xVec3 center;
+        xMat3x3RMulVec(&center, &root, (const xVec3*)&sphere.center);
+        root.pos -= center;
+        root.pos.y += sphere.radius;
+    }
+    else
+    {
+        xMat3x3Euler(&root, sView.yaw, 0.0f, 0.0f);
+    }
 
     // The partner's visible parts, the player's light kit, and the pose
     // without the player's own callbacks; everything put back afterwards.
@@ -910,7 +965,8 @@ void DrawBody()
         {
             sDrawnLogTokens -= 1.0f;
             printf("tssm: coop: the partner is drawn as %s (model %d)\n",
-                   sView.s.character == iNet::CHAR_PATRICK ? "Patrick" : "SpongeBob", (int)sPuppetModel);
+                   ball ? "SpongeBall" : (sView.s.character == iNet::CHAR_PATRICK ? "Patrick" : "SpongeBob"),
+                   (int)sPuppetModel);
             fflush(stdout);
         }
     }

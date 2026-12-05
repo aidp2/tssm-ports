@@ -1052,14 +1052,16 @@ static void TestGameplayCoop()
 }
 
 // After TestConfig. The 0.9.9 cheats' D-pad buttons (iCheats.h) follow input.dpad_move_off as
-// iTweakDpadMoveOff reads it: D-pad down for quick death and D-pad up for the character switch only
+// iTweakDpadMoveOff reads it: D-pad down for quick death, up for the character switch and
+// right for the SpongeBall swap only
 // while the D-pad moves nothing; their [cheats] keys are in the table with their defaults.
 static void TestCheatsDpad()
 {
-    const char* keys[2] = { "cheats.quick_death_button", "cheats.character_switch_button" };
-    const char* defs[2] = { "lrz", "lb" };
-    const char* pads[2] = { "dpad_down", "dpad_up" };
-    for (S32 i = 0; i < 2; i++)
+    const char* keys[] = { "cheats.quick_death_button", "cheats.character_switch_button",
+                           "cheats.spongeball_swap_button" };
+    const char* defs[] = { "lrz", "lb", "rs" };
+    const char* pads[] = { "dpad_down", "dpad_up", "dpad_right" };
+    for (S32 i = 0; i < 3; i++)
     {
         const iConfigSetting* row = iConfigTableFind(keys[i]);
         CHECK(row != NULL && row->kind == ICONFIG_ENUM && strcmp(row->value, defs[i]) == 0 &&
@@ -1068,27 +1070,27 @@ static void TestCheatsDpad()
     }
     iConfigSet("input.dpad_move_off", "off");
     CHECK(!iTweakDpadMoveOff() && !iCheatsDpadFree() && !iCheatsQuickDeathOnDpad() &&
-          !iCheatsCharSwitchOnDpad());
+          !iCheatsCharSwitchOnDpad() && !iCheatsSpongeBallOnDpad());
     iConfigSet("input.dpad_move_off", "on");
     CHECK(iTweakDpadMoveOff() && iCheatsDpadFree() && iCheatsQuickDeathOnDpad() &&
-          iCheatsCharSwitchOnDpad());
-    for (S32 i = 0; i < 2; i++)
+          iCheatsCharSwitchOnDpad() && iCheatsSpongeBallOnDpad());
+    for (S32 i = 0; i < 3; i++)
     {
         iConfigSet(keys[i], defs[i]);
     }
-    CHECK(!iCheatsQuickDeathOnDpad() && !iCheatsCharSwitchOnDpad());
+    CHECK(!iCheatsQuickDeathOnDpad() && !iCheatsCharSwitchOnDpad() && !iCheatsSpongeBallOnDpad());
     iConfigSet("input.dpad_move_off", "off");
     const iConfigSetting* row = iConfigTableFind("cheats.nitro_limit");
     CHECK(row != NULL && row->kind == ICONFIG_INT && strcmp(row->value, "0") == 0 && row->max == 99.0f);
     // The review's fix pass: player speed is off or double (hold to run faster is hold to dash),
-    // the Points button is Y alone, the SpongeBall swap is not a 0.9.9 key, and the dash's help
-    // says white and black reach the game.
+    // the Points button is Y alone, and the dash's help says white and black reach the game.
     row = iConfigTableFind("cheats.player_speed");
     CHECK(row != NULL && row->kind == ICONFIG_ENUM && strcmp(row->choices, "off|double") == 0 &&
           strstr(row->comment, "hold_dash") != NULL);
     row = iConfigTableFind("cheats.points_button");
     CHECK(row != NULL && strstr(row->comment, "Hold Y") != NULL && strstr(row->comment, "LB") == NULL);
-    CHECK(iConfigTableFind("cheats.spongeball_swap") == NULL);
+    row = iConfigTableFind("cheats.spongeball_swap");
+    CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0);
     row = iConfigTableFind("gameplay.dash_button");
     CHECK(row != NULL && strstr(row->comment, "also reach the game") != NULL);
 }

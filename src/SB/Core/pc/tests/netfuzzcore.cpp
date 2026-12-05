@@ -203,7 +203,7 @@ void validate_payload(const Payload& p, Role from)
                     // Protocol 13: the challenges word.
                     const uint32_t ch = (uint32_t)e.cheats[24] | (uint32_t)e.cheats[25] << 8 |
                                         (uint32_t)e.cheats[26] << 16 | (uint32_t)e.cheats[27] << 24;
-                    // Protocol 14: the record's version 3 words.
+                    // Protocol 14: the record's switches and values.
                     const uint32_t sw = (uint32_t)e.cheats[28] | (uint32_t)e.cheats[29] << 8 |
                                         (uint32_t)e.cheats[30] << 16 | (uint32_t)e.cheats[31] << 24;
                     const uint32_t val = (uint32_t)e.cheats[32] | (uint32_t)e.cheats[33] << 8 |
@@ -1862,7 +1862,7 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
             GameEvent x[2];
             memset(x, 0, sizeof x);
             x[0].type = EV_EXTRAS;
-            x[0].cheats[0] = 3;
+            x[0].cheats[0] = kCheatsVersion;
             x[0].scene = g[0].scene;
             x[0].kind = XB_FRAME_LOCK | XB_CROWDS;
             x[0].level = XB_SPOTLIGHTS;
@@ -1882,7 +1882,7 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
             // Protocol 14: every upgrade off, the dash, Foggers at 400%.
             x[0].bits = 0xFFu | 0x100u | (400u << 16);
             x[1].type = EV_EXTRAS;
-            x[1].cheats[0] = 3;
+            x[1].cheats[0] = kCheatsVersion;
             x[1].kind = XB_MASK;
             x[1].level = XB_MASK;
             payload_clear(&sp);

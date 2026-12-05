@@ -205,30 +205,32 @@ character_switch_button = lb
 | `teleport_box` | Teleport box mode | `zEntTeleportBox_playerIn()` is true: no hits, enemies do not see you, no Bash, Karate Spin, bowl or cartwheel. (WA-41) | - |
 | `character_switch` | Character switch | A tap of LB (white; under 0.6 s, with none of black, Back, Y, LT or RT down meanwhile, so flight's white+black is not a tap), or D-pad up with `character_switch_button = dpad_up` while `[input] dpad_move_off` is on, switches SpongeBob and Patrick in levels with both. Co-op's switch, moved into the normal build: a switch waits up to 3 s for a moment the game allows one (not mid-move, cutscene, pause, flight, carry, Hans or at 0 health), at most one per 0.7 s; nothing is saved. Each player's own, never shared; in co-op, co-op's own switch is used (it follows the same rule: an LB press with one of those buttons down is neither a switch nor a costume change). While it is on LB, hold to dash cannot use LB (greyed in Enhancements). Covers Proboscis-2's "D-pad up changes the character". (B2; WA-22 maps to it) | the game's own switch event, not a write of `gCurrentPlayer` |
 
-The **SpongeBall swap** is not in 0.9.9. The owner wants it in every level and on its own button,
-not only in BL01-BL04 on the character switch's button (`plans/reports/port-cheats-099.md`, answer
-11), which needs the ball loaded outside its four levels: a later job. The design and the BL-only
-version are in that report and in commit `f8f5c96f`.
+**SpongeBall swap** (`spongeball_swap`) is off by default. While playing as SpongeBob, press
+the right stick (V on the default keyboard bindings) to start or stop rolling. In a level that
+starts as Patrick and has both characters, use the character switch first. The ball is available
+in ordinary SpongeBob levels and the four SpongeBall challenges. Vehicle and slide-sled levels
+keep their required player forms. Some routes require the level's original form.
 
-- **Buttons** are each player's own and never shared: `quick_death_button` (`lrz` or `dpad_down`)
-  and `character_switch_button` (`lb` or `dpad_up`). The D-pad's choice
+- **Buttons** are each player's own and never shared. Choose `quick_death_button` (`lrz` or
+  `dpad_down`), `character_switch_button` (`lb` or `dpad_up`), or
+  `spongeball_swap_button` (`rs` or `dpad_right`). The D-pad choice
   is greyed in the tab while D-pad movement is on, and read as the default then.
 - **Saves:** none of the keys is in a save. Two cheats give things that are: the upgrades bought
   with Infinite upgrade points and the Points button's points.
-- **Turn all port cheats off** sets every key above off (`nitro_limit` to 0); the two button choices
+- **Turn all port cheats off** sets every key above off (`nitro_limit` to 0); the button choices
   stay.
 - **Owner's questions** (`plans/reports/port-cheats-099.md`, "Owner to decide"). Answered by the
   owner (2026-12-04): 2 (the GameCube combos kept; the Points button is Y alone, plus Give points
   in the tab), 6 (one "hold to run faster" feature: hold to dash; player speed is `off|double`), 8
   (the intent, differences listed above), 9 (talk control also skips the mid-text `trap` tag) and
-  11 (the SpongeBall swap in every level on its own button, later). Until the others are answered,
+  11 (the SpongeBall swap on its own button). Until the others are answered,
   each recommendation there is used and each is one value to change: 1 (Infinite health separate
   from No damage), 3 (quick death one cheat with a button choice), 4 (No world edge as a choice
   inside No Hans), 5 (nitro limit top 99: `ICHEATS_SHARED_VAL_NITRO_MAX`), 7 (Cruise boost = WA-37
   only), 10 (LB, D-pad up as a choice; no on-screen notice, the log says why a switch did not
   happen), 12 (the All Upgrades codes stay the game's own codes) and 13 (one route per id, for the
   code list).
-- **Co-op:** all but the character switch and the buttons are the host's (the record's version 3
+- **Co-op:** all but the character switch and the buttons are the host's (the record's version 4
   words, below and `docs/MULTIPLAYER.md` 19.1). Button cheats share only on/off: each game reads its
   own player's buttons and acts on its own character. The guest's own are back when it leaves.
 
@@ -275,13 +277,13 @@ request left over when the game leaves the level is dropped.
 The cheats change how the game plays, so in a co-op game the host decides. `iCheatsShared` is all
 of it in one struct: the port cheats in force, the game's cheat word, which Extras items are on,
 and the points multiplier (24 bytes on the wire in version 1, `iCheatsSharedPack`/`Unpack`; 28 in
-version 2 with Enhancements > Challenges; 36 in version 3, whose `switches` and `values` words carry
-the 0.9.9 cheats: `docs/MULTIPLAYER.md` 19.2). It carries the
+version 2 with Enhancements > Challenges; 36 in versions 3 and 4, whose `switches` and `values`
+words carry the 0.9.9 cheats, including the SpongeBall swap in version 4. See
+`docs/MULTIPLAYER.md` 19.2). It carries the
 Developer tab's Always Portal and character switch too, as bits 16 and 17 of the port cheats' word
 (`ICHEATS_SHARED_DEV_*`, `iDevExtras.h`; `ICHEATS_SHARED_PORT_BITS` is every bit that word may
 have), and its Super Sonic Wave Guitar is bit 0x20000000 of the cheat word, so the host decides
-those three as well. The version and the 24 bytes are unchanged: a record without the two bits
-has them off, and a reader of the bits below 16 is not changed by them.
+those three as well.
 
 - The host calls `iCheatsSharedGet` and sends the result when a guest joins and when it changes
   (it checks four times a second).

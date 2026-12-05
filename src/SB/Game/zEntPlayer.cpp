@@ -496,6 +496,12 @@ xEntBoulder* boulderVehicle;
 static F32 bvTimeToIdle;
 WAD_STATIC S32 boulderRollShouldEnd;
 WAD_STATIC S32 boulderRollShouldStart;
+#ifdef PLATFORM_PC
+static xEntBoulder* sCheatBoulder;
+static bool sCheatBallStarting;
+static bool sCheatBallActive;
+static bool sCheatBallEnding;
+#endif
 static zParEmitter* sEmitSpinBubbles;
 static zParEmitter* sEmitSundae;
 static zParEmitter* sEmitStankBreath;
@@ -3479,7 +3485,11 @@ static U32 BoulderRollCB(xAnimTransition*, xAnimSingle*, void*)
               (xVec3*)&xglobals->___player_ent_dont_use_directly->model->Mat->up);
 
     xParEmitterCustomSettings info;
+#ifdef PLATFORM_PC
+    if (gPTankDisable && (!sCheatBallStarting || sEmitSpinBubbles != NULL))
+#else
     if (gPTankDisable)
+#endif
     {
         info.custom_flags = 0x35e;
         xVec3Copy(&info.pos, (xVec3*)&boulderVehicle->model->Mat->pos);
@@ -3518,6 +3528,15 @@ static U32 BoulderRollCB(xAnimTransition*, xAnimSingle*, void*)
     xEntBoulder_RealBUpdate(boulderVehicle, &boulderVehicle->frame->mat.pos);
     boulderVehicle->model->LightKit = xglobals->___player_ent_dont_use_directly->model->LightKit;
 
+#ifdef PLATFORM_PC
+    if (sCheatBallStarting)
+    {
+        sCheatBallStarting = false;
+        sCheatBallActive = true;
+        BoulderRollWindupCB(NULL, NULL, NULL);
+    }
+#endif
+
     return 0;
 }
 
@@ -3536,7 +3555,11 @@ static U32 BoulderRollDoneCB()
     zEntPlayer_SNDPlay(ePlayerSnd_BoulderEnd, true);
 
     xParEmitterCustomSettings info;
+#ifdef PLATFORM_PC
+    if (gPTankDisable && (!(sCheatBallActive || sCheatBallEnding) || sEmitSpinBubbles != NULL))
+#else
     if (gPTankDisable)
+#endif
     {
         info.custom_flags = 0x35e;
         xVec3Copy(&info.pos, (xVec3*)&boulderVehicle->model->Mat->pos);
@@ -3573,6 +3596,45 @@ static U32 BoulderRollDoneCB()
     xglobals->___player_ent_dont_use_directly->render = (xEntRenderCallback)zPlayerRender;
     xEntBoulder_Kill(boulderVehicle);
     boulderRollShouldStart = 0;
+
+#ifdef PLATFORM_PC
+    if (sCheatBallActive || sCheatBallEnding)
+    {
+        xEnt* player = xglobals->___player_ent_dont_use_directly;
+        xVec3 feet = boulderVehicle->bound.sph.center;
+        feet.y -= boulderVehicle->bound.sph.r;
+        *(xVec3*)&player->model->Mat->pos = feet;
+        player->frame->mat.pos = player->frame->oldmat.pos = feet;
+        // A native ball level advances this animation on the hidden player.
+        // Leaving it active on foot can force the player to keep moving.
+        xAnimPlay* play = player->model->Anim;
+        if (play != NULL && play->Single->State != NULL &&
+            strncmp(play->Single->State->Name, "BoulderRoll", 11) == 0)
+        {
+            xAnimState* idle = xAnimTableGetState(play->Table, "Idle01");
+            if (idle != NULL)
+            {
+                xAnimPlaySetState(play->Single, idle, 0.0f);
+            }
+        }
+        // The next normal update refreshes the on-foot model and frame here,
+        // just as the game's celebration does when it takes the player out of the ball.
+        lastgCurrentPlayer = eCurrentPlayerCount;
+        gSpongeBall = boulderRollShouldEnd = 0;
+        sCheatBallActive = sCheatBallEnding = false;
+        if (sMountObject != NULL && sMountObject->baseType == eBaseTypePlatform)
+        {
+            zPlatform_Dismount((zPlatform*)sMountObject);
+            sMountObject = NULL;
+        }
+    }
+    if (boulderVehicle == sCheatBoulder)
+    {
+        xGridRemove(&boulderVehicle->gridb);
+        xShadowManager_Remove(boulderVehicle);
+        boulderVehicle = NULL;
+    }
+#endif
 
     zEntEvent(xglobals->___player_ent_dont_use_directly, eEventSpongeballOff);
     idle_tmr = 0.0f;
@@ -5888,6 +5950,16 @@ static void BoulderVEventCB(xBase*, xBase*, U32, const F32*, xBase*, U32)
 
 static void zEntPlayer_BoulderVehicleRender(zEnt*)
 {
+#ifdef PLATFORM_PC
+    if (sCheatBoulder != NULL && boulderVehicle == sCheatBoulder)
+    {
+        // This model was loaded after the level built its render buckets.
+        const S32 bucket = xModelBucketEnabled;
+        xModelBucketEnabled = 0;
+        boulderVehicle->render(boulderVehicle);
+        xModelBucketEnabled = bucket;
+    }
+#endif
     xShadow_ListAdd(boulderVehicle);
 }
 
@@ -10844,6 +10916,82 @@ void zEntPlayer_setBoulderMode(U32 mode)
     }
 }
 
+#ifdef PLATFORM_PC
+bool zEntPlayerPcSpongeBallRolling()
+{
+    return boulderVehicle != NULL && xglobals->___player_ent_dont_use_directly != NULL &&
+           xglobals->___player_ent_dont_use_directly->update == zEntPlayer_BoulderVehicleUpdate;
+}
+
+bool zEntPlayerPcCheatSpongeBallActive()
+{
+    return sCheatBallActive && zEntPlayerPcSpongeBallRolling();
+}
+
+void zEntPlayerPcToggleSpongeBall(xEntAsset* asset, U32 size)
+{
+    if (zEntPlayerPcSpongeBallRolling())
+    {
+        sCheatBallEnding = true;
+        zEntPlayer_setBoulderMode(0);
+        return;
+    }
+    if (boulderRollShouldStart || sMountObject != NULL)
+    {
+        return;
+    }
+
+    if (boulderVehicle == NULL)
+    {
+        if (sCheatBoulder == NULL)
+        {
+            struct BoulderAsset
+            {
+                xEntAsset ent;
+                xEntBoulderAsset boulder;
+            };
+            if (asset == NULL || size < sizeof(BoulderAsset) ||
+                xSTFindAsset(asset->modelInfoID, NULL) == NULL)
+            {
+                return;
+            }
+
+            // Give xEntBoulder its own writable asset. The template belongs
+            // to PLY4 and can contain references to a different level.
+            BoulderAsset* copy = (BoulderAsset*)xMemAllocSize(sizeof(BoulderAsset));
+            memcpy(copy, asset, sizeof(*copy));
+            copy->ent.linkCount = 0;
+            copy->ent.surfaceID = 0;
+            copy->ent.pos = *xEntGetPos(xglobals->___player_ent_dont_use_directly);
+
+            sCheatBoulder = (xEntBoulder*)xMemAllocSize(sizeof(xEntBoulder));
+            memset(sCheatBoulder, 0, sizeof(*sCheatBoulder));
+            const S32 oldStaticAlloc = xModelInstStaticAlloc;
+            xModelInstStaticAlloc = 1;
+            xEntBoulder_Init(sCheatBoulder, &copy->ent);
+            xModelInstStaticAlloc = oldStaticAlloc;
+            xEntBoulder_Setup(sCheatBoulder);
+            sCheatBoulder->eventFunc = BoulderVEventCB;
+        }
+        boulderVehicle = sCheatBoulder;
+    }
+
+    sCheatBallStarting = true;
+    zEntPlayer_setBoulderMode(1);
+}
+
+void zEntPlayerPcSpongeBallSceneExit()
+{
+    if (sCheatBoulder != NULL && boulderVehicle == sCheatBoulder)
+    {
+        xEntBoulder_Kill(boulderVehicle);
+        boulderVehicle = NULL;
+    }
+    sCheatBoulder = NULL;
+    sCheatBallStarting = sCheatBallActive = sCheatBallEnding = false;
+}
+#endif
+
 // No GC symbol: inlined into zEntPlayerEventCB, the out-of-line copy dead-stripped.
 void zEntPlayer_DamageKnockIntoAir(F32 height)
 {
@@ -11029,6 +11177,16 @@ S32 zEntPlayer_Damage(xBase* src, U32 damage)
     if (globals.player.g.TakeDamage)
     {
         globals.player.s->Health -= damage;
+
+#ifdef PLATFORM_PC
+        // Other levels can hurt the player through paths besides the ball's
+        // own boulder collision. Restore SpongeBob before damage cutscenes
+        // or a death take control away from the ball update.
+        if (damage != 0 && zEntPlayerPcCheatSpongeBallActive())
+        {
+            BoulderRollDoneCB();
+        }
+#endif
 
         if (globals.player.s->Health && gCurrentPlayer == eCurrentPlayerSpongePat)
         {
@@ -13454,6 +13612,18 @@ S32 zEntPlayer_ObjIDIsTrack(U32 id)
 void zEntPlayerReset(xEnt* ent)
 {
     S32 i;
+
+#ifdef PLATFORM_PC
+    if (sCheatBoulder != NULL && boulderVehicle == sCheatBoulder)
+    {
+        xEntBoulder_Kill(boulderVehicle);
+        xGridRemove(&boulderVehicle->gridb);
+        xShadowManager_Remove(boulderVehicle);
+        boulderVehicle = NULL;
+        gSpongeBall = boulderRollShouldStart = boulderRollShouldEnd = 0;
+    }
+    sCheatBallStarting = sCheatBallActive = sCheatBallEnding = false;
+#endif
 
     gInitShadow = 0;
 

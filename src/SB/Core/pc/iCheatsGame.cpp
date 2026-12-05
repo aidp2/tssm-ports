@@ -7,12 +7,15 @@
 #include "iConfig.h"
 #include "iDevExtras.h"
 #include "iGameplayShared.h"
+#include "iPadBind.h"
 #include "iTime.h"
 #include "xCounter.h"
+#include "xEntBoulder.h"
 #include "xGroup.h"
 #include "xPad.h"
 #include "xSnd.h"
 #include "xString.h"
+#include "xstransvc.h"
 #include "zEntPlayer.h"
 #include "zGame.h"
 #include "zGameExtras.h"
@@ -26,6 +29,7 @@
 #include "zEntCruiseBubble.h"
 #include "zEntPlayerBungeeState.h"
 #include "zEntPlayerOOBState.h"
+#include "zEntTeleportBox.h"
 #include "zFX.h"
 #include "zRaceTimer.h"
 #include "iCoop.h"
@@ -414,25 +418,27 @@ namespace
     xScene* sAskScene;
 
     // Why the player cannot change now (NULL: it can).
-    const char* WhyNot()
+    const char* WhyNot(bool ball = false)
     {
         xEnt* p = xglobals->___player_ent_dont_use_directly;
         if (globals.sceneCur == NULL || p == NULL || p->model == NULL)
         {
             return "not in a level";
         }
-        if (globals.player.model_spongebob == NULL || globals.player.model_patrick == NULL)
+        if (globals.player.model_spongebob == NULL || (!ball && globals.player.model_patrick == NULL))
         {
             return "this level has one character only";
         }
         if ((gCurrentPlayer != eCurrentPlayerSpongeBob &&
-             gCurrentPlayer != eCurrentPlayerPatrick) ||
+             (ball || gCurrentPlayer != eCurrentPlayerPatrick)) ||
             gCurrentPlayer != lastgCurrentPlayer)
         {
             return "not now";
         }
         if (bungee_state::active() || cruise_bubble::active() || oob_state::enabled() ||
-            zEntPlayerIsInSlidingMode() || player_is_sponge_ball())
+            zEntPlayerIsInSlidingMode() || (!ball && player_is_sponge_ball()) ||
+            (ball && (zEntTeleportBox_playerIn() || globals.player.HangEnt != NULL ||
+                      globals.sceneCur->pendingPortal != NULL)))
         {
             return "not in this move";
         }
@@ -554,7 +560,76 @@ namespace
         sSwitchedOnce = true;
         sAsk = ASK_NONE;
     }
+
+    const U32 kSpongeBallPack = 'PLY4';
+    bool sLoadedSpongeBallPack;
+    bool sTriedSpongeBallPack;
 } // namespace
+
+void iCheatsSpongeBallFrame()
+{
+    const bool enabled = iCheatsInForce(iCHEAT_SPONGEBALL_SWAP);
+    if ((!enabled && !zEntPlayerPcCheatSpongeBallActive()) || WhyNot(true) != NULL)
+    {
+        return;
+    }
+    if (!enabled)
+    {
+        zEntPlayerPcToggleSpongeBall(NULL, 0);
+        return;
+    }
+    const U32 mask = iCheatsSpongeBallOnDpad() ? XPAD_BUTTON_RIGHT : IPAD_BUTTON_RIGHT_STICK;
+    if (globals.pad0 == NULL || !(globals.pad0->pressed & mask) ||
+        (globals.pad0->pressed & XPAD_BUTTON_START))
+    {
+        return;
+    }
+
+    U32 size = 0;
+    xEntAsset* asset = NULL;
+    if (boulderVehicle == NULL && iCheatsSpongeBallModelInfo() != NULL)
+    {
+        asset = (xEntAsset*)xSTFindAsset(xStrHash("BOULDER_VEHICLE"), &size);
+    }
+    zEntPlayerPcToggleSpongeBall(asset, size);
+}
+
+void* iCheatsSpongeBallModelInfo()
+{
+    if (globals.sceneCur == NULL || !iCheatsInForce(iCHEAT_SPONGEBALL_SWAP))
+    {
+        return NULL;
+    }
+    const U32 model = xStrHash("sb_ball_bind.MINF");
+    void* info = xSTFindAsset(model, NULL);
+    if (info == NULL && !sTriedSpongeBallPack)
+    {
+        // Only PLY4 is needed. Loading after scene setup keeps its BOUL asset
+        // out of the level's object lists, including its save and event tables.
+        sTriedSpongeBallPack = true;
+        if (xSTPreLoadScene(kSpongeBallPack, NULL, 1, 0, NULL) != 0)
+        {
+            sLoadedSpongeBallPack = true;
+            xSTQueueSceneAssets(kSpongeBallPack, 1);
+            while (xSTLoadStep(kSpongeBallPack) < 1.0f)
+            {
+            }
+            xSTDisconnect(kSpongeBallPack, 1);
+            info = xSTFindAsset(model, NULL);
+        }
+    }
+    return info;
+}
+
+void iCheatsSpongeBallSceneExit()
+{
+    zEntPlayerPcSpongeBallSceneExit();
+    if (sLoadedSpongeBallPack)
+    {
+        xSTUnLoadSceneMany(kSpongeBallPack, 1);
+    }
+    sLoadedSpongeBallPack = sTriedSpongeBallPack = false;
+}
 
 U32 iCheatsWhiteWith()
 {
@@ -1040,7 +1115,8 @@ namespace
             globals.sceneCur != NULL ? (const zRaceTimer*)zSceneFindObject(xStrHash("MANTIME_TIMER")) : NULL;
         xEnt* pe = xglobals->___player_ent_dont_use_directly;
         printf("tssm: test: frame %d: more char %d ball %d oob %d guitar %.2f nitros %d ctl %u "
-               "timers %.2f/%.2f goo %d/%d/%d fruit %.2f vy %.2f switches 0x%X values 0x%X\n",
+               "timers %.2f/%.2f goo %d/%d/%d fruit %.2f vy %.2f switches 0x%X values 0x%X "
+               "ball_update %d ball_speed %.3f\n",
                (int)frame, (int)gCurrentPlayer, player_is_sponge_ball() ? 1 : 0,
                oob_state::enabled() ? 1 : 0, cruise_bubble::flying(),
                gCurrentPlayer == eCurrentPlayerCar ? (int)zEntPlayerCarGetCar()->numNitros : -1,
@@ -1048,7 +1124,8 @@ namespace
                macho != NULL ? macho->elapsedTime : -1.0f, goo[1], goo[2], goo[3],
                zThrown_PcLowestKillTimer(),
                pe != NULL && pe->frame != NULL ? pe->frame->vel.y : 0.0f, (unsigned)now.switches,
-               (unsigned)now.values);
+               (unsigned)now.values, zEntPlayerPcSpongeBallRolling() ? 1 : 0,
+               boulderVehicle != NULL ? xVec3Length(&boulderVehicle->vel) : 0.0f);
         fflush(stdout);
     }
 } // namespace

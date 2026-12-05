@@ -396,21 +396,22 @@ namespace
                       const char* defLabelText, const char* padLabel, const char* help)
     {
         // Copied: Named's buffers are reused below.
-        char defLabel[96];
+        char defLabel[96], altLabel[96];
         snprintf(defLabel, sizeof(defLabel), "%s", Named(defLabelText));
+        snprintf(altLabel, sizeof(altLabel), "%s", Named(padLabel));
         Row(label);
         const bool dpadFree = iCheatsDpadFree();
         const bool pad = strcmp(iConfigGetString(key, def), padWord) == 0;
         ImGui::PushID(key);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
-        if (ImGui::BeginCombo("##button", pad && dpadFree ? padLabel : defLabel))
+        if (ImGui::BeginCombo("##button", pad && dpadFree ? altLabel : defLabel))
         {
             if (ImGui::Selectable(defLabel, !pad))
             {
                 iGui::Commit(key, def);
             }
             ImGui::BeginDisabled(!dpadFree);
-            if (ImGui::Selectable(padLabel, pad))
+            if (ImGui::Selectable(altLabel, pad))
             {
                 iGui::Commit(key, padWord);
             }
@@ -466,6 +467,13 @@ namespace
                                          "The button for the character switch. Each player's "
                                          "own. On the white button, hold to dash (Enhancements) "
                                          "cannot use it too.");
+                        }
+                        if (i == iCHEAT_SPONGEBALL_SWAP)
+                        {
+                            ButtonChoice(kShortLabels ? "Ball button" : "SpongeBall swap button",
+                                         "cheats.spongeball_swap_button", "rs", "dpad_right",
+                                         "{right_stick}", "D-pad ({right})",
+                                         "Each player chooses their own button.");
                         }
                     }
                     ImGui::EndTable();
