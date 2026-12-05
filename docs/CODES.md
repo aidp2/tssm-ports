@@ -254,18 +254,33 @@ addresses are refused. A refused line prevents the rest of its code from
 running, with one exception. The two redundant instruction lines in the
 recognised flythrough skip sequence are treated as unnecessary.
 
-The port runs active codes at 59.94 Hz during menus and gameplay, with at most
-four runs per frame after a hitch. It also runs the active list once after
-reading SB04.INI, with an empty controller image. The loading, FMV, and save
-screens have no Gecko tick. Controller conditions use the port's current input
-translated into the GameCube button word. Codes can use the top 4 KiB of
-retail MEM1 as private scratch, shared between active codes for the current
-activation.
+The port runs active codes at 59.94 Hz during menus and gameplay, after the
+port's cheats and settings, so a code wins a field they share. A slow frame runs
+every tick it owes; a frame longer than a quarter second (a hitch) runs at most
+four. It also runs the active list once after reading SB04.INI, with an empty
+controller image. The loading, FMV, and save screens have no Gecko tick.
+Controller conditions use the port's current input translated into the GameCube
+button word; the sticks are scaled to a GameCube pad's range after the SDK's
+clamp (up to 72 on the main stick, 59 on the C stick, up positive). Codes can
+use the top 4 KiB of retail MEM1 as private scratch, shared between active
+codes. A code keeps its scratch bytes and its tick timing while its text is
+unchanged, so turning other codes on or off does not reset it.
 
-Turning codes off restores the original contents of modified tables. The game
-keeps live changes such as points, upgrades, health, and timers. Fields copied
-when a level starts take effect from the next load. A code that changes a
-serialized field is identified by the checker. Saves use the same layout.
+At most 512 codes and 8192 lines run at once (64 and 1024 on the 3DS), counting
+codes that pass their check. The codes that fit run in list order; the rest are
+skipped and the log says how many.
+
+Turning codes off restores the original contents of modified tables. It also
+restores these globals, which the game sets only at start-up:
+`MAX_NITROS`, `sFullScreenGlareEnabled`, `gSkipTimeFlythrough` and
+`globals.player.g.FriendlySelectMode`. `globals.player.g.CheatAlwaysPortal` and
+`globals.player.g.CheatFlyToggle` are restored only while they still hold the
+value the code left, because port cheats and developer extras set them too: a
+cheat that changed one since keeps its value. Turning one code off restores a
+field only when no code still on changed it. The game keeps live changes such
+as points, upgrades, health, and timers. Fields copied when a level starts take
+effect from the next load. A code that changes a serialized field is identified
+by the checker. Saves use the same layout.
 
 The release set includes pickup scaling, Popper avoidance, chest counts, enemy
 health, and player attack damage. The list's enemy-health version writes only
@@ -273,7 +288,10 @@ the health byte. The list's attack-damage version uses the Star Spin entry in
 the damage table. The pickup-scale and chest-table end markers are protected.
 
 Gecko direct halfword and word writes use aligned targets in this engine.
-Comparison against the Dolphin handler is pending. The supported Gecko set
+The 16-bit conditionals (`28`-`2E`) compare the masked value with the code's
+unmasked value, and `E0` leaves a register whose half is zero unchanged, as in
+Dolphin's `codehandler.s`. Assembly lines (`C0`, `C2`, `F2`, `F4`, `F6`) are
+refused together with their instruction or search lines. The supported Gecko set
 covers direct writes and fills, byte runs, serial writes, memory conditionals,
 basic base/pointer operations, and terminators. Encrypted Action Replay,
 register operations, PowerPC hooks, and general heap traversal are outside

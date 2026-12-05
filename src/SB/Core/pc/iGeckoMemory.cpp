@@ -149,13 +149,11 @@ bool Transaction::image(const Field& field, uint64_t& bits, Effect& effect)
         bits = (U32(data[0]) << 8) | data[1];
         return true;
     }
-    for (auto iter = pending.rbegin(); iter != pending.rend(); ++iter)
+    const auto staged = pendingIndex.find(field.object);
+    if (staged != pendingIndex.end())
     {
-        if (iter->field.object == field.object)
-        {
-            bits = iter->after;
-            return true;
-        }
+        bits = pending[staged->second].after;
+        return true;
     }
     if (field.readPointer)
     {
@@ -278,13 +276,11 @@ bool Transaction::write(Address address, const U8* bytes, U32 count, Effect& eff
                           static_cast<unsigned long long>(entry.before),
                           static_cast<unsigned long long>(entry.after));
             effect.text += change;
-            auto saved = std::find_if(pending.begin(), pending.end(), [&](const Image& previous) {
-                return previous.field.object == entry.field.object;
-            });
-            if (saved == pending.end())
+            const auto saved = pendingIndex.emplace(entry.field.object, pending.size());
+            if (saved.second)
                 pending.push_back(entry);
             else
-                saved->after = entry.after;
+                pending[saved.first->second].after = entry.after;
         }
     }
     return true;
@@ -323,13 +319,16 @@ void Transaction::commit(std::vector<Image>& restores)
     {
         if (entry.before == entry.after)
             continue;
-        if (entry.field.flags & Table)
+        if (entry.field.flags & Restorable)
         {
             const auto existing = std::find_if(restores.begin(), restores.end(), [&](const Image& item) {
                 return item.field.object == entry.field.object;
             });
+            // Keep the first image's before; after follows what the code left last.
             if (existing == restores.end())
                 restores.push_back(entry);
+            else
+                existing->after = entry.after;
         }
         store(memory, entry.field, entry.after);
     }
@@ -338,7 +337,17 @@ void Transaction::commit(std::vector<Image>& restores)
 void restoreTables(Memory& memory, std::vector<Image>& restores)
 {
     for (const Image& entry : restores)
+    {
+        if ((entry.field.flags & RestoreIfUnchanged) && entry.field.read)
+        {
+            uint64_t bits = entry.field.read(entry.field.object);
+            if (entry.field.width < 8)
+                bits &= (uint64_t(1) << (8 * entry.field.width)) - 1;
+            if (bits != entry.after)
+                continue;
+        }
         store(memory, entry.field, entry.before);
+    }
     restores.clear();
 }
 

@@ -109,9 +109,9 @@ namespace
     {
         iCodesRecognise(iCodesJoin(m->code.lines).c_str(), &m->match);
         const std::string text = iCodesRunText(*m);
-        iGeckoLineReport reports[kMaxReports];
-        memset(reports, 0, sizeof(reports));
-        m->check = iGeckoCheck(text.c_str(), m->code.format, reports, kMaxReports);
+        // About 13 KB: on the heap, not the stack (the 3DS's is small).
+        std::vector<iGeckoLineReport> reports(kMaxReports);
+        m->check = iGeckoCheck(text.c_str(), m->code.format, reports.data(), kMaxReports);
         const S32 n = m->check.lineCount < kMaxReports ? m->check.lineCount : kMaxReports;
         // The stand-in reports one line for the whole code.
         S32 shown = 0;
@@ -122,7 +122,7 @@ namespace
                 shown = i + 1;
             }
         }
-        m->reports.assign(reports, reports + shown);
+        m->reports.assign(reports.begin(), reports.begin() + shown);
     }
 
     // A code of a setting row runs as that setting, never as a code (design 8.1).

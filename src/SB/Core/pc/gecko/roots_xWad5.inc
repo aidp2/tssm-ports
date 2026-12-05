@@ -4,5 +4,5 @@
 void GeckoRegister_xWad5(Gecko::Memory& memory)
 {
     using namespace Gecko;
-    memory.fields.push_back(scalar(0x804B1784, 4, "sFullScreenGlareEnabled", sFullScreenGlareEnabled, 0, UINT32_MAX));
+    memory.fields.push_back(scalar(0x804B1784, 4, "sFullScreenGlareEnabled", sFullScreenGlareEnabled, RestoreGlobal, UINT32_MAX));
 }

@@ -22,6 +22,11 @@ constexpr U32 MaxLines = 8192;
 #endif
 constexpr U32 MaxWriteBytes = 16384;
 constexpr double TickPeriod = 1.0 / 59.94;
+// A frame longer than this is a hitch (a load, a stall): it runs at most HitchTicks.
+// A slow frame (the game clamps its own dt to 0.1 s) keeps every tick it owes.
+constexpr double HitchSeconds = 0.25;
+constexpr U32 HitchTicks = 4;
+constexpr U32 ScratchSize = Mem1End - ScratchStart;
 
 struct Line
 {
@@ -37,17 +42,28 @@ struct Code
     iGeckoFormat format = IGECKO_FORMAT_UNKNOWN;
     std::vector<Line> lines;
     bool flythrough = false;
+    std::string key; // normalised text: format and words, without comments or spacing
+    U32 id = 0;      // kept while the code's key is in the active list
+};
+
+// A field to put back when codes turn off, and the codes that changed it.
+struct Restore
+{
+    Image image;
+    std::vector<U32> owners;
 };
 
 struct State
 {
     Memory memory;
     std::vector<Code> codes;
-    std::vector<Image> restores;
+    std::vector<Restore> restores;
+    std::vector<U32> scratchOwner = std::vector<U32>(ScratchSize); // last code to write each byte
     double elapsed = 0.0;
 };
 
 std::unique_ptr<State> active;
+U32 lastCodeId = 0;
 TestRun testRun;
 
 std::string trim(const std::string& text)
@@ -90,6 +106,22 @@ bool knownGecko(U32 type)
            type == 0xF4 || type == 0xF6;
 }
 
+// Lines of PowerPC instructions or search words after a Gecko assembly or patch line
+// (codehandler.s: _hook_execute and _skip_and_align for C0/C2, _asmTypeba/_asmTypepo
+// for F2/F4, _patchType and _exitpatch for F6). Zero for every other type.
+U32 assemblyPayload(const Line& line)
+{
+    switch (geckoType(line))
+    {
+    case 0xC0:
+    case 0xC2: return line.value;
+    case 0xF2:
+    case 0xF4: return line.value & 0xFF;
+    case 0xF6: return line.address & 0xFF;
+    default: return 0;
+    }
+}
+
 iGeckoFormat detect(const std::vector<Line>& lines)
 {
     bool gecko = false;
@@ -113,7 +145,12 @@ iGeckoFormat detect(const std::vector<Line>& lines)
         }
         else if (type == 0xC0 || type == 0xC2 || type == 0xC6 || type == 0xE0 ||
                  type == 0xE2 || type == 0xF0 || type == 0x48)
+        {
             gecko = true;
+            // Instruction words are not evidence for either format.
+            if ((type == 0xC0 || type == 0xC2) && line.value <= lines.size() - 1 - i)
+                i += line.value;
+        }
     }
     if (gecko != ar)
         return gecko ? IGECKO_FORMAT_GECKO : IGECKO_FORMAT_AR;
@@ -174,6 +211,13 @@ Code parse(const char* raw, iGeckoFormat requested)
     }
     code.format = section != IGECKO_FORMAT_UNKNOWN ? section :
                   requested != IGECKO_FORMAT_UNKNOWN ? requested : detect(code.lines);
+    code.key = std::to_string(code.format);
+    for (const Line& line : code.lines)
+    {
+        char words[20];
+        std::snprintf(words, sizeof(words), "\n%08X %08X", line.address, line.value);
+        code.key += line.problem.empty() ? words : "\n?";
+    }
     if (code.lines.size() == 3)
     {
         const Line& first = code.lines[0];
@@ -263,6 +307,7 @@ public:
 
     iGeckoCheckResult run(const Code& code);
     void commit(std::vector<Image>& restores) { transaction.commit(restores); }
+    const std::vector<Image>& staged() const { return transaction.staged(); }
 
     std::vector<Verdict> verdicts;
 
@@ -399,8 +444,9 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
             if (!offset(type & 0x10 ? pointer : base, arg & ~1U, target, effect) ||
                 !transaction.read(target, width, bits, effect))
                 return refused(effect);
+            // codehandler.s _conditional16_2: (data & ~MMMM) against the raw YYYY.
             const U32 mask = width == 2 ? (~value >> 16) & 0xFFFF : UINT32_MAX;
-            const U32 expected = value & mask;
+            const U32 expected = width == 2 ? value & 0xFFFF : value;
             bits &= mask;
             result = test == 0 ? bits == expected : test == 1 ? bits != expected :
                      test == 2 ? bits > expected : bits < expected;
@@ -412,13 +458,13 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
     if (type == 0xE0)
     {
         conditions.clear();
-        base = { (value >> 16) << 16 };
-        pointer = { (value & 0xFFFF) << 16 };
-        if (!base.value)
-            base.value = Mem1;
-        if (!pointer.value)
-            pointer.value = Mem1;
-        return { IGECKO_LINE_RUNS, "clear conditions and reset address registers" };
+        // codehandler.s _terminator falls through to _load_baseaddress: a zero half
+        // keeps its register, as for E2.
+        if (value >> 16)
+            base = { value & 0xFFFF0000 };
+        if (value & 0xFFFF)
+            pointer = { (value & 0xFFFF) << 16 };
+        return { IGECKO_LINE_RUNS, "clear conditions and set address registers" };
     }
     if (type == 0xE2)
     {
@@ -445,8 +491,20 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
         end = true;
         return { IGECKO_LINE_RUNS, "end of code" };
     }
-    if (type == 0x46 || type == 0x4E || type == 0xC0 || type == 0xC2 || type == 0xC6 ||
-        type == 0xF2 || type == 0xF4)
+    if (type == 0xC0 || type == 0xC2 || type == 0xF2 || type == 0xF4 || type == 0xF6)
+    {
+        // Step over the instruction or search words so they are not read as code lines.
+        const U32 payload = assemblyPayload(line);
+        if (payload > lines.size() - 1 - i)
+        {
+            // The rest of the code is a truncated payload.
+            i = lines.size() - 1;
+            return { IGECKO_LINE_SYNTAX, "Gecko assembly payload runs past the end of the code" };
+        }
+        i += payload;
+        return { IGECKO_LINE_NEEDS_PATCH, "code needs PowerPC instructions or code memory" };
+    }
+    if (type == 0x46 || type == 0x4E || type == 0xC6)
         return { IGECKO_LINE_NEEDS_PATCH, "code needs PowerPC instructions or code memory" };
 
     if (type >= 0x40 && type <= 0x4C)
@@ -524,14 +582,27 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
             if (!offset(target, j * stride, element, part) ||
                 !writeValue(transaction, element, 1U << size, value + j * data.value, 1, part))
                 return refused(part);
-            if (j == 0)
-                effect = std::move(part);
-            else
+            // Report each field once; the report counts fields to show a side effect.
+            bool added = false;
+            for (const Image& image : part.images)
             {
-                effect.save |= part.save;
-                effect.nextLoad |= part.nextLoad;
-                effect.startup |= part.startup;
+                const auto same = std::find_if(effect.images.begin(), effect.images.end(),
+                                               [&](const Image& seen) { return seen.field.object == image.field.object; });
+                if (same == effect.images.end())
+                {
+                    effect.images.push_back(image);
+                    added = true;
+                }
+                else
+                {
+                    same->after = image.after;
+                }
             }
+            if (added)
+                effect.text += (effect.text.empty() ? "" : ", ") + part.text;
+            effect.save |= part.save;
+            effect.nextLoad |= part.nextLoad;
+            effect.startup |= part.startup;
         }
         effect.text += " (serial write)";
         return runs(effect);
@@ -610,6 +681,33 @@ bool runnable(iGeckoCodeStatus status)
     return status == IGECKO_CODE_RUNS || status == IGECKO_CODE_RUNS_AFTER_RESTART;
 }
 
+void record(State& state, const Code& code, Runner& runner)
+{
+    std::vector<Image> changed;
+    runner.commit(changed);
+    for (const Image& image : changed)
+    {
+        const auto existing = std::find_if(state.restores.begin(), state.restores.end(), [&](const Restore& item) {
+            return item.image.field.object == image.field.object;
+        });
+        if (existing == state.restores.end())
+        {
+            state.restores.push_back({ image, { code.id } });
+            continue;
+        }
+        existing->image.after = image.after;
+        if (std::find(existing->owners.begin(), existing->owners.end(), code.id) == existing->owners.end())
+            existing->owners.push_back(code.id);
+    }
+    const uintptr_t scratch = reinterpret_cast<uintptr_t>(state.memory.scratch);
+    for (const Image& image : runner.staged())
+    {
+        const uintptr_t offset = reinterpret_cast<uintptr_t>(image.field.object) - scratch;
+        if (image.before != image.after && offset < ScratchSize)
+            state.scratchOwner[offset] = code.id;
+    }
+}
+
 void executeCodes(State& state, bool log)
 {
     for (const Code& code : state.codes)
@@ -617,7 +715,7 @@ void executeCodes(State& state, bool log)
         Runner runner(state.memory, false, log);
         const iGeckoCheckResult result = runner.run(code);
         if (runnable(result.status))
-            runner.commit(state.restores);
+            record(state, code, runner);
         if (log)
         {
             for (size_t i = 0; i < runner.verdicts.size(); ++i)
@@ -643,9 +741,9 @@ void tick(F32 dt)
                         testRun.frame, active ? active->restores.size() : size_t(0));
             if (active)
             {
-                for (const Image& entry : active->restores)
-                    std::printf("tssm: gecko test: restore %s = %llX\n", entry.field.name,
-                                static_cast<unsigned long long>(entry.before));
+                for (const Restore& entry : active->restores)
+                    std::printf("tssm: gecko test: restore %s = %llX\n", entry.image.field.name,
+                                static_cast<unsigned long long>(entry.image.before));
             }
             iGeckoSetActive(nullptr, 0);
         }
@@ -654,7 +752,9 @@ void tick(F32 dt)
         return;
     State& state = *active;
     state.elapsed += dt;
-    const auto runs = static_cast<U32>(std::min(4.0, state.elapsed / TickPeriod));
+    U32 runs = static_cast<U32>(state.elapsed / TickPeriod);
+    if (dt > HitchSeconds)
+        runs = std::min(runs, HitchTicks);
     if (!runs)
         return;
     state.elapsed = std::fmod(state.elapsed, TickPeriod);
@@ -667,10 +767,11 @@ void tick(F32 dt)
 iGeckoCheckResult iGeckoCheck(const char* text, iGeckoFormat format, iGeckoLineReport* reports, S32 maxReports)
 {
     Code code = parse(text, format);
-    Memory memory;
+    // Memory holds the 4 KiB scratch image: keep it off the caller's stack (the 3DS's is small).
+    const std::unique_ptr<Memory> memory(new Memory);
     if (!code.lines.empty())
-        registerGame(memory);
-    Runner runner(memory, true, false);
+        registerGame(*memory);
+    Runner runner(*memory, true, false);
     const auto result = runner.run(code);
     if (reports)
     {
@@ -687,26 +788,85 @@ iGeckoCheckResult iGeckoCheck(const char* text, iGeckoFormat format, iGeckoLineR
 
 void iGeckoSetActive(const iGeckoActiveCode* codes, S32 n)
 {
-    if (active)
-    {
-        restoreTables(active->memory, active->restores);
-        active.reset();
-    }
-    if (!codes || n <= 0 || static_cast<U32>(n) > MaxCodes)
-        return;
     std::unique_ptr<State> next(new State);
     registerGame(next->memory);
     U32 lines = 0;
-    for (S32 i = 0; i < n; ++i)
+    U32 skipped = 0;
+    for (S32 i = 0; codes && i < n; ++i)
     {
         Code code = parse(codes[i].text, codes[i].format);
         if (testRun.every && codes[i].name)
             code.name = codes[i].name;
+        if (!runnable(Runner(next->memory, true, false).run(code).status))
+            continue;
+        // In list order: once a code does not fit the limits, it and the rest are skipped.
+        if (skipped || next->codes.size() == MaxCodes || code.lines.size() > MaxLines - lines)
+        {
+            ++skipped;
+            continue;
+        }
         lines += static_cast<U32>(code.lines.size());
-        if (lines > MaxLines)
-            return;
-        if (runnable(Runner(next->memory, true, false).run(code).status))
-            next->codes.push_back(std::move(code));
+        next->codes.push_back(std::move(code));
+    }
+    if (skipped)
+    {
+        std::printf("tssm: gecko: %u active code(s) skipped: the first %zu fit the limit of %u codes "
+                    "and %u lines\n", skipped, next->codes.size(), MaxCodes, MaxLines);
+        std::fflush(stdout);
+    }
+
+    // A code whose text is unchanged keeps its id, so its restore records, scratch bytes and
+    // the tick accumulator carry over; what only dropped codes changed is put back.
+    std::vector<U32> kept;
+    bool carried = false;
+    for (Code& code : next->codes)
+    {
+        if (active)
+        {
+            for (const Code& old : active->codes)
+            {
+                if (old.key == code.key &&
+                    std::find(kept.begin(), kept.end(), old.id) == kept.end())
+                {
+                    code.id = old.id;
+                    carried = true;
+                    break;
+                }
+            }
+        }
+        if (!code.id)
+            code.id = ++lastCodeId;
+        kept.push_back(code.id);
+    }
+    if (active)
+    {
+        State& old = *active;
+        const auto alive = [&](U32 id) { return id && std::find(kept.begin(), kept.end(), id) != kept.end(); };
+        std::vector<Image> undo;
+        for (Restore& entry : old.restores)
+        {
+            entry.owners.erase(std::remove_if(entry.owners.begin(), entry.owners.end(),
+                                              [&](U32 id) { return !alive(id); }),
+                               entry.owners.end());
+            if (entry.owners.empty())
+                undo.push_back(entry.image);
+            else
+                next->restores.push_back(std::move(entry));
+        }
+        restoreTables(old.memory, undo);
+        if (carried)
+        {
+            for (U32 i = 0; i < ScratchSize; ++i)
+            {
+                if (alive(old.scratchOwner[i]))
+                {
+                    next->memory.scratch[i] = old.memory.scratch[i];
+                    next->scratchOwner[i] = old.scratchOwner[i];
+                }
+            }
+            next->elapsed = old.elapsed;
+        }
+        active.reset();
     }
     if (!next->codes.empty())
         active = std::move(next);

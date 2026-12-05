@@ -5,5 +5,5 @@ void GeckoRegister_zWad1(Gecko::Memory& memory)
 {
     using namespace Gecko;
     memory.fields.push_back(pointer(0x804B0AF0, "zcam_playervel", zcam_playervel, ReadOnly, false));
-    memory.fields.push_back(scalar(0x804B015C, 4, "MAX_NITROS", MAX_NITROS, 0, 0x7FFFFFFF));
+    memory.fields.push_back(scalar(0x804B015C, 4, "MAX_NITROS", MAX_NITROS, RestoreGlobal, 0x7FFFFFFF));
 }

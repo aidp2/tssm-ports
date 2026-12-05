@@ -41,9 +41,13 @@ def field(path="", flags="0", maximum="UINT32_MAX"):
     return (path, flags, maximum)
 
 def roots():
+    # RestoreGlobal: set once at start-up, so put back when codes turn off.
+    # RestoreIfUnchanged: as RestoreGlobal, unless a port cheat or setting changed it since.
     yield "zMain", "globals", [
+        *[field(f".player.{path}", "RestoreIfUnchanged")
+          for path in ("g.CheatAlwaysPortal", "g.CheatFlyToggle")],
+        field(".player.g.FriendlySelectMode", "RestoreGlobal"),
         *[field(f".player.{path}") for path in (
-            "g.CheatAlwaysPortal", "g.CheatFlyToggle", "g.FriendlySelectMode",
             "sb.Health", "patrick.Health", "spongepat.Health", "ControlOffTimer",
             "Jump_CurrGravity", "bbowlInitVel", "IsBubbleBowling", "CurrentUnusedSkillPoints",
         )],
@@ -57,12 +61,12 @@ def roots():
         *array(".player.InvLevelPickups", 20, "Save"),
     ]
     yield "zMain", "xglobals", [field("", "Ptr | ReadOnly")]
-    yield "zMain", "gSkipTimeFlythrough", [field()]
+    yield "zMain", "gSkipTimeFlythrough", [field("", "RestoreGlobal")]
     yield "zWad1", "zcam_playervel", [field("", "Ptr | ReadOnly")]
-    yield "zWad1", "MAX_NITROS", [field("", "0", "0x7FFFFFFF")]
+    yield "zWad1", "MAX_NITROS", [field("", "RestoreGlobal", "0x7FFFFFFF")]
     yield "zWad2", "g_flg_chEnabled", [field("", "Save")]
     yield "xCamera", "xcam_do_collis", [field()]
-    yield "xWad5", "sFullScreenGlareEnabled", [field()]
+    yield "xWad5", "sFullScreenGlareEnabled", [field("", "RestoreGlobal")]
     yield "xWad4", "mPad", [field(f"[{i}].on", "ReadOnly") for i in range(4)]
     yield "zWadEnt", "gCurrentPlayer", [field("", "0", "3")]
     for name in ("sPlayerAttackInAir", "sBubbleBowlTimer", "sPlayerIn"):

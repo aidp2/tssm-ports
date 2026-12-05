@@ -4,9 +4,9 @@
 void GeckoRegister_zMain(Gecko::Memory& memory)
 {
     using namespace Gecko;
-    memory.fields.push_back(scalar(0x804AE4A0, 4, "globals.player.g.CheatAlwaysPortal", globals.player.g.CheatAlwaysPortal, 0, UINT32_MAX));
-    memory.fields.push_back(scalar(0x804AE4A4, 4, "globals.player.g.CheatFlyToggle", globals.player.g.CheatFlyToggle, 0, UINT32_MAX));
-    memory.fields.push_back(scalar(0x804AE4A8, 4, "globals.player.g.FriendlySelectMode", globals.player.g.FriendlySelectMode, 0, UINT32_MAX));
+    memory.fields.push_back(scalar(0x804AE4A0, 4, "globals.player.g.CheatAlwaysPortal", globals.player.g.CheatAlwaysPortal, RestoreIfUnchanged, UINT32_MAX));
+    memory.fields.push_back(scalar(0x804AE4A4, 4, "globals.player.g.CheatFlyToggle", globals.player.g.CheatFlyToggle, RestoreIfUnchanged, UINT32_MAX));
+    memory.fields.push_back(scalar(0x804AE4A8, 4, "globals.player.g.FriendlySelectMode", globals.player.g.FriendlySelectMode, RestoreGlobal, UINT32_MAX));
     memory.fields.push_back(scalar(0x804AE9E0, 4, "globals.player.sb.Health", globals.player.sb.Health, 0, UINT32_MAX));
     memory.fields.push_back(scalar(0x804AEE50, 4, "globals.player.patrick.Health", globals.player.patrick.Health, 0, UINT32_MAX));
     memory.fields.push_back(scalar(0x804AF2C0, 4, "globals.player.spongepat.Health", globals.player.spongepat.Health, 0, UINT32_MAX));
@@ -72,5 +72,5 @@ void GeckoRegister_zMain(Gecko::Memory& memory)
     memory.fields.push_back(scalar(0x804AF92C, 4, "globals.player.InvLevelPickups[18]", globals.player.InvLevelPickups[18], Save, UINT32_MAX));
     memory.fields.push_back(scalar(0x804AF930, 4, "globals.player.InvLevelPickups[19]", globals.player.InvLevelPickups[19], Save, UINT32_MAX));
     memory.fields.push_back(pointer(0x804B04A0, "xglobals", xglobals, ReadOnly, false));
-    memory.fields.push_back(scalar(0x804B04AC, 4, "gSkipTimeFlythrough", gSkipTimeFlythrough, 0, UINT32_MAX));
+    memory.fields.push_back(scalar(0x804B04AC, 4, "gSkipTimeFlythrough", gSkipTimeFlythrough, RestoreGlobal, UINT32_MAX));
 }

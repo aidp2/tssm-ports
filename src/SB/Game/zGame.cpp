@@ -587,10 +587,11 @@ void zGameLoop()
         zGameExtras_SceneUpdate(sTimeElapsed);
 #ifdef PLATFORM_PC
         // PC: the Cheats tab's requests and the port's own cheats (iCheats.h), and the
-        // developers' own switches from the Enhancements tab (iDevExtras.h).
+        // developers' own switches from the Enhancements tab (iDevExtras.h). The codes
+        // run last, so a code wins a field they share (gecko-engine-design.md 4.3).
         iCheatsGameFrame();
-        iGeckoGameTick(gRealTimeElapsed);
         iDevExtrasGameFrame();
+        iGeckoGameTick(gRealTimeElapsed);
 #endif
         iFileAsyncService();
         iDrawBegin();

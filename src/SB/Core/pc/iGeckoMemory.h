@@ -6,6 +6,7 @@
 #include <cstring>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 namespace Gecko
@@ -23,7 +24,14 @@ enum FieldFlag : U32
     Pad = 256,
     Preserve = 512,
     SignExtend = 1024,
+    // A global the game sets once at start-up: put back when codes turn off, as a table.
+    RestoreGlobal = 2048,
+    // As RestoreGlobal, but only while the field still holds what the code left there: a port
+    // cheat or setting that changed it since keeps its value.
+    RestoreIfUnchanged = 4096,
 };
+
+constexpr U32 Restorable = Table | RestoreGlobal | RestoreIfUnchanged;
 
 struct Field
 {
@@ -153,6 +161,7 @@ public:
     bool write(Address address, const U8* bytes, U32 count, Effect& effect);
     bool dereference(Address slot, Address& target, Effect& effect);
     void commit(std::vector<Image>& restores);
+    const std::vector<Image>& staged() const { return pending; }
 
 private:
     bool fieldAt(Address address, Field& field, Effect& effect);
@@ -162,6 +171,7 @@ private:
     bool checking;
     U32 remainingBytes = 16384;
     std::vector<Image> pending;
+    std::unordered_map<const void*, size_t> pendingIndex; // field object -> pending entry
     std::vector<Field> velocity;
 };
 
