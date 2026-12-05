@@ -129,6 +129,14 @@ namespace iGui
     // Pushes the audio settings to the listener, if one is registered.
     void ApplyAudio();
 
+    // --- tests ---------------------------------------------------------------------
+
+    // TSSM_GUI_CLICK=<present>:<label>[,...] (docs/GUI.md): from that present on, a
+    // real left click -- SDL's mouse events, pushed into the queue as a mouse's are -- on
+    // the overlay button with that label, once it is drawn (scrolled to first). Called
+    // right after each button a test may click; nothing happens without the variable.
+    void TestClickTarget(const char* label);
+
     // --- small widgets ----------------------------------------------------------
 
     // "(?)" with `text` as its tooltip.

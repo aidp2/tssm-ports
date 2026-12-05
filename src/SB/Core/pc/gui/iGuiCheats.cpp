@@ -380,6 +380,7 @@ namespace
             {
                 iCheatsRequest(iCHEAT_REQUEST_POINTS, ICHEATS_GIVE_POINTS);
             }
+            iGui::TestClickTarget("Give points");
             ImGui::EndDisabled();
         }
         char help[1024];
@@ -437,7 +438,9 @@ namespace
         for (S32 g = iCHEAT_GROUP_HEALTH; g < iCHEAT_GROUP_COUNT; g++)
         {
             ImGui::PushID(g);
-            if (ImGui::CollapsingHeader(iCheatGroupName(g)))
+            const bool open = ImGui::CollapsingHeader(iCheatGroupName(g));
+            iGui::TestClickTarget(iCheatGroupName(g));
+            if (open)
             {
                 char id[16];
                 snprintf(id, sizeof(id), "rows%d", (int)g);

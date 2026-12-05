@@ -44,6 +44,14 @@ The overlay's Upgrades button (TSSM_TEST_UPGRADES_BUTTON presses it as the butto
   button_play    in play: the game gets one Back and its upgrade window opens (paused).
   button_paused  pressed with the pause screen up: nothing is handed to the game.
 
+The same button clicked for real (TSSM_GUI_CLICK: SDL's mouse events at the button, as a mouse
+sends them; the overlay opened over play with TSSM_GUI_OPEN_AT, a picture of it taken first):
+  click_play     in play: the click closes the overlay, the game's upgrade window opens (paused, a
+                 picture taken), and B closes it again (play goes on).
+  click_off      menu_button off: no Upgrades button is drawn (the log says so, the picture shows
+                 Resume and Quit game only); the game is never paused.
+  click_paused   over the pause screen: the button is greyed out, the click does nothing.
+
 Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
 Python standard library is used.
 """
@@ -151,6 +159,17 @@ RUNS["button_play"] = ("PT01", NO_DAMAGE + "[upgrades]\nmenu_button = on\n", [],
 RUNS["button_paused"] = ("PT01", NO_DAMAGE + "[upgrades]\nmenu_button = on\n", [], 1560, "1500",
                          dict(dash_env(60, "1470:escape/4", 1), TSSM_TEST_UPGRADES_BUTTON="1475"))
 
+# The real click: the overlay opens at present 1480 (frame 1468 or so, after the player is put down)
+# and the button is clicked from present 1500; B (backspace) at 1600 closes the upgrade window.
+CLICK_ENV = dict(TSSM_GUI_OPEN_AT="1480", TSSM_GUI_CLICK="1500:Upgrades", TSSM_GUI_CAPTURE_FRAMES="10")
+MENU_BUTTON = NO_DAMAGE + "[upgrades]\nmenu_button = on\n"
+RUNS["click_play"] = ("PT01", MENU_BUTTON, [], 1700, "1530,1620",
+                      dict(dash_env(60, "1600:backspace/4", 1), **CLICK_ENV))
+RUNS["click_off"] = ("PT01", NO_DAMAGE, [], 1700, "1530",
+                     dict(dash_env(60, "", 1), **dict(CLICK_ENV, TSSM_GUI_CLICK="1500:Upgrades,1640:Resume")))
+RUNS["click_paused"] = ("PT01", MENU_BUTTON, [], 1700, "1530",
+                        dict(dash_env(60, "1470:escape/4", 1), **CLICK_ENV))
+
 FOG_ENV = {"TSSM_TEST_PLACE": "1420:2.0:-0.1:-42.0:180", "TSSM_TEST_OPTSLOG": "100"}
 RUNS["fog_2x"] = ("AM01", NO_DAMAGE + "[gameplay]\nfogger_size = 2\n", [], 2000, "1700,1900", FOG_ENV)
 RUNS["fog_half_tiny"] = ("AM01", NO_DAMAGE + "[gameplay]\nfogger_size = 0.5\n",
@@ -250,6 +269,46 @@ def check_button(name, text, log, rows, code):
         rows.add("no Back handed to the game", "Back pressed for the game's upgrade window" not in text)
 
 
+def check_click(name, text, log, rows, code):
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    shot = re.search(r"captured the window \(\d+x\d+\) with the overlay -> (\S+)", text)
+    rows.add("a picture of the open overlay", shot is not None, shot.group(1) if shot else "")
+    drawn = re.search(r"test click: present \d+: 'Upgrades' drawn at \S+ \((enabled|greyed out)\)", text)
+    pressed = text.find("gui: Upgrades button pressed")
+    play = [r for r in log if r["frame"] >= 1440]
+    if name == "click_play":
+        rows.add("the button drawn, enabled, and clicked (down, then up)",
+                 drawn is not None and drawn.group(1) == "enabled" and "mouse button up" in text,
+                 drawn.group(0) if drawn else "")
+        rows.add("the click pressed it (ready): the overlay closed, the game got Back",
+                 "Upgrades button pressed (ready)" in text and
+                 0 <= pressed < text.find("overlay closed", pressed) <
+                 text.find("Back pressed for the game's upgrade window", pressed))
+        # The log lines after the press: the first paused frame, then the frame play went on.
+        after = opts_log(text[pressed:]) if pressed >= 0 else []
+        paused = [r["frame"] for r in after if r["paused"]]
+        rows.add("the game's upgrade window opened (paused) within 3 frames of the press",
+                 bool(after) and bool(paused) and paused[0] - after[0]["frame"] <= 3,
+                 "first paused frame %s" % (paused[0] if paused else None))
+        resumed = [r["frame"] for r in after if paused and r["frame"] > paused[0] and not r["paused"]]
+        rows.add("B closed it: play went on (not paused) before frame 1610",
+                 bool(resumed) and resumed[0] < 1610 and not any(r["paused"] for r in play if r["frame"] >= 1610),
+                 "play again at %s" % (resumed[0] if resumed else None))
+    elif name == "click_off":
+        rows.add("no Upgrades button drawn, so no click",
+                 drawn is None and "no 'Upgrades' button drawn" in text and pressed < 0)
+        rows.add("the Resume click closed the overlay", "'Resume' drawn" in text and "overlay closed" in text)
+        rows.add("never paused", bool(play) and not any(r["paused"] for r in play))
+    else:
+        rows.add("the button drawn greyed out over the pause screen, and clicked",
+                 drawn is not None and drawn.group(1) == "greyed out" and "mouse button up" in text,
+                 drawn.group(0) if drawn else "")
+        rows.add("the click did nothing: no press, no Back for the game",
+                 pressed < 0 and "Back pressed for the game's upgrade window" not in text)
+        rows.add("still paused (the pause screen) after the click",
+                 all(r["paused"] for r in play if r["frame"] >= 1500), "")
+
+
 def check_fog(name, text, log, rows, code):
     rows.add("exited by itself", code == 0, "exit %s" % code)
     drawn = [float(x) for x in FOGGER.findall(text)]
@@ -285,6 +344,8 @@ def main():
             at = out[0]["frame"] + 5 if out else 1505
             extra["TSSM_TEST_OPTSSET"] = "%d:upgrades.spongebowl_off:on" % at
         folder = os.path.join(args.out, name)
+        if name.startswith("click"):
+            extra["TSSM_GUI_CAPTURE"] = os.path.join(os.path.abspath(folder), "overlay.png")
         code, text, secs = gp.run_game(os.path.abspath(args.exe), args.assets, folder, scene, config, events,
                                        exit_after, capture, args.timeout, extra)
         log = opts_log(text)
@@ -297,6 +358,8 @@ def main():
             check_upg(name, text, log, rows, code)
         elif name.startswith("button"):
             check_button(name, text, log, rows, code)
+        elif name.startswith("click"):
+            check_click(name, text, log, rows, code)
         else:
             check_fog(name, text, log, rows, code)
         print("%s: %.0f s" % (name, secs))

@@ -117,6 +117,18 @@ namespace
     bool sShotHud;
     bool sShotArmed;
     S32 sShotWait;
+    // TSSM_GUI_CLICK (iGui::TestClickTarget): the clicks asked for, and the one under way.
+    struct TestClick
+    {
+        S32 at;
+        char label[48];
+        bool done;
+    };
+    const S32 kMaxTestClicks = 8;
+    TestClick sTestClicks[kMaxTestClicks];
+    S32 sTestClickCount;
+    S32 sTestClickStep;
+    ImVec2 sTestClickAt;
 
     // ---------------------------------------------------------------------------
 
@@ -260,6 +272,78 @@ namespace
         if (sCaptureTab >= 0)
         {
             sSelectTab = sCaptureTab;
+        }
+
+        const char* clicks = getenv("TSSM_GUI_CLICK");
+        while (clicks != NULL && *clicks != '\0' && sTestClickCount < kMaxTestClicks)
+        {
+            TestClick& c = sTestClicks[sTestClickCount];
+            int at = 0;
+            if (sscanf(clicks, "%d:%47[^,]", &at, c.label) == 2 && at > 0)
+            {
+                c.at = at;
+                c.done = false;
+                sTestClickCount++;
+            }
+            clicks = strchr(clicks, ',');
+            clicks = clicks != NULL ? clicks + 1 : NULL;
+        }
+    }
+
+    // TSSM_GUI_CLICK: the click under way, through the same events as a real mouse's
+    // (the press, then the release three presents later).
+    void TestClickStep()
+    {
+        if (sTestClickStep == 0 || sWindow == NULL)
+        {
+            sTestClickStep = 0;
+            return;
+        }
+        SDL_Event e;
+        if (sTestClickStep == 1)
+        {
+            SDL_zero(e);
+            e.motion.type = SDL_EVENT_MOUSE_MOTION;
+            e.motion.timestamp = SDL_GetTicksNS();
+            e.motion.windowID = SDL_GetWindowID(sWindow);
+            e.motion.x = sTestClickAt.x;
+            e.motion.y = sTestClickAt.y;
+            SDL_PushEvent(&e);
+        }
+        if (sTestClickStep == 1 || sTestClickStep == 4)
+        {
+            SDL_zero(e);
+            e.button.type =
+                sTestClickStep == 1 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            e.button.timestamp = SDL_GetTicksNS();
+            e.button.windowID = SDL_GetWindowID(sWindow);
+            e.button.button = SDL_BUTTON_LEFT;
+            e.button.down = sTestClickStep == 1;
+            e.button.clicks = 1;
+            e.button.x = sTestClickAt.x;
+            e.button.y = sTestClickAt.y;
+            SDL_PushEvent(&e);
+            printf("tssm: gui: test click: present %d: mouse button %s at %.0f %.0f\n",
+                   (int)sPresents, sTestClickStep == 1 ? "down" : "up", (double)sTestClickAt.x,
+                   (double)sTestClickAt.y);
+            fflush(stdout);
+        }
+        sTestClickStep = sTestClickStep >= 4 ? 0 : sTestClickStep + 1;
+    }
+
+    // TSSM_GUI_CLICK: a click due whose button was not drawn for 120 presents is given up.
+    void TestClickExpire()
+    {
+        for (S32 i = 0; i < sTestClickCount; i++)
+        {
+            TestClick& c = sTestClicks[i];
+            if (!c.done && sPresents == c.at + 120)
+            {
+                c.done = true;
+                printf("tssm: gui: test click: no '%s' button drawn by present %d; no click\n",
+                       c.label, (int)sPresents);
+                fflush(stdout);
+            }
         }
     }
 
@@ -443,6 +527,7 @@ namespace
             {
                 SetOpen(false);
             }
+            iGui::TestClickTarget("Resume");
             // Enhancements > Player options' Upgrades button (iPlayerOpts.h): closes this and
             // opens the game's own upgrade window, as Back does in play.
             if (iConfigGetBool("upgrades.menu_button", FALSE) && !iGui::InLauncher())
@@ -451,9 +536,12 @@ namespace
                 ImGui::BeginDisabled(!iPlayerOptsUpgradeWindowReady());
                 if (ImGui::Button("Upgrades"))
                 {
+                    printf("tssm: gui: Upgrades button pressed (%s)\n",
+                           iPlayerOptsUpgradeWindowReady() ? "ready" : "not ready");
                     iPlayerOptsQueueUpgradeWindow();
                     SetOpen(false);
                 }
+                iGui::TestClickTarget("Upgrades");
                 ImGui::EndDisabled();
             }
             ImGui::SameLine();
@@ -461,6 +549,7 @@ namespace
             {
                 ImGui::OpenPopup("Quit the game?");
             }
+            iGui::TestClickTarget("Quit game");
             DrawQuitPopup();
 
             const char* keyName = SDL_GetScancodeName(sKey);
@@ -539,6 +628,8 @@ namespace
     {
         sPresents++;
         iGui::CoopFrame();
+        TestClickStep();
+        TestClickExpire();
         if (sOpenAt > 0 && sPresents == sOpenAt)
         {
             printf("tssm: gui: TSSM_GUI_OPEN_AT=%d reached\n", (int)sOpenAt);
@@ -821,6 +912,38 @@ bool iGuiIsOpen()
 void iGuiSetOpen(bool open)
 {
     SetOpen(open);
+}
+
+void iGui::TestClickTarget(const char* label)
+{
+    if (sTestClickStep != 0)
+    {
+        return;
+    }
+    for (S32 i = 0; i < sTestClickCount; i++)
+    {
+        TestClick& c = sTestClicks[i];
+        if (c.done || sPresents < c.at || strcmp(c.label, label) != 0)
+        {
+            continue;
+        }
+        if (!ImGui::IsItemVisible())
+        {
+            // Scrolled out of the tab's view: brought into it, clicked on a later present.
+            ImGui::SetScrollHereY(0.5f);
+            return;
+        }
+        const ImVec2 lo = ImGui::GetItemRectMin();
+        const ImVec2 hi = ImGui::GetItemRectMax();
+        sTestClickAt = ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
+        sTestClickStep = 1;
+        c.done = true;
+        printf("tssm: gui: test click: present %d: '%s' drawn at %.0f,%.0f-%.0f,%.0f (%s)\n",
+               (int)sPresents, label, (double)lo.x, (double)lo.y, (double)hi.x, (double)hi.y,
+               (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) ? "greyed out" : "enabled");
+        fflush(stdout);
+        return;
+    }
 }
 
 void iGuiTestShot(const char* path, bool hud)

@@ -50,6 +50,14 @@ buttons that must show the original game (checks that compare read the twin's lo
   car_off/nitro/far/noboost/always/death  BB01's Patty Wagon: 15 nitros given (10 held, or 15
            with nitro_limit 20), RT boosts (one nitro each, none with infinite_nitros), nitro_far
            faster, always_boost boosting with no RT, quick_death in the car (wrecked, a lost chance).
+  goo_on/off  PT01's goo pit by the second freezy fruit (GOO_SIMP_02), frozen at 1500 as a freezy
+           fruit's hit freezes it (the test word goofreeze, zFXGooFreeze): with goo_frozen it is still
+           frozen 21 s later; off, freezing 2 s, frozen 15 s, melting 2 s, then normal goo again.
+  fruit_on/off  PT01 as Patrick (character_switch): the third freezy fruit picked up at 1560 and
+           thrown at 1630. fruit_no_decay: its timer stays 15 s; off, it runs down and the fruit is
+           gone 15 s after the pick-up.
+  fruitkill_on/off  the same fruit picked up, then a hit while it is carried (the game breaks
+           it: zEntPlayerKillCarry): broken at once, with fruit_no_decay too.
 
 Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
 Python standard library is used.
@@ -389,6 +397,7 @@ def more_states(text):
         out[int(g[0])] = {"char": int(g[1]), "ball": int(g[2]), "oob": int(g[3]),
                           "guitar": float(g[4]), "nitros": int(g[5]), "ctl": int(g[6]),
                           "timer": float(g[7]), "macho": float(g[8]), "vy": float(g[13]),
+                          "goo": (int(g[9]), int(g[10]), int(g[11])), "fruit": float(g[12]),
                           "switches": int(g[14], 16),
                           "values": int(g[15], 16)}
     return out
@@ -838,6 +847,93 @@ for _w, _cfg, _input in (("off", "", CAR_INPUT), ("nitro", "infinite_nitros = on
 more_run("car_death", lambda t, c, r, x: check_car(t, c, r, x, "death"),
          "[cheats]" + NL + "quick_death = on" + NL + "[extras]" + NL + "frame_lock = xbox" + NL, boot="BB01",
          TSSM_INPUT="100:a/4," + A_TALK + ",1000:lt+rt+back/4,9000:start", TSSM_EXIT_AFTER="1600")
+
+
+# Goo Stays Frozen and No Fruit Decay (PT01, the level with goo and freezy fruit). The "more" line's
+# goo field counts the goo instances freezing/frozen/melting; zFXGooFreeze also sets the level's
+# unused instance slots of the same freeze group (the original's own way), which run through to
+# normal at once without the cheat and stay frozen with it. Its fruit field is the lowest running
+# fruit timer (-1: none; 0.00: a fruit the game has broken, waiting for the next frame).
+GOO_FREEZE = 1500
+GOO_EXIT = 2800
+
+
+def check_goo(text, code, rows, texts, on):
+    more = more_states(text)
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    rows.add("the goo froze as a freezy fruit's hit freezes it",
+             "frozen as by a freezy fruit" in text and "cheat goofreeze: not understood" not in text)
+    need = [GOO_FREEZE - 10, 1610, 1640, 2500, 2560, 2700, 2790]
+    missing = [f for f in need if f not in more]
+    rows.add("state logged", not missing, "missing %s" % missing)
+    if missing:
+        return
+    seq = " ".join("%d:%d/%d/%d" % ((f,) + more[f]["goo"]) for f in need)
+    rows.add("normal goo before the freeze", more[GOO_FREEZE - 10]["goo"] == (0, 0, 0), seq)
+    if on:
+        frozen = [f for f in sorted(more) if f >= 1640 and more[f]["goo"][1] == 0]
+        rows.add("goo_frozen: frozen from 1640 to the end (21 s), never melting",
+                 not frozen and all(more[f]["goo"][2] == 0 for f in more if f >= GOO_FREEZE), seq)
+    else:
+        rows.add("the original: frozen at 1640 and 2500, melting at 2560, normal by 2700",
+                 more[1640]["goo"][1] > 0 and more[2500]["goo"][1] > 0 and more[2560]["goo"][2] > 0 and
+                 more[2700]["goo"] == (0, 0, 0), seq)
+
+
+def check_fruit(text, code, rows, texts, on):
+    more = more_states(text)
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    rows.add("switched to Patrick", "tssm: cheats: switched to Patrick" in text)
+    need = [1550, 1600, 1700, 2300, 2500, 2690]
+    missing = [f for f in need if f not in more]
+    rows.add("state logged", not missing, "missing %s" % missing)
+    if missing:
+        return
+    seq = " ".join("%d:%.2f" % (f, more[f]["fruit"]) for f in need)
+    rows.add("no fruit timer before the pick-up, one after", more[1550]["fruit"] < 0 < more[1600]["fruit"], seq)
+    if on:
+        rows.add("fruit_no_decay: the timer stays 15.00 (carried, thrown, lying)",
+                 all(more[f]["fruit"] == 15.0 for f in need[1:]), seq)
+    else:
+        rows.add("the original: about 15 s after the pick-up the fruit is gone",
+                 more[1700]["fruit"] < more[1600]["fruit"] and 0.0 < more[2300]["fruit"] < 3.0 and
+                 more[2500]["fruit"] < 0 and more[2690]["fruit"] < 0, seq)
+
+
+def check_fruitkill(text, code, rows, texts, on):
+    more = more_states(text)
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    rows.add("the hit landed while the fruit was carried",
+             "frame 1600: hit 1: zEntPlayer_Damage returned 1" in text, "")
+    if not all(f in more for f in (1590, 1620, 1890)):
+        rows.add("state logged", False)
+        return
+    seq = " ".join("%d:%.2f" % (f, more[f]["fruit"]) for f in (1590, 1620, 1890))
+    rows.add("carried before the hit, broken by it%s" % (" (fruit_no_decay does not keep it)" if on else ""),
+             more[1590]["fruit"] > 0 and more[1620]["fruit"] < 0 and more[1890]["fruit"] < 0, seq)
+
+
+_GOO_PLACE = "1450:17.27:-9:1.18:90"
+# Patrick stands south of the third freezy fruit (-12.8, -26.9), facing it.
+_FRUIT_PLACE = "1520:-12.8:-9:-28.4:0"
+for _on in (True, False):
+    _s = "on" if _on else "off"
+    more_run("goo_" + _s, (lambda o: lambda t, c, r, x: check_goo(t, c, r, x, o))(_on),
+             "[cheats]" + NL + "no_damage = on" + NL + "goo_frozen = " + _s + NL, boot="PT01",
+             TSSM_TEST_KEYS=QUIT_KEYS, TSSM_TEST_PLACE=_GOO_PLACE, TSSM_TEST_PLACE_CAMERA="reset",
+             TSSM_TEST_HOLD="1451-%d" % GOO_EXIT, TSSM_TEST_CHEAT="%d:goofreeze" % GOO_FREEZE,
+             TSSM_CAPTURE_FRAMES="1490,1700,2700", TSSM_EXIT_AFTER=str(GOO_EXIT))
+    more_run("fruit_" + _s, (lambda o: lambda t, c, r, x: check_fruit(t, c, r, x, o))(_on),
+             "[cheats]" + NL + "no_damage = on" + NL + "character_switch = on" + NL +
+             "fruit_no_decay = " + _s + NL, boot="PT01",
+             TSSM_TEST_KEYS=QUIT_KEYS + ",1450:z/10,1560:e/4,1630:e/4", TSSM_TEST_POWERUP="1440:1",
+             TSSM_TEST_PLACE=_FRUIT_PLACE, TSSM_TEST_PLACE_CAMERA="reset",
+             TSSM_CAPTURE_FRAMES="1600,1700,2600", TSSM_EXIT_AFTER="2700")
+    more_run("fruitkill_" + _s, (lambda o: lambda t, c, r, x: check_fruitkill(t, c, r, x, o))(_on),
+             "[cheats]" + NL + "character_switch = on" + NL + "fruit_no_decay = " + _s + NL, boot="PT01",
+             TSSM_TEST_KEYS=QUIT_KEYS + ",1450:z/10,1560:e/4", TSSM_TEST_POWERUP="1440:1",
+             TSSM_TEST_PLACE=_FRUIT_PLACE, TSSM_TEST_PLACE_CAMERA="reset", TSSM_TEST_CHEAT="1600:hit:1",
+             TSSM_CAPTURE_FRAMES="1595,1800", TSSM_EXIT_AFTER="1900")
 
 
 def main():

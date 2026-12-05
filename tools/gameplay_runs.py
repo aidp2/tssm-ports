@@ -24,6 +24,12 @@ frames: health, maximum health, the points, the HUD's number and the car's damag
                manliness_quiet off; with it on, every other play is the same as with it off;
                the points and the HUD's count are the same either way; the cap is the cap
                setting's alone.
+  give_click   PT03 with the Points button cheat on: the Cheats tab's Give points clicked for real
+               (TSSM_GUI_CLICK: its heading opened, the button, then Resume): 1,000 points, and the
+               counter's sounds (TSSM_SND) as for any points: a start sound, then a tick at most every
+               0.05 s while the HUD counts up (about 6 s for 1,000).
+  give_pickup  the same 1,000 points given as a pickup gives them, then a purple shiny's 100: Give
+               points plays as many of the counter's sounds as the pickup's 1,000 (within 5).
   drive_on     BB01, [gameplay] slide_drive_health = on: 3 hit points with no upgrades; the
                health cheat, then the car wrecked (3 hits): after the lost chance 6 hit points,
                six hits to wreck it, the damage model going 0 0 1 1 2 2 3.
@@ -507,9 +513,48 @@ RUNS = {
     "bash_ledge_on": ("PT01", "bash_momentum = on\n" + BASH_CHEATS, [], 1700, "1540",
                       BASH_LEDGE),
     "bash_ledge_off": ("PT01", BASH_CHEATS, [], 1700, "1540", BASH_LEDGE),
+    # The Cheats tab's Give points, clicked for real (TSSM_GUI_CLICK: its heading opened, the button,
+    # then Resume), against the same 1,000 points and a purple shiny's 100 given as a pickup gives them.
+    "give_click": ("PT03", "[cheats]\npoints_button = on\n", [], 1100, "",
+                   dict(SOUND_ENV, TSSM_GUI_OPEN_AT="400", TSSM_GUI_TAB="cheats",
+                        TSSM_GUI_CLICK="410:Upgrades and points,430:Give points,445:Resume")),
+    "give_pickup": ("PT03", "", [(430, "give:1000"), (900, "give:100")], 1100, "", SOUND_ENV),
 }
 # Each muted run and the run with the same cap and the sound on.
 SOUND_PAIRS = [("sound_off", "sound_quiet"), ("sound_max", "sound_max_quiet")]
+
+
+def counter_plays(played, counter, first, last):
+    """How many of the counter's sounds played in the frame lines after first, up to last."""
+    return len([1 for f, p in played if p in counter and first < f <= last])
+
+
+def check_give(name, s, played, counter, text, rows, code):
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    if not all(f in s for f in (420, 890, 1090)):
+        rows.add("state logged", False)
+        return
+    rows.add("the counter's sound groups are named", bool(counter), "sounds %s" % sorted(counter))
+    if name == "give_click":
+        rows.add("the heading and the button clicked for real, the points given from the tab",
+                 "'Give points' drawn" in text and "(enabled)" in text and
+                 "1000 Manliness Points given from the tab" in text)
+    got = (s[420]["points"], s[890]["points"], s[1090]["points"])
+    want = (0, 1000, 1000 if name == "give_click" else 1100)
+    rows.add("points %s" % "/".join(str(w) for w in want), got == want, "got %s" % (got,))
+    rows.add("the HUD counted up to 1000 by frame 890", s[890]["hud"] == "1000", "HUD '%s'" % s[890]["hud"])
+    rows.add("the counter's sounds played for the 1,000 (a start sound, then a tick at most every 0.05 s)",
+             counter_plays(played, counter, 420, 890) > 1,
+             "%d plays, %d asked" % (counter_plays(played, counter, 420, 890), s[890]["sounds"] - s[420]["sounds"]))
+
+
+def compare_give(click, pickup, counter, rows):
+    """Give points sounds as the same 1,000 points from a pickup do; a purple shiny's 100 for scale."""
+    a = counter_plays(click[1], counter, 420, 890)
+    b = counter_plays(pickup[1], counter, 420, 890)
+    c = counter_plays(pickup[1], counter, 890, 1090)
+    rows.add("Give points: as many of the counter's sounds as 1,000 points from a pickup (within 5)",
+             abs(a - b) <= 5, "%d against %d; a purple shiny's 100: %d" % (a, b, c))
 
 
 def main():
@@ -554,6 +599,11 @@ def main():
         elif name.startswith("points"):
             rows.add("exited by itself", code == 0, "exit %s" % code)
             check_points(s, rows, name.endswith("_on"))
+        elif name.startswith("give"):
+            played, named = plays(text)
+            counter |= named
+            sound[name] = (s, played)
+            check_give(name, s, played, named, text, rows, code)
         else:
             check_vehicle(s, rows, name.endswith("_on"), name.startswith("drive"), code)
         print("%s: %.0f s" % (name, secs))
@@ -569,6 +619,13 @@ def main():
                 print("  %s  %s%s" % ("PASS" if ok else "FAIL", what,
                                       " (%s)" % detail if detail else ""))
             all_rows += rows.rows
+    if "give_click" in sound and "give_pickup" in sound:
+        rows = Rows("give_click/give_pickup")
+        compare_give(sound["give_click"], sound["give_pickup"], counter, rows)
+        print("give_click/give_pickup:")
+        for run, what, ok, detail in rows.rows:
+            print("  %s  %s%s" % ("PASS" if ok else "FAIL", what, " (%s)" % detail if detail else ""))
+        all_rows += rows.rows
     failed = [r for r in all_rows if not r[2]]
     print("%d rows, %d failed" % (len(all_rows), len(failed)))
     return 1 if failed else 0

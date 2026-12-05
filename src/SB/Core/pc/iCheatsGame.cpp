@@ -32,6 +32,7 @@
 #include "zEntTeleportBox.h"
 #include "zFX.h"
 #include "zRaceTimer.h"
+#include "zWad2.h"
 #include "iCoop.h"
 
 #include <stdio.h>
@@ -40,6 +41,9 @@
 
 // zThrown.cpp (PLATFORM_PC): the lowest running fruit timer, or -1, for the cheat log.
 F32 zThrown_PcLowestKillTimer();
+// zGoo.cpp: the level's goo, for the test word goofreeze.
+extern zGooParams* zgoo_gps;
+extern S32 zgoo_nused;
 
 namespace
 {
@@ -923,6 +927,38 @@ namespace
                 if (iCheatsSharedUnpack(wire, sizeof(wire), &out))
                 {
                     iCheatsSharedSet(&out);
+                    ok = true;
+                }
+            }
+        }
+        else if (strcmp(what, "goofreeze") == 0)
+        {
+            // A freezy fruit's hit on the level's first goo that can freeze, as
+            // zThrownCollide_ThrowFreeze's (zThrown.cpp) at the goo's own middle.
+            for (S32 i = 0; i < zgoo_nused && !ok; i++)
+            {
+                xEnt* goo = zgoo_gps[i].goo_ent;
+                if (goo == NULL || goo->model == NULL || goo->model->Data == NULL)
+                {
+                    continue;
+                }
+                S32 before = 0;
+                S32 after = 0;
+                for (S32 g = 0; g < 24; g++)
+                {
+                    before += zFXGooInstances[g].state == zFXGooStateFreezing;
+                }
+                xVec3 at = *(xVec3*)&goo->model->Mat->pos;
+                zFXGooFreeze(goo->model->Data, &at, (xVec3*)&goo->model->Mat->pos);
+                for (S32 g = 0; g < 24; g++)
+                {
+                    after += zFXGooInstances[g].state == zFXGooStateFreezing;
+                }
+                if (after > before)
+                {
+                    printf("tssm: test: frame %d: goo %s frozen as by a freezy fruit (%d "
+                           "freezing)\n",
+                           (int)frame, xSTAssetName(goo->id), (int)after);
                     ok = true;
                 }
             }

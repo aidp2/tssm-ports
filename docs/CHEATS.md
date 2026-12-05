@@ -200,7 +200,7 @@ character_switch_button = lb
 | `slippery` | Everything is slippery | Every floor gets the slickest ratio (1.0). (WA-60) | - |
 | `spin_stall` | Spin stalling | `infinite`: every Karate Spin in a jump stalls the fall, not only the first; `floaty`: a spin stops the fall too. (WA-70, KM-11, WA-04) | the counter still counts (Patrick's air spin reads it); the stall test is gated instead |
 | `goo_frozen` | Goo stays frozen | Frozen goo's clock stands still. (WA-13) | only frozen goo (the code also stops freezing and melting goo) |
-| `fruit_no_decay` | No fruit decay | Thrown fruit's timers stand still. (WA-58) | at once, not from the next level load |
+| `fruit_no_decay` | No fruit decay | Thrown fruit's timers stand still. (WA-58) | at once, not from the next level load; a fruit the game breaks (a hit while carried, a throw at an enemy) still breaks |
 | `talk_control` | Move while talking | A talk box with `trap` takes no control, nor does a `trap` tag partway through a text (`trigger_trap`; the game's own texts have none, so this is for mods' texts). A and RT may answer the box and also act. (WA-57) | also the mid-text `trap` tag, which the code leaves |
 | `teleport_box` | Teleport box mode | `zEntTeleportBox_playerIn()` is true: no hits, enemies do not see you, no Bash, Karate Spin, bowl or cartwheel. (WA-41) | - |
 | `character_switch` | Character switch | A tap of LB (white; under 0.6 s, with none of black, Back, Y, LT or RT down meanwhile, so flight's white+black is not a tap), or D-pad up with `character_switch_button = dpad_up` while `[input] dpad_move_off` is on, switches SpongeBob and Patrick in levels with both. Co-op's switch, moved into the normal build: a switch waits up to 3 s for a moment the game allows one (not mid-move, cutscene, pause, flight, carry, Hans or at 0 health), at most one per 0.7 s; nothing is saved. Each player's own, never shared; in co-op, co-op's own switch is used (it follows the same rule: an LB press with one of those buttons down is neither a switch nor a costume change). While it is on LB, hold to dash cannot use LB (greyed in Enhancements). Covers Proboscis-2's "D-pad up changes the character". (B2; WA-22 maps to it) | the game's own switch event, not a write of `gCurrentPlayer` |
@@ -320,7 +320,8 @@ those three as well.
   code with the buttons on the pause screen, follow a host's state, and check that nothing is
   touched when nothing is on. It reads the game's state from the log. The 0.9.9 cheats each have a
   run and an "off" twin with the same buttons (`health_*`, `move_*`, `speed_120`/`speed_30`,
-  `guitar_*`, `bowl_*`, `ball_*`, `timer_*`, `fly_*`, `talk_*`, `char_*`, `hans_*`, `car_*`).
+  `guitar_*`, `bowl_*`, `ball_*`, `timer_*`, `fly_*`, `talk_*`, `char_*`, `hans_*`, `car_*`, `goo_*`,
+  `fruit_*`, `fruitkill_*`).
 - `TSSM_TEST_CHEAT=<frame>:<what>,...` asks for things at given frames, the way the tab does:
   `code:<id>` (`max_health`, `all_moves`, `all_macho_moves`, `all_tasks`, `double_points`,
   `spongebob_caveman`, `spongebob_ripped_shorts`, `patrick_goofy_goober`, `patrick_caveman`),
@@ -331,7 +332,8 @@ those three as well.
   `port:alloff`, `hit:<n>` (a hit of n health units through `zEntPlayer_Damage`),
   `host:<port>:<word>:<extras low>:<extras high>:<multiplier>[:<challenges>[:<switches>:<values>]]`
   (hexadecimal; a host's state arriving), `release`, `nitro:<n>` (n nitros given to the Patty Wagon
-  one at a time, through the pickup check), `givebutton` (the Points button's Give points, as a click asks for it) and `upgrade:<slot>` (an upgrade bought, as the upgrade
+  one at a time, through the pickup check), `givebutton` (the Points button's Give points, as a click asks for it), `goofreeze` (a freezy
+  fruit's hit on the level's first goo, through `zFXGooFreeze`) and `upgrade:<slot>` (an upgrade bought, as the upgrade
   window's event; it plays the upgrade's movie). For the Enhancements
   tab's Gameplay changes (`tools/gameplay_runs.py`) also: `points:<n>` (the Manliness Points set
   to n, as a save's are loaded), `give:<n>` (n points added, as a pickup adds them), `shiny:<n>`

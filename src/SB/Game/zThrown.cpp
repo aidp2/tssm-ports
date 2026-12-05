@@ -390,8 +390,11 @@ static void zFruit_Update(xEnt* ent, xScene* sc, F32 dt)
         xEntEndUpdate(ent, sc, dt);
 
 #ifdef PLATFORM_PC
-        // cheats.fruit_no_decay (iCheats.h): the fruit's clock stands still.
-        if (thrown->killTimer && !iCheatsInForce(iCHEAT_FRUIT_NO_DECAY))
+        // cheats.fruit_no_decay (iCheats.h): the fruit's clock stands still. The game's own
+        // kills (zThrown_KillFruit, a hit on an enemy) set it to 1e-6 to break the fruit
+        // at once, and still do.
+        if (thrown->killTimer &&
+            (!iCheatsInForce(iCHEAT_FRUIT_NO_DECAY) || thrown->killTimer <= 1e-6f))
 #else
         if (thrown->killTimer)
 #endif
@@ -925,8 +928,9 @@ static void zThrown_Update(xEnt* ent, xScene* sc, F32 dt)
     Recurse_TranslateStack(ent, &stackDelta);
 
 #ifdef PLATFORM_PC
-    // cheats.fruit_no_decay (iCheats.h).
-    if (thrown->killTimer && !iCheatsInForce(iCHEAT_FRUIT_NO_DECAY))
+    // cheats.fruit_no_decay (iCheats.h), as in zFruit_Update.
+    if (thrown->killTimer &&
+        (!iCheatsInForce(iCHEAT_FRUIT_NO_DECAY) || thrown->killTimer <= 1e-6f))
 #else
     if (thrown->killTimer)
 #endif
