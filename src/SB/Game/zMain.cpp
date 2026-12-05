@@ -1,3 +1,6 @@
+#ifdef PLATFORM_PC
+#include "iGecko.h"
+#endif
 #include "zMain.h"
 
 #include <string.h>
@@ -201,6 +204,7 @@ int main(S32 argc, char** argv)
     xTRCInit();
     zMainReadINI(ini);
 #ifdef PLATFORM_PC
+    iGeckoStartupPass();
     // PLATFORM_PC: config.ini's [game] boot (iBoot.h), set by iSystemInit before this point.
     // SB.INI's BOOT and ShowMenuOnBoot have been read; a boot= that is set wins over them, and
     // means the same as BOOT=<scene> with ShowMenuOnBoot=0. "soak" is SB.INI's BOOT=Soak.
@@ -1372,3 +1376,7 @@ void zMainShowProgressBar(S32 percentage)
         percentageDone += 10;
     }
 }
+
+#ifdef PLATFORM_PC
+#include "gecko/roots_zMain.inc"
+#endif

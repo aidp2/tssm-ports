@@ -51,6 +51,7 @@
 
 #ifdef PLATFORM_PC
 #include "iCheats.h"
+#include "iGecko.h"
 #include "iDevExtras.h"
 #include "iReplay.h"
 #include "iGhost.h"
@@ -588,6 +589,7 @@ void zGameLoop()
         // PC: the Cheats tab's requests and the port's own cheats (iCheats.h), and the
         // developers' own switches from the Enhancements tab (iDevExtras.h).
         iCheatsGameFrame();
+        iGeckoGameTick(gRealTimeElapsed);
         iDevExtrasGameFrame();
 #endif
         iFileAsyncService();

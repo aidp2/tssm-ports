@@ -612,7 +612,7 @@ static const U32 sDirDecalBlendValues[11] = {
     rwBLENDDESTCOLOR, rwBLENDINVDESTCOLOR, rwBLENDSRCALPHASAT,
 };
 
-static const struct
+static GECKO_TABLE struct
 {
     U32 level;
     U32 total;

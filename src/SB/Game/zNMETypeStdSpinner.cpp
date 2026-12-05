@@ -9,15 +9,15 @@ namespace Spinner
 {
     namespace Config
     {
-        static const NMECfgSpinner cfg_spinner_v1 = {
+        static GECKO_TABLE NMECfgSpinner cfg_spinner_v1 = {
             { 4 },
             { 2.0f },
         };
-        static const NMECfgSpinner cfg_spinner_v2 = {
+        static GECKO_TABLE NMECfgSpinner cfg_spinner_v2 = {
             { 5 },
             { 2.0f },
         };
-        static const NMECfgSpinner cfg_spinner_v3 = {
+        static GECKO_TABLE NMECfgSpinner cfg_spinner_v3 = {
             { 7 },
             { 2.0f },
         };

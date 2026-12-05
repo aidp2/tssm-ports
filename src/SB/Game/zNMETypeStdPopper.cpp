@@ -21,7 +21,7 @@ namespace Popper
 {
     namespace Config
     {
-        static const NMECfgPopper cfg_popper_v1 = {
+        static GECKO_TABLE NMECfgPopper cfg_popper_v1 = {
             { 5 },
             { 5.5f, 20.0f, 25.0f, 35.0f, 40.0f },
             { HAZ_TYP_POPPER_V1, 7.5f, 3 },
@@ -32,7 +32,7 @@ namespace Popper
             { 5.2f },
             { 20.0f },
         };
-        static const NMECfgPopper cfg_popper_v2 = {
+        static GECKO_TABLE NMECfgPopper cfg_popper_v2 = {
             { 6 },
             { 5.5f, 20.0f, 25.0f, 35.0f, 40.0f },
             { HAZ_TYP_POPPER_V2, 10.0f, 5 },
@@ -43,7 +43,7 @@ namespace Popper
             { 3.2f },
             { 25.0f },
         };
-        static const NMECfgPopper cfg_popper_v3 = {
+        static GECKO_TABLE NMECfgPopper cfg_popper_v3 = {
             { 8 },
             { 5.5f, 20.0f, 25.0f, 35.0f, 40.0f },
             { HAZ_TYP_POPPER_V3, 12.5f, 7 },
