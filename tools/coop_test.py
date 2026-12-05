@@ -4239,6 +4239,7 @@ LOCAL_PLACED = re.compile(r"coop: joined beside Player 1; placed (.*?) at (\S+) 
                           r"(\S+) (\S+)\)")
 LOCAL_IDS = re.compile(r"coop: test: build id ([0-9a-f]+) game files ([0-9a-f]+)")
 PLAYER2_KEYS = {"coop.name", "coop.character", "coop.costume_spongebob", "coop.costume_patrick", "coop.nametag",
+                "cheats.spongeball_swap_button",
                 "input.camera_invert_x", "input.camera_invert_y", "input.camera_sensitivity", "input.stick_curve",
                 "input.deadzone", "input.rumble"}
 FIREWALL_TITLE = re.compile(r"Windows Security Alert|Windows Defender Firewall|Firewall|allow .* to communicate|"

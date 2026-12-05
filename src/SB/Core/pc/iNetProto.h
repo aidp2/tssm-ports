@@ -311,7 +311,7 @@ struct PlayerState
     float pos[3];       // finite, |v| <= kWorldLimit
     uint16_t yaw;       // 65536 = full turn
     int16_t vel[3];     // hundredths of a unit per second
-    uint32_t anim;      // an xAnimState::ID, looked up by the receiver
+    uint32_t anim;      // xAnimState::ID, or the SpongeBall's packed pitch and roll (model 26)
     float anim_time;    // finite, 0..kAnimTimeLimit
     uint8_t health;     // <= kPlayerHealthMax
     uint16_t parts;     // bit i: model i of the character's chain is visible
@@ -426,7 +426,7 @@ enum : uint8_t
     XB_MASK = 0x07,
 };
 
-// EV_EXTRAS's `cheats`: iCheats.h's iCheatsShared record (version 3), whose port
+// EV_EXTRAS's `cheats`: iCheats.h's iCheatsShared record (version 4), whose port
 // word may have only these bits (ICHEATS_SHARED_PORT_BITS; iCoopExtras.cpp holds
 // the two equal): the port's three cheats, the Developer tab's two switches
 // (bits 16, 17), Enhancements > Gameplay changes' four (bits 18 to 21, protocol 12)
@@ -434,12 +434,13 @@ enum : uint8_t
 // percent from bit 24, 0 or 5 to 50. Its last word
 // (protocol 13) has only kCheatsChallengeBits: Enhancements > Challenges' rings
 // shown at once less one (0 to 4) in the low three bits, and four switches. Version 3
-// adds two words: the 0.9.9 port cheats' switches (kCheatsSwitchBits, 19) and their
+// adds two words: the 0.9.9 port cheats' switches (kCheatsSwitchBits) and their
 // values: three choices in bits 0-1, 2-3 and 4-5 (No Hans and spin stall 0 to 2, player
-// speed 0 or 1), and the nitro limit, 0 to 99, in bits 8-14.
+// speed 0 or 1), and the nitro limit, 0 to 99, in bits 8-14. Version 4 adds the
+// SpongeBall switch in bit 19 of the switches word.
 enum : uint32_t
 {
-    kCheatsVersion = 3,
+    kCheatsVersion = 4,
     kCheatsPortCheats = 0x7u,
     kCheatsPortDev = 0x3u << 16,
     kCheatsPortGameplay = 0x1Fu << 18,
@@ -451,7 +452,7 @@ enum : uint32_t
     kCheatsChallengeBits = 0x7Fu,
     kCheatsRingsMask = 0x7u,
     kCheatsRingsMax = 4,
-    kCheatsSwitchBits = 0x7FFFFu,
+    kCheatsSwitchBits = 0xFFFFFu,
     kCheatsValueBits = 0x7F3Fu,
     kCheatsChoiceMax = 2,
     kCheatsSpeedMax = 1,
@@ -461,7 +462,7 @@ enum : uint32_t
 };
 // TRUE for a record's port word within those bits and percents.
 bool cheats_port_valid(uint32_t port);
-// TRUE for a record's version 3 words within those bits and values.
+// TRUE for a record's switches and values within those bits and ranges.
 bool cheats_values_valid(uint32_t switches, uint32_t values);
 
 // EV_EXTRAS's `bits` (protocol 14): Enhancements > Player options, iGameplayShared.h's

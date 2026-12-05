@@ -600,6 +600,7 @@ void zGameLoop()
         if (!isPaused)
         {
 #ifdef PLATFORM_PC
+            iCheatsSpongeBallFrame();
             // cheats.player_speed "double" (iCheats.h): the player's update runs on twice
             // the time.
             xglobals->___player_ent_dont_use_directly->update(

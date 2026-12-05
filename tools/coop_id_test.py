@@ -8,6 +8,7 @@ import tempfile
 
 SCRIPT = Path(__file__).with_name("coop_id.cmake").resolve()
 GAMEPLAY_FILES = (
+    "iCheats.cpp", "iCheats.h", "iCheatsGame.cpp", "iCoopLook.cpp", "iCoopPuppet.cpp", "iNetProto.cpp",
     "iGameplayShared.cpp", "iGameplayShared.h", "iPlayerOpts.cpp", "iPlayerOpts.h",
     "iChallengeConfig.cpp", "iChallengeConfig.h",
     "iChallenges.cpp", "iChallenges.h", "iReplay.cpp", "iReplay.h", "iReplayRules.cpp",

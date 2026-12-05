@@ -493,6 +493,12 @@ S32 zEntPlayer_IsSneaking();
 
 void zEntPlayerPopOffOnAtomic(xModelInstance* model, F32 rate);
 void zEntPlayer_setBoulderMode(U32 mode);
+#ifdef PLATFORM_PC
+void zEntPlayerPcToggleSpongeBall(xEntAsset* asset, U32 size);
+bool zEntPlayerPcCheatSpongeBallActive();
+bool zEntPlayerPcSpongeBallRolling();
+void zEntPlayerPcSpongeBallSceneExit();
+#endif
 void zEntPlayer_GiveHealth(S32);
 void zEntPlayer_GiveSpatula(S32);
 void zEntPlayer_GivePatsSocksCurrentLevel(S32 quantity);

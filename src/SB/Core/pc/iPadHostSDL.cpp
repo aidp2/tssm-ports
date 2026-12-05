@@ -17,6 +17,7 @@
 // (iPadKeyboardSDL.cpp), which that window's event pump keeps current.
 
 #include "iPadHost.h"
+#include "iCheats.h"
 #include "iCoop.h"
 
 #include "iConfig.h"
@@ -193,6 +194,10 @@ static void ReadPad(SDL_Gamepad* pad, iPadHostState* s)
 
     U32 axes = 0;
     s->buttons = iPadBindEvaluate(sPadBind, PadInputHeld, &axes);
+    if (!iCheatsInForce(iCHEAT_SPONGEBALL_SWAP))
+    {
+        s->buttons &= ~IPAD_BUTTON_RIGHT_STICK;
+    }
 
     // Raw, Y up-positive: SDL reports Y down-positive, as a screen does, and
     // iPadHost.h asks for the GameCube's sense. The stick curve is iPad.cpp's.

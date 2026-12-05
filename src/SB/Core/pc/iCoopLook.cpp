@@ -317,6 +317,10 @@ namespace
             return kModelUnknown;
         }
         ScanModels();
+        if (iCheatsInForce(iCHEAT_SPONGEBALL_SWAP) && zEntPlayerPcSpongeBallRolling())
+        {
+            return SPONGEBALL_NORMAL;
+        }
         // By the character the game has the player as (its model chain is the
         // game's own for that character; the entity's model can lag behind
         // it, as at a level's start).
@@ -525,7 +529,7 @@ namespace
             return "not now";
         }
         if (bungee_state::active() || cruise_bubble::active() || oob_state::enabled() || zEntPlayerIsInSlidingMode() ||
-            player_is_sponge_ball())
+            player_is_sponge_ball() || zEntPlayerPcCheatSpongeBallActive())
         {
             return "not in this move";
         }
@@ -707,6 +711,10 @@ xModelInstance* iCoopLookPuppetModel(U8 model, U8 character, S32* drawnAs)
     }
     ScanModels();
     S32 k = model < kModelEnd ? (S32)model : -1;
+    if (k == SPONGEBALL_NORMAL)
+    {
+        sInfo[k] = iCheatsSpongeBallModelInfo();
+    }
     if (k >= 0 && sInfo[k] != NULL)
     {
         xModelInstance* m = Build(k);

@@ -51,6 +51,7 @@ namespace
         "coop.costume_spongebob",
         "coop.costume_patrick",
         "coop.nametag",
+        "cheats.spongeball_swap_button",
         "input.camera_invert_x",
         "input.camera_invert_y",
         "input.camera_sensitivity",

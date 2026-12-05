@@ -151,6 +151,7 @@
 #include "zSymbol.h"
 
 #ifdef PLATFORM_PC
+#include "iCheats.h"
 #include "iWaterBody.h"
 #include "iXboxWater.h"
 #include "iExtras.h"
@@ -1343,6 +1344,10 @@ void zSceneExit(S32 beginReload)
     xFXHighDynamicRangeSceneExit();
     zEntEventAll(NULL, 0, eEventRoomEnd, NULL);
     zEntEventAll(NULL, 0, eEventSceneEnd, NULL);
+
+#ifdef PLATFORM_PC
+    iCheatsSpongeBallSceneExit();
+#endif
 
     if (globals.sceneCur->pendingPortal)
     {

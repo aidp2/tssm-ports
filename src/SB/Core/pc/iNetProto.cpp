@@ -683,7 +683,7 @@ bool event_valid(const GameEvent& e, Role from)
         cheats.u32(); // Extras rows 32..63
         const uint32_t multiplier = cheats.u32();
         const uint32_t challenges = cheats.u32(); // Enhancements > Challenges (protocol 13)
-        const uint32_t ported = cheats.u32();     // the 0.9.9 port cheats' switches (version 3)
+        const uint32_t ported = cheats.u32();     // the 0.9.9 port cheats' switches
         const uint32_t values = cheats.u32();     // and their values
         return (e.kind & ~XB_MASK) == 0 && (e.level & ~XB_MASK) == 0 && version == kCheatsVersion &&
                cheats_port_valid(switches) && multiplier <= kCheatsMultiplierMax &&

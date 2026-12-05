@@ -102,9 +102,11 @@ namespace
 #if defined(__SWITCH__) || defined(__3DS__)
         { "a", "B" },   { "b", "A" },   { "x", "Y" },     { "y", "X" },     { "lt", "ZL" },
         { "rt", "ZR" }, { "white", "L" }, { "black", "R" }, { "back", "-" },
+        { "right_stick", "RS" }, { "right", "Right" },
 #else
         { "a", "A" },   { "b", "B" },    { "x", "X" },     { "y", "Y" },     { "lt", "LT" },
         { "rt", "RT" }, { "white", "LB" }, { "black", "RB" }, { "back", "Back" },
+        { "right_stick", "RS" }, { "right", "Right" },
 #endif
     };
 
@@ -208,6 +210,10 @@ namespace
           "The game thinks you are always in a teleport box: hits do nothing and enemies don't "
           "see you, but you can't Bash, Karate Spin, bowl or cartwheel.",
           NULL, "Teleport box mode", iCHEAT_GROUP_OTHER },
+        { "cheats.spongeball_swap", "spongeball_swap", "SpongeBall swap",
+          "Use the selected button to switch between SpongeBob and the SpongeBall. "
+          "Switch to SpongeBob first in levels that start as Patrick and have both characters.",
+          "Some routes require the level's original form.", "SpongeBall swap", iCHEAT_GROUP_CHARACTER },
         { "cheats.no_hans", "no_hans", "No Hans",
           "Hans's hand no longer brings you back when you leave the level. World's edge: only "
           "past the level's outer edge; its own out-of-bounds floors still bring Hans. "
@@ -525,6 +531,12 @@ bool iCheatsCharSwitchOnDpad()
 {
     return iCheatsDpadFree() &&
            strcmp(iConfigGetString("cheats.character_switch_button", "lb"), "dpad_up") == 0;
+}
+
+bool iCheatsSpongeBallOnDpad()
+{
+    return iCheatsDpadFree() &&
+           strcmp(iConfigGetString("cheats.spongeball_swap_button", "rs"), "dpad_right") == 0;
 }
 
 void iCheatsAllPortOff()

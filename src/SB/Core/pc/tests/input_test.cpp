@@ -14,6 +14,8 @@
 // Exit status 0 when every check passes.
 
 #include "iCameraLook.h"
+#include "iCheats.h"
+#include "iConfig.h"
 #include "iMouseLook.h"
 #include "iPad.h"
 #include "iPadBind.h"
@@ -454,7 +456,17 @@ static void TestXboxPad()
     CheckBits(Tap(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT), XPAD_BUTTON_LEFT, "d-pad left");
     CheckBits(Tap(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT), XPAD_BUTTON_RIGHT, "d-pad right");
     CheckBits(Tap(pad, SDL_GAMEPAD_BUTTON_LEFT_STICK), 0, "LS click is unbound (no TSSM use)");
-    CheckBits(Tap(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK), 0, "RS click is unbound");
+    Button(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK, true);
+    CheckBits(Frame().on, 0, "RS click is ignored with the swap off");
+    CheckBits(iPadHostGet(0)->buttons, 0, "RS click with the swap off does not count as pad activity");
+    Button(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK, false);
+    Frame();
+    iConfigSet("cheats.spongeball_swap", "on");
+    iCheatsApply();
+    CheckBits(Tap(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK), IPAD_BUTTON_RIGHT_STICK,
+              "RS click maps to the port's SpongeBall button");
+    iConfigSet("cheats.spongeball_swap", "off");
+    iCheatsApply();
 
     // Edges, as xPadUpdate makes them.
     Button(pad, SDL_GAMEPAD_BUTTON_SOUTH, true);
@@ -1043,6 +1055,8 @@ static void TestEveryDefaultKey()
     const iPadBindToken* tokens = iPadKeyTokens(&count);
     KeysUp();
     Frame();
+    iConfigSet("cheats.spongeball_swap", "on");
+    iCheatsApply();
 
     for (S32 row = 0; row < kPadBindButtonCount; row++)
     {
@@ -1072,6 +1086,8 @@ static void TestEveryDefaultKey()
             Frame();
         }
     }
+    iConfigSet("cheats.spongeball_swap", "off");
+    iCheatsApply();
 }
 
 // Back opens the upgrade window, which the Xbox's menus hear as PadPressSelect

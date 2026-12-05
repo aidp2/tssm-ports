@@ -117,8 +117,7 @@ enum iCheatPort
     iCHEAT_FRUIT_NO_DECAY,   // thrown fruit never rots
     iCHEAT_TALK_CONTROL,     // a talk box takes no control away
     iCHEAT_TELEPORT_BOX,     // the game thinks you are in a teleport box
-    // (The SpongeBall swap is not in 0.9.9: the owner wants it in every level, on its own
-    // button, as a later job; plans/reports/port-cheats-099.md, answer 11.)
+    iCHEAT_SPONGEBALL_SWAP,  // switch between SpongeBob and the SpongeBall
     // Choices and numbers, in iCheatsShared::values (ICHEATS_SHARED_VAL_*).
     iCHEAT_NO_HANS,          // 0 off, 1 the world's edge only, 2 everywhere
     iCHEAT_PLAYER_SPEED,     // 0 off, 1 double (the owner's answer 6: no "hold" choice; hold to
@@ -135,7 +134,7 @@ enum iCheatPort
 // iCHEAT_INFINITE_HEALTH on are bits of iCheatsShared::switches.
 #define ICHEATS_PORT_WORD_CHEATS 3
 #define ICHEATS_FIRST_SWITCH iCHEAT_INFINITE_HEALTH
-#define ICHEATS_LAST_SWITCH iCHEAT_TELEPORT_BOX
+#define ICHEATS_LAST_SWITCH iCHEAT_SPONGEBALL_SWAP
 #define ICHEATS_SWITCH_COUNT (ICHEATS_LAST_SWITCH - ICHEATS_FIRST_SWITCH + 1)
 
 // What a cheat's setting is: on/off, one of a list of words, or a number.
@@ -205,6 +204,7 @@ bool iCheatsIsShared(iCheatPort cheat);
 // input.dpad_move_off is on; else LT+RT+Back and the white button (LB).
 bool iCheatsQuickDeathOnDpad();
 bool iCheatsCharSwitchOnDpad();
+bool iCheatsSpongeBallOnDpad();
 // Whether the D-pad is free for them (input.dpad_move_off).
 bool iCheatsDpadFree();
 
@@ -254,7 +254,7 @@ bool iCheatsNextRequest(iCheatRequest* out);
 
 // 2: the `challenges` word (Enhancements > Challenges), four bytes more; 3: the
 // `switches` and `values` words (the 0.9.9 port cheats), eight bytes more.
-#define ICHEATS_SHARED_VERSION 3u
+#define ICHEATS_SHARED_VERSION 4u
 // Room for every row of the Extras list (zMenuSB.cpp's sExtrasList[50]).
 #define ICHEATS_SHARED_EXTRAS 64
 
@@ -313,9 +313,9 @@ inline bool iCheatsSharedChallengesValid(U32 challenges)
            (challenges & ICHEATS_SHARED_CH_NEXT_RINGS_MASK) <= ICHEATS_SHARED_CH_NEXT_RINGS_MAX;
 }
 
-// iCheatsShared::switches (version 3): a bit per 0.9.9 switch, from
+// iCheatsShared::switches: a bit per 0.9.9 switch, from
 // ICHEATS_FIRST_SWITCH (bit 0) to ICHEATS_LAST_SWITCH (bit 18).
-#define ICHEATS_SHARED_SW_BITS 0x7FFFFu
+#define ICHEATS_SHARED_SW_BITS 0xFFFFFu
 // iCheatsShared::values (version 3): the 0.9.9 choices and the nitro limit.
 #define ICHEATS_SHARED_VAL_NO_HANS_SHIFT 0
 #define ICHEATS_SHARED_VAL_SPEED_SHIFT 2
@@ -357,7 +357,7 @@ struct iCheatsShared
     U32 pointsMultiplier;
     // The ICHEATS_SHARED_CH_* bits (version 2).
     U32 challenges;
-    // The 0.9.9 port cheats (version 3): a bit per switch, and the
+    // The 0.9.9 port cheats: a bit per switch, and the
     // ICHEATS_SHARED_VAL_* fields.
     U32 switches;
     U32 values;
@@ -388,6 +388,9 @@ const iCheatsShared* iCheatsSharedFollowed();
 // (zGameExtras_SceneUpdate): the tab's requests, a host's state, and the port's
 // cheats.
 void iCheatsGameFrame();
+void iCheatsSpongeBallFrame();
+void iCheatsSpongeBallSceneExit();
+void* iCheatsSpongeBallModelInfo();
 
 // A host: the state to send, read from the game as it is now.
 void iCheatsSharedGet(iCheatsShared* out);

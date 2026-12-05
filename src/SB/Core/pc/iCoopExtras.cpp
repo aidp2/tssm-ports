@@ -29,7 +29,7 @@
 // record's port word the Developer tab's Always Portal and character switch
 // (iDevExtras.h) and Enhancements > Gameplay changes (iGameplayShared.h), and since
 // protocol 13 in its challenges word Enhancements > Challenges (iChallengeConfig.h), and
-// in its version 3 (protocol 14) the 0.9.9 port cheats (iCheats.h). Beside the record,
+// in version 3 the 0.9.9 port cheats and version 4 the SpongeBall swap (iCheats.h). Beside the record,
 // in the event's `bits`, Enhancements > Player options' word (iGameplayShared.h,
 // protocol 14). The guest follows them for the session and has its own back when it ends.
 
@@ -101,7 +101,7 @@ namespace
                       kCheatsNitroMax == ICHEATS_SHARED_VAL_NITRO_MAX &&
                       ICHEATS_SHARED_VAL_NO_HANS_SHIFT == 0 && ICHEATS_SHARED_VAL_SPEED_SHIFT == 2 &&
                       ICHEATS_SHARED_VAL_SPIN_SHIFT == 4,
-                  "co-op cheat record's 0.9.9 port cheats (version 3)");
+                  "co-op cheat record's 0.9.9 port cheats");
 
     // Guest: the host's newest, and whether this game runs with it.
     ExtrasInbox sIn;
