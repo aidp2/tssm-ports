@@ -387,6 +387,14 @@ void zUI::DoUpdate(F32 dt, U32 buttonsPressed)
     }
 }
 
+#ifdef __3DS__
+// Signal uses this translation unit's native UI signal handler.
+void i3DSScreensSignal(zUI& widget, U32 event)
+{
+    widget.Signal(event);
+}
+#endif
+
 void zUI::DoExit()
 {
 }

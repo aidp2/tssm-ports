@@ -1991,6 +1991,23 @@ namespace rw
 
         // --------------------------------------------------------------- Im2D
 
+        bool gameBottomBegin()
+        {
+            if (!overlayIsOpen() || drawsDiscarded())
+            {
+                return false;
+            }
+            bindBottom();
+            deviceStateDirty();
+            return true;
+        }
+
+        void gameBottomEnd()
+        {
+            bindScreen();
+            deviceStateDirty();
+        }
+
         static void im2DRenderPrimitive(PrimitiveType primType, void* vertices, int32 numVertices)
         {
             RecordScope timed;

@@ -1,4 +1,7 @@
 #include "zScene.h"
+#ifdef __3DS__
+#include "3ds/iScreens3DS.h"
+#endif
 
 #include "zRewards.h"
 #include "zReactiveAnimation.h"
@@ -3571,6 +3574,9 @@ static void zSceneRenderPostFX()
 
     xCMrender();
     xTRCRender();
+#ifdef __3DS__
+    i3DSScreensRenderBottom();
+#endif
 
     if (zGameModeGet() == eGameMode_Intro && zGameStateGet() == eIntroState_License)
     {

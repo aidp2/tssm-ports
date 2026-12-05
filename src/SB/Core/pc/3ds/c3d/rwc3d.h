@@ -206,6 +206,10 @@ namespace rw
         int overlayOpen(int depth);
         int overlayIsOpen(void);
 
+        // Draw the game's immediate-mode art into the existing bottom target.
+        bool gameBottomBegin();
+        void gameBottomEnd();
+
         // A w x h texture of one alpha byte a texel (ImGui's font atlas),
         // padded to powers of two (8 to 1024); 0: no memory. Written by the
         // CPU in place, rows top first, `pitch` bytes apart; at the present

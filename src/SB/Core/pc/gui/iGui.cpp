@@ -24,6 +24,9 @@
 #include "gui/iGuiFilePicker.h"
 #include "gui/iGuiInternal.h"
 #include "gui/iGuiRender.h"
+#ifdef __3DS__
+#include "3ds/iScreens3DS.h"
+#endif
 
 #include "iConfig.h"
 #include "iHost.h"
@@ -1169,6 +1172,12 @@ namespace
 #ifdef __3DS__
             // The bottom screen keeps its picture; the closed overlay draws
             // only when it changes or is due.
+            if (i3DSScreensBottomDrawn())
+            {
+                sTapped = false;
+                sHintDue = true;
+                return false;
+            }
             return ClosedFrame();
 #else
             return false;

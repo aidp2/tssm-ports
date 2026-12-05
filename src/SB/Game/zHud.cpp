@@ -1,4 +1,7 @@
 #include "zHud.h"
+#ifdef __3DS__
+#include "3ds/iScreens3DS.h"
+#endif
 
 #include "iCamera.h"
 #include "xString.h"
@@ -117,6 +120,17 @@ void zHud::hud_system::update(F32 dt)
         hide();
         last_paused = false;
     }
+
+#ifdef __3DS__
+    // Keep the same HUD widgets up as long as either split menu is on screen.
+    static bool splitMenuWasOpen;
+    const bool splitMenuOpen = i3DSScreensPauseHUD();
+    if (splitMenuOpen != splitMenuWasOpen && zGameIsPaused())
+    {
+        show(!splitMenuOpen);
+    }
+    splitMenuWasOpen = splitMenuOpen;
+#endif
 
     for (element = elements; element != NULL; element = element->_next)
     {

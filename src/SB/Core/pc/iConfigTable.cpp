@@ -188,9 +188,6 @@ const iConfigSetting kConfigSettings[] = {
       "; a screen taller than 4:3), for a TV that cuts the edges of the picture\n"
       "; off. 0 to 25.",
       ICONFIG_FLOAT, NULL, 0.0f, 25.0f },
-#ifdef __3DS__
-    { "enh", "3ds_screens", "off", k3DSScreensDescription, ICONFIG_BOOL, NULL, kNone, kNone },
-#endif
     { "video", "ui_edges_paused", "off",
       "With the HUD at the screen's edges: on keeps it there while the game is\n"
       "; paused. Off: it moves in around the pause screen, as the original draws it.",
@@ -590,6 +587,9 @@ const iConfigSetting kConfigSettings[] = {
       "Check for a newer release when the game starts. It connects to GitHub only.\n"
       "; Off: only the Check for updates button in the settings window does.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+#endif
+#ifdef __3DS__
+    { "enh", "3ds_screens", "off", k3DSScreensDescription, ICONFIG_BOOL, NULL, kNone, kNone },
 #endif
 };
 

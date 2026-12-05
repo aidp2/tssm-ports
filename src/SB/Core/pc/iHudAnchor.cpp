@@ -146,7 +146,13 @@ void iHudAnchorLog(S32 frame)
 
 void iHudAnchorBegin(const xhud::widget& w)
 {
-    const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
+    const bool menu =
+#ifdef __3DS__
+        i3DSScreensMenuActive();
+#else
+        false;
+#endif
+    const bool native = menu || iScreenUIModeInForce() == iSCREENUI_NATIVE;
     const bool enlarge =
 #ifdef __3DS__
         i3DSScreensEnabled();
@@ -164,7 +170,7 @@ void iHudAnchorBegin(const xhud::widget& w)
 
     if (native)
     {
-        const F32 share = PlayShare();
+        const F32 share = menu ? 1.0f : PlayShare();
         iScreenSetAnchor(share * (F32)sideX, share * (F32)sideY);
     }
 #ifdef __3DS__
@@ -189,7 +195,13 @@ void iHudAnchorBegin(const xhud::widget& w)
 
 void iHudAnchorBegin(F32 x, F32 y)
 {
-    const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
+    const bool menu =
+#ifdef __3DS__
+        i3DSScreensMenuActive();
+#else
+        false;
+#endif
+    const bool native = menu || iScreenUIModeInForce() == iSCREENUI_NATIVE;
     const bool enlarge =
 #ifdef __3DS__
         i3DSScreensEnabled();
@@ -206,7 +218,7 @@ void iHudAnchorBegin(F32 x, F32 y)
 
     if (native)
     {
-        const F32 share = PlayShare();
+        const F32 share = menu ? 1.0f : PlayShare();
         iScreenSetAnchor(share * (F32)sideX, share * (F32)sideY);
     }
 #ifdef __3DS__

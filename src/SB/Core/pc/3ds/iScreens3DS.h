@@ -17,8 +17,6 @@ struct i3DSUIScale
     F32 x = 0.0f;
     F32 y = 0.0f;
 
-    F32 mapX(F32 value) const { return x + scale * value; }
-    F32 mapY(F32 value) const { return y + scale * value; }
 };
 
 extern i3DSUIScale g3DSUIScale;
@@ -39,8 +37,10 @@ template <class Rect> struct i3DSTextBoxScale
     }
 
     ~i3DSTextBoxScale() { g3DSUIScale = previous; }
-
 };
+
+struct zUI;
+void i3DSScreensSignal(zUI& widget, U32 event);
 
 // zUIMgr supplies the native input and draws the top half over its pause art.
 U32 i3DSScreensTouchButtons();
@@ -48,5 +48,7 @@ bool i3DSScreensTouch(F32 x, F32 y);
 bool i3DSScreensRenderTop();
 void i3DSScreensRenderBottom();
 bool i3DSScreensBottomDrawn();
+bool i3DSScreensMenuActive();
+bool i3DSScreensPauseHUD();
 
 #endif

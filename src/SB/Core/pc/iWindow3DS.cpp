@@ -1,4 +1,5 @@
 #include "iWindow.h"
+#include "3ds/iScreens3DS.h"
 
 // The window seam on the Nintendo 3DS, while the build draws nothing (librw's
 // NULL backend; docs/3DS.md).
@@ -184,6 +185,10 @@ void iWindowPump()
 
     while (SDL_PeepEvents(&event, 1, SDL_GETEVENT, SDL_EVENT_FINGER_DOWN, SDL_EVENT_LAST) > 0)
     {
+        if (event.type == SDL_EVENT_FINGER_DOWN)
+        {
+            i3DSScreensTouch(event.tfinger.x, event.tfinger.y);
+        }
     }
 }
 

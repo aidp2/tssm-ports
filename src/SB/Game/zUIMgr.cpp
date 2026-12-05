@@ -1,4 +1,7 @@
 #include "zUIMgr.h"
+#ifdef __3DS__
+#include "3ds/iScreens3DS.h"
+#endif
 
 #include "zGlobals.h"
 #include "zRenderState.h"
@@ -218,6 +221,9 @@ void zUIMgrUpdate(F32 dt)
     if (gTrcPad[0].state == TRC_PadInserted)
     {
         buttonsPressedQueue |= globals.pad0->pressed;
+#ifdef __3DS__
+        buttonsPressedQueue |= i3DSScreensTouchButtons();
+#endif
     }
     else
     {
@@ -269,6 +275,12 @@ void zUIMgrUpdate(F32 dt)
 // element from a scratch register into ui's saved one.
 void zUIMgrRender()
 {
+#ifdef __3DS__
+    if (i3DSScreensRenderTop())
+    {
+        return;
+    }
+#endif
     zUIMgrHDRContext context;
     S32 i;
     zUI* ui;
