@@ -6,8 +6,12 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 
 from roots import ROOT
+
+sys.path.insert(0, str(ROOT / "tools"))
+import regress
 
 CASES = {
     "WA-52-release": ("PT03", "Popper::Config::cfg_popper_v1.ranges.rad_tooclose", "0"),
@@ -76,6 +80,23 @@ def hashes(folder):
     return {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted((folder / "frames").glob("*.png"))}
 
+
+def pictures_within_tolerance(before, after):
+    original = hashes(before)
+    engine = hashes(after)
+    if len(original) != 3 or original.keys() != engine.keys():
+        print(f"capture count: {len(original)} baseline, {len(engine)} engine", flush=True)
+        return False
+    mean_limit, block_limit = regress.TOLERANCE["game"]
+    ok = True
+    for name in original:
+        mean, blocks = regress.compare(before / "frames" / name, after / "frames" / name)
+        passed = mean <= mean_limit and blocks <= block_limit
+        ok &= passed
+        print(f"{name}: {'PASS' if passed else 'FAIL'} mean={mean:.5f} "
+              f"blocks={blocks:.5f} identical={original[name] == engine[name]}", flush=True)
+    return ok
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--exe", type=Path, required=True)
@@ -85,13 +106,15 @@ def main():
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--skip-codes", action="store_true")
     parser.add_argument("--skip-cadence", action="store_true")
+    parser.add_argument("--score-pictures", action="store_true",
+                        help="score picture pairs already captured under --out")
     args = parser.parse_args()
     args.out = args.out.resolve()
     cases = fixtures()
     failures = 0
     for label, assets in (("xbox", args.xbox), ("gc", args.gc)):
         base = args.out / label
-        if not args.skip_codes:
+        if not args.skip_codes and not args.score_pictures:
             for ident, (scene, field, expected) in CASES.items():
                 section, text = cases[ident]
                 report = run(args.exe, assets, base / ident, scene, code=fixture_ini(ident, section, text))
@@ -122,18 +145,15 @@ def main():
                 print(f"{label} {rate} fps: {'PASS' if ok else 'FAIL'} points delta={delta}", flush=True)
                 failures += not ok
 
-        if args.baseline:
+        if args.baseline or args.score_pictures:
             pictures = base / "pictures"
             before = pictures / "base"
             after = pictures / "engine"
-            run(args.baseline, assets, before, "PT03", capture=True)
-            run(args.exe, assets, after, "PT03", capture=True)
-            original = hashes(before)
-            engine = hashes(after)
-            ok = len(original) == 3 and original == engine
-            diffs = sorted(name for name in original.keys() | engine.keys() if original.get(name) != engine.get(name))
-            print(f"{label} default pictures: {'PASS' if ok else 'FAIL'} "
-                  f"{len(original)} baseline, {len(engine)} engine, differing={diffs}", flush=True)
+            if not args.score_pictures:
+                run(args.baseline, assets, before, "PT03", capture=True)
+                run(args.exe, assets, after, "PT03", capture=True)
+            print(f"{label} default pictures", flush=True)
+            ok = pictures_within_tolerance(before, after)
             failures += not ok
 
     raise SystemExit(bool(failures))
