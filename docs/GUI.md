@@ -12,7 +12,7 @@ There are two parts, and they never run at the same time:
   overlay has, so every setting can be changed before the game starts, and the folder with the
   game's files is chosen there.
 - **The overlay** is drawn over the running game. It has Settings, Enhancements, Controls, Saves, Mods, Co-op,
-  Cheats, Developer, Game files and About tabs.
+  Cheats, Codes, Developer, Game files and About tabs.
 
 The two show the same list of tabs (`gui/iGuiTabs.cpp`): a tab added later is in both.
 
@@ -486,6 +486,23 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     (`input.button_icons`: the Xbox's X reads Square with PlayStation glyphs). A co-op guest's rows
     show the host's, greyed, except the character switch and the buttons, which are each player's
     own.
+- **Codes:** Gecko and Action Replay codes for the GameCube game (`docs/CODES.md`). One switch, **Use
+  codes** (`[codes] enabled`, off by default): off, nothing is read or runs and the rest of the tab is
+  hidden.
+  - **Known codes:** all 158 known codes (the Heavy Iron Modding wiki's and Proboscis-2's mod kit's),
+    under six folding headings by where each lives in the port, with a filter box. A row's tick is
+    its setting where the port has one (the same key its own tab changes), a built-in code that is
+    added to My codes and turned on, or the game's own cheat or Extras item (while a level is
+    running). A row that does not run yet is greyed with the reason ("coming in 1.0.0", "later",
+    "planned for 0.9.9, not in this build yet", or what the code engine says). A tick that changes
+    your save asks a second time. Buttons are named by the chosen glyphs; the 3DS, Switch and
+    Android show the short labels.
+  - **My codes:** the player's codes from `codes.ini` (Dolphin's format), each with its tick, name,
+    format, status, what each line does, a value field for X digits, "changes your save" where it
+    applies, **Remove** (twice), and **Save a request file** for a code that does not run. **Add a
+    code** takes one code or a Dolphin INI block (format detected or chosen); a known code that is
+    a port setting turns that setting on instead. **Import from Dolphin** (PC) merges a
+    `GGVE78.ini`, all off. A mod's codes show under its name, greyed while it is off.
 - **Developer:** switches the original developers left in the game, whose code and data are all
   in the GameCube release; the port only turns them on (`[developer]`,
   `src/SB/Core/pc/iDevExtras.h`). Each is off by default (off, the game plays as the original),
@@ -526,7 +543,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
 The launcher shows on its own when the game's files are not where `config.ini` says. On a first run,
 that turns the "files not found" error into a folder picker.
 
-The launcher has **Settings**, **Enhancements**, **Controls**, **Saves**, **Mods**, **Co-op**, **Cheats**, **Developer**, **Game files** and **About**. The folder picker appears first in Settings.
+The launcher has **Settings**, **Enhancements**, **Controls**, **Saves**, **Mods**, **Co-op**, **Cheats**, **Codes**, **Developer**, **Game files** and **About**. The folder picker appears first in Settings.
 Everything there works before the game starts (in the Cheats tab: the port's cheats; the game's own
 are listed greyed until a level is running):
 
@@ -580,6 +597,7 @@ saves then, so they are changed there.
 | `[game] bash_momentum` | `off` | **Bash: Keep momentum into bash** in Enhancements > Gameplay changes: `on` and SpongeBob's bash keeps his speed while it rises, instead of stopping dead. In co-op the host decides. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[cheats]` 0.9.9: `infinite_health` ... `teleport_box`, `no_hans`, `player_speed` (`off`, `double`), `spin_stall`, `nitro_limit`, `character_switch` | `off` (`nitro_limit` `0`) | **More port cheats** in the Cheats tab, under seven folding headings, one row and a (?) note each (`docs/CHEATS.md`); `quick_death_button` (`lrz`) and `character_switch_button` (`lb`) choose their buttons, the D-pad only while `[input] dpad_move_off` is on |
+| `[codes] enabled`, `file` | `off`, `codes.ini` | **Use codes** in the Codes tab, and the codes file beside `config.ini` (`docs/CODES.md`) |
 | `[gameplay] manliness_max`, `slide_drive_health` | `off` | **Gameplay changes** in the Enhancements tab, above |
 | `[gameplay] fogger_size` | `1` | **Fogger size** in Enhancements > Player options: 0.25 to 4, the Foggers' drawn size; `1` is the original. In co-op the host decides. |
 | `[gameplay] hold_dash`, `dash_button` | `off`, `back` | **Hold to dash** and **Dash button** in Enhancements > Player options: `on` doubles the top running speed while `back`, `lb` or `rb` is held; a tap of Back still opens the upgrade window, and `lb` and `rb` reach the game while held. No dash on `lb` while the character switch cheat is on LB. In co-op the host decides whether it is on. |
@@ -618,6 +636,7 @@ All of the GUI is under `src/SB/Core/pc/gui/` and is port-only. The table below 
 | `iGuiCoop.cpp` | the Co-op tab and the co-op HUD layer (name tag, notices), on the co-op service (`iCoop.h`). The HUD layer is drawn at every present while co-op is on: with the overlay closed, `iGui.cpp` builds an ImGui frame for it alone without the SDL backend (no input, no cursor change) |
 | `iGuiTabs.cpp` | the list of tabs the overlay and the launcher both show (`iGui::TabAt`; a new tab, such as co-op's or a Cheats tab, is a row there), and the About tab |
 | `iGuiCheats.cpp` | the Cheats tab, on `iCheats.h` |
+| `iGuiCodes.cpp` | the Codes tab, on `iCodesState.h` (the list, My codes, the request file) |
 | `iGuiTabs.cpp` | the list of tabs the overlay and the launcher both show (`iGui::TabAt`; a new tab, such as co-op's, is a row there), and the About tab |
 | `iGuiUtil.cpp` | the look, scaling, the system's folder and file dialogs, whole-file reads and writes through SDL, the asset-folder check and the PNG writer |
 | `iGuiSelfTest.cpp` | `TSSM_GUI_SELFTEST` |
@@ -843,12 +862,14 @@ All of these are environment variables.
 | Variable | What it does |
 |---|---|
 | `TSSM_GUI_OPEN=1` | open the overlay at the first frame |
-| `TSSM_GUI_TAB=<settings\|enhancements\|controls\|saves\|mods\|coop\|cheats\|developer\|files\|about\|all>` | bring that tab to the front. `all` steps through every tab, one capture each; a list (`saves,mods`) steps through those. With `TSSM_GUI_CAPTURE`, the launcher does the same with its tabs first, as `launcher_<tab>`. |
+| `TSSM_GUI_TAB=<settings\|enhancements\|controls\|saves\|mods\|coop\|cheats\|codes\|developer\|files\|about\|all>` | bring that tab to the front. `all` steps through every tab, one capture each; a list (`saves,mods`) steps through those. With `TSSM_GUI_CAPTURE`, the launcher does the same with its tabs first, as `launcher_<tab>`. |
 | `TSSM_GUI_OPEN_AT=<n>` | open the overlay at the n-th present instead of at startup, so a capture shows it over the game (with `TSSM_INPUT` to get there) |
 | `TSSM_GUI_IMPORT=<file>` | open the Saves tab's import dialog for that file the first time the tab is drawn, as if it had been picked |
 | `TSSM_GUI_SAVES_SCROLL=<0..1>` | keep the Saves tab scrolled that far down (1 is the bottom), so a capture shows the sections below the first screenful |
 | `TSSM_GUI_SCROLL_TO=spinners` | keep the Enhancements tab scrolled to the Spinners rows of Gameplay changes, for a capture of them |
 | `TSSM_GUI_ENHANCEMENTS_SCROLL=<0..1>` | the same for the Enhancements tab (its Gameplay changes and Challenges rows are below the first screenful) |
+| `TSSM_GUI_CODES_OPEN=1` | open every heading of the Codes tab's list, for a capture |
+| `TSSM_GUI_CODES_SCROLL=<0..1>` | the same as `TSSM_GUI_SAVES_SCROLL`, for the Codes tab |
 | `TSSM_GUI_CAPTURE=<file.png>` | write the window's back buffer, with the game's picture and the overlay exactly as presented, after the overlay has been open for N frames. A `%s` in the name becomes the tab's name, or `launcher` (`launcher_<tab>` with `TSSM_GUI_TAB`). Also opens the overlay. |
 | `TSSM_GUI_CAPTURE_FRAMES=<n>` | N for the capture above. Default 30. |
 | `TSSM_GUI_HUD_CAPTURE=<n>:<file.png>` | write the window at present n with the overlay closed: the game's picture and the co-op HUD layer (name tag, notices) exactly as presented. Only while co-op is on (the HUD layer is what draws then). |

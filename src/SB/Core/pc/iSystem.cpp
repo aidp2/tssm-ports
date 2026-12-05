@@ -4,6 +4,7 @@
 #include "iCoop.h"
 #include "iCoopLocal.h"
 #include "iCheats.h"
+#include "iCodesState.h"
 #include "iConfig.h"
 #include "iFile.h"
 #include "iFMV.h"
@@ -833,6 +834,11 @@ void iSystemInit(U32 options)
     // and before the window opens or the saves are looked at (iSGStartup).
     ClaimSaveFolder();
     iSGSetNoGamesHook(iSaveTextNoGames);
+
+    // The Codes tab's codes (iCodesState.h): read, and handed to the code engine,
+    // only when [codes] enabled is on. After iFileInit, which finds the mods (a mod
+    // may bring codes).
+    iCodesStartup();
 
     // Online co-op (docs/MULTIPLAYER.md): [coop], TSSM_COOP_* and --host /
     // --join. Off by default; when off nothing starts. After the asset and save
