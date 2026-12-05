@@ -39,6 +39,8 @@
 //     an on/off setting that is off, ghost.coop as fastest|mine that is
 //     fastest, both written so into a new file, answered so, each changed and
 //     saved; an unknown word for ghost.coop is the default.
+//   - the Codes tab's [codes] enabled (on/off, off) and file (codes.ini), written so into a
+//     new file, answered so, changed and saved.
 //   - Enhancements > Player options (iGameplayShared.h): gameplay.fogger_size (1, 0.25
 //     to 4, read to the percent and held inside), gameplay.hold_dash and dash_button,
 //     the eight upgrades.<move>_off and upgrades.menu_button, all off and written off;
@@ -1095,6 +1097,39 @@ static void TestCheatsDpad()
     CHECK(row != NULL && strstr(row->comment, "also reach the game") != NULL);
 }
 
+// After TestConfig. The Codes tab's two settings (iCodesState.h): the master switch off
+// and the file codes.ini, in the table and written so; changed and saved.
+static void TestCodesSettings(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+    CHECK(ReadFile(path, text, sizeof(text)));
+
+    const iConfigSetting* on = iConfigTableFind("codes.enabled");
+    CHECK(on != NULL && on->kind == ICONFIG_BOOL && strcmp(on->value, "off") == 0 &&
+          on->comment != NULL);
+    const iConfigSetting* file = iConfigTableFind("codes.file");
+    CHECK(file != NULL && file->kind == ICONFIG_STRING && strcmp(file->value, "codes.ini") == 0 &&
+          file->group != NULL && strcmp(file->group, "enabled") == 0);
+    CHECK(strstr(text, "[codes]") != NULL);
+    CHECK(strstr(text, "enabled = off") != NULL);
+    CHECK(strstr(text, "file = codes.ini") != NULL);
+    CHECK(iConfigGetBool("codes.enabled", TRUE) == FALSE);
+    CHECK(strcmp(iConfigGetString("codes.file", ""), "codes.ini") == 0);
+
+    iConfigSet("codes.enabled", "on");
+    iConfigSet("codes.file", "my codes.ini");
+    CHECK(iConfigGetBool("codes.enabled", FALSE) == TRUE);
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "enabled = on") != NULL);
+    CHECK(strstr(text, "file = my codes.ini") != NULL);
+    iConfigSet("codes.enabled", "off");
+    iConfigSet("codes.file", "codes.ini");
+    CHECK(iConfigSave());
+}
+
 // After TestConfig: the config layer is loaded, over the scratch folder's file.
 static void TestGhost(const char* scratch)
 {
@@ -1276,6 +1311,7 @@ int main(int argc, char** argv)
     TestChallengesCoop();
     TestReplay(argv[1]);
     TestGhost(argv[1]);
+    TestCodesSettings(argv[1]);
     // Last: it loads a file of its own, with only [gameplay] in it.
     TestManliness(argv[1]);
 

@@ -769,6 +769,7 @@ if(TSSM_GUI)
   set(GUI_SOURCES
     ${PC_DIR}/gui/iGui.cpp
     ${PC_DIR}/gui/iGuiCheats.cpp
+    ${PC_DIR}/gui/iGuiCodes.cpp
     ${PC_DIR}/gui/iGuiControls.cpp
     ${PC_DIR}/gui/iGuiLauncher.cpp
     ${PC_DIR}/gui/iGuiMods.cpp
@@ -892,6 +893,16 @@ else()
   set(GUI_SOURCES ${PC_DIR}/gui/iGuiNull.cpp)
 endif()
 
+# --- the code engine's stand-in ------------------------------------------------------
+# TSSM_GECKO_STUB: iGeckoStub.cpp answers iGecko.h's calls (every code "does not run
+# yet", nothing runs) while the Gecko engine is not in the build. Off once the engine's
+# own files are (docs/CODES.md).
+option(TSSM_GECKO_STUB "Build the Gecko engine's stand-in (iGeckoStub.cpp)" ON)
+set(TSSM_GECKO_STUB_SOURCES "")
+if(TSSM_GECKO_STUB)
+  set(TSSM_GECKO_STUB_SOURCES ${PC_DIR}/iGeckoStub.cpp)
+endif()
+
 # --- the platform layer ------------------------------------------------------------
 # src/SB/Core/pc/PORTING.md lists every file here with its origin.
 #
@@ -960,6 +971,11 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iExtras.cpp
   # The Cheats tab's tables and the port's own cheats ([cheats], iCheats.h).
   ${PC_DIR}/iCheats.cpp
+  # The Codes tab's list, codes.ini and request files, and its running state
+  # ([codes], iCodes.h, iCodesState.h, docs/CODES.md).
+  ${PC_DIR}/iCodes.cpp
+  ${PC_DIR}/iCodesState.cpp
+  ${TSSM_GECKO_STUB_SOURCES}
   # Small optional changes: the race timer's 60ths, the D-pad, the bosses'
   # cameras (iTweaks.h).
   ${PC_DIR}/iTweaks.cpp
@@ -1841,6 +1857,33 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_test(NAME tssm_cheattest
            COMMAND tssm_cheattest ${CMAKE_CURRENT_BINARY_DIR}/tssm_cheattest_run
                    ${CMAKE_CURRENT_SOURCE_DIR}/src/SB/Game/zGameExtras.cpp)
+endif()
+
+# --- tssm_codestest -----------------------------------------------------------------
+# tssm_codestest: the Codes tab's data and state (src/SB/Core/pc/iCodes.h,
+# iCodesState.h) without the game: the list's routes, the known-code recogniser,
+# codes.ini round trips and limits, the request file's content, and the [codes]
+# settings through the real config layer. Mods, the build stamp and the engine are
+# stand-ins in the test itself (the engine's iGeckoStub.cpp is checked there too).
+#   build-*/tssm_codestest <scratch folder>
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_codestest ${PC_DIR}/tests/codestest.cpp ${PC_DIR}/iCodes.cpp
+    ${PC_DIR}/iCodesState.cpp ${PC_DIR}/iCheats.cpp ${PC_DIR}/iModIni.cpp
+    ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
+  target_include_directories(tssm_codestest PRIVATE ${TSSM_INCLUDES})
+  target_compile_options(tssm_codestest PRIVATE ${TSSM_NO_WARNINGS})
+  if(WIN32)
+    target_link_libraries(tssm_codestest PRIVATE dbghelp)
+  endif()
+  enable_testing()
+  add_test(NAME tssm_codestest
+           COMMAND tssm_codestest ${CMAKE_CURRENT_BINARY_DIR}/tssm_codestest_run)
+  # The generated list is up to date with its sources (tools/gecko/list.py --check).
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME tssm_codelist
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gecko/list.py --check)
+  endif()
 endif()
 
 # --- tssm_tweaktest -----------------------------------------------------------------

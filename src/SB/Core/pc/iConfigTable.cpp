@@ -387,6 +387,16 @@ const iConfigSetting kConfigSettings[] = {
       "Quick death's button: lrz (LT+RT+Back), or dpad_down (only while\n"
       "; input.dpad_move_off is on; else lrz). Each player's own.",
       ICONFIG_ENUM, "lrz|dpad_down", kNone, kNone },
+    // TSSM: the Codes tab (iCodesState.h, docs/CODES.md). Off: no code is read or run.
+    { "codes", "enabled", "off",
+      "Codes: Gecko and Action Replay codes for the GameCube game, from the list of\n"
+      "; known codes or your own (the overlay's Codes tab). Off: no code is read or\n"
+      "; runs, and the game is as without codes.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "codes", "file", "codes.ini",
+      "The codes file, in Dolphin's game settings format (its GGVE78.ini works).\n"
+      "; A name alone is beside this file.",
+      ICONFIG_STRING, NULL, kNone, kNone, "enabled" },
     // TSSM: the bosses' own cameras, each off on request (iTweaks.h).
     { "camera", "frogfish_cam_off", "off",
       "The Frogfish fight keeps your own camera instead of the boss camera, and\n"

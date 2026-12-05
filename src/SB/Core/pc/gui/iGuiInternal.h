@@ -85,6 +85,7 @@ namespace iGui
     // is on, overlay open or not, into the foreground draw list. No input.
     void DrawCoopHud();
     void DrawCheats();
+    void DrawCodes();
     void DrawDeveloper();
     void DrawAbout();
 
