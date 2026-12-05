@@ -1,26 +1,23 @@
 #include "3ds/iScreens3DS.h"
 #include "3ds/c3d/rwc3d.h"
 #include "gui/iGui.h"
+#include "iConfig.h"
+#include "iScreen.h"
+#include "xDebug.h"
 #include "xEvent.h"
 #include "xLinkAsset.h"
 #include "xTextAsset.h"
 #include "zBase.h"
 #include "zDispatcher.h"
+#include "zGame.h"
 #include "zGlobals.h"
 #include "zRenderState.h"
 #include "zScene.h"
 #include "zUIBox.h"
 #include "zUIText.h"
 
-#include <cstdio>
-
-
-#include "iConfig.h"
-#include "iScreen.h"
-#include "xDebug.h"
-#include "zGame.h"
-
 #include <algorithm>
+#include <cstdio>
 
 i3DSUIScale g3DSUIScale;
 
@@ -351,17 +348,28 @@ namespace
     void UpgradeTop()
     {
         const S32 index = SelectedUpgrade();
-        const char* const info = WidgetText("POWERUP INFO UIF");
-        const char* const confirm = xTextFindString("POWERUP_TXT_CONFIRM", NULL);
+        const U32 available = globals.player.CurrentUnusedSkillPoints;
+        const char* info = WidgetText("POWERUP INFO UIF");
+        if (!info || !*info)
+        {
+            if (!available)
+            {
+                info = xTextFindString("POWERUP_TXT_NO_POINTS_TXT", NULL);
+            }
+            else if (!Focused("_POWERUP DESCRIPTION MGR"))
+            {
+                info = xTextFindString("POWERUP_TXT_CONFIRM", NULL);
+            }
+        }
         Panel({ 68, 143, 504, 243 });
         Panel({ 105, 91, 430, 63 });
         Label(WidgetText(kUpgrades[index].widget), { 116, 96, 408, 53 }, 34, kYellow);
         Label(WidgetText("POWERUP POINTS AVAIL UIF"), { 85, 155, 384, 40 }, 25, kWhite);
         char points[16];
-        snprintf(points, sizeof(points), "%u", (unsigned)globals.player.CurrentUnusedSkillPoints);
+        snprintf(points, sizeof(points), "%u", (unsigned)available);
         Label(points, { 462, 155, 71, 40 }, 28, kYellow);
         Label(UpgradeDescription(index), { 94, 191, 452, 130 }, 28, kYellow);
-        Label(info && *info ? info : confirm, { 91, 332, 458, 42 }, 24, kWhite);
+        Label(info, { 91, 332, 458, 42 }, 24, kWhite);
     }
 
     void LevelsTop()
