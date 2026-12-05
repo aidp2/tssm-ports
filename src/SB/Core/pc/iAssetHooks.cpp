@@ -18,7 +18,7 @@ extern void (*gAssetWidenFree)(void*);
 
 #ifndef TSSM_PTR64
 
-#ifdef __3DS__
+#if defined(__3DS__) && defined(RW_C3D)
 #include "xString.h"
 
 namespace rw
@@ -75,7 +75,7 @@ void iAssetTypesInstall(PKRAssetType* handlers)
     // 32-bit: every slot is pointer-sized already; the assets are read as they are.
     // The save screens' warning is a setting on every host (iSaveText.h).
     iSaveTextInstall(handlers);
-#ifdef __3DS__
+#if defined(__3DS__) && defined(RW_C3D)
     InstallRWTX(handlers);
 #endif
 }

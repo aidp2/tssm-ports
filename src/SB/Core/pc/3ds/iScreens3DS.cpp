@@ -35,15 +35,17 @@ bool i3DSScreensEnabled()
     return enabled;
 }
 
-void i3DSScreensScaleHUD(S32 sideX, S32 sideY)
+void i3DSScreensScaleHUD(S32 sideX, S32 sideY, F32 splitShare)
 {
-    const F32 scale = 1.20f;
+    const F32 scale = k3DSHUDScale;
     const F32 pivotX = iScreenAnchorX(0.5f + 0.5f * sideX);
     const F32 pivotY = iScreenAnchorY(0.5f + 0.5f * sideY);
-    const bool splitMenu = i3DSScreensMenuActive();
-    const F32 pauseX = splitMenu ? sideX * iScreenUIOriginXF() / iScreenUIWidthF() -
-                                      iScreenAnchorX(0.0f) : 0.0f;
-    const F32 pauseY = splitMenu ? (sideY > 0 ? 0.10f : -0.035f) : 0.0f;
+    // The split menu can use the widescreen gutters in either HUD mode.
+    // Use the same safe reach as the native screen-edge anchor.
+    const F32 reach = std::max(0.0f, iScreenUIMarginXF() -
+                                      iScreenGetUISafeMargin() / iScreenUIFracXF());
+    const F32 pauseX = splitShare * (sideX * reach - iScreenAnchorX(0.0f));
+    const F32 pauseY = splitShare * (sideY > 0 ? 0.10f : sideY < 0 ? -0.035f : 0.0f);
     g3DSUIScale = { scale, (1.0f - scale) * pivotX + pauseX,
                    (1.0f - scale) * pivotY + pauseY };
 }
@@ -108,6 +110,7 @@ namespace
     U32 sTopFrame = ~0u;
     U32 sBottomFrame = ~0u;
     bool sBottomNeedsClear;
+    bool sTriedBottomTarget;
 
     zUI* Widget(const char* name, U8 type)
     {
@@ -132,6 +135,12 @@ namespace
     const char* WidgetText(const char* name)
     {
         return WidgetText(TextWidget(name));
+    }
+
+    const char* VisibleWidgetText(const char* name)
+    {
+        const zUIText* widget = TextWidget(name);
+        return widget && widget->visible && widget->current.color.a ? WidgetText(widget) : NULL;
     }
 
     bool Focused(const char* name)
@@ -361,28 +370,73 @@ namespace
     void UpgradeTop()
     {
         const S32 index = SelectedUpgrade();
+        const Upgrade& upgrade = kUpgrades[index];
         const U32 available = globals.player.CurrentUnusedSkillPoints;
-        const char* info = WidgetText("POWERUP INFO UIF");
-        if (!info || !*info)
+        const U32 level = globals.player.g.PowerUp[upgrade.power];
+        const char* info = NULL;
+        if (!Focused("_POWERUP DESCRIPTION MGR"))
         {
-            if (!available)
+            // The game's player event refuses an unowned move or a maxed row.
+            // The panel may have stale text while its native widgets animate.
+            if (!level && upgrade.power < 8)
+            {
+                info = xTextFindString("POWERUP_TXT_UNAVAILABLE_TXT", NULL);
+            }
+            else if (level >= (U32)upgrade.max)
+            {
+                info = xTextFindString("POWERUP_TXT_MAXED_OUT_TXT", NULL);
+            }
+            else if (!available)
             {
                 info = xTextFindString("POWERUP_TXT_NO_POINTS_TXT", NULL);
             }
-            else if (!Focused("_POWERUP DESCRIPTION MGR"))
+            else
             {
-                info = xTextFindString("POWERUP_TXT_CONFIRM", NULL);
+                info = VisibleWidgetText("POWERUP INFO UIF");
+                if (!info || !*info)
+                {
+                    info = xTextFindString(Focused(upgrade.widget) ? "POWERUP_TXT_INFO" :
+                                                                   "POWERUP_TXT_CONFIRM", NULL);
+                }
             }
         }
         Panel({ 68, 143, 504, 243 });
         Panel({ 105, 91, 430, 63 });
-        Label(WidgetText(kUpgrades[index].widget), { 116, 96, 408, 53 }, 34, kYellow);
+        Label(WidgetText(upgrade.widget), { 116, 96, 408, 53 }, 34, kYellow);
         Label(WidgetText("POWERUP POINTS AVAIL UIF"), { 85, 155, 384, 40 }, 25, kWhite);
         char points[16];
         snprintf(points, sizeof(points), "%u", (unsigned)available);
         Label(points, { 462, 155, 71, 40 }, 28, kYellow);
         Label(UpgradeDescription(index), { 94, 191, 452, 130 }, 28, kYellow);
         Label(info, { 91, 332, 458, 42 }, 24, kWhite);
+    }
+
+    constexpr F32 kFooterBounds[] = { 0, 232, 438, 640 };
+    constexpr U32 kFooterButtons[] = { XPAD_BUTTON_X, XPAD_BUTTON_O, XPAD_BUTTON_TRIANGLE };
+
+    const char* FooterLabel(Page page, S32 slot)
+    {
+        static const char* const upgrades[] = {
+            "PAD_CHOOSE X UIF", "PAD_DESCRIPTION O UIF", "PAD_RETURN TRI UIF"
+        };
+        static const char* const levels[] = {
+            "PAUSE MAIN TRANSPORT UIF", "PAUSE MAIN OPTIONS UIF", "PAUSE MAIN RETURN TO GAME UIF"
+        };
+        if (page == Page::Levels && slot == 1 && Focused("_WARP CONFIRM MGR"))
+        {
+            return NULL;
+        }
+        return VisibleWidgetText((page == Page::Upgrades ? upgrades : levels)[slot]);
+    }
+
+    void DrawFooter(Page page)
+    {
+        for (S32 i = 0; i < 3; ++i)
+        {
+            Label(FooterLabel(page, i),
+                  { kFooterBounds[i] + 6, 427, kFooterBounds[i + 1] - kFooterBounds[i] - 12, 42 },
+                  23, kYellow);
+        }
     }
 
     void LevelsTop()
@@ -435,8 +489,7 @@ namespace
                 }
             }
         }
-        Label(WidgetText("PAD_CHOOSE X UIF"), { 12, 427, 296, 42 }, 25, kYellow);
-        Label(WidgetText("PAD_RETURN TRI UIF"), { 332, 427, 296, 42 }, 25, kYellow);
+        DrawFooter(Page::Upgrades);
     }
 
     void LevelsBottom()
@@ -472,18 +525,33 @@ namespace
         }
 
         Label(TaskName(selected), { 60, 320, 520, 80 }, 28, kYellow);
-        Label(WidgetText("PAUSE MAIN TRANSPORT UIF"), { 6, 427, 225, 42 }, 23, kYellow);
-        Label(WidgetText("PAUSE MAIN OPTIONS UIF"), { 232, 427, 152, 42 }, 23, kYellow);
-        Label(WidgetText("PAUSE MAIN RETURN TO GAME UIF"), { 386, 427, 248, 42 }, 23, kYellow);
+        DrawFooter(Page::Levels);
     }
 }
 
 bool i3DSScreensRenderTop()
 {
+    if (zGameModeGet() != eGameMode_Pause)
+    {
+        sTriedBottomTarget = false;
+        return false;
+    }
     const Page page = ActivePage();
-    if (page == Page::None || !rw::c3d::overlayIsOpen())
+    if (page == Page::None)
     {
         return false;
+    }
+    if (!rw::c3d::overlayIsOpen())
+    {
+        if (sTriedBottomTarget)
+        {
+            return false;
+        }
+        sTriedBottomTarget = true;
+        if (!rw::c3d::overlayOpen(0))
+        {
+            return false;
+        }
     }
 
     sTopFrame = gFrameCount;
@@ -512,11 +580,7 @@ void i3DSScreensRenderBottom()
     {
         return;
     }
-    if (!rw::c3d::overlayIsOpen() && !rw::c3d::overlayOpen(0))
-    {
-        return;
-    }
-    if (!rw::c3d::gameBottomBegin())
+    if ((page != Page::None && !i3DSScreensMenuActive()) || !rw::c3d::gameBottomBegin())
     {
         return;
     }
@@ -524,7 +588,7 @@ void i3DSScreensRenderBottom()
     {
         iScreenScreenSpace screen;
         zRenderState(SDRS_UI);
-        Fill(kFull, kShadow);
+        Fill(kFull, page == Page::None ? g_BLACK : kShadow);
         if (page != Page::None)
         {
             Art("BKG_INITIAL_PAUSE UII", eBaseTypeUIImage, kFull);
@@ -585,15 +649,9 @@ U32 i3DSScreensTouchButtons()
 
     if (tap.y >= 416.0f)
     {
-        if (tap.page == Page::Upgrades)
-        {
-            return tap.x < 320.0f ? XPAD_BUTTON_X : XPAD_BUTTON_TRIANGLE;
-        }
-        if (tap.x < 232.0f)
-        {
-            return XPAD_BUTTON_X;
-        }
-        return tap.x < 386.0f ? XPAD_BUTTON_O : XPAD_BUTTON_TRIANGLE;
+        const S32 slot = tap.x < kFooterBounds[1] ? 0 : tap.x < kFooterBounds[2] ? 1 : 2;
+        const char* label = FooterLabel(tap.page, slot);
+        return label && *label ? kFooterButtons[slot] : 0;
     }
 
     if (tap.page == Page::Upgrades && tap.x >= 36.0f && tap.x < 603.0f &&

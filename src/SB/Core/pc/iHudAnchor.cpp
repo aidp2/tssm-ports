@@ -89,6 +89,14 @@ namespace
     iTime sShareTime;
     U32 sShareFrame;
     bool sShareTimed;
+#ifdef __3DS__
+    F32 sSplitShare;
+
+    F32 SplitShare()
+    {
+        return sSplitShare * sSplitShare * (3.0f - 2.0f * sSplitShare);
+    }
+#endif
 
     F32 PlayShare()
     {
@@ -105,6 +113,17 @@ namespace
             }
 
             const F32 step = 5.0f * dt;
+#ifdef __3DS__
+            // Use the same elapsed time and easing for the split-menu offset.
+            if (i3DSScreensMenuActive())
+            {
+                sSplitShare = sSplitShare < 1.0f - step ? sSplitShare + step : 1.0f;
+            }
+            else
+            {
+                sSplitShare = sSplitShare > step ? sSplitShare - step : 0.0f;
+            }
+#endif
             if (zGameIsPaused() && !iScreenUIPauseEdges())
             {
                 sPlayShare = sPlayShare > step ? sPlayShare - step : 0.0f;
@@ -146,12 +165,6 @@ void iHudAnchorLog(S32 frame)
 
 void iHudAnchorBegin(const xhud::widget& w)
 {
-    const bool menu =
-#ifdef __3DS__
-        i3DSScreensMenuActive();
-#else
-        false;
-#endif
     const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
     const bool enlarge =
 #ifdef __3DS__
@@ -168,15 +181,15 @@ void iHudAnchorBegin(const xhud::widget& w)
     S32 sideY = 0;
     SidesOf(w, &sideX, &sideY);
 
+    const F32 share = native || enlarge ? PlayShare() : 0.0f;
     if (native)
     {
-        const F32 share = menu ? 1.0f : PlayShare();
         iScreenSetAnchor(share * (F32)sideX, share * (F32)sideY);
     }
 #ifdef __3DS__
     if (enlarge)
     {
-        i3DSScreensScaleHUD(sideX, sideY);
+        i3DSScreensScaleHUD(sideX, sideY, SplitShare());
     }
 #endif
 
@@ -195,12 +208,6 @@ void iHudAnchorBegin(const xhud::widget& w)
 
 void iHudAnchorBegin(F32 x, F32 y)
 {
-    const bool menu =
-#ifdef __3DS__
-        i3DSScreensMenuActive();
-#else
-        false;
-#endif
     const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
     const bool enlarge =
 #ifdef __3DS__
@@ -216,15 +223,15 @@ void iHudAnchorBegin(F32 x, F32 y)
     const S32 sideX = SideOf(x);
     const S32 sideY = SideOf(y);
 
+    const F32 share = native || enlarge ? PlayShare() : 0.0f;
     if (native)
     {
-        const F32 share = menu ? 1.0f : PlayShare();
         iScreenSetAnchor(share * (F32)sideX, share * (F32)sideY);
     }
 #ifdef __3DS__
     if (enlarge)
     {
-        i3DSScreensScaleHUD(sideX, sideY);
+        i3DSScreensScaleHUD(sideX, sideY, SplitShare());
     }
 #endif
 
@@ -261,6 +268,17 @@ RwMatrixTag* iHudAnchorBossMeter()
         sBossMeterLogged = down;
     }
 
+#ifdef __3DS__
+    if (i3DSScreensEnabled())
+    {
+        // In the parallel HUD camera, y = -1 is the bottom of the UI box.
+        // Enlarge the meter from that edge without changing its depth.
+        const RwV3d scale = { k3DSHUDScale, k3DSHUDScale, 1.0f };
+        RwMatrixScale(&sBossMeter, &scale, rwCOMBINEREPLACE);
+        sBossMeter.pos.y = k3DSHUDScale - 1.0f - 2.0f * down;
+        return &sBossMeter;
+    }
+#endif
     if (down <= 0.0f)
     {
         return NULL;

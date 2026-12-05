@@ -19,7 +19,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#ifdef __3DS__
+#if defined(__3DS__) && defined(RW_C3D)
 namespace rw
 {
     namespace c3d
@@ -965,7 +965,7 @@ namespace
 
         RwRaster* raster =
             RwRasterCreate(kSize, kSize, 32, rwRASTERTYPETEXTURE | rwRASTERFORMAT8888);
-#ifdef __3DS__
+#if defined(__3DS__) && defined(RW_C3D)
         // The 3DS halves what it reads but font atlases; a button drawn here
         // sits in a line of text and is kept whole like one.
         rw::c3d::keepTexturesWhole(1);
@@ -975,7 +975,7 @@ namespace
             RwRasterDestroy(raster);
             raster = NULL;
         }
-#ifdef __3DS__
+#if defined(__3DS__) && defined(RW_C3D)
         rw::c3d::keepTexturesWhole(0);
 #endif
         RwImageDestroy(image);

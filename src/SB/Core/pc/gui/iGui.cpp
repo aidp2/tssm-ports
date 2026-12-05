@@ -112,6 +112,7 @@ namespace
     U64 sHintLastAt;
     bool sHintDue = true;
     bool sTapped;
+    bool sSplitOwnsBottom;
     // The game started without the DSP firmware (i3DSNoSoundText): the
     // bottom screen says so above the line, and stays until a tap.
     bool sNoSoundNote;
@@ -1175,8 +1176,21 @@ namespace
             if (i3DSScreensBottomDrawn())
             {
                 sTapped = false;
-                sHintDue = true;
+                sSplitOwnsBottom = true;
+                sHintLastAt = SDL_GetTicks();
                 return false;
+            }
+            if (sSplitOwnsBottom)
+            {
+                // The last hint frame was overwritten by the split menu.
+                // Restore whichever picture the hint state calls for now.
+                sSplitOwnsBottom = false;
+                sHintDue = true;
+                sHintAge = 0;
+                if (sHint == HINT_BLACK && sBlackDraws == 0 && !sBannerDue)
+                {
+                    sBlackDraws = kBlackDraws;
+                }
             }
             return ClosedFrame();
 #else
