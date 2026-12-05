@@ -683,10 +683,13 @@ bool event_valid(const GameEvent& e, Role from)
         cheats.u32(); // Extras rows 32..63
         const uint32_t multiplier = cheats.u32();
         const uint32_t challenges = cheats.u32(); // Enhancements > Challenges (protocol 13)
+        const uint32_t ported = cheats.u32();     // the 0.9.9 port cheats' switches (version 3)
+        const uint32_t values = cheats.u32();     // and their values
         return (e.kind & ~XB_MASK) == 0 && (e.level & ~XB_MASK) == 0 && version == kCheatsVersion &&
                cheats_port_valid(switches) && multiplier <= kCheatsMultiplierMax &&
                (challenges & ~(uint32_t)kCheatsChallengeBits) == 0 &&
-               (challenges & kCheatsRingsMask) <= kCheatsRingsMax;
+               (challenges & kCheatsRingsMask) <= kCheatsRingsMax &&
+               cheats_values_valid(ported, values);
     }
     default: return false;
     }
@@ -697,6 +700,14 @@ bool cheats_port_valid(uint32_t port)
     const uint32_t spring = (port & kCheatsSpringMask) >> kCheatsSpringShift;
     return (port & ~(uint32_t)kCheatsPortBits) == 0 &&
            (spring == 0 || (spring >= 5 && spring <= kCheatsSpringMax));
+}
+
+bool cheats_values_valid(uint32_t switches, uint32_t values)
+{
+    return (switches & ~(uint32_t)kCheatsSwitchBits) == 0 && (values & ~(uint32_t)kCheatsValueBits) == 0 &&
+           (values & 0x3u) <= kCheatsChoiceMax && ((values >> 2) & 0x3u) <= kCheatsChoiceMax &&
+           ((values >> 4) & 0x3u) <= kCheatsChoiceMax &&
+           ((values >> kCheatsNitroShift) & kCheatsNitroMask) <= kCheatsNitroMax;
 }
 
 // --- EV_PRESS: the host's checks (protocol 9) ----------------------------------------

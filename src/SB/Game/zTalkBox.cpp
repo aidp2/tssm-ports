@@ -25,6 +25,7 @@
 #include <types.h>
 
 #ifdef PLATFORM_PC
+#include "iCheats.h"
 #include "iPlayerMoves.h"
 #endif
 
@@ -1817,7 +1818,13 @@ void ztalkbox::start_talk(const char* s, callback* cb, zNPC::base* npc)
     shared.allow_quit = asset->allow_quit != 0;
     shared.quitting = false;
 
+#ifdef PLATFORM_PC
+    // cheats.talk_control (iCheats.h): the talk box takes no control (a trap tag in the
+    // text still does, as in the community code).
+    if (asset->trap && !iCheatsInForce(iCHEAT_TALK_CONTROL))
+#else
     if (asset->trap)
+#endif
     {
         zEntPlayerControlOff(CONTROL_OWNER_TALK_BOX);
     }

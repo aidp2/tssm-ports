@@ -287,6 +287,103 @@ const iConfigSetting kConfigSettings[] = {
       "Show each enemy's health, such as 3/5, over its head. Display only: hits and\n"
       "; damage are unchanged. The bosses keep their own health bars.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM 0.9.9: more port cheats (iCheats.h, docs/CHEATS.md "More port cheats"), each off
+    // by default. In co-op a joiner follows the host's, except the character switch and the
+    // two button choices, which are each player's own.
+    { "cheats", "infinite_health", "off",
+      "Your health fills up again after every hit (not the Patty Wagon's).",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "moon_jump", "off",
+      "Hold A and B together to rise.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "super_jump", "off",
+      "Hold LT and A while you jump to jump far higher.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "quick_death", "off",
+      "LT+RT+Back together (or D-pad down, quick_death_button) lose all your\n"
+      "; health at once: back to the last checkpoint. It costs a chance.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "upgrade_points", "off",
+      "At least 30 unused upgrade points, always. Upgrades bought with them are\n"
+      "; saved with your game.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "points_button", "off",
+      "Hold LB and Y for Manliness Points, 120 a second. They are saved with your\n"
+      "; game.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "infinite_nitros", "off",
+      "A Patty Wagon boost uses no nitro.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "nitro_far", "off",
+      "A Patty Wagon boost pushes at full strength at any speed.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "always_boost", "off",
+      "The Patty Wagon boosts all the time.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "infinite_guitar", "off",
+      "The Sonic Wave Guitar's wave never runs out.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "pause_timer", "off",
+      "The clocks of timed challenges stand still.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "bowl_aim", "off",
+      "The SpongeBowl's wind-up lasts as long as you hold the button.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "flythrough_skip", "off",
+      "A level's fly-through can be skipped at once.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "cruise_boost", "off",
+      "Bowl again while bowling, keeping your speed; the Sonic Wave fires while\n"
+      "; bowling.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "slippery", "off",
+      "Every floor is as slippery as the slipperiest.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "goo_frozen", "off",
+      "Frozen goo stays frozen.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "fruit_no_decay", "off",
+      "Fruit never rots away.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "talk_control", "off",
+      "You keep control while a talk box is up.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "teleport_box", "off",
+      "The game thinks you are always in a teleport box: no hits, enemies don't\n"
+      "; see you, no attacks.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "spongeball_swap", "off",
+      "In BL01-BL04, the character switch's button swaps between the SpongeBall\n"
+      "; and SpongeBob on foot.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "no_hans", "off",
+      "Hans no longer brings you back: off, world_edge (only past the level's\n"
+      "; outer edge) or all (never). You can fall forever: use quick_death.",
+      ICONFIG_ENUM, "off|world_edge|all", kNone, kNone },
+    { "cheats", "player_speed", "off",
+      "off, double (everything you do runs twice as fast) or hold (twice the run\n"
+      "; speed while LB and RT are held).",
+      ICONFIG_ENUM, "off|double|hold", kNone, kNone },
+    { "cheats", "spin_stall", "off",
+      "off, infinite (every spin in a jump slows the fall, not only the first) or\n"
+      "; floaty (a spin stops the fall).",
+      ICONFIG_ENUM, "off|infinite|floaty", kNone, kNone },
+    { "cheats", "nitro_limit", "0",
+      "The most nitros the Patty Wagon holds, 1 to 99. 0: off (10, the original).",
+      ICONFIG_INT, NULL, 0.0f, 99.0f },
+    { "cheats", "character_switch", "off",
+      "Tap LB (the white button; or D-pad up, character_switch_button) to switch\n"
+      "; between SpongeBob and Patrick in levels that have both. Each co-op\n"
+      "; player's own; in co-op, co-op's own switch is used.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "character_switch_button", "lb",
+      "The character switch's and the SpongeBall swap's button: lb, or dpad_up\n"
+      "; (only while input.dpad_move_off is on; else lb). Each player's own.",
+      ICONFIG_ENUM, "lb|dpad_up", kNone, kNone },
+    { "cheats", "quick_death_button", "lrz",
+      "Quick death's button: lrz (LT+RT+Back), or dpad_down (only while\n"
+      "; input.dpad_move_off is on; else lrz). Each player's own.",
+      ICONFIG_ENUM, "lrz|dpad_down", kNone, kNone },
     // TSSM: the bosses' own cameras, each off on request (iTweaks.h).
     { "camera", "frogfish_cam_off", "off",
       "The Frogfish fight keeps your own camera instead of the boss camera, and\n"

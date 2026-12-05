@@ -17,6 +17,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "xCam.h"
+#ifdef PLATFORM_PC
+#include "iCheats.h"
+#endif
 
 U32 gFXSurfaceFlags;
 
@@ -492,7 +495,13 @@ void zFXGooUpdateInstance(zFXGooInstance* goo, F32 dt)
     zFXGooState old_state = goo->state;
     S32 s;
 
+#ifdef PLATFORM_PC
+    // cheats.goo_frozen (iCheats.h): frozen goo's clock stands still, so it stays frozen.
+    if (goo->state != zFXGooStateNormal &&
+        !(goo->state == zFXGooStateFrozen && iCheatsInForce(iCHEAT_GOO_FROZEN)))
+#else
     if (goo->state != zFXGooStateNormal)
+#endif
     {
         goo->time += dt;
         if (goo->time >= goo->timer)

@@ -5348,3 +5348,37 @@ host gave landed within a frame or two of the grant, before the session could en
 (12/12), settings (13/13, Xbox and GameCube), extras (29/29), save (27/27), PT01 press (28/28),
 BB02 (24/24, Xbox and GameCube) and DE01 (26/26) runs of `tools/coop_test.py` and
 `tools/gameplay_runs.py` (143 rows) pass; in the kick run the guest's BB02 is reset to its own.
+
+### 19.2 The 0.9.9 port cheats: the cheat record's version 3
+
+0.9.9's Cheats tab gained 25 more port cheats (`docs/CHEATS.md`, "More port cheats"). All but the
+character switch change how the game plays, so the host decides them, through two more words of
+the `iCheatsShared` record, which is now version 3 and 36 bytes (the 28 of section 18, then
+`switches` and `values`):
+
+| Setting | Where in the record | In co-op |
+|---|---|---|
+| the 20 switches from `infinite_health` to `spongeball_swap` | `switches`, bit (cheat - `ICHEATS_FIRST_SWITCH`), bits 0-19 | the host's |
+| `no_hans`, `player_speed`, `spin_stall` | `values` bits 0-1, 2-3, 4-5: 0 to 2 | the host's |
+| `nitro_limit` | `values` bits 8-14: 0 to 99 | the host's |
+| `character_switch`, `character_switch_button`, `quick_death_button` | - | each player's own (in co-op, co-op's own switch on LB is used, as before) |
+
+The game reads them through `iCheatsInForce`/`iCheatsValue`, which answer with the host's while
+`iCheatsFollowing`; the guest's own keys wait, its rows show the host's, greyed, and its own are
+back when the session ends. Cheats on a button (moon jump, super jump, quick death, the points
+button, speed shoes, the SpongeBall swap) share only on/off: each game reads its own player's
+buttons and acts on its own character. In a SpongeBall level with the host's swap on, a tap of LB
+is the swap's, not co-op's character choice (`iCheatsSwapTakesWhite`, read by `iCoopLook.cpp`).
+
+`kCheatsVersion` is 3, `EV_EXTRAS` 43 bytes. The parser allows version 3 only, a `switches` word
+within `kCheatsSwitchBits` and a `values` word within `kCheatsValueBits` with each choice at most 2
+and the nitro limit at most 99 (`cheats_values_valid`; `iCheatsSharedUnpack` checks the same with
+`iCheatsSharedValuesValid`, held equal by `static_assert`s in `iCoopExtras.cpp`). Protocol 14 was
+never published, so it changed in place; the co-op version (the fingerprint of the shared code,
+`tools/coop_id.cmake`) changes, so a build from before (45edf790) and this one refuse each other
+at the handshake.
+
+Tests: `tssm_nettest` (each byte of the two words, accepted and refused; the event's 43 bytes),
+`tssm_cheattest` (the 36 bytes both ways, versions 1, 2 and 4 refused, a 28-byte record refused,
+bad switches and values refused, a joiner following the host's and keeping its own character
+switch, its own back after), the fuzz target's invariant, and `tools/coop_test.py`.

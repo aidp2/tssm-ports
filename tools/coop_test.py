@@ -1857,6 +1857,22 @@ def run(a, scene, variant):
         row("the guest's own challenge options in force after the kick (challenges 0x%X)" %
             SETTINGS_GUEST_CHALLENGES, ("0", "%X" % SETTINGS_GUEST_CHALLENGES) in ch_after,
             " ".join(sorted(set("%s/%s" % p for p in ch_after))))
+        # Protocol 14, the record's version 3: the 0.9.9 port cheats, by frame (the main line says
+        # whether the guest follows, the next line has the two words).
+        follow = dict(re.findall(r"frame (\d+): cheats word .* following (\d+) ", guest))
+        v3 = [(follow.get(f, "?"), sw, val) for f, sw, val in
+              re.findall(r"frame (\d+): more char .* switches 0x([0-9A-F]+) values 0x([0-9A-F]+)", guest)]
+        cut = len(re.findall(r"frame (\d+): more char", guest[:told])) if told >= 0 else len(v3)
+        v3_before, v3_after = v3[:cut], v3[cut:]
+        host_v3 = ("1", "%X" % SETTINGS_HOST_SWITCHES, "%X" % SETTINGS_HOST_VALUES)
+        row("the guest followed the host's 0.9.9 port cheats (switches 0x%X values 0x%X)" %
+            (SETTINGS_HOST_SWITCHES, SETTINGS_HOST_VALUES), host_v3 in v3_before and
+            not any(f == "1" and (sw, val) != host_v3[1:] for f, sw, val in v3_before),
+            " ".join(sorted(set("/".join(t) for t in v3_before))))
+        row("the guest's own 0.9.9 port cheats in force after the kick (switches 0x%X values 0x%X)" %
+            (SETTINGS_GUEST_SWITCHES, SETTINGS_GUEST_VALUES),
+            ("0", "%X" % SETTINGS_GUEST_SWITCHES, "%X" % SETTINGS_GUEST_VALUES) in v3_after,
+            " ".join(sorted(set("/".join(t) for t in v3_after))))
         # Replay: the guest's own replay.tasks is on, the host's off: the guest starts none.
         warp = re.search(r"tssm: replay: warp to world 1 task 1 [^\n]*", guest)
         row("the guest's task select while joined started no replay of its own (the host decides)",
@@ -4132,12 +4148,22 @@ SETTINGS_HOST = ("[developer]\nalways_portal = on\n[gameplay]\nmanliness_max = o
                  "[game]\npatrick_air_spin = on\npatrick_flop_button = r\nspringboard_boost = 35\nbash_momentum = on\n"
                  "[rings]\nnext_rings = 3\nno_time_limit = on\n[time]\nboth_tokens = on\n"
                  "[replay]\ntasks = off\n[ghost]\ncoop = mine\n")
+# The record's version 3 (protocol 14, 0.9.9's port cheats): the host's infinite health, upgrade
+# points, No Hans at the world's edge, floaty spins and 20 nitros; the guest's own goo, infinite spins,
+# 5 nitros and its character switch (never shared).
+SETTINGS_HOST += ("[cheats]\ninfinite_health = on\nupgrade_points = on\nno_hans = world_edge\n"
+                  "spin_stall = floaty\nnitro_limit = 20\n")
+SETTINGS_HOST_SWITCHES = 0x11
+SETTINGS_HOST_VALUES = 1 | (2 << 4) | (20 << 8)
 SETTINGS_HOST_PORT = (1 << 16) | (1 << 18) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22) | (35 << 24)
 SETTINGS_HOST_CHALLENGES = 2 | (1 << 4) | (1 << 6)
 SETTINGS_GUEST = ("[developer]\ncharacter_switch = on\n[gameplay]\nspinner_dizzy = on\n"
                   "spinner_dizzy_seconds = 4\n[game]\nspringboard_boost = 10\n"
                   "[rings]\nnext_rings = 5\ncheckpoints = on\n[time]\nshow_both = on\n"
                   "[replay]\ntasks = on\n")
+SETTINGS_GUEST += "[cheats]\ngoo_frozen = on\nspin_stall = infinite\nnitro_limit = 5\ncharacter_switch = on\n"
+SETTINGS_GUEST_SWITCHES = 0x8000
+SETTINGS_GUEST_VALUES = (1 << 4) | (5 << 8)
 SETTINGS_GUEST_PORT = (1 << 17) | (10 << 24)
 SETTINGS_GUEST_CHALLENGES = 4 | (1 << 3) | (1 << 5)
 # The guest picks task 1 of world 1 in the pause menu while joined, with its own replay.tasks on.

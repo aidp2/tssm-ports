@@ -16,6 +16,7 @@
 #include "iCoop.h"
 #include "iExtras.h"
 #include "iTime.h"
+#include "iCheats.h"
 #endif
 
 #include <math.h>
@@ -132,7 +133,12 @@ U8 zEntPlayerCarUpdate(xEnt* ent, xScene* sc, F32 dt)
             {
                 brake = true;
             }
+#ifdef PLATFORM_PC
+            // cheats.always_boost (iCheats.h): as if the nitro button were held.
+            if ((globals.pad0->on & XPAD_BUTTON_R1) || iCheatsInForce(iCHEAT_ALWAYS_BOOST))
+#else
             if (globals.pad0->on & XPAD_BUTTON_R1)
+#endif
             {
                 boost = true;
             }

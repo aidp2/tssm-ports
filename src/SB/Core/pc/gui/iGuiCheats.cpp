@@ -237,11 +237,205 @@ namespace
         }
     }
 
+    // --- the 0.9.9 port cheats: rows under headings, as the Settings tab's ---------------
+
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    const bool kShortLabels = true;
+#else
+    const bool kShortLabels = false;
+#endif
+
+    bool BeginRows(const char* id)
+    {
+        if (!ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingStretchProp))
+        {
+            return false;
+        }
+        ImGui::TableSetupColumn("label", ImGuiTableColumnFlags_WidthFixed,
+                                ImGui::GetFontSize() * 11.0f);
+        ImGui::TableSetupColumn("control", ImGuiTableColumnFlags_WidthStretch);
+        return true;
+    }
+
+    void Row(const char* label)
+    {
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(0);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+        ImGui::TableSetColumnIndex(1);
+    }
+
+    // The n-th word of "a|b|c" into out.
+    void Nth(const char* list, S32 n, char* out, size_t size)
+    {
+        const char* p = list;
+        for (S32 i = 0; i < n && p != NULL; i++)
+        {
+            p = strchr(p, '|');
+            p = p != NULL ? p + 1 : NULL;
+        }
+        if (p == NULL)
+        {
+            snprintf(out, size, "?");
+            return;
+        }
+        const char* bar = strchr(p, '|');
+        const int len = bar != NULL ? (int)(bar - p) : (int)strlen(p);
+        snprintf(out, size, "%.*s", len, p);
+    }
+
+    // One cheat's control: the host's, greyed, while following one (unless it is
+    // each player's own); else config.ini's, committed and applied at once.
+    void CheatControl(S32 i, bool following)
+    {
+        const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
+        const bool host = following && iCheatsIsShared((iCheatPort)i);
+        const S32 value = host ? iCheatsValue((iCheatPort)i) : iCheatsOwnValue((iCheatPort)i);
+        ImGui::PushID(info->word);
+        ImGui::BeginDisabled(host);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
+        if (info->kind == iCHEAT_KIND_SWITCH)
+        {
+            bool on = value != 0;
+            if (ImGui::Checkbox("##on", &on) && !host)
+            {
+                iGui::Commit(info->key, on ? "on" : "off");
+                iCheatsApply();
+            }
+        }
+        else if (info->kind == iCHEAT_KIND_CHOICE)
+        {
+            char shown[64];
+            Nth(info->choiceLabels, value, shown, sizeof(shown));
+            if (ImGui::BeginCombo("##choice", shown))
+            {
+                for (S32 c = 0; c <= info->max; c++)
+                {
+                    char label[64], word[32];
+                    Nth(info->choiceLabels, c, label, sizeof(label));
+                    Nth(info->choices, c, word, sizeof(word));
+                    if (ImGui::Selectable(label, c == value) && c != value && !host)
+                    {
+                        iGui::Commit(info->key, word);
+                        iCheatsApply();
+                    }
+                }
+                ImGui::EndCombo();
+            }
+        }
+        else
+        {
+            int v = value;
+            if (ImGui::SliderInt("##number", &v, 0, info->max, v == 0 ? "Off" : "%d",
+                                 ImGuiSliderFlags_AlwaysClamp) &&
+                !host)
+            {
+                iGui::CommitInt(info->key, v, false);
+                iCheatsApply();
+            }
+            if (ImGui::IsItemDeactivatedAfterEdit() && !host)
+            {
+                iGui::CommitInt(info->key, v, true);
+            }
+        }
+        ImGui::EndDisabled();
+        char help[768];
+        snprintf(help, sizeof(help), "%s%s%s%s", info->what, info->caution != NULL ? " " : "",
+                 info->caution != NULL ? info->caution : "",
+                 host ? " In co-op the host decides." : "");
+        iGui::HelpMarker(help);
+        ImGui::PopID();
+    }
+
+    // A button choice under its cheat: each player's own. The D-pad's is offered only
+    // while D-pad movement is off (Controls), as the D-pad walks otherwise.
+    void ButtonChoice(const char* label, const char* key, const char* def, const char* padWord,
+                      const char* defLabel, const char* padLabel, const char* help)
+    {
+        Row(label);
+        const bool dpadFree = iCheatsDpadFree();
+        const bool pad = strcmp(iConfigGetString(key, def), padWord) == 0;
+        ImGui::PushID(key);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
+        if (ImGui::BeginCombo("##button", pad && dpadFree ? padLabel : defLabel))
+        {
+            if (ImGui::Selectable(defLabel, !pad))
+            {
+                iGui::Commit(key, def);
+            }
+            ImGui::BeginDisabled(!dpadFree);
+            if (ImGui::Selectable(padLabel, pad))
+            {
+                iGui::Commit(key, padWord);
+            }
+            ImGui::EndDisabled();
+            ImGui::EndCombo();
+        }
+        char text[512];
+        snprintf(text, sizeof(text), "%s%s", help,
+                 dpadFree ? "" :
+                            " The D-pad is offered once D-pad movement is off (Settings, "
+                            "input.dpad_move_off).");
+        iGui::HelpMarker(text);
+        ImGui::PopID();
+    }
+
+    void MorePortCheats(bool following)
+    {
+        ImGui::Spacing();
+        ImGui::SeparatorText("More port cheats");
+        iGui::Note("The community's codes, ported. Each is off until you turn it on, and "
+                   "applies at once. In co-op the host decides them, except the character "
+                   "switch and the buttons.");
+        for (S32 g = iCHEAT_GROUP_HEALTH; g < iCHEAT_GROUP_COUNT; g++)
+        {
+            ImGui::PushID(g);
+            if (ImGui::CollapsingHeader(iCheatGroupName(g)))
+            {
+                char id[16];
+                snprintf(id, sizeof(id), "rows%d", (int)g);
+                if (BeginRows(id))
+                {
+                    for (S32 i = 0; i < iCHEAT_PORT_COUNT; i++)
+                    {
+                        const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
+                        if (info->group != g)
+                        {
+                            continue;
+                        }
+                        Row(kShortLabels ? info->shortName : info->name);
+                        CheatControl(i, following);
+                        if (i == iCHEAT_QUICK_DEATH)
+                        {
+                            ButtonChoice(kShortLabels ? "Death button" : "Quick death button",
+                                         "cheats.quick_death_button", "lrz", "dpad_down",
+                                         "LT+RT+Back", "D-pad down",
+                                         "The buttons for Quick death. Each player's own.");
+                        }
+                        if (i == iCHEAT_CHARACTER_SWITCH)
+                        {
+                            ButtonChoice(kShortLabels ? "Switch button" : "Character switch button",
+                                         "cheats.character_switch_button", "lb", "dpad_up",
+                                         "LB (tap)", "D-pad up",
+                                         "The button for the character switch and the "
+                                         "SpongeBall swap. Each player's own.");
+                        }
+                    }
+                    ImGui::EndTable();
+                }
+            }
+            ImGui::PopID();
+        }
+    }
+
     void PortCheats(const iCheatsStatus& status, bool following)
     {
         ImGui::SeparatorText("Port cheats");
         iGui::Note("Cheats this port adds. Each one is off unless you turn it on here, is kept "
-                   "in the settings file and never in a save, and applies at once.");
+                   "in the settings file, and applies at once. None is in a save, but what two "
+                   "of them give you is: the upgrades bought with Infinite upgrade points and "
+                   "the Points button's points.");
 
         ImGui::BeginDisabled(following);
         if (ImGui::Button("Turn all port cheats off"))
@@ -250,7 +444,7 @@ namespace
             iGui::SaveNow();
         }
 
-        for (S32 i = 0; i < iCHEAT_PORT_COUNT; i++)
+        for (S32 i = 0; i < ICHEATS_PORT_WORD_CHEATS; i++)
         {
             const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
             // While a host is followed the box shows what is in force.
@@ -301,6 +495,8 @@ namespace
         }
         Indented("Once: the character you are playing gets full health. Works while a level is "
                  "running.");
+
+        MorePortCheats(following);
     }
 } // namespace
 

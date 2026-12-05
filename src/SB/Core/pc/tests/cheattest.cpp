@@ -16,9 +16,13 @@
 //     in force only after iCheatsApply, all off again by iCheatsAllPortOff,
 //     and saved;
 //   - the tab's requests: first in, first out, sixteen at most;
-//   - the co-op state: its 24 bytes on the wire, a wrong version or a short
-//     buffer refused, a joiner following the host's whatever its own settings
-//     say, its requests dropped, and its own back after the release.
+//   - the co-op state: its 36 bytes on the wire (version 3), a wrong version or
+//     a short buffer refused, a joiner following the host's whatever its own
+//     settings say, its requests dropped, and its own back after the release;
+//   - the 0.9.9 cheats: their kinds, choices and numbers through config.ini,
+//     the record's switches and values words (packed, unpacked, checked), a
+//     joiner following them but keeping its own character switch, and the two
+//     button choices with and without D-pad movement off.
 //
 // The pad table is a stand-in here (below); the config layer is the game's own,
 // over a config.ini in the scratch folder.
@@ -257,9 +261,22 @@ static void TestConfig(const char* scratch)
         CHECK(strcmp(info->key + 7, info->word) == 0);
         CHECK(iCheatPortFind(info->word) == i);
         const iConfigSetting* row = iConfigTableFind(info->key);
-        CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0);
+        const char* off = info->kind == iCHEAT_KIND_NUMBER ? "0" : "off";
+        CHECK(row != NULL && strcmp(row->value, off) == 0);
+        CHECK(row != NULL && row->kind == (info->kind == iCHEAT_KIND_SWITCH ? ICONFIG_BOOL :
+                                           info->kind == iCHEAT_KIND_CHOICE ? ICONFIG_ENUM :
+                                                                               ICONFIG_INT));
+        // A choice's words are the table's, off first; a number's top is the table's.
+        CHECK(info->kind != iCHEAT_KIND_CHOICE ||
+              (row != NULL && row->choices != NULL && strcmp(row->choices, info->choices) == 0 &&
+               strncmp(info->choices, "off|", 4) == 0));
+        CHECK(info->kind != iCHEAT_KIND_NUMBER || (row != NULL && row->max == (F32)info->max));
+        // 0.9.9's have a heading and a short label for the small screens.
+        CHECK(i < ICHEATS_PORT_WORD_CHEATS ||
+              (info->group > iCHEAT_GROUP_FIRST && info->group < iCHEAT_GROUP_COUNT &&
+               info->shortName != NULL && strlen(info->shortName) <= 18 && info->what != NULL));
         char line[96];
-        snprintf(line, sizeof(line), "%s = off", info->word);
+        snprintf(line, sizeof(line), "%s = %s", info->word, off);
         CHECK(strstr(text, line) != NULL);
         CHECK(!iCheatsInForce((iCheatPort)i));
     }
@@ -291,7 +308,9 @@ static void TestConfig(const char* scratch)
     for (S32 i = 0; i < iCHEAT_PORT_COUNT; i++)
     {
         CHECK(!iCheatsInForce((iCheatPort)i));
-        CHECK(iConfigGetBool(iCheatPortAt((iCheatPort)i)->key, TRUE) == FALSE);
+        CHECK(iCheatPortAt((iCheatPort)i)->kind == iCHEAT_KIND_NUMBER ?
+                  iConfigGetInt(iCheatPortAt((iCheatPort)i)->key, 5) == 0 :
+                  iConfigGetBool(iCheatPortAt((iCheatPort)i)->key, TRUE) == FALSE);
     }
     CHECK(iConfigSave());
     CHECK(ReadFile(path, text, sizeof(text)));
@@ -340,13 +359,18 @@ static void TestShared()
     a.extrasOn[1] = 0x00000100;
     a.pointsMultiplier = 2;
     a.challenges = ICHEATS_SHARED_CH_BOTH_TOKENS | 4u;
+    // Infinite health (bit 0), move while talking (bit 17), the SpongeBall swap (bit 19).
+    a.switches = 0x000A0001;
+    a.values = (2u << ICHEATS_SHARED_VAL_NO_HANS_SHIFT) | (1u << ICHEATS_SHARED_VAL_SPIN_SHIFT) |
+               (20u << ICHEATS_SHARED_VAL_NITRO_SHIFT);
 
     U8 wire[ICHEATS_SHARED_BYTES + 4];
     memset(wire, 0xEE, sizeof(wire));
     iCheatsSharedPack(&a, wire);
-    const U8 expect[ICHEATS_SHARED_BYTES] = { 2,    0,    0,    0,    5, 0, 0, 0, 0x78, 0x56,
+    const U8 expect[ICHEATS_SHARED_BYTES] = { 3,    0,    0,    0,    5, 0, 0, 0, 0x78, 0x56,
                                               0x34, 0x12, 0x01, 0x00, 0x00, 0x80, 0, 1, 0, 0,
-                                              2,    0,    0,    0,    0x44, 0, 0, 0 };
+                                              2,    0,    0,    0,    0x44, 0, 0, 0,
+                                              0x01, 0,    0x0A, 0,    0x12, 20, 0, 0 };
     CHECK(memcmp(wire, expect, ICHEATS_SHARED_BYTES) == 0);
     CHECK(wire[ICHEATS_SHARED_BYTES] == 0xEE);
 
@@ -355,17 +379,38 @@ static void TestShared()
     CHECK(iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &b));
     CHECK(b.version == a.version && b.port == a.port && b.gameFlags == a.gameFlags &&
           b.extrasOn[0] == a.extrasOn[0] && b.extrasOn[1] == a.extrasOn[1] &&
-          b.pointsMultiplier == a.pointsMultiplier && b.challenges == a.challenges);
+          b.pointsMultiplier == a.pointsMultiplier && b.challenges == a.challenges &&
+          b.switches == a.switches && b.values == a.values);
 
     iCheatsShared c;
     memset(&c, 0x55, sizeof(c));
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES - 1, &c));
-    // Another version: version 1 had no challenges word.
+    // Another version: version 1 had no challenges word, version 2 not the 0.9.9 words.
     wire[0] = 1;
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
-    wire[0] = 3;
-    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
     wire[0] = 2;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[0] = 4;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[0] = 3;
+    // A version 2 record's length is too short now.
+    CHECK(!iCheatsSharedUnpack(wire, 28, &c));
+    // Switches and values no host may send: a bit past the twenty switches, a choice
+    // of 3, a nitro limit of 100, a bit between the fields.
+    wire[30] = 0x10;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[30] = 0x0A;
+    wire[32] = 0x13;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[32] = 0x52;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[32] = 0x12;
+    wire[33] = 100;
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[33] = 99;
+    CHECK(iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c) &&
+          ((c.values >> ICHEATS_SHARED_VAL_NITRO_SHIFT) & 0x7Fu) == 99u);
+    wire[33] = 20;
     // A challenges word no host may send: six rings, or a bit past the switches.
     wire[24] = 0x05;
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
@@ -421,6 +466,122 @@ static void TestShared()
     iCheatsAllPortOff();
 }
 
+// The 0.9.9 cheats (iCheats.h): choices and numbers read from config.ini, the record's
+// version 3 words both ways, a joiner following them (its own character switch kept), and
+// the two button choices.
+static void TestNewCheats()
+{
+    iCheatsAllPortOff();
+    // Every 0.9.9 cheat has its own place: a host with all of them on gives a record with
+    // all twenty switches and the top values, and nothing else.
+    for (S32 i = ICHEATS_FIRST_SWITCH; i < iCHEAT_PORT_COUNT; i++)
+    {
+        const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
+        char word[32];
+        if (info->kind == iCHEAT_KIND_SWITCH)
+        {
+            iConfigSet(info->key, "on");
+        }
+        else if (info->kind == iCHEAT_KIND_CHOICE)
+        {
+            const char* last = strrchr(info->choices, '|');
+            snprintf(word, sizeof(word), "%s", last + 1);
+            iConfigSet(info->key, word);
+        }
+        else
+        {
+            snprintf(word, sizeof(word), "%d", (int)info->max);
+            iConfigSet(info->key, word);
+        }
+    }
+    iCheatsApply();
+    iCheatsShared rec;
+    memset(&rec, 0, sizeof(rec));
+    iCheatsSharedPutCheats(&rec);
+    CHECK(rec.port == 0 && rec.switches == ICHEATS_SHARED_SW_BITS &&
+          rec.values == ((2u << 0) | (2u << 2) | (2u << 4) | (99u << 8)));
+    CHECK(iCheatsSharedValuesValid(rec.switches, rec.values));
+    CHECK(iCheatsValue(iCHEAT_NO_HANS) == 2 && iCheatsValue(iCHEAT_PLAYER_SPEED) == 2 &&
+          iCheatsValue(iCHEAT_SPIN_STALL) == 2 && iCheatsValue(iCHEAT_NITRO_LIMIT) == 99 &&
+          iCheatsInForce(iCHEAT_CHARACTER_SWITCH) && !iCheatsIsShared(iCHEAT_CHARACTER_SWITCH) &&
+          iCheatsIsShared(iCHEAT_SPONGEBALL_SWAP) && iCheatsIsShared(iCHEAT_NITRO_LIMIT));
+
+    // Words and numbers: a choice by its word, an unknown word or a bad number is off or held.
+    iConfigSet("cheats.no_hans", "world_edge");
+    iConfigSet("cheats.player_speed", "sideways");
+    iConfigSet("cheats.spin_stall", "infinite");
+    iConfigSet("cheats.nitro_limit", "250");
+    iCheatsApply();
+    CHECK(iCheatsValue(iCHEAT_NO_HANS) == 1 && iCheatsValue(iCHEAT_PLAYER_SPEED) == 0 &&
+          !iCheatsInForce(iCHEAT_PLAYER_SPEED) && iCheatsValue(iCHEAT_SPIN_STALL) == 1 &&
+          iCheatsValue(iCHEAT_NITRO_LIMIT) == 99);
+    iConfigSet("cheats.nitro_limit", "-4");
+    iCheatsApply();
+    CHECK(iCheatsValue(iCHEAT_NITRO_LIMIT) == 0);
+
+    // Over the wire: a host with infinite health, the SpongeBall swap, Hans off everywhere,
+    // floaty spins and 15 nitros; the joiner's own say otherwise.
+    iCheatsShared host;
+    memset(&host, 0, sizeof(host));
+    host.version = ICHEATS_SHARED_VERSION;
+    host.pointsMultiplier = 1;
+    host.switches = (1u << (iCHEAT_INFINITE_HEALTH - ICHEATS_FIRST_SWITCH)) |
+                    (1u << (iCHEAT_SPONGEBALL_SWAP - ICHEATS_FIRST_SWITCH));
+    host.values = (2u << ICHEATS_SHARED_VAL_NO_HANS_SHIFT) | (2u << ICHEATS_SHARED_VAL_SPIN_SHIFT) |
+                  (15u << ICHEATS_SHARED_VAL_NITRO_SHIFT);
+    U8 wire[ICHEATS_SHARED_BYTES];
+    iCheatsSharedPack(&host, wire);
+    iCheatsShared got;
+    CHECK(iCheatsSharedUnpack(wire, sizeof(wire), &got) && got.switches == host.switches &&
+          got.values == host.values);
+    iCheatsSharedSet(&got);
+    CHECK(iCheatsInForce(iCHEAT_INFINITE_HEALTH) && iCheatsInForce(iCHEAT_SPONGEBALL_SWAP) &&
+          !iCheatsInForce(iCHEAT_MOON_JUMP) && !iCheatsInForce(iCHEAT_TELEPORT_BOX) &&
+          iCheatsValue(iCHEAT_NO_HANS) == 2 && iCheatsValue(iCHEAT_PLAYER_SPEED) == 0 &&
+          iCheatsValue(iCHEAT_SPIN_STALL) == 2 && iCheatsValue(iCHEAT_NITRO_LIMIT) == 15);
+    // Its own character switch stays its own; its own values wait.
+    CHECK(iCheatsInForce(iCHEAT_CHARACTER_SWITCH) && iCheatsOwnValue(iCHEAT_MOON_JUMP) == 1 &&
+          iCheatsOwnValue(iCHEAT_NO_HANS) == 1);
+    // What it would send on (the record as followed) is the host's.
+    iCheatsShared again;
+    memset(&again, 0, sizeof(again));
+    iCheatsSharedPutCheats(&again);
+    CHECK(again.switches == host.switches && again.values == host.values);
+    // The session ends: its own are back.
+    iCheatsSharedRelease();
+    CHECK(iCheatsInForce(iCHEAT_MOON_JUMP) && iCheatsValue(iCHEAT_NO_HANS) == 1 &&
+          iCheatsValue(iCHEAT_NITRO_LIMIT) == 0 && iCheatsInForce(iCHEAT_TELEPORT_BOX));
+
+    // The buttons: the D-pad's only while D-pad movement is off.
+    iConfigSet("input.dpad_move_off", "off");
+    iConfigSet("cheats.quick_death_button", "dpad_down");
+    iConfigSet("cheats.character_switch_button", "dpad_up");
+    CHECK(!iCheatsDpadFree() && !iCheatsQuickDeathOnDpad() && !iCheatsCharSwitchOnDpad());
+    iConfigSet("input.dpad_move_off", "on");
+    CHECK(iCheatsDpadFree() && iCheatsQuickDeathOnDpad() && iCheatsCharSwitchOnDpad());
+    iConfigSet("cheats.quick_death_button", "lrz");
+    iConfigSet("cheats.character_switch_button", "lb");
+    CHECK(!iCheatsQuickDeathOnDpad() && !iCheatsCharSwitchOnDpad());
+    iConfigSet("input.dpad_move_off", "off");
+    const iConfigSetting* row = iConfigTableFind("cheats.quick_death_button");
+    CHECK(row != NULL && row->kind == ICONFIG_ENUM && strcmp(row->value, "lrz") == 0 &&
+          strcmp(row->choices, "lrz|dpad_down") == 0);
+    row = iConfigTableFind("cheats.character_switch_button");
+    CHECK(row != NULL && row->kind == ICONFIG_ENUM && strcmp(row->value, "lb") == 0 &&
+          strcmp(row->choices, "lb|dpad_up") == 0);
+
+    // All off: nothing in the record.
+    iCheatsAllPortOff();
+    memset(&rec, 0, sizeof(rec));
+    iCheatsSharedPutCheats(&rec);
+    CHECK(rec.port == 0 && rec.switches == 0 && rec.values == 0);
+    for (S32 i = 0; i < iCHEAT_PORT_COUNT; i++)
+    {
+        CHECK(iCheatsValue((iCheatPort)i) == 0);
+    }
+    CHECK(iCheatGroupName(iCHEAT_GROUP_HEALTH)[0] != '\0' && iCheatGroupName(99)[0] == '\0');
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -444,6 +605,7 @@ int main(int argc, char** argv)
     TestConfig(argv[1]);
     TestRequests();
     TestShared();
+    TestNewCheats();
 
     if (sFailures != 0)
     {

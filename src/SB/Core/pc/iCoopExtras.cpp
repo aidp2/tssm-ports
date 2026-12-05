@@ -28,7 +28,8 @@
 // cheats, Extras items and points multiplier, and since protocol 12 in the
 // record's port word the Developer tab's Always Portal and character switch
 // (iDevExtras.h) and Enhancements > Gameplay changes (iGameplayShared.h), and since
-// protocol 13 in its challenges word Enhancements > Challenges (iChallengeConfig.h).
+// protocol 13 in its challenges word Enhancements > Challenges (iChallengeConfig.h), and
+// in its version 3 (protocol 14) the 0.9.9 port cheats (iCheats.h).
 // The guest follows them for the session and has its own back when it ends.
 
 #include "iCoop.h"
@@ -81,6 +82,15 @@ namespace
                       kCheatsSpringMask == ICHEATS_SHARED_GP_SPRINGBOARD_MASK &&
                       kCheatsSpringMax == ICHEATS_SHARED_GP_SPRINGBOARD_MAX,
                   "co-op cheat record's springboard percent");
+    static_assert(kCheatsSwitchBits == ICHEATS_SHARED_SW_BITS &&
+                      kCheatsValueBits == ICHEATS_SHARED_VAL_BITS &&
+                      kCheatsChoiceMax == ICHEATS_SHARED_VAL_CHOICE_MAX &&
+                      kCheatsNitroShift == ICHEATS_SHARED_VAL_NITRO_SHIFT &&
+                      kCheatsNitroMask == ICHEATS_SHARED_VAL_NITRO_MASK &&
+                      kCheatsNitroMax == ICHEATS_SHARED_VAL_NITRO_MAX &&
+                      ICHEATS_SHARED_VAL_NO_HANS_SHIFT == 0 && ICHEATS_SHARED_VAL_SPEED_SHIFT == 2 &&
+                      ICHEATS_SHARED_VAL_SPIN_SHIFT == 4,
+                  "co-op cheat record's 0.9.9 port cheats (version 3)");
 
     // Guest: the host's newest, and whether this game runs with it.
     ExtrasInbox sIn;

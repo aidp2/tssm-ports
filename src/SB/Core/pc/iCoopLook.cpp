@@ -27,6 +27,7 @@
 // file's own tables of five) and the PLAYER_STATE's model (below 27, an index
 // into this file's own table of the game's 27 model names).
 
+#include "iCheats.h"
 #include "iCoop.h"
 #include "iCoopInternal.h"
 #include "iCoopWorldInternal.h"
@@ -834,7 +835,10 @@ void iCoopLookFrame(U64 now, const PlayerState* partner)
     }
     else if (!lb && sLbDownAt != 0)
     {
-        if (!sLbHeldDone && now - sLbDownAt < kLbHold && gGameState == eGameState_Play && !zGameIsPaused())
+        // In a SpongeBall level with the port's SpongeBall swap on, the tap is the swap's
+        // (iCheatsGame.cpp): no character asked for.
+        if (!sLbHeldDone && now - sLbDownAt < kLbHold && gGameState == eGameState_Play && !zGameIsPaused() &&
+            !iCheatsSwapTakesWhite())
         {
             S32 ch = CurrentChar();
             printf("tssm: coop: LB tapped: %s\n",

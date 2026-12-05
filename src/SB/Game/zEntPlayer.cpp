@@ -69,6 +69,7 @@
 #include <string.h>
 
 #ifdef PLATFORM_PC
+#include "iCheats.h"
 #include "iDecalFilter.h"
 #include "iTweaks.h"
 #include "iPlayerMoves.h"
@@ -1478,6 +1479,11 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
                     else
                     {
                         globals.player.Speed = 2;
+#ifdef PLATFORM_PC
+                        // cheats.player_speed "hold" (iCheats.h): twice the run speed while
+                        // its buttons are held.
+                        m *= iCheatsRunScale();
+#endif
                         maxVelmag = globals.player.s->MoveSpeed[2] * m;
 
                         scalemag =
@@ -2629,12 +2635,21 @@ static U32 BbowlCheck(xAnimTransition*, xAnimSingle*, void*)
         return false;
     }
 
+#ifdef PLATFORM_PC
+    // cheats.cruise_boost (iCheats.h): a new bowl mid-bowl and mid-guitar (WA-37).
+    if (gBowlButton && !iCheatsInForce(iCHEAT_CRUISE_BOOST))
+#else
     if (gBowlButton)
+#endif
     {
         return false;
     }
 
+#ifdef PLATFORM_PC
+    if (cruise_bubble::active() && !iCheatsInForce(iCHEAT_CRUISE_BOOST))
+#else
     if (cruise_bubble::active())
+#endif
     {
         return false;
     }
@@ -2648,7 +2663,15 @@ static U32 BbowlCheck(xAnimTransition*, xAnimSingle*, void*)
     {
         if (!xEntIsVisible(zEntPlayerGetBBowl()) || sStartBubbleBowlLeftGround)
         {
+#ifdef PLATFORM_PC
+            // cheats.cruise_boost: a fresh press, so a held button bowls once.
+            doBowl = !globals.player.ControlOff &&
+                     ((iCheatsInForce(iCHEAT_CRUISE_BOOST) ? globals.pad0->pressed :
+                                                             globals.pad0->on) &
+                      XPAD_MOVE(XPAD_BUTTON_O));
+#else
             doBowl = !globals.player.ControlOff && (globals.pad0->on & XPAD_MOVE(XPAD_BUTTON_O));
+#endif
         }
         else
         {
@@ -2662,7 +2685,15 @@ static U32 BbowlCheck(xAnimTransition*, xAnimSingle*, void*)
     {
         if (!xEntIsVisible(zEntPlayerGetBBowl()) && !gBowlButton)
         {
+#ifdef PLATFORM_PC
+            // cheats.cruise_boost: a fresh press, as above.
+            return !globals.player.ControlOff &&
+                   ((iCheatsInForce(iCHEAT_CRUISE_BOOST) ? globals.pad0->pressed :
+                                                           globals.pad0->on) &
+                    XPAD_MOVE(XPAD_BUTTON_O));
+#else
             return !globals.player.ControlOff && (globals.pad0->on & XPAD_MOVE(XPAD_BUTTON_O));
+#endif
         }
     }
 
@@ -2689,7 +2720,12 @@ static U32 BbowlCB(xAnimTransition*, xAnimSingle*, void*)
     F32 x = (frame->mat.pos.x - frame->oldmat.pos.x) / last_update_dt;
     F32 z = (frame->mat.pos.z - frame->oldmat.pos.z) / last_update_dt;
     // not in the PS2 DWARF; BfBB's DWARF lists speed2 here
+#ifdef PLATFORM_PC
+    // cheats.cruise_boost: the new bowl keeps the whole speed, so chained bowls add up.
+    F32 speed2 = (iCheatsInForce(iCHEAT_CRUISE_BOOST) ? 1.0f : 0.2f) * (x * x + z * z);
+#else
     F32 speed2 = 0.2f * (x * x + z * z);
+#endif
 
     if (speed2 < globals.player.g.BubbleBowlMinSpeed * globals.player.g.BubbleBowlMinSpeed)
     {
@@ -7109,8 +7145,16 @@ void zEntPlayer_Update(xEnt* ent, xScene* sc, F32 dt)
 
         if (!sShouldBubbleBowl)
         {
+#ifdef PLATFORM_PC
+            // cheats.bowl_aim (iCheats.h): the wind-up lasts while the button is held; the
+            // timer still grows, so the power does too (held to the delay below).
+            if (globals.player.ControlOff || !(globals.pad0->on & XPAD_MOVE(XPAD_BUTTON_O)) ||
+                (sBubbleBowlTimer > globals.player.g.BubbleBowlTimeDelay &&
+                 !iCheatsInForce(iCHEAT_BOWL_AIM)))
+#else
             if (globals.player.ControlOff || !(globals.pad0->on & XPAD_MOVE(XPAD_BUTTON_O)) ||
                 sBubbleBowlTimer > globals.player.g.BubbleBowlTimeDelay)
+#endif
             {
                 if (sBubbleBowlTimer > globals.player.g.BubbleBowlTimeDelay)
                 {
@@ -8110,7 +8154,12 @@ patrick_done:
 
     xVec3Sub(&update_motion, &ent->frame->mat.pos, &ent->frame->oldmat.pos);
 
+#ifdef PLATFORM_PC
+    // cheats.no_hans (iCheats.h), either choice: no Hans past the world's edge.
+    if (!globals.player.cheat_mode && iCheatsValue(iCHEAT_NO_HANS) == 0)
+#else
     if (!globals.player.cheat_mode)
+#endif
     {
         xCollis bbc;
         bbc.flags = 0;
@@ -10688,17 +10737,36 @@ void zEntPlayer_Move(xEnt* ent, xScene* sc, F32 dt, xEntFrame* frame)
         sPlayerAttackInAir = 0;
     }
 
+#ifdef PLATFORM_PC
+    // cheats.spin_stall (iCheats.h): every spin in a jump stalls, not only the first. The
+    // counter itself still counts (Patrick's air spin reads it).
+    if ((sPlayerAttackInAir <= 1 || iCheatsValue(iCHEAT_SPIN_STALL) != 0) && !surfSlickRatio &&
+        !globals.player.ControlOff &&
+        (globals.player.IsBubbleSpinning ||
+         strcmp(ent->model->Anim->Single->State->Name, "Melee01") == 0 ||
+         strcmp(ent->model->Anim->Single->State->Name, "Melee02") == 0 ||
+         strcmp(ent->model->Anim->Single->State->Name, "JumpMelee01") == 0))
+#else
     if (sPlayerAttackInAir <= 1 && !surfSlickRatio && !globals.player.ControlOff &&
         (globals.player.IsBubbleSpinning ||
          strcmp(ent->model->Anim->Single->State->Name, "Melee01") == 0 ||
          strcmp(ent->model->Anim->Single->State->Name, "Melee02") == 0 ||
          strcmp(ent->model->Anim->Single->State->Name, "JumpMelee01") == 0))
+#endif
     {
         zPlayerGlobals& p = globals.player;
         const xVec3 damp = { p.sb.spin_damp_xz, p.sb.spin_damp_y, p.sb.spin_damp_xz };
 
         dampen_velocity(ent->frame->vel, damp, dt);
         dampen_velocity(ent->frame->dpos, damp, dt);
+#ifdef PLATFORM_PC
+        // "floaty": the stall stops the fall.
+        if (iCheatsValue(iCHEAT_SPIN_STALL) == 2)
+        {
+            ent->frame->vel.y = 0.0f;
+            ent->frame->dpos.y = 0.0f;
+        }
+#endif
     }
 }
 
@@ -11581,7 +11649,13 @@ static void zEntPlayerJumpUpdate(xEnt* ent, xScene* sc, F32 dt)
         }
         else
         {
+#ifdef PLATFORM_PC
+            // cheats.super_jump (iCheats.h): while LT+A are held, a jump's gravity is 1.0.
+            ent->frame->vel.y -=
+                (iCheatsSuperJumpHeld() ? 1.0f : globals.player.Jump_CurrGravity) * dt;
+#else
             ent->frame->vel.y -= globals.player.Jump_CurrGravity * dt;
+#endif
         }
     }
 
@@ -12315,6 +12389,13 @@ static void zEntPlayerFloorUpdate(xEnt* p, xScene* sc, F32 dt)
     {
         surfFriction = zSurfaceGetFriction(fsurf);
         surfSlickness = zSurfaceGetSlickness(fsurf);
+#ifdef PLATFORM_PC
+        // cheats.slippery (iCheats.h): 0 is the slickest ratio (1.0) below.
+        if (iCheatsInForce(iCHEAT_SLIPPERY))
+        {
+            surfSlickness = 0;
+        }
+#endif
         surfDamping = zSurfaceGetDamping(fsurf, minVelmag);
         surfSlipTimer = 0.00001f;
     }
