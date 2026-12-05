@@ -38,6 +38,9 @@
 // it comes first.
 #include "iClip2D.h"
 #include "iScreen.h"
+#ifdef __3DS__
+#include "3ds/iScreens3DS.h"
+#endif
 #include "iD0Stats.h"
 
 #include <vector>
@@ -198,6 +201,17 @@ namespace
             oy += iScreenAnchorY(0.0f) * iScreenUIHeightF();
         }
 
+#ifdef __3DS__
+        if (placement == PLACE_BOX && g3DSUIScale.scale != 1.0f)
+        {
+            const F32 boxX = iScreenUIOriginXF();
+            const F32 boxY = iScreenUIOriginYF();
+            ox = boxX + g3DSUIScale.x * iScreenUIWidthF() + (ox - boxX) * g3DSUIScale.scale;
+            oy = boxY + g3DSUIScale.y * iScreenUIHeightF() + (oy - boxY) * g3DSUIScale.scale;
+            sx *= g3DSUIScale.scale;
+            sy *= g3DSUIScale.scale;
+        }
+#endif
         sMapped.assign(vertices, vertices + numVertices);
         for (RwInt32 i = 0; i < numVertices; i++)
         {

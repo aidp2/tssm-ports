@@ -1,4 +1,7 @@
 #include "zTalkBox.h"
+#ifdef __3DS__
+#include "3ds/iScreens3DS.h"
+#endif
 
 #include "containers.h"
 #include "xEvent.h"
@@ -2094,6 +2097,9 @@ void ztalkbox::render_all()
         return;
     }
 
+#ifdef __3DS__
+    i3DSTextBoxScale scale(d.tb.font.clip);
+#endif
     if (d.flag.show_backdrop)
     {
         d.render_backdrop();

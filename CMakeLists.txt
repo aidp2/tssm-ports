@@ -1390,7 +1390,7 @@ target_sources(tssm_game PRIVATE ${PC_DIR}/iTestSend.cpp)
 if(TSSM_3DS AND TSSM_BACKEND_C3D)
   # The 3DS renderer's stereo hook (3ds/iStereo3DS.h): it reads the game's camera
   # and player, so it is a game unit. The speed test (NULL backend) has none.
-  target_sources(tssm_game PRIVATE ${PC_DIR}/3ds/iStereo3DS.cpp)
+  target_sources(tssm_game PRIVATE ${PC_DIR}/3ds/iStereo3DS.cpp ${PC_DIR}/3ds/iScreens3DS.cpp)
 endif()
 # The HUD at the screen's real edges (iHudAnchor.h): a game unit too.
 target_sources(tssm_game PRIVATE ${PC_DIR}/iHudAnchor.cpp)

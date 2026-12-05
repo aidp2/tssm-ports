@@ -30,6 +30,7 @@
 #include "iWindow.h"
 
 #ifdef __3DS__
+#include "3ds/iScreens3DS.h"
 #include "3ds/c3d/rwc3d.h"
 #include "3ds/i3DS.h"
 #endif
@@ -1758,6 +1759,9 @@ void iGui::DrawEnhancements()
     // The 3D mode and depth sit with the other things the console adds.
     ImGui::Spacing();
     Settings3D();
+    ImGui::Spacing();
+    BoolSetting("Larger HUD & Two-Screen Menus", k3DSScreensKey, false);
+    Note(k3DSScreensDescription);
 #endif
     ImGui::Spacing();
     SettingsExtras();

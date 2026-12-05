@@ -2,6 +2,9 @@
 // iHudAnchor.h.
 
 #include "iHudAnchor.h"
+#ifdef __3DS__
+#include "3ds/iScreens3DS.h"
+#endif
 
 #include "iScreen.h"
 #include "iTime.h"
@@ -144,7 +147,13 @@ void iHudAnchorLog(S32 frame)
 void iHudAnchorBegin(const xhud::widget& w)
 {
     const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
-    if (!native && sLogFrame == 0)
+    const bool enlarge =
+#ifdef __3DS__
+        i3DSScreensEnabled();
+#else
+        false;
+#endif
+    if (!native && !enlarge && sLogFrame == 0)
     {
         return;
     }
@@ -158,6 +167,12 @@ void iHudAnchorBegin(const xhud::widget& w)
         const F32 share = PlayShare();
         iScreenSetAnchor(share * (F32)sideX, share * (F32)sideY);
     }
+#ifdef __3DS__
+    if (enlarge)
+    {
+        i3DSScreensScaleHUD(sideX, sideY);
+    }
+#endif
 
     if (sLogFrame != 0)
     {
@@ -175,7 +190,13 @@ void iHudAnchorBegin(const xhud::widget& w)
 void iHudAnchorBegin(F32 x, F32 y)
 {
     const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
-    if (!native && sLogFrame == 0)
+    const bool enlarge =
+#ifdef __3DS__
+        i3DSScreensEnabled();
+#else
+        false;
+#endif
+    if (!native && !enlarge && sLogFrame == 0)
     {
         return;
     }
@@ -188,6 +209,12 @@ void iHudAnchorBegin(F32 x, F32 y)
         const F32 share = PlayShare();
         iScreenSetAnchor(share * (F32)sideX, share * (F32)sideY);
     }
+#ifdef __3DS__
+    if (enlarge)
+    {
+        i3DSScreensScaleHUD(sideX, sideY);
+    }
+#endif
 
     if (sLogFrame != 0)
     {
@@ -200,6 +227,9 @@ void iHudAnchorBegin(F32 x, F32 y)
 void iHudAnchorEnd()
 {
     iScreenClearAnchor();
+#ifdef __3DS__
+    g3DSUIScale = {};
+#endif
 }
 
 RwMatrixTag* iHudAnchorBossMeter()

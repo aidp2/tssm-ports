@@ -1,4 +1,7 @@
 #include "zTextBox.h"
+#ifdef __3DS__
+#include "3ds/iScreens3DS.h"
+#endif
 
 #include "zBase.h"
 #include "zMain.h"
@@ -350,6 +353,9 @@ inline void ztextbox::render()
         return;
     }
 
+#ifdef __3DS__
+    i3DSTextBoxScale scale(tb.font.clip);
+#endif
     if (flag.show_backdrop)
     {
         render_backdrop();
