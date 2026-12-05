@@ -17,6 +17,8 @@
 #include "zUIText.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdio>
 
 i3DSUIScale g3DSUIScale;
@@ -315,7 +317,7 @@ namespace
         return TaskArt::Hidden;
     }
 
-    void Texture(const char* name, const basic_rect<F32>& r)
+    void TokenFace(const char* name, const basic_rect<F32>& r)
     {
         RwTexture* texture = static_cast<RwTexture*>(xSTFindAsset(xStrHash(name), NULL));
         if (!texture || !RwTextureGetRaster(texture))
@@ -327,21 +329,32 @@ namespace
         const F32 t = bounds.y * iScreenHeightF();
         const F32 w = bounds.w * iScreenWidthF();
         const F32 h = bounds.h * iScreenHeightF();
-        RwIm2DVertex vertices[4] = {};
+        // The stock token meshes hide the square corners and the edge strip
+        // of these atlases. Sample the same face in a disc on the touch screen.
+        constexpr S32 sides = 24;
+        static const auto rim = [] {
+            std::array<RwV2d, sides + 1> points;
+            for (S32 i = 0; i <= sides; ++i)
+            {
+                const F32 angle = 6.2831853f * i / sides;
+                points[i] = { std::cos(angle), std::sin(angle) };
+            }
+            return points;
+        }();
+        RwIm2DVertex vertices[sides + 2] = {};
         xfont::set_render_state(RwTextureGetRaster(texture));
-        for (S32 i = 0; i < 4; ++i)
+        for (S32 i = 0; i < sides + 2; ++i)
         {
-            const F32 u = i & 1;
-            const F32 v = i >> 1;
-            RwIm2DVertexSetScreenX(&vertices[i], l + u * w);
-            RwIm2DVertexSetScreenY(&vertices[i], t + v * h);
+            const RwV2d point = i == 0 ? RwV2d{ 0.0f, 0.0f } : rim[i - 1];
+            RwIm2DVertexSetScreenX(&vertices[i], l + (0.5f + 0.5f * point.x) * w);
+            RwIm2DVertexSetScreenY(&vertices[i], t + (0.5f + 0.5f * point.y) * h);
             RwIm2DVertexSetScreenZ(&vertices[i], RwIm2DGetNearScreenZ());
             RwIm2DVertexSetRecipCameraZ(&vertices[i], 1.0f);
-            RwIm2DVertexSetU(&vertices[i], u, 1.0f);
-            RwIm2DVertexSetV(&vertices[i], v, 1.0f);
+            RwIm2DVertexSetU(&vertices[i], 0.48f + 0.445f * point.x, 1.0f);
+            RwIm2DVertexSetV(&vertices[i], 0.48f + 0.445f * point.y, 1.0f);
             RwIm2DVertexSetIntRGBA(&vertices[i], 255, 255, 255, 255);
         }
-        RwIm2DRenderPrimitive(rwPRIMTYPETRISTRIP, vertices, 4);
+        RwIm2DRenderPrimitive(rwPRIMTYPETRIFAN, vertices, sides + 2);
         xfont::restore_render_state();
     }
 
@@ -452,8 +465,8 @@ namespace
             }
             else
             {
-                Texture(kind == TaskArt::Gold ? "goofy_goober_token_gold.RW3" :
-                                                             "goofy_goober_token_grey.RW3",
+                TokenFace(kind == TaskArt::Gold ? "goofy_goober_token_gold.RW3" :
+                                                  "goofy_goober_token_grey.RW3",
                         { x + 14, y + 5, 96, 96 });
             }
         }
