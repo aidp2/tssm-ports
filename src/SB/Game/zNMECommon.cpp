@@ -61,7 +61,7 @@ namespace NME
     namespace DamageTable
     {
         // Damage dealt by each player attack, per player powerup level.
-        static const S32 dmg_table[PLYR_ATAK_NOMORE][ePowerupLevelCount] = {
+        static GECKO_TABLE S32 dmg_table[PLYR_ATAK_NOMORE][ePowerupLevelCount] = {
             { 1, 1, 1, 0 }, // PLYR_ATAK_NONE
             { 0, 1, 2, 0 }, // PLYR_ATAK_SB_KARATE
             { 0, 2, 5, 0 }, // PLYR_ATAK_SB_BASH

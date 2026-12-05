@@ -65,7 +65,7 @@ namespace Neptune
     static U32 AnimIDs[14];
     namespace Config
     {
-        static const NMECfgNeptune cfg_neptune_default = {
+        static GECKO_TABLE NMECfgNeptune cfg_neptune_default = {
             { 6, 6, 6 }, // stageHealth
             6.0f, // tailattack_rad
             1.5f, // tailattack_height

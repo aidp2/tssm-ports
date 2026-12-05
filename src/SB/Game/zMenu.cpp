@@ -12,6 +12,9 @@
 #include "zGame.h"
 #include "zMain.h"
 #include "zMenu.h"
+#ifdef PLATFORM_PC
+#include "iGecko.h"
+#endif
 #include "iCamera.h"
 #include "iDraw.h"
 #include "iFile.h"
@@ -245,6 +248,9 @@ U32 zMenuLoop()
             xPadUpdate(3, time_elapsed);
         }
 
+#ifdef PLATFORM_PC
+        iGeckoMenuTick(time_elapsed);
+#endif
         iDrawBegin();
         isPaused = zGameIsPaused();
         zSceneUpdate(time_elapsed);

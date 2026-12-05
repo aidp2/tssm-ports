@@ -86,3 +86,7 @@ char* EVENT_TYPE_STRINGS[49] = {
 // Unreferenced globals from the PS2 DWARF (owners unknown); not in the retail DOL.
 char buffer[16];
 F32 thresh;
+
+#ifdef PLATFORM_PC
+#include "gecko/roots_zWad2.inc"
+#endif

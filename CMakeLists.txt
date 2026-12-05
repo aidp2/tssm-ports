@@ -1165,6 +1165,8 @@ add_library(tssm_game STATIC ${TSSM_GAME_SOURCES}
   # The time trial ghost's game side: the challenges, the recording, the drawing (iGhost.h).
   ${PC_DIR}/iGhost.cpp
   ${TSSM_COOP_GAME_SOURCES})
+target_sources(tssm_game PRIVATE
+  ${PC_DIR}/iGecko.cpp ${PC_DIR}/iGeckoMemory.cpp ${PC_DIR}/iGeckoTest.cpp ${PC_DIR}/iGeckoGame.cpp)
 target_link_libraries(tssm_game PUBLIC tssm_platform tssm_rw)
 # The platform layer calls back into this library too: iCapture.cpp calls
 # iTestEventsFrame and iTestSendFrame, which are game units. lld and link.exe
@@ -1921,4 +1923,20 @@ if(TARGET tssm_source_check)
       add_dependencies(${_t} tssm_source_check)
     endif()
   endforeach()
+endif()
+
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  # Supply the game globals without linking the retail entry point into the test.
+  add_library(tssm_geckotest_main OBJECT ${SB_DIR}/Game/zMain.cpp)
+  target_link_libraries(tssm_geckotest_main PRIVATE tssm_game)
+  target_compile_definitions(tssm_geckotest_main PRIVATE NON_MATCHING main=tssmGeckoUnusedMain)
+  target_compile_options(tssm_geckotest_main PRIVATE ${TSSM_NO_WARNINGS} ${TSSM_GAME_OPTIONS}
+    "SHELL:-include \"${SB_DIR}/SBPrefix.h\"")
+  add_executable(tssm_geckotest ${PC_DIR}/tests/geckotest.cpp $<TARGET_OBJECTS:tssm_geckotest_main>)
+  target_compile_options(tssm_geckotest PRIVATE ${TSSM_NO_WARNINGS} ${TSSM_GAME_OPTIONS})
+  target_link_libraries(tssm_geckotest PRIVATE tssm_game)
+  if(WIN32)
+    target_link_libraries(tssm_geckotest PRIVATE dbghelp)
+  endif()
+  add_test(NAME tssm_geckotest COMMAND tssm_geckotest)
 endif()

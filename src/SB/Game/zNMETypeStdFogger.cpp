@@ -10,17 +10,17 @@ namespace Fogger
 {
     namespace Config
     {
-        static const NMECfgFogger cfg_fogger_v1 = {
+        static GECKO_TABLE NMECfgFogger cfg_fogger_v1 = {
             { 1 },
             { 2.0f, 1.0f, 0, 4.5f, 10.0f, DEG2RAD(270) },
             { 3.0f, 1.0f, 5.0f },
         };
-        static const NMECfgFogger cfg_fogger_v2 = {
+        static GECKO_TABLE NMECfgFogger cfg_fogger_v2 = {
             { 2 },
             { 1.3f, 1.0f, 1, 5.5f, 10.0f, DEG2RAD(270) },
             { 5.0f, 1.0f, 5.0f },
         };
-        static const NMECfgFogger cfg_fogger_v3 = {
+        static GECKO_TABLE NMECfgFogger cfg_fogger_v3 = {
             { 3 },
             { 0.75f, 1.0f, 1, 6.5f, 10.0f, DEG2RAD(270) },
             { 7.0f, 1.0f, 5.0f },
