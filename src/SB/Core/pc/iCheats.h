@@ -378,6 +378,9 @@ void iCheatsSharedSet(const iCheatsShared* host);
 void iCheatsSharedRelease();
 void iCheatsGameReleaseHost();
 bool iCheatsFollowing();
+// Called with true when this game starts following a host and with false when it
+// stops (the Codes tab: a guest's codes stop while joined). NULL for none.
+void iCheatsSetFollowHook(void (*hook)(bool following));
 // The state being followed, or NULL. The game side holds the game to it every
 // frame of zGameLoop.
 const iCheatsShared* iCheatsSharedFollowed();

@@ -894,13 +894,23 @@ else()
 endif()
 
 # --- the code engine's stand-in ------------------------------------------------------
-# TSSM_GECKO_STUB: iGeckoStub.cpp answers iGecko.h's calls (every code "does not run
-# yet", nothing runs) while the Gecko engine is not in the build. Off once the engine's
-# own files are (docs/CODES.md).
-option(TSSM_GECKO_STUB "Build the Gecko engine's stand-in (iGeckoStub.cpp)" ON)
+# TSSM_GECKO_STUB: iCodesEngineStub.cpp answers iGecko.h's calls (every code "does not
+# run yet", nothing runs) while the Gecko engine is not in the build. On by default only
+# while the engine's own files (iGecko*.cpp) are not there, and never beside them
+# (docs/CODES.md).
+file(GLOB TSSM_GECKO_ENGINE_FILES ${PC_DIR}/iGecko*.cpp)
+if(TSSM_GECKO_ENGINE_FILES)
+  set(TSSM_GECKO_STUB_DEFAULT OFF)
+else()
+  set(TSSM_GECKO_STUB_DEFAULT ON)
+endif()
+option(TSSM_GECKO_STUB "Build the Gecko engine's stand-in (iCodesEngineStub.cpp)"
+       ${TSSM_GECKO_STUB_DEFAULT})
 set(TSSM_GECKO_STUB_SOURCES "")
-if(TSSM_GECKO_STUB)
-  set(TSSM_GECKO_STUB_SOURCES ${PC_DIR}/iGeckoStub.cpp)
+if(TSSM_GECKO_STUB AND TSSM_GECKO_ENGINE_FILES)
+  message(STATUS "TSSM_GECKO_STUB: the Gecko engine is in the build; its stand-in is left out")
+elseif(TSSM_GECKO_STUB)
+  set(TSSM_GECKO_STUB_SOURCES ${PC_DIR}/iCodesEngineStub.cpp)
 endif()
 
 # --- the platform layer ------------------------------------------------------------
@@ -1864,7 +1874,8 @@ endif()
 # iCodesState.h) without the game: the list's routes, the known-code recogniser,
 # codes.ini round trips and limits, the request file's content, and the [codes]
 # settings through the real config layer. Mods, the build stamp and the engine are
-# stand-ins in the test itself (the engine's iGeckoStub.cpp is checked there too).
+# stand-ins in the test itself (the engine's stand-in, iCodesEngineStub.cpp, is checked there
+# too while it is in the tree).
 #   build-*/tssm_codestest <scratch folder>
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_codestest ${PC_DIR}/tests/codestest.cpp ${PC_DIR}/iCodes.cpp

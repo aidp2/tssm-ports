@@ -629,17 +629,34 @@ void iCheatsSharedPutCheats(iCheatsShared* out)
     }
 }
 
+static void (*sFollowHook)(bool following);
+
+void iCheatsSetFollowHook(void (*hook)(bool following))
+{
+    sFollowHook = hook;
+}
+
 void iCheatsSharedSet(const iCheatsShared* host)
 {
+    const bool was = sState.following;
     sState.host = *host;
     sState.following = true;
     // A joiner's own requests are not the host's choice.
     sRequestCount = 0;
+    if (!was && sFollowHook != NULL)
+    {
+        sFollowHook(true);
+    }
 }
 
 void iCheatsSharedRelease()
 {
+    const bool was = sState.following;
     sState.following = false;
+    if (was && sFollowHook != NULL)
+    {
+        sFollowHook(false);
+    }
 }
 
 bool iCheatsFollowing()

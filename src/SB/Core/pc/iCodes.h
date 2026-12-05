@@ -157,13 +157,17 @@ struct iCodesIniCode
     U32 value;
 };
 
-// A player's choice about a mod's code: on or off, kept until they change it again.
+// A player's choice about a mod's code: on or off, and its value, kept until they
+// change it again.
 struct iCodesModChoice
 {
     std::string mod; // the mod's folder
     iGeckoFormat format;
     std::string name;
+    bool hasOn; // the player switched it
     bool on;
+    bool hasValue; // the player chose its value (a code with X digits)
+    U32 value;
 };
 
 struct iCodesIni
@@ -180,6 +184,18 @@ struct iCodesIni
         S32 known; // -1 unknown, else which (Gecko, Gecko_Enabled, ActionReplay, ...)
     };
     std::vector<Section> sections;
+    // Dolphin's ticks for codes this file does not have (codes from Dolphin's own list
+    // of the game's codes), kept as they were. [0] Gecko, [1] Action Replay. When the
+    // file is written, a name that is now one of its codes' is left out: that code's
+    // own tick decides.
+    std::vector<std::string> otherTicks[2];
+    // The names in Dolphin's [Gecko_Disabled] and [ActionReplay_Disabled]: Dolphin reads
+    // a code named there as off, whatever _Enabled says, and so does the port. Written
+    // back as they were, except for codes that are on now.
+    std::vector<std::string> offNames[2];
+    // "key=value": what a setting was before a list tick changed it, so unticking puts
+    // the player's own choice back ([TSSM_Codes] "earlier" lines).
+    std::vector<std::string> earlier;
     // What was wrong, in plain words (a line per problem), and whether the file
     // was over a limit: then it is not written back, so nothing in it is lost.
     std::vector<std::string> problems;
@@ -190,9 +206,20 @@ struct iCodesIni
 void iCodesIniParse(const char* text, size_t len, iCodesIni* out);
 std::string iCodesIniWrite(const iCodesIni& ini);
 
-// The name Dolphin matches [Gecko_Enabled] lines on: a Gecko name without its
-// trailing " [author]"; an Action Replay name as it is.
+// The name Dolphin matches [Gecko_Enabled] lines on: a Gecko name up to its first
+// '[' (Dolphin reads the rest as the author), trimmed; an Action Replay name as it is.
 std::string iCodesEnabledName(const iCodesIniCode& code);
+
+// codes.ini keeps a code with X digits (a value the player chooses) in Dolphin's
+// sections with the X filled in (its value, or 0 when it has none), so Dolphin can
+// read the file, and the X version in [TSSM_Codes] ("xline" lines) for the port; it
+// is ticked in _Enabled only when it has a value. A filled line changed outside the
+// port stays as it was changed.
+
+// `text` with its {row} buttons as the GameCube's own names ({a} A, {lt} L, {back} Z
+// ...): for names kept in codes.ini and request files, which do not follow the
+// player's glyphs.
+std::string iCodesPlainText(const char* text);
 
 // Merges another game INI's codes into `into`, all off (Import from Dolphin).
 // A code already there (same format and lines) is skipped; a new one with a

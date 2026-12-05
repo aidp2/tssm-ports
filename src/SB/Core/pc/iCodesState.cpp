@@ -3,6 +3,7 @@
 #include "iCodesState.h"
 
 #include "iBuildInfo.h"
+#include "iCheats.h"
 #include "iConfig.h"
 #include "iConfigTable.h"
 #include "iHost.h"
@@ -137,7 +138,9 @@ namespace
 
     void Feed()
     {
-        if (!sState.loaded || !iCodesOn())
+        // A co-op guest runs no codes of its own: the two games would drift apart. They
+        // are handed over again when the session ends (FollowChanged).
+        if (!sState.loaded || !iCodesOn() || iCheatsFollowing())
         {
             iGeckoSetActive(NULL, 0);
             return;
@@ -201,17 +204,46 @@ namespace
         Feed();
     }
 
-    const iCodesModChoice* ModChoice(const std::string& mod, const iCodesIniCode& code)
+    iCodesModChoice* ModChoice(const std::string& mod, const iCodesIniCode& code)
     {
         for (size_t i = 0; i < sState.ini.modChoices.size(); i++)
         {
-            const iCodesModChoice& c = sState.ini.modChoices[i];
+            iCodesModChoice& c = sState.ini.modChoices[i];
             if (c.mod == mod && c.format == code.format && c.name == code.name)
             {
                 return &c;
             }
         }
         return NULL;
+    }
+
+    // The player's choice for a mod's code, made if there is none yet.
+    iCodesModChoice* MakeModChoice(const iCodesMine& m)
+    {
+        iCodesModChoice* c = ModChoice(m.mod, m.code);
+        if (c == NULL)
+        {
+            iCodesModChoice n;
+            n.mod = m.mod;
+            n.format = m.code.format;
+            n.name = m.code.name;
+            n.hasOn = false;
+            n.on = false;
+            n.hasValue = false;
+            n.value = 0;
+            sState.ini.modChoices.push_back(n);
+            c = &sState.ini.modChoices.back();
+        }
+        return c;
+    }
+
+    void FollowChanged(bool following)
+    {
+        (void)following;
+        if (sState.loaded && iCodesOn())
+        {
+            Feed();
+        }
     }
 
     // A mod's codes.ini, named by its mod.ini ([codes] file = ...), inside its folder.
@@ -271,9 +303,14 @@ namespace
                 m.modName = mod->name;
                 m.modOn = mod->enabled != 0;
                 const iCodesModChoice* choice = ModChoice(m.mod, m.code);
-                if (choice != NULL)
+                if (choice != NULL && choice->hasOn)
                 {
                     m.code.enabled = choice->on;
+                }
+                if (choice != NULL && choice->hasValue)
+                {
+                    m.code.hasValue = true;
+                    m.code.value = choice->value;
                 }
                 Check(&m);
                 sState.mine.push_back(m);
@@ -405,11 +442,13 @@ bool iCodesOn()
 
 void iCodesStartup()
 {
+    iCheatsSetFollowHook(FollowChanged);
+    // Off: the engine is not called at all, so the game is exactly as without codes.
     if (iCodesOn())
     {
         Load();
+        Feed();
     }
-    Feed();
 }
 
 void iCodesSetOn(bool on, void (*commit)(const char* key, const char* value))
@@ -568,7 +607,7 @@ bool iCodesAddText(const char* text, iGeckoFormat format, const char* name, iCod
             }
             if (pasted.codes[0].name.empty())
             {
-                pasted.codes[0].name = e->name;
+                pasted.codes[0].name = iCodesPlainText(e->name);
             }
         }
     }
@@ -633,25 +672,9 @@ void iCodesSetEnabled(S32 index, bool on)
     m.code.enabled = on;
     if (!m.mod.empty())
     {
-        bool found = false;
-        for (size_t i = 0; i < sState.ini.modChoices.size(); i++)
-        {
-            iCodesModChoice& c = sState.ini.modChoices[i];
-            if (c.mod == m.mod && c.format == m.code.format && c.name == m.code.name)
-            {
-                c.on = on;
-                found = true;
-            }
-        }
-        if (!found)
-        {
-            iCodesModChoice c;
-            c.mod = m.mod;
-            c.format = m.code.format;
-            c.name = m.code.name;
-            c.on = on;
-            sState.ini.modChoices.push_back(c);
-        }
+        iCodesModChoice* c = MakeModChoice(m);
+        c->hasOn = true;
+        c->on = on;
     }
     Changed();
 }
@@ -665,6 +688,13 @@ void iCodesSetValue(S32 index, U32 value)
     iCodesMine& m = sState.mine[index];
     m.code.hasValue = true;
     m.code.value = value;
+    if (!m.mod.empty())
+    {
+        // A mod's code is not written to codes.ini: its value is kept as the player's choice.
+        iCodesModChoice* c = MakeModChoice(m);
+        c->hasValue = true;
+        c->value = value;
+    }
     Check(&m);
     Changed();
 }
@@ -683,7 +713,8 @@ void iCodesRemove(S32 index)
 bool iCodesIsModChoice(S32 index)
 {
     const iCodesMine* m = iCodesMineAt(index);
-    return m != NULL && !m->mod.empty() && ModChoice(m->mod, m->code) != NULL;
+    const iCodesModChoice* c = m != NULL && !m->mod.empty() ? ModChoice(m->mod, m->code) : NULL;
+    return c != NULL && c->hasOn;
 }
 
 S32 iCodesImport(const char* path, char* message, size_t size)
@@ -799,7 +830,7 @@ void iCodesListSetTicked(S32 entry, bool on)
             return;
         }
         iCodesIniCode c;
-        c.name = e->name;
+        c.name = iCodesPlainText(e->name);
         c.format = e->format;
         c.lines = iCodesLines(e->run, NULL, NULL);
         c.enabled = true;
@@ -841,6 +872,24 @@ bool iCodesSettingTicked(const iCodeListEntry* e)
     return true;
 }
 
+namespace
+{
+    // The "earlier" entry for `key` in codes.ini's [TSSM_Codes], or -1.
+    S32 EarlierAt(const char* key)
+    {
+        const size_t len = strlen(key);
+        for (size_t i = 0; i < sState.ini.earlier.size(); i++)
+        {
+            const std::string& kv = sState.ini.earlier[i];
+            if (kv.size() > len && kv.compare(0, len, key) == 0 && kv[len] == '=')
+            {
+                return (S32)i;
+            }
+        }
+        return -1;
+    }
+} // namespace
+
 void iCodesSettingApply(const iCodeListEntry* e, bool on, S32 value,
                         void (*commit)(const char* key, const char* value))
 {
@@ -848,6 +897,10 @@ void iCodesSettingApply(const iCodeListEntry* e, bool on, S32 value,
     {
         return;
     }
+    bool remembered = false;
+    // Ticked from unticked: every value it changes is the player's own choice, kept for
+    // unticking. Again while ticked (a new value for the nitro limit): what was kept stays.
+    const bool fresh = on && !iCodesSettingTicked(e);
     char key[64], word[64];
     for (S32 n = 0; iCodeNthPair(e->set, n, key, sizeof(key), word, sizeof(word)); n++)
     {
@@ -855,6 +908,21 @@ void iCodesSettingApply(const iCodeListEntry* e, bool on, S32 value,
         char put[64];
         if (on)
         {
+            const char* now = iConfigGetString(key, "");
+            if (fresh && row != NULL && now != NULL)
+            {
+                const S32 at = EarlierAt(key);
+                const std::string kv = std::string(key) + "=" + now;
+                if (at >= 0)
+                {
+                    sState.ini.earlier[(size_t)at] = kv;
+                }
+                else
+                {
+                    sState.ini.earlier.push_back(kv);
+                }
+                remembered = true;
+            }
             snprintf(put, sizeof(put), "%s", word);
             if (value >= 0 && e->valueSet[0] != '\0' && strcmp(e->valueSet, key) == 0 && row != NULL)
             {
@@ -872,10 +940,21 @@ void iCodesSettingApply(const iCodeListEntry* e, bool on, S32 value,
         }
         else
         {
-            // The row's own "off" value, else the setting's default when this row changed it.
+            // The player's own earlier choice, else the row's own "off" value, else the
+            // setting's default when this row changed it.
             char offKey[64], offWord[64];
             bool given = false;
-            for (S32 o = 0; iCodeNthPair(e->off, o, offKey, sizeof(offKey), offWord, sizeof(offWord)); o++)
+            const S32 at = EarlierAt(key);
+            if (at >= 0)
+            {
+                const std::string& kv = sState.ini.earlier[(size_t)at];
+                snprintf(put, sizeof(put), "%s", kv.c_str() + strlen(key) + 1);
+                sState.ini.earlier.erase(sState.ini.earlier.begin() + at);
+                remembered = true;
+                given = true;
+            }
+            for (S32 o = 0;
+                 !given && iCodeNthPair(e->off, o, offKey, sizeof(offKey), offWord, sizeof(offWord)); o++)
             {
                 if (strcmp(offKey, key) == 0)
                 {
@@ -900,6 +979,10 @@ void iCodesSettingApply(const iCodeListEntry* e, bool on, S32 value,
         {
             iConfigSet(key, put);
         }
+    }
+    if (remembered)
+    {
+        Save();
     }
 }
 

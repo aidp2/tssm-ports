@@ -39,12 +39,23 @@ Rows are grouped by **route**, where the code's port version lives. Every id has
 One route per id: a code the port has as a setting is ticked through that setting and never also
 runs as a code, so nothing is in the game twice.
 
-A tick that changes your save (the upgrades, the points, the chest counts) asks a second time
-before it turns on. The game's own cheats that are for good ("All moves, upgraded", "All health
+A tick that changes your save (the upgrades, the points, the points cap, the chest counts) asks a
+second time before it turns on. The game's own cheats that are for good ("All moves, upgraded", "All health
 upgrades") ask the same way, as in the Cheats tab.
 
 Every button a row names follows the player's chosen button pictures (the Controls tab), as in the
-Cheats tab: the GameCube's A, B, X, Y, L, R and Z are written as the game's buttons.
+Cheats tab: the GameCube's A, B, X, Y, L, R and Z are written as the game's buttons. A name kept in
+`codes.ini` or a request file (a known code pasted without a name, a built-in code's tick) uses the
+GameCube's own button names instead ("Super Jump (L+A)"), as the file is shared with Dolphin.
+
+Unticking a row puts back what the player had before the tick (kept in `[TSSM_Codes]` as `earlier`
+lines, so it lasts across a restart); with nothing kept, the row's own "off" value or the setting's
+default. A setting that takes effect at the next start (the picture shape, the start-up movies) shows
+"restart" beside its row, as in its own tab.
+
+In co-op, a guest's list ticks, built-in codes and My codes are greyed: the host's settings and
+cheats are in force (their own tabs show them), and the guest's codes are not run until the
+session ends, so the two games stay alike.
 
 ### Corrected versions
 
@@ -95,8 +106,9 @@ folder) and adds its codes, all off. A code already in My codes is skipped; a na
 gets " (2)".
 
 The engine is handed every code that is on, its mod on, its X digits filled, and is not a setting
-row, at start-up and after every change (`iGeckoSetActive`). With the switch off it is handed
-nothing.
+row, at start-up and after every change (`iGeckoSetActive`). With the switch off it is not called
+at start-up at all, and turning the switch off hands it nothing. A co-op guest hands it nothing
+while joined, and its codes again when the session ends.
 
 ## codes.ini
 
@@ -118,16 +130,29 @@ $My own code [me]
 $My own code
 [TSSM_Codes]
 value 3 A $Level Chest Count Modifier
+xline 1 A 0036DBF3 000000XX $Level Chest Count Modifier
 mod off A "somemod" $A mod's code
+modvalue 5 A "somemod" $A mod's value code
+earlier game.patrick_flop_button=r
 ```
 
 - `$` starts a code, `*` lines are its notes, `[Gecko_Enabled]` / `[ActionReplay_Enabled]` list the
-  ticked ones. A Gecko `$Name [author]` is ticked by its name without the author, as Dolphin does
-  (from Dolphin's behaviour as remembered: to be checked against Dolphin before release).
-- The port writes only these sections and `[TSSM_Codes]`, its own: the value of each code with X
-  digits (the X stay in the code, so the template is kept), and the player's choices about mods'
-  codes. Every other section and line (Dolphin's `[Core]`, `[OnFrame]`, comments, a tick for a code
-  the file does not have) is kept as it was, in place.
+  ticked ones and `[Gecko_Disabled]` / `[ActionReplay_Disabled]` the ones turned off, which win. A
+  Gecko name ends at its first `[` (the rest is the author), trimmed: `$Moon Jump [L+A] [Ralf]` is
+  ticked by `$Moon Jump`, as Dolphin does (from Dolphin's behaviour as remembered: to be checked
+  against Dolphin before release).
+- A tick for a code the file does not have (Dolphin's own list of the game's codes has them) is
+  kept, until a code of that name is in the file: then that code's own tick decides, so a code
+  added or imported off stays off. A `_Disabled` line is kept, except for a code that is on.
+- A code with X digits (a value the player chooses) is written to `[Gecko]` / `[ActionReplay]` with
+  its value filled in (0 while it has none), so Dolphin reads it; its X lines are kept in
+  `[TSSM_Codes]` (`xline`). It is ticked in `_Enabled` only once it has a value. A filled line
+  changed in Dolphin stays as it was changed.
+- The port writes only these sections and `[TSSM_Codes]`, its own: each code's value and X lines,
+  the player's choices about mods' codes (on or off, and a value), and what a setting was before a
+  list tick changed it. Every other section and line (Dolphin's `[Core]`, `[OnFrame]`, comments) is
+  kept as it was, in place.
+- A UTF-8 mark at the start of the file (Notepad can save one) is skipped, as Dolphin does.
 - The file is written through a `.new` file and a rename.
 - **Limits:** 512 codes and 8,192 code lines (64 and 1,024 on the 3DS). A paste or an import past
   them is refused. A file past them is read up to them, said so in the tab, and never written back,
@@ -146,7 +171,8 @@ file = codes.ini
 
 in the same format. Its codes show in My codes under the mod's name, ticked as its own
 `_Enabled` lines say, greyed and not run while the mod is off. When the player changes one, the
-choice is kept in their `codes.ini` (`[TSSM_Codes]`, `mod on|off`) and wins from then on. A mod's
+choice is kept in their `codes.ini` (`[TSSM_Codes]`, `mod on|off`, and `modvalue` for a value) and
+wins from then on. A mod's
 codes cannot be removed (switch the mod off), and a file outside the mod's folder is refused. A mod
 code that is a setting row shows its setting, which the player turns on: mods do not change
 settings.
@@ -199,13 +225,14 @@ player's note. Never a path, a user name, `config.ini`, a save or the player's o
 | `tools/gecko/list-rows.csv` | the 158 rows as researched: id, name, source, short label, description, release, route, twins, save |
 | `tools/gecko/list-codes.txt` | each row's code text (X = a value digit) and the three corrected versions |
 | `tools/gecko/list-map.ini` | the hand-kept mapping: each row's settings, game cheats, place in the overlay, value, overrides and reasons |
-| `src/SB/Core/pc/iGeckoStub.cpp` | the code engine's stand-in while the engine is not in the build (CMake `TSSM_GECKO_STUB`, on until the engine is merged): every code "does not run" with the line "the code engine is not in this build yet", nothing runs |
+| `src/SB/Core/pc/iCodesEngineStub.cpp` | the code engine's stand-in while the engine is not in the build (CMake `TSSM_GECKO_STUB`, on by default only while no `iGecko*.cpp` is in `src/SB/Core/pc`, and left out beside them): every code "does not run" with the line "the code engine is not in this build yet", nothing runs |
 
 `iGecko.h` is the contract with the engine. The tab calls `iGeckoCheck` (per code, when added,
 changed, and at start-up) and `iGeckoSetActive`; it never calls the engine's ticks.
 
 Tests: `tssm_codestest` (the list, the recogniser, `codes.ini`, limits, the request file, the
-running state over a scratch `config.ini`, `codes.ini` and mods, the stand-in), `tssm_codelist`,
+running state over a scratch `config.ini`, `codes.ini` and mods, a co-op guest, the stand-in while
+it is in the tree), `tssm_codelist`,
 and `tssm_tweaktest` for the two `[codes]` settings.
 
 To change the list: edit `list-map.ini` (or the CSV), run `python tools/gecko/list.py`, and check

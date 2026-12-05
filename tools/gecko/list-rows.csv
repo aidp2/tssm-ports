@@ -29,7 +29,7 @@ WA-27,Infinite Upgrade Points,wiki AR,Free upgrades,Keeps your unused upgrade po
 WA-28,Infinite Health,wiki AR,Infinite health,Your health stays full.,0.9.9,planned-setting,,
 WA-29,Y to add Manliness Points,wiki AR,Points button,Hold Y to gain Manliness Points; it changes your save.,0.9.9,planned-setting,,yes
 WA-30,Super Jump (L+A),wiki AR,Super jump (L+A),Hold L and A for a very high jump.,0.9.9,planned-setting,,
-WA-31,Ass Smash With X Button,wiki AR,Belly flop on X,Patrick's belly flop and head butt go on the X button.,1.0.0,planned,,
+WA-31,Ass Smash With X Button,wiki AR,Belly flop button,Patrick's belly flop and head butt go on the X button.,1.0.0,planned,,
 WA-32,L+R+Z to die,wiki AR,Quick death,"Hold L, R and Z to end your try at once.",0.9.9,planned-setting,,
 WA-33,Infinite Bowling Aim,wiki AR,Endless bowl aim,You can aim the Bubble Bowl for as long as you like.,0.9.9,planned-setting,,
 WA-34,Toggle Cruise Boost (Press L),wiki AR,Cruise boost,"Press L to switch a fast, steady cruise boost on and off.",0.9.9,planned-setting,WA-36;WA-37,
@@ -93,7 +93,7 @@ WG-17,"""SubtitlesAreEnabled"", ""SoundMode"" and ""DemoType"" Conditional Varia
 WG-18,Restored BFBB Sneakable Breakaway Platform Functionality,wiki Gecko,Sneak breakaway,"Crumbling platforms only crumble when you run on them, not when you tiptoe or stand still.",1.0.0,planned,KM-33,
 WG-19,Disable Letterbox,wiki Gecko,No black bars,Cutscenes play without the black letterbox bars.,0.9.9,planned-setting,KM-31,
 WG-20,Shh... Shrink Crates,wiki Gecko,Shrink crates,Shrink crates stay put while you sneak and can't be picked up.,1.0.0,planned,KM-30,
-WG-21,Instantaneous Manliness Increments,wiki Gecko,Instant points,HUD counters jump to the new total with one sound instead of counting up point by point.,0.9.9,setting,KM-28,
+WG-21,Instantaneous Manliness Increments,wiki Gecko,Instant points,HUD counters jump to the new total with one sound instead of counting up point by point.,0.9.9,setting,KM-28,yes
 WG-22,Instant Flythrough Skips,wiki Gecko,Skip fly-throughs,Level fly-through camera tours can be skipped at once.,0.9.9,planned-setting,KM-29,
 WG-23,Max Patty Wagon Nitros Limit,wiki Gecko,Nitro limit,Wiki version is broken: it stops all nitro pickups; use KM-36 / the nitro limit.,0.9.9,planned-setting,WA-42;KM-36,
 WG-24,Nitro/Pow Barrel Support,wiki Gecko,Nitro/Pow barrels,Adds Nitro barrels (blow up when you get close) and Pow barrels (a blast that does not hurt you on foot).,1.0.0,planned,KM-18,
@@ -125,7 +125,7 @@ KM-24,Ice Blocks Receive Mount/Unmount Events Upon Being Tongue Lassoed/Unlassoe
 KM-25,Race Timer Text Tags Display Minutes:Seconds:60ths of a Second,kit,Race timer 60ths,"Race and challenge timers show minutes, seconds and 60ths of a second.",0.9.9,setting,WG-14,
 KM-26,Disable D-Pad from Moving Players,kit,No D-pad movement,The D-pad no longer moves the player; the stick still does.,0.9.9,setting,WG-25,
 KM-27,KeyPress + KeyRelease + PadRelease Events,kit,Key and pad events,"Menus can react to a key press, a key release, or a button release.",later,planned,,
-KM-28,Instantaneous Manliness Increments,kit,Instant points,HUD counters jump to the new total with one sound instead of counting up point by point.,0.9.9,setting,WG-21,
+KM-28,Instantaneous Manliness Increments,kit,Instant points,HUD counters jump to the new total with one sound instead of counting up point by point.,0.9.9,setting,WG-21,yes
 KM-29,Instant Flythrough Skips,kit,Skip fly-throughs,Level fly-through camera tours can be skipped at once.,0.9.9,planned-setting,WG-22,
 KM-30,Shh... Shrink Crates,kit,Shrink crates,Shrink crates stay put while you sneak and can't be picked up.,1.0.0,planned,WG-20,
 KM-31,No Cutscene Black Bars,kit,No black bars,Cutscenes play without the black letterbox bars.,0.9.9,planned-setting,WG-19,

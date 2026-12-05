@@ -34,7 +34,9 @@ struct iCodesMine
 };
 
 // At start-up, once the mods are known (iSystemInit): reads codes.ini when the
-// master switch is on, and hands the engine what is on (nothing when it is off).
+// master switch is on and hands the engine what is on; with it off the engine is not
+// called. A co-op guest hands the engine nothing while joined (iCheatsFollowing), and
+// its codes again when the session ends.
 void iCodesStartup();
 
 // The master switch, [codes] enabled. Turning it on reads the files; off forgets
@@ -102,6 +104,8 @@ bool iCodesSettingTicked(const iCodeListEntry* e);
 bool iCodesSettingExists(const iCodeListEntry* e);
 // Turns the row's settings on (with a pasted value for its number setting when
 // value >= 0) or puts them back, through `commit` (iGui::Commit in the overlay).
+// Unticking puts back what the player had before the tick (kept in codes.ini), else
+// the row's "off" value, else the setting's default.
 void iCodesSettingApply(const iCodeListEntry* e, bool on, S32 value,
                         void (*commit)(const char* key, const char* value));
 

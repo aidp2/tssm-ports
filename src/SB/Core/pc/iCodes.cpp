@@ -222,14 +222,35 @@ namespace
     {
         kGecko,
         kGeckoEnabled,
+        kGeckoDisabled,
         kAR,
         kAREnabled,
+        kARDisabled,
         kTssm,
         kKnownCount
     };
 
-    const char* const kKnownNames[kKnownCount] = { "Gecko", "Gecko_Enabled", "ActionReplay",
-                                                   "ActionReplay_Enabled", "TSSM_Codes" };
+    const char* const kKnownNames[kKnownCount] = { "Gecko",        "Gecko_Enabled",
+                                                   "Gecko_Disabled", "ActionReplay",
+                                                   "ActionReplay_Enabled", "ActionReplay_Disabled",
+                                                   "TSSM_Codes" };
+
+    // A code's name as Dolphin's _Enabled and _Disabled lines name it.
+    bool NamedBy(const iCodesIniCode& code, const std::string& name)
+    {
+        return iCodesEnabledName(code) == name || code.name == name;
+    }
+
+    bool HasX(const iCodesIniCode& code)
+    {
+        return iCodesValueRuns(iCodesJoin(code.lines).c_str(), NULL) > 0;
+    }
+
+    // A code line with X digits in its two words, normalised; false for any other line.
+    bool XLine(const std::string& line, std::string* norm)
+    {
+        return CodeLine(Trim(line), norm) && norm->find('X') != std::string::npos;
+    }
 
     S32 KnownSection(const std::string& inner)
     {
@@ -654,14 +675,52 @@ std::string iCodesEnabledName(const iCodesIniCode& code)
 {
     if (code.format == IGECKO_FORMAT_GECKO)
     {
-        // Dolphin reads "$Name [author]" as a name and its author.
-        const size_t open = code.name.rfind(" [");
-        if (open != std::string::npos && !code.name.empty() && code.name[code.name.size() - 1] == ']')
+        // Dolphin reads a Gecko "$Name [author]" up to the first '[' as the name.
+        const size_t open = code.name.find('[');
+        if (open != std::string::npos)
         {
-            return Trim(code.name.substr(0, open));
+            const std::string cut = Trim(code.name.substr(0, open));
+            if (!cut.empty())
+            {
+                return cut;
+            }
         }
     }
     return code.name;
+}
+
+std::string iCodesPlainText(const char* text)
+{
+    static const char* const kNames[][2] = {
+        { "a", "A" },         { "b", "B" },         { "x", "X" },     { "y", "Y" },
+        { "lt", "L" },        { "rt", "R" },        { "back", "Z" },  { "white", "White" },
+        { "black", "Black" }, { "right_stick", "C-Stick" },           { "right", "Right" },
+    };
+    std::string out;
+    for (const char* p = text != NULL ? text : ""; *p != '\0';)
+    {
+        const char* close = *p == '{' ? strchr(p, '}') : NULL;
+        if (close != NULL && close - p - 1 > 0 && close - p - 1 < 16)
+        {
+            const std::string row(p + 1, (size_t)(close - p - 1));
+            const char* shown = NULL;
+            for (size_t i = 0; shown == NULL && i < sizeof(kNames) / sizeof(kNames[0]); i++)
+            {
+                if (row == kNames[i][0])
+                {
+                    shown = kNames[i][1];
+                }
+            }
+            if (shown != NULL)
+            {
+                out += shown;
+                p = close + 1;
+                continue;
+            }
+        }
+        out += *p++;
+    }
+    return out;
 }
 
 void iCodesIniParse(const char* text, size_t len, iCodesIni* out)
@@ -673,6 +732,7 @@ void iCodesIniParse(const char* text, size_t len, iCodesIni* out)
     out->sections.push_back(pre);
 
     std::vector<std::string> enabled[2]; // Gecko, Action Replay
+    std::vector<std::string> disabled[2];
     struct PendingValue
     {
         iGeckoFormat format;
@@ -680,6 +740,14 @@ void iCodesIniParse(const char* text, size_t len, iCodesIni* out)
         U32 value;
     };
     std::vector<PendingValue> values;
+    struct PendingXLine
+    {
+        iGeckoFormat format;
+        std::string name;
+        S32 line; // 1-based
+        std::string text; // "AAAAAAAA BBBBBBBB" with its X
+    };
+    std::vector<PendingXLine> xlines;
     S32 knownAt[kKnownCount];
     for (S32 i = 0; i < kKnownCount; i++)
     {
@@ -691,6 +759,12 @@ void iCodesIniParse(const char* text, size_t len, iCodesIni* out)
     S32 totalLines = 0;
     bool dropping = false; // past a limit: the rest of the codes are not kept
 
+    if (text != NULL && len >= 3 && (U8)text[0] == 0xEF && (U8)text[1] == 0xBB && (U8)text[2] == 0xBF)
+    {
+        // A UTF-8 mark at the start (Notepad can save one): Dolphin skips it too.
+        text += 3;
+        len -= 3;
+    }
     std::vector<std::string> lines = SplitLines(text != NULL ? text : "", text != NULL ? len : 0);
     for (size_t n = 0; n < lines.size(); n++)
     {
@@ -732,6 +806,10 @@ void iCodesIniParse(const char* text, size_t len, iCodesIni* out)
             if (t[0] == '$')
             {
                 code = NULL;
+                if (dropping)
+                {
+                    continue; // past a limit: no more codes, not even empty ones
+                }
                 if ((S32)out->codes.size() >= ICODES_MAX_CODES)
                 {
                     if (!dropping)
@@ -792,11 +870,20 @@ void iCodesIniParse(const char* text, size_t len, iCodesIni* out)
             code->lines.push_back(t);
             continue;
         }
-        if (kind == kGeckoEnabled || kind == kAREnabled)
+        if (kind == kGeckoEnabled || kind == kAREnabled || kind == kGeckoDisabled ||
+            kind == kARDisabled)
         {
             if (t[0] == '$')
             {
-                enabled[kind == kGeckoEnabled ? 0 : 1].push_back(Trim(t.substr(1)));
+                const S32 f = kind == kGeckoEnabled || kind == kGeckoDisabled ? 0 : 1;
+                if (kind == kGeckoEnabled || kind == kAREnabled)
+                {
+                    enabled[f].push_back(Trim(t.substr(1)));
+                }
+                else
+                {
+                    disabled[f].push_back(Trim(t.substr(1)));
+                }
             }
             else
             {
@@ -804,9 +891,21 @@ void iCodesIniParse(const char* text, size_t len, iCodesIni* out)
             }
             continue;
         }
-        // [TSSM_Codes]: "value <number> <G|A> $<name>" and
-        // "mod <on|off> <G|A> "<folder>" $<name>".
+        // [TSSM_Codes]: "value <number> <G|A> $<name>",
+        // "xline <line> <G|A> <AAAAAAAA BBBBBBBB> $<name>" (a line's X version),
+        // "mod <on|off> <G|A> "<folder>" $<name>", "modvalue <number> <G|A> "<folder>" $<name>"
+        // and "earlier <key>=<value>".
         bool ok = false;
+        if (t.compare(0, 8, "earlier ") == 0)
+        {
+            const std::string kv = Trim(t.substr(8));
+            const size_t eq = kv.find('=');
+            if (eq != std::string::npos && eq > 0)
+            {
+                out->earlier.push_back(Trim(kv.substr(0, eq)) + "=" + Trim(kv.substr(eq + 1)));
+                continue;
+            }
+        }
         const size_t dollar = t.find('$');
         if (dollar != std::string::npos)
         {
@@ -831,19 +930,69 @@ void iCodesIniParse(const char* text, size_t len, iCodesIni* out)
                         ok = true;
                     }
                 }
-                else if (strcmp(word, "mod") == 0 &&
-                         (strcmp(arg, "on") == 0 || strcmp(arg, "off") == 0))
+                else if (strcmp(word, "xline") == 0)
+                {
+                    char* end = NULL;
+                    const long at = strtol(arg, &end, 10);
+                    char w1[16], w2[16];
+                    std::string norm;
+                    if (end != arg && *end == '\0' && at >= 1 && at <= ICODES_MAX_LINES &&
+                        sscanf(head.c_str(), "%*s %*s %*s %15s %15s", w1, w2) == 2 &&
+                        XLine(std::string(w1) + " " + w2, &norm))
+                    {
+                        PendingXLine x;
+                        x.format = f;
+                        x.name = name;
+                        x.line = (S32)at;
+                        x.text = norm;
+                        xlines.push_back(x);
+                        ok = true;
+                    }
+                }
+                else if ((strcmp(word, "mod") == 0 &&
+                          (strcmp(arg, "on") == 0 || strcmp(arg, "off") == 0)) ||
+                         strcmp(word, "modvalue") == 0)
                 {
                     const size_t q1 = head.find('"');
                     const size_t q2 = q1 != std::string::npos ? head.find('"', q1 + 1) : q1;
-                    if (q2 != std::string::npos && q2 > q1)
+                    char* end = NULL;
+                    const unsigned long v = strtoul(arg, &end, 10);
+                    const bool isValue = strcmp(word, "modvalue") == 0;
+                    if (q2 != std::string::npos && q2 > q1 && (!isValue || (end != arg && *end == '\0')))
                     {
-                        iCodesModChoice m;
-                        m.mod = head.substr(q1 + 1, q2 - q1 - 1);
-                        m.format = f;
-                        m.name = name;
-                        m.on = strcmp(arg, "on") == 0;
-                        out->modChoices.push_back(m);
+                        const std::string folder = head.substr(q1 + 1, q2 - q1 - 1);
+                        iCodesModChoice* m = NULL;
+                        for (size_t c = 0; c < out->modChoices.size() && m == NULL; c++)
+                        {
+                            iCodesModChoice& o = out->modChoices[c];
+                            if (o.mod == folder && o.format == f && o.name == name)
+                            {
+                                m = &o;
+                            }
+                        }
+                        if (m == NULL)
+                        {
+                            iCodesModChoice nc;
+                            nc.mod = folder;
+                            nc.format = f;
+                            nc.name = name;
+                            nc.hasOn = false;
+                            nc.on = false;
+                            nc.hasValue = false;
+                            nc.value = 0;
+                            out->modChoices.push_back(nc);
+                            m = &out->modChoices.back();
+                        }
+                        if (isValue)
+                        {
+                            m->hasValue = true;
+                            m->value = (U32)v;
+                        }
+                        else
+                        {
+                            m->hasOn = true;
+                            m->on = strcmp(arg, "on") == 0;
+                        }
                         ok = true;
                     }
                 }
@@ -869,7 +1018,31 @@ void iCodesIniParse(const char* text, size_t len, iCodesIni* out)
         }
     }
 
-    // Ticks: Dolphin's _Enabled lines, by the name it matches on.
+    // X lines back onto their codes: the line Dolphin's section has must still be the X
+    // version filled with the code's value (else it was changed outside the port and
+    // stays as it is).
+    for (size_t i = 0; i < xlines.size(); i++)
+    {
+        for (size_t c = 0; c < out->codes.size(); c++)
+        {
+            iCodesIniCode& code2 = out->codes[c];
+            if (code2.format != xlines[i].format || code2.name != xlines[i].name ||
+                xlines[i].line > (S32)code2.lines.size())
+            {
+                continue;
+            }
+            std::string& line = code2.lines[(size_t)xlines[i].line - 1];
+            std::string norm;
+            if (CodeLine(Trim(line), &norm) &&
+                norm == iCodesFillValue(xlines[i].text.c_str(), code2.hasValue ? code2.value : 0))
+            {
+                line = xlines[i].text;
+            }
+        }
+    }
+
+    // Ticks: Dolphin's _Enabled lines, by the name it matches on, then its _Disabled
+    // lines, which win (as in Dolphin).
     for (S32 f = 0; f < 2; f++)
     {
         const iGeckoFormat fmt = f == 0 ? IGECKO_FORMAT_GECKO : IGECKO_FORMAT_AR;
@@ -879,19 +1052,29 @@ void iCodesIniParse(const char* text, size_t len, iCodesIni* out)
             for (size_t c = 0; c < out->codes.size(); c++)
             {
                 iCodesIniCode& code2 = out->codes[c];
-                if (code2.format == fmt &&
-                    (iCodesEnabledName(code2) == enabled[f][i] || code2.name == enabled[f][i]))
+                if (code2.format == fmt && NamedBy(code2, enabled[f][i]))
                 {
                     code2.enabled = true;
                     used = true;
                 }
             }
-            if (!used && knownAt[f == 0 ? kGeckoEnabled : kAREnabled] >= 0)
+            if (!used)
             {
                 // A tick for a code this file does not have: kept, as Dolphin would.
-                out->sections[knownAt[f == 0 ? kGeckoEnabled : kAREnabled]].lines.push_back(
-                    "$" + enabled[f][i]);
+                out->otherTicks[f].push_back(enabled[f][i]);
             }
+        }
+        for (size_t i = 0; i < disabled[f].size(); i++)
+        {
+            for (size_t c = 0; c < out->codes.size(); c++)
+            {
+                iCodesIniCode& code2 = out->codes[c];
+                if (code2.format == fmt && NamedBy(code2, disabled[f][i]))
+                {
+                    code2.enabled = false;
+                }
+            }
+            out->offNames[f].push_back(disabled[f][i]);
         }
     }
 }
@@ -899,7 +1082,11 @@ void iCodesIniParse(const char* text, size_t len, iCodesIni* out)
 std::string iCodesIniWrite(const iCodesIni& ini)
 {
     std::vector<std::string> out;
-    bool written[kKnownCount] = { false, false, false, false, false };
+    bool written[kKnownCount];
+    for (S32 k = 0; k < kKnownCount; k++)
+    {
+        written[k] = false;
+    }
 
     struct Body
     {
@@ -920,20 +1107,58 @@ std::string iCodesIniWrite(const iCodesIni& ini)
                     {
                         out->push_back("*" + code.notes[i]);
                     }
+                    const U32 value = code.hasValue ? code.value : 0;
                     for (size_t i = 0; i < code.lines.size(); i++)
                     {
-                        out->push_back(code.lines[i]);
+                        // Dolphin reads no X: the filled line here, the X one in [TSSM_Codes].
+                        std::string norm;
+                        out->push_back(XLine(code.lines[i], &norm) ?
+                                           iCodesFillValue(norm.c_str(), value) :
+                                           code.lines[i]);
                     }
                 }
             }
             else if (k == kGeckoEnabled || k == kAREnabled)
             {
-                const iGeckoFormat f = k == kGeckoEnabled ? IGECKO_FORMAT_GECKO : IGECKO_FORMAT_AR;
+                const S32 fi = k == kGeckoEnabled ? 0 : 1;
+                const iGeckoFormat f = fi == 0 ? IGECKO_FORMAT_GECKO : IGECKO_FORMAT_AR;
                 for (size_t c = 0; c < ini.codes.size(); c++)
                 {
-                    if (ini.codes[c].format == f && ini.codes[c].enabled)
+                    const iCodesIniCode& code = ini.codes[c];
+                    // A code left at X with no value would run as X = 0 in Dolphin.
+                    if (code.format == f && code.enabled && (code.hasValue || !HasX(code)))
                     {
-                        out->push_back("$" + iCodesEnabledName(ini.codes[c]));
+                        out->push_back("$" + iCodesEnabledName(code));
+                    }
+                }
+                for (size_t i = 0; i < ini.otherTicks[fi].size(); i++)
+                {
+                    bool mine = false;
+                    for (size_t c = 0; c < ini.codes.size() && !mine; c++)
+                    {
+                        mine = ini.codes[c].format == f && NamedBy(ini.codes[c], ini.otherTicks[fi][i]);
+                    }
+                    if (!mine)
+                    {
+                        out->push_back("$" + ini.otherTicks[fi][i]);
+                    }
+                }
+            }
+            else if (k == kGeckoDisabled || k == kARDisabled)
+            {
+                const S32 fi = k == kGeckoDisabled ? 0 : 1;
+                const iGeckoFormat f = fi == 0 ? IGECKO_FORMAT_GECKO : IGECKO_FORMAT_AR;
+                for (size_t i = 0; i < ini.offNames[fi].size(); i++)
+                {
+                    bool on = false;
+                    for (size_t c = 0; c < ini.codes.size() && !on; c++)
+                    {
+                        on = ini.codes[c].format == f && ini.codes[c].enabled &&
+                             NamedBy(ini.codes[c], ini.offNames[fi][i]);
+                    }
+                    if (!on)
+                    {
+                        out->push_back("$" + ini.offNames[fi][i]);
                     }
                 }
             }
@@ -949,12 +1174,37 @@ std::string iCodesIniWrite(const iCodesIni& ini)
                                  FormatLetter(code.format));
                         out->push_back(line + code.name);
                     }
+                    for (size_t i = 0; i < code.lines.size(); i++)
+                    {
+                        std::string norm;
+                        if (XLine(code.lines[i], &norm))
+                        {
+                            char line[80];
+                            snprintf(line, sizeof(line), "xline %d %c %s $", (int)(i + 1),
+                                     FormatLetter(code.format), norm.c_str());
+                            out->push_back(line + code.name);
+                        }
+                    }
                 }
                 for (size_t m = 0; m < ini.modChoices.size(); m++)
                 {
                     const iCodesModChoice& mc = ini.modChoices[m];
-                    out->push_back(std::string("mod ") + (mc.on ? "on " : "off ") +
-                                   FormatLetter(mc.format) + " \"" + mc.mod + "\" $" + mc.name);
+                    if (mc.hasOn)
+                    {
+                        out->push_back(std::string("mod ") + (mc.on ? "on " : "off ") +
+                                       FormatLetter(mc.format) + " \"" + mc.mod + "\" $" + mc.name);
+                    }
+                    if (mc.hasValue)
+                    {
+                        char line[64];
+                        snprintf(line, sizeof(line), "modvalue %u %c \"", (unsigned)mc.value,
+                                 FormatLetter(mc.format));
+                        out->push_back(line + mc.mod + "\" $" + mc.name);
+                    }
+                }
+                for (size_t e = 0; e < ini.earlier.size(); e++)
+                {
+                    out->push_back("earlier " + ini.earlier[e]);
                 }
             }
         }
@@ -1082,7 +1332,7 @@ std::string iCodesRequestText(const iCodesRequest& r)
              r.platform != NULL ? r.platform : "?");
     s += line;
     s += "Code name: ";
-    s += r.name != NULL && r.name[0] != '\0' ? r.name : "(no name)";
+    s += r.name != NULL && r.name[0] != '\0' ? iCodesPlainText(r.name) : std::string("(no name)");
     s += "\nFormat: ";
     s += iCodesFormatName(r.format);
     s += "\n--- code ---\n";
@@ -1113,7 +1363,8 @@ std::string iCodesRequestText(const iCodesRequest& r)
     {
         const iCodeListEntry* e = iCodeListAt(match.entry);
         snprintf(line, sizeof(line), "%s %s (%s). Route: %s%s%s.\n",
-                 match.exact ? "Matches" : "Partly matches", e->id, e->name, iCodeRouteTitle(e->route),
+                 match.exact ? "Matches" : "Partly matches", e->id, iCodesPlainText(e->name).c_str(),
+                 iCodeRouteTitle(e->route),
                  e->place[0] != '\0' ? ", " : "", e->place);
         s += line;
         if (!match.exact && !match.differing.empty())

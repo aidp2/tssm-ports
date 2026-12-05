@@ -19,6 +19,7 @@
 #include "iConfig.h"
 #include "iExtras.h"
 #include "iPadPrompts.h"
+#include "iScreen.h"
 
 #include <SDL3/SDL.h>
 
@@ -67,8 +68,9 @@ namespace
         iGui::Commit(key, value);
     }
 
-    // After a list row changed settings: the cheats and the Xbox extras take theirs
-    // at once; every other setting is read where it is used.
+    // After a list row changed settings: the cheats, the Xbox extras and the HUD's
+    // place take theirs at once, as in their own tabs; every other setting is read
+    // where it is used, or at the next start (kRestartKeys).
     void ApplyAfter(const iCodeListEntry* e)
     {
         if (strstr(e->set, "cheats.") != NULL)
@@ -78,6 +80,31 @@ namespace
         if (strstr(e->set, "extras.") != NULL)
         {
             iExtrasApply();
+        }
+        if (strstr(e->set, "video.ui=") != NULL && !iGui::InLauncher())
+        {
+            iScreenSetUIMode(iScreenUIModeFromName(iConfigGetString("video.ui", "pillarbox")));
+        }
+    }
+
+    // The settings a list row can tick that take effect at the next start (their own
+    // tabs say "restart" too).
+    const char* const kRestartKeys[] = { "video.aspect", "game.intro_movies", "game.skip_startup" };
+
+    // "restart" beside a row whose ticked settings wait for the next start.
+    void RestartTags(const char* set)
+    {
+        for (size_t i = 0; i < sizeof(kRestartKeys) / sizeof(kRestartKeys[0]); i++)
+        {
+            char key[64], value[64];
+            for (S32 n = 0; iCodeNthPair(set, n, key, sizeof(key), value, sizeof(value)); n++)
+            {
+                if (strcmp(key, kRestartKeys[i]) == 0)
+                {
+                    iGui::RestartTag(key);
+                    break;
+                }
+            }
         }
     }
 
@@ -240,7 +267,9 @@ namespace
 
         if (kind == ROW_SETTING)
         {
-            const bool host = following && strstr(e->set, "cheats.") != NULL;
+            // A co-op guest: the host decides most of these, and the Settings and Cheats
+            // tabs show what is in force; the list shows this game's own, so it waits.
+            const bool host = following;
             bool on = iCodesSettingTicked(e);
             ImGui::BeginDisabled(host);
             if (ImGui::Checkbox("##tick", &on))
@@ -257,7 +286,7 @@ namespace
                 }
             }
             ImGui::EndDisabled();
-            snprintf(state, sizeof(state), "%s%s", host ? "the host decides; " : "", e->place);
+            snprintf(state, sizeof(state), "%s%s", host ? "in co-op, see " : "", e->place);
         }
         else if (kind == ROW_GAME)
         {
@@ -287,7 +316,7 @@ namespace
         {
             const EngineCheck& check = CheckRow(index, e);
             bool on = iCodesListTicked(index);
-            ImGui::BeginDisabled(!check.runs && !on);
+            ImGui::BeginDisabled((!check.runs && !on) || following);
             if (ImGui::Checkbox("##tick", &on))
             {
                 if (on && e->changesSave && !Armed(e->id))
@@ -301,7 +330,11 @@ namespace
                 }
             }
             ImGui::EndDisabled();
-            if (!check.runs)
+            if (following)
+            {
+                snprintf(state, sizeof(state), "a guest's codes wait until co-op ends");
+            }
+            else if (!check.runs)
             {
                 snprintf(state, sizeof(state), "does not run yet: %s", check.why);
             }
@@ -362,18 +395,23 @@ namespace
         ImGui::AlignTextToFramePadding();
         const bool live = kind == ROW_SETTING || kind == ROW_GAME ||
                           (kind == ROW_ENGINE && (CheckRow(index, e).runs || iCodesListTicked(index)));
+        const char* label = Named(kShortLabels ? e->shortLabel : e->name);
         if (live)
         {
-            ImGui::TextUnformatted(kShortLabels ? e->shortLabel : Named(e->name));
+            ImGui::TextUnformatted(label);
         }
         else
         {
-            ImGui::TextDisabled("%s", kShortLabels ? e->shortLabel : Named(e->name));
+            ImGui::TextDisabled("%s", label);
         }
         ImGui::SameLine();
         ImGui::TextDisabled("%s", e->id);
         ImGui::SameLine();
         RowHelp(e);
+        if (kind == ROW_SETTING)
+        {
+            RestartTags(e->set);
+        }
 
         ImGui::TableSetColumnIndex(2);
         ImGui::AlignTextToFramePadding();
@@ -397,7 +435,7 @@ namespace
             return true;
         }
         return SDL_strcasestr(e->id, sFilter) != NULL || SDL_strcasestr(Named(e->name), sFilter) != NULL ||
-               SDL_strcasestr(e->shortLabel, sFilter) != NULL ||
+               SDL_strcasestr(Named(e->shortLabel), sFilter) != NULL ||
                SDL_strcasestr(Named(e->description), sFilter) != NULL ||
                SDL_strcasestr(e->place, sFilter) != NULL;
     }
@@ -514,7 +552,7 @@ namespace
         sMessageWarn = warn;
     }
 
-    void AddBox()
+    void AddBox(bool following)
     {
         ImGui::Indent();
         iGui::Note("Paste one code (\"04xxxxxx yyyyyyyy\" lines), or a block from a Dolphin game "
@@ -550,7 +588,16 @@ namespace
             {
                 // A known code that is a port setting turns that on (if this build has it).
                 const iCodeListEntry* e = iCodeListAt(result.entry);
-                if (iCodesSettingExists(e))
+                if (following && (iCodesSettingExists(e) || e->game[0] != '\0'))
+                {
+                    // A guest's settings wait (the host's are in force), as the list's ticks do.
+                    char msg[400];
+                    snprintf(msg, sizeof(msg), "This is %s: a port setting (%s). In co-op the host's "
+                                               "settings are in force: turn it on after the session.",
+                             e->id, e->place);
+                    Message(msg, true);
+                }
+                else if (iCodesSettingExists(e))
                 {
                     iCodeMatch match;
                     iCodesRecognise(sAddText, &match);
@@ -685,7 +732,7 @@ namespace
         return m.check.status == IGECKO_CODE_RUNS || m.check.status == IGECKO_CODE_RUNS_AFTER_RESTART;
     }
 
-    void DrawMine(S32 i)
+    void DrawMine(S32 i, bool following)
     {
         const iCodesMine* m = iCodesMineAt(i);
         if (m == NULL)
@@ -702,7 +749,7 @@ namespace
         snprintf(armId, sizeof(armId), "mine:%d", (int)i);
 
         bool on = settingRow && iCodesSettingExists(row) ? iCodesSettingTicked(row) : m->code.enabled;
-        ImGui::BeginDisabled(!m->modOn || (settingRow && !iCodesSettingExists(row)));
+        ImGui::BeginDisabled(!m->modOn || (settingRow && !iCodesSettingExists(row)) || following);
         if (ImGui::Checkbox("##on", &on))
         {
             if (on && changesSave && !Armed(armId))
@@ -890,7 +937,7 @@ namespace
         ImGui::PopID();
     }
 
-    void MyCodes()
+    void MyCodes(bool following)
     {
         ImGui::SeparatorText("My codes");
         iGui::Note("Your own codes, kept in codes.ini in Dolphin's format (Dolphin's GGVE78.ini "
@@ -908,7 +955,7 @@ namespace
         ImportButton();
         if (sAdding)
         {
-            AddBox();
+            AddBox(following);
         }
 #endif
         if (sMessage[0] != '\0')
@@ -930,7 +977,7 @@ namespace
         }
         for (S32 i = 0; i < n; i++)
         {
-            DrawMine(i);
+            DrawMine(i, following);
         }
     }
 } // namespace
@@ -965,7 +1012,8 @@ void iGui::DrawCodes()
     }
     if (following)
     {
-        Warn("Co-op: the host's cheats are in force; the list's cheat ticks are the host's.");
+        Warn("Co-op: the host's settings and cheats are in force, and your codes are off until "
+             "the session ends. The ticks wait until then.");
     }
     const std::vector<std::string>& problems = iCodesProblems();
     for (size_t i = 0; i < problems.size(); i++)
@@ -975,7 +1023,7 @@ void iGui::DrawCodes()
 
     KnownCodes(status, following);
     ImGui::Spacing();
-    MyCodes();
+    MyCodes(following);
 
     // TSSM_GUI_CODES_SCROLL=<0..1>: as TSSM_GUI_SAVES_SCROLL, for a capture (docs/GUI.md).
     static float sDebugScroll = -1.0f;

@@ -29,7 +29,8 @@
 //     setting rows and codes left at X never, everything off with the switch), a
 //     mod's codes (its switch, the player's choice kept, a path outside the mod
 //     refused), and the request file written in the user folder;
-//   - the engine's stand-in (iGeckoStub.cpp): does not run, one line saying why.
+//   - the engine's stand-in (iCodesEngineStub.cpp, while it is in the tree): does not run,
+//     one line saying why.
 //
 // The engine is a recorder here (below), so what the tab hands it can be seen.
 
@@ -58,12 +59,15 @@
 
 // --- the engine's stand-in, renamed, so it can be checked beside the recorder ------------
 
+#if __has_include("../iCodesEngineStub.cpp")
+#define TSSM_TEST_ENGINE_STUB 1
 #define iGeckoCheck StubGeckoCheck
 #define iGeckoSetActive StubGeckoSetActive
 #define iGeckoGameTick StubGeckoGameTick
 #define iGeckoMenuTick StubGeckoMenuTick
 #define iGeckoStartupPass StubGeckoStartupPass
-#include "../iGeckoStub.cpp"
+#include "../iCodesEngineStub.cpp"
+#endif
 #undef iGeckoCheck
 #undef iGeckoSetActive
 #undef iGeckoGameTick
@@ -467,6 +471,171 @@ static bool SameCodes(const iCodesIni& a, const iCodesIni& b)
     return true;
 }
 
+
+// Readers: which codes are on, by name and format.
+static bool OnByName(const iCodesIni& ini, const char* name)
+{
+    for (size_t i = 0; i < ini.codes.size(); i++)
+    {
+        if (ini.codes[i].name == name)
+        {
+            return ini.codes[i].enabled;
+        }
+    }
+    return false;
+}
+
+static const iCodesIniCode* CodeNamed(const iCodesIni& ini, const char* name)
+{
+    for (size_t i = 0; i < ini.codes.size(); i++)
+    {
+        if (ini.codes[i].name == name)
+        {
+            return &ini.codes[i];
+        }
+    }
+    static iCodesIniCode none;
+    return &none;
+}
+
+static iCodesIniCode MakeCode(const char* name, iGeckoFormat format, const char* line, bool on)
+{
+    iCodesIniCode c;
+    c.name = name;
+    c.format = format;
+    c.lines.push_back(line);
+    c.enabled = on;
+    c.hasValue = false;
+    c.value = 0;
+    return c;
+}
+
+static iCodesIni Reread(const iCodesIni& ini)
+{
+    const std::string w = iCodesIniWrite(ini);
+    iCodesIni out;
+    iCodesIniParse(w.data(), w.size(), &out);
+    return out;
+}
+
+// codes.ini as Dolphin reads it: names, ticks for codes the file lacks, _Disabled,
+// X codes, a UTF-8 mark, a code after the line limit, the port's own lines.
+static void TestIniDolphin()
+{
+    // Names end at the first '[', trimmed (Dolphin's author part).
+    const char names[] = "[Gecko]\n$Moon Jump [L+A] [Ralf]\n04000000 00000001\n$NoSpace[Me]\n"
+                         "04000004 00000001\n[Gecko_Enabled]\n$Moon Jump\n$NoSpace\n";
+    iCodesIni n;
+    iCodesIniParse(names, sizeof(names) - 1, &n);
+    CHECK(n.codes.size() == 2 && n.codes[0].enabled && n.codes[1].enabled);
+    CHECK(iCodesEnabledName(n.codes[0]) == "Moon Jump" && iCodesEnabledName(n.codes[1]) == "NoSpace");
+    CHECK(Has(iCodesIniWrite(n), "[Gecko_Enabled]\n$Moon Jump\n$NoSpace\n"));
+
+    // A tick for a code the file lacks is kept, but a code added later with that name,
+    // off, stays off: its own tick decides.
+    const char later[] = "[ActionReplay_Enabled]\n$Later\n$Dolphin's own\n";
+    iCodesIni l;
+    iCodesIniParse(later, sizeof(later) - 1, &l);
+    CHECK(l.otherTicks[1].size() == 2 && Has(iCodesIniWrite(l), "$Later\n$Dolphin's own\n"));
+    l.codes.push_back(MakeCode("Later", IGECKO_FORMAT_AR, "04000000 00000001", false));
+    iCodesIni l2 = Reread(l);
+    CHECK(l2.codes.size() == 1 && !l2.codes[0].enabled);
+    CHECK(Has(iCodesIniWrite(l2), "[ActionReplay_Enabled]\n$Dolphin's own\n[ActionReplay]\n$Later\n"));
+    // Imported "all off" from a file whose ticks are in codes.ini already: off after a restart.
+    iCodesIni dolphin;
+    const char sys[] = "[ActionReplay]\n$Dolphin's own\n04000008 00000001\n";
+    iCodesIniParse(sys, sizeof(sys) - 1, &dolphin);
+    S32 refused = 0;
+    CHECK(iCodesIniMerge(&l2, dolphin, &refused) == 1);
+    CHECK(!OnByName(Reread(l2), "Dolphin's own"));
+
+    // _Disabled wins over _Enabled, as in Dolphin; on in the port, it leaves _Disabled.
+    const char off[] = "[ActionReplay]\n$Both\n04000000 00000001\n$Elsewhere off\n04000004 00000001\n"
+                       "[ActionReplay_Enabled]\n$Both\n[ActionReplay_Disabled]\n$Both\n$Not here\n"
+                       "[Gecko_Disabled]\n$G gone\n";
+    iCodesIni o;
+    iCodesIniParse(off, sizeof(off) - 1, &o);
+    CHECK(o.codes.size() == 2 && !o.codes[0].enabled && !o.codes[1].enabled);
+    std::string ow = iCodesIniWrite(o);
+    CHECK(Has(ow, "[ActionReplay_Disabled]\n$Both\n$Not here\n") && Has(ow, "[Gecko_Disabled]\n$G gone\n"));
+    CHECK(!Has(ow, "[ActionReplay_Enabled]\n$Both"));
+    o.codes[0].enabled = true;
+    ow = iCodesIniWrite(o);
+    CHECK(Has(ow, "[ActionReplay_Enabled]\n$Both\n") && Has(ow, "[ActionReplay_Disabled]\n$Not here\n"));
+    CHECK(OnByName(Reread(o), "Both"));
+
+    // X codes: Dolphin's sections never hold an X; the port reads its X back.
+    iCodesIni x;
+    iCodesIniParse("", 0, &x);
+    iCodesIniCode valued = MakeCode("Valued", IGECKO_FORMAT_AR, "003622CB 000000XX", true);
+    valued.lines.push_back("04000000 00000001");
+    valued.hasValue = true;
+    valued.value = 0x1F;
+    x.codes.push_back(valued);
+    x.codes.push_back(MakeCode("No value", IGECKO_FORMAT_GECKO, "0400000C 0000XXXX", true));
+    const std::string xw = iCodesIniWrite(x);
+    CHECK(Has(xw, "[ActionReplay]\n$Valued\n003622CB 0000001F\n04000000 00000001\n"));
+    CHECK(Has(xw, "[Gecko]\n$No value\n0400000C 00000000\n"));
+    CHECK(Has(xw, "[ActionReplay_Enabled]\n$Valued\n") && !Has(xw, "[Gecko_Enabled]")); // no value: no tick
+    CHECK(Has(xw, "xline 1 A 003622CB 000000XX $Valued\n") && Has(xw, "xline 1 G 0400000C 0000XXXX $No value\n"));
+    {
+        // Nothing with an X outside [TSSM_Codes].
+        const size_t tssm = xw.find("[TSSM_Codes]");
+        CHECK(tssm != std::string::npos && xw.substr(0, tssm).find("XX") == std::string::npos);
+    }
+    iCodesIni x2 = Reread(x);
+    const iCodesIniCode* xv = CodeNamed(x2, "Valued");
+    const iCodesIniCode* xn = CodeNamed(x2, "No value");
+    CHECK(x2.codes.size() == 2 && xv->lines.size() == 2 && xv->lines[0] == "003622CB 000000XX" &&
+          xv->value == 0x1F && xv->enabled && xn->lines.size() == 1 && xn->lines[0] == "0400000C 0000XXXX" &&
+          !xn->hasValue);
+    // A filled line changed in Dolphin stays as it was changed.
+    std::string edited = xw;
+    const size_t at = edited.find("003622CB 0000001F");
+    edited.replace(at, 17, "003622CB 00000005");
+    iCodesIni x3;
+    iCodesIniParse(edited.data(), edited.size(), &x3);
+    CHECK(CodeNamed(x3, "Valued")->lines.size() == 2 && CodeNamed(x3, "Valued")->lines[0] == "003622CB 00000005" &&
+          CodeNamed(x3, "No value")->lines.size() == 1 &&
+          CodeNamed(x3, "No value")->lines[0] == "0400000C 0000XXXX");
+
+    // A UTF-8 mark at the start: the first header is still a header.
+    const char bom[] = "\xEF\xBB\xBF[Gecko]\n$After a mark\n04000000 00000001\n[Gecko_Enabled]\n$After a mark\n";
+    iCodesIni b;
+    iCodesIniParse(bom, sizeof(bom) - 1, &b);
+    CHECK(b.codes.size() == 1 && b.codes[0].enabled);
+    const std::string bw = iCodesIniWrite(b);
+    CHECK(bw.compare(0, 8, "[Gecko]\n") == 0 && bw.find("[Gecko]", 1) == std::string::npos);
+
+    // Past the line limit, a later code is not kept empty.
+    std::string longer = "[Gecko]\n$Big\n";
+    for (S32 i = 0; i < ICODES_MAX_LINES + 1; i++)
+    {
+        longer += "04000000 00000001\n";
+    }
+    longer += "$After\n04000000 00000002\n";
+    iCodesIni lim;
+    iCodesIniParse(longer.data(), longer.size(), &lim);
+    CHECK(lim.overLimit && lim.codes.empty());
+
+    // The port's own lines: a mod code's value, a setting's earlier value.
+    const char own[] = "[TSSM_Codes]\nmodvalue 7 A \"Some mod\" $Its value\nmod on A \"Some mod\" $Its value\n"
+                       "earlier game.patrick_flop_button=r\n";
+    iCodesIni p;
+    iCodesIniParse(own, sizeof(own) - 1, &p);
+    CHECK(p.modChoices.size() == 1 && p.modChoices[0].hasValue && p.modChoices[0].value == 7 &&
+          p.modChoices[0].hasOn && p.modChoices[0].on);
+    CHECK(p.earlier.size() == 1 && p.earlier[0] == "game.patrick_flop_button=r");
+    const std::string pw = iCodesIniWrite(p);
+    CHECK(Has(pw, "mod on A \"Some mod\" $Its value\nmodvalue 7 A \"Some mod\" $Its value\n"
+                  "earlier game.patrick_flop_button=r\n"));
+    CHECK(Reread(p).sections.size() == p.sections.size() && iCodesIniWrite(Reread(p)) == pw);
+
+    // Names for codes.ini and requests: the GameCube's buttons.
+    CHECK(iCodesPlainText("Super Jump ({lt}+{a})") == "Super Jump (L+A)");
+    CHECK(iCodesPlainText("Noclip ({back}) {nope}") == "Noclip (Z) {nope}");
+}
+
 static void TestIni()
 {
     iCodesIni ini;
@@ -488,9 +657,12 @@ static void TestIni()
     // Everything that is not a code is kept, in place.
     CHECK(Has(out, "[Core]\nCPUThread = True\n[OnFrame]\n$Patch\n0x80001234:dword:0x60000000\n[Gecko]\n"
                    "# a loose line before the first code\n$Moon jump [someone]\n*Hold A and B.\n"));
-    CHECK(Has(out, "[Gecko_Enabled]\n$A code this file does not have\n$Moon jump\n"));
+    CHECK(Has(out, "[Gecko_Enabled]\n$Moon jump\n$A code this file does not have\n"));
     CHECK(Has(out, "[ActionReplay_Enabled]\n$Chests\n[Video_Settings]\nSafeTextureCacheColorSamples = 512\n"));
-    CHECK(Has(out, "[TSSM_Codes]\nvalue 5 A $Chests\nmod off A \"Some mod\" $A mod code\n"));
+    // The X code: filled in Dolphin's section (Dolphin reads no X), its X version for the port.
+    CHECK(Has(out, "$Chests\n0036DBF3 00000005\n[ActionReplay_Enabled]"));
+    CHECK(Has(out, "[TSSM_Codes]\nvalue 5 A $Chests\nxline 1 A 0036DBF3 000000XX $Chests\n"
+                   "mod off A \"Some mod\" $A mod code\n"));
     iCodesIni again;
     iCodesIniParse(out.data(), out.size(), &again);
     CHECK(SameCodes(ini, again));
@@ -554,6 +726,8 @@ static void TestIni()
     CHECK(iCodesIniMerge(&mine, from, &refused) == 1 && refused == 0);
     CHECK(mine.codes.size() == 5 && mine.codes[4].name == "Plain (2)" && !mine.codes[4].enabled);
     CHECK(iCodesIniMerge(&big, from, &refused) == 0 && refused == 2);
+
+    TestIniDolphin();
 }
 
 // --- the request file ---------------------------------------------------------------------
@@ -600,6 +774,7 @@ static void TestRequestText(const char* scratch)
 
 static void TestStub()
 {
+#ifdef TSSM_TEST_ENGINE_STUB
     iGeckoLineReport reports[4];
     memset(reports, 0, sizeof(reports));
     const iGeckoCheckResult r = StubGeckoCheck("04000000 00000001\n\n04000004 00000002\n", IGECKO_FORMAT_AR,
@@ -612,6 +787,7 @@ static void TestStub()
     StubGeckoMenuTick(1.0f / 60.0f);
     StubGeckoStartupPass();
     CHECK(StubGeckoCheck(NULL, IGECKO_FORMAT_UNKNOWN, NULL, 0).lineCount == 0);
+#endif
 }
 
 // --- the running state ---------------------------------------------------------------------
@@ -682,7 +858,7 @@ static void TestState(const char* scratch)
                      "043931A8 00000000\n[ActionReplay_Enabled]\n$Normal pickups\n[Other]\nkept = yes\n");
     sSetActiveCalls = 0;
     iCodesStartup();
-    CHECK(sSetActiveCalls == 1 && sActive.empty());
+    CHECK(sSetActiveCalls == 0 && sActive.empty()); // off: the engine is not even called
     CHECK(iCodesMineCount() == 0);
     iCodesAdd add;
     CHECK(!iCodesAddText("04000000 00000001", IGECKO_FORMAT_AR, "x", &add));
@@ -751,8 +927,10 @@ static void TestState(const char* scratch)
     std::string written = ReadText(codes);
     CHECK(Has(written, "[Other]\nkept = yes\n"));
     CHECK(Has(written, "$Mine\n04000010 00000001\n") && Has(written, "$Mine (2)\n"));
-    CHECK(Has(written, "$Level Chest Count Modifier\n0036DBF3 000000XX\n"));
+    CHECK(Has(written, "$Level Chest Count Modifier\n0036DBF3 00000003\n"));
     CHECK(Has(written, "value 3 A $Level Chest Count Modifier") && Has(written, "value 42 A $My value"));
+    CHECK(Has(written, "xline 1 A 0036DBF3 000000XX $Level Chest Count Modifier") &&
+          Has(written, "$My value\n04000020 0000002A\n"));
     CHECK(Has(written, "[Gecko]\n$G one\nC2000000 00000001\n"));
     CHECK(Has(written, "[ActionReplay_Enabled]\n$Normal pickups\n$Mine\n$My value\n"));
 
@@ -771,7 +949,7 @@ static void TestState(const char* scratch)
           strcmp(iConfigGetString("gameplay.dash_button", ""), "back") == 0 && iCodesSettingTicked(ke14));
     iCodesSettingApply(ke14, false, -1, Commit);
     CHECK(!iConfigGetBool("gameplay.hold_dash", TRUE) &&
-          strcmp(iConfigGetString("gameplay.dash_button", ""), "back") == 0); // a detail is left alone
+          strcmp(iConfigGetString("gameplay.dash_button", ""), "lb") == 0); // the player's own is back
     const iCodeListEntry* wa42 = Row("WA-42");
     iCodesSettingApply(wa42, true, 20, Commit);
     CHECK(iConfigGetInt("cheats.nitro_limit", 0) == 20 && iCodesSettingTicked(wa42) &&
@@ -788,6 +966,35 @@ static void TestState(const char* scratch)
     iCodesSettingApply(wa67, false, -1, Commit);
     CHECK(!iConfigGetBool("game.skip_all_movies", TRUE));
     CHECK(!iCodesSettingExists(Row("WA-01")) && !iCodesSettingTicked(Row("WA-01")));
+    // Unticking puts back the player's own earlier choice, after a restart too.
+    const iCodeListEntry* wg10 = Row("WG-10");
+    iConfigSet("game.patrick_flop_button", "r");
+    iConfigSet("game.patrick_air_spin", "off");
+    iCodesSettingApply(wg10, true, -1, Commit);
+    CHECK(iCodesSettingTicked(wg10) && iCodesSettingTicked(Row("KM-06")));
+    CHECK(Has(ReadText(codes), "earlier game.patrick_flop_button=r"));
+    iCodesSetOn(false, Commit);
+    iCodesSetOn(true, Commit);
+    iCodesSettingApply(Row("KM-06"), false, -1, Commit);
+    CHECK(strcmp(iConfigGetString("game.patrick_flop_button", ""), "r") == 0 &&
+          !iConfigGetBool("game.patrick_air_spin", TRUE) && !Has(ReadText(codes), "earlier game.patrick"));
+    // No earlier choice kept: the row's off value or the default, as before.
+    iCodesSettingApply(wg10, true, -1, Commit);
+    {
+        iCodesIni raw;
+        const std::string now = ReadText(codes);
+        iCodesIniParse(now.data(), now.size(), &raw);
+        raw.earlier.clear();
+        WriteText(codes, iCodesIniWrite(raw));
+        iCodesSetOn(false, Commit);
+        iCodesSetOn(true, Commit);
+    }
+    iCodesSettingApply(wg10, false, -1, Commit);
+    CHECK(strcmp(iConfigGetString("game.patrick_flop_button", ""), "attack") == 0);
+
+    // A known code pasted with no name is named after its row, with the GameCube's buttons.
+    CHECK(iCodesAddText(Row("WA-31")->pattern, IGECKO_FORMAT_UNKNOWN, NULL, &add) && add.added == 1);
+    CHECK(FindMine("Ass Smash With X Button") >= 0);
 
     // A setting row's code in My codes (from Dolphin) never runs as a code.
     char msg[400];
@@ -839,8 +1046,9 @@ static void TestState(const char* scratch)
         snprintf(f, sizeof(f), "%s/codes.ini", dir);
         char body[256];
         snprintf(body, sizeof(body), "[ActionReplay]\n$Mod code %d\n04000050 00000001\n$Mod spare %d\n"
-                                     "04000054 00000001\n[ActionReplay_Enabled]\n$Mod code %d\n",
-                 (int)i, (int)i, (int)i);
+                                     "04000054 00000001\n$Mod value %d\n04000058 000000XX\n"
+                                     "[ActionReplay_Enabled]\n$Mod code %d\n",
+                 (int)i, (int)i, (int)i, (int)i);
         WriteText(f, body);
         iModInfo info;
         memset(&info, 0, sizeof(info));
@@ -875,6 +1083,29 @@ static void TestState(const char* scratch)
     CHECK(!iCodesMineAt(FindMine("Mod code 0"))->code.enabled);
     iCodesRemove(FindMine("Mod code 0")); // a mod's code cannot be removed
     CHECK(FindMine("Mod code 0") >= 0);
+    // A mod code's value is kept as the player's choice, across a restart.
+    const S32 mv = FindMine("Mod value 0");
+    CHECK(mv >= 0 && iCodesHasValueField(*iCodesMineAt(mv), NULL));
+    iCodesSetValue(mv, 7);
+    iCodesSetEnabled(mv, true);
+    CHECK(ActiveHas("Mod value 0", "04000058 00000007"));
+    CHECK(Has(ReadText(codes), "modvalue 7 A \"withcodes\" $Mod value 0"));
+    iCodesSetOn(false, Commit);
+    iCodesSetOn(true, Commit);
+    CHECK(iCodesMineAt(FindMine("Mod value 0"))->code.value == 7 &&
+          iCodesMineAt(FindMine("Mod value 0"))->code.hasValue && ActiveHas("Mod value 0", "04000058 00000007"));
+
+    // A co-op guest runs none of its codes, and they are back when the session ends.
+    CHECK(!sActive.empty());
+    iCheatsShared host;
+    memset(&host, 0, sizeof(host));
+    host.version = ICHEATS_SHARED_VERSION;
+    iCheatsSharedSet(&host);
+    CHECK(sActive.empty());
+    iCodesSetEnabled(FindMine("Mine"), true);
+    CHECK(sActive.empty());
+    iCheatsSharedRelease();
+    CHECK(ActiveHas("Mine", NULL) && ActiveHas("Mod value 0", NULL));
 
     // The request file, in the user folder's requests/.
     char shown[256], why[256];
