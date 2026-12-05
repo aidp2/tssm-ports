@@ -251,6 +251,6 @@ std::string iCodesRequestText(const iCodesRequest& request);
 const char* iCodesPlatformName();
 
 // Where players send a request file (the owner, 2026-12-04: a GitHub issue).
-#define ICODES_ISSUES_ADDRESS "https://github.com/aidp2/tssm-decomp-fork/issues"
+#define ICODES_ISSUES_ADDRESS "https://github.com/aidp2/tssm-ports/issues"
 
 #endif
