@@ -5,6 +5,7 @@
 #include "iPadPrompts.h"
 #include "iPadSettings.h"
 #include "iPadTest.h"
+#include "iPlayerOpts.h"
 #include "gui/iGui.h"
 
 #include <types.h>
@@ -374,6 +375,9 @@ S32 iPadUpdate(_tagxPad* pad, U32* on)
     if (pad->port == 0)
     {
         *on = iMenuMouseUpdate((pad->flags & 0x10) != 0, *on);
+        // Enhancements > Player options: the dash button's hold, and the overlay's
+        // Upgrades button (iPlayerOpts.h). Unchanged with both off.
+        *on = iPlayerOptsPad(*on);
     }
 
     *on = SelectForTheMenus(pad->port, *on);

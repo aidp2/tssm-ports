@@ -2208,6 +2208,12 @@ namespace
                 }
             }
         }
+        if (th.kind == K_ENEMY)
+        {
+            // Enhancements > Player options' Fogger size, the host's: this copy's Process,
+            // which sets it, is not run here. Nothing for another enemy or at 1x.
+            zNMEFogger_PcApplySize(e, true);
+        }
         if (th.kind == K_ENEMY && e->bound.type == XBOUND_TYPE_BOX)
         {
             // A crate's box is made from its place only by its own update,

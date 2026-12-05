@@ -39,6 +39,11 @@
 //     an on/off setting that is off, ghost.coop as fastest|mine that is
 //     fastest, both written so into a new file, answered so, each changed and
 //     saved; an unknown word for ghost.coop is the default.
+//   - Enhancements > Player options (iGameplayShared.h): gameplay.fogger_size (1, 0.25
+//     to 4, read to the percent and held inside), gameplay.hold_dash and dash_button,
+//     the eight upgrades.<move>_off and upgrades.menu_button, all off and written off;
+//     each on by itself and saved; the word and its check; a joiner following the
+//     host's word, a bad one taken as all off, and its own back after.
 //
 // The pad table is a stand-in here (below), as in tssm_cheattest; the config
 // layer is the game's own, over a config.ini in the scratch folder.
@@ -1082,6 +1087,122 @@ static void TestGhost(const char* scratch)
     CHECK(iConfigSave());
 }
 
+// After TestConfig. Enhancements > Player options (iPlayerOpts.h, iGameplayShared.h): the
+// table's rows, off and written off; the word as config.ini gives it; a joiner follows the
+// host's word and has its own back after.
+static void TestPlayerOptions(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+    CHECK(ReadFile(path, text, sizeof(text)));
+
+    // Every row off by default (the Fogger size 1), written so.
+    const iConfigSetting* fog = iConfigTableFind("gameplay.fogger_size");
+    CHECK(fog != NULL && fog->kind == ICONFIG_FLOAT && strcmp(fog->value, "1") == 0 &&
+          fog->min == 0.25f && fog->max == 4.0f && fog->comment != NULL);
+    CHECK(strstr(text, "fogger_size = 1") != NULL);
+    const iConfigSetting* dash = iConfigTableFind("gameplay.hold_dash");
+    CHECK(dash != NULL && dash->kind == ICONFIG_BOOL && strcmp(dash->value, "off") == 0);
+    CHECK(strstr(text, "hold_dash = off") != NULL);
+    const iConfigSetting* button = iConfigTableFind("gameplay.dash_button");
+    CHECK(button != NULL && button->kind == ICONFIG_ENUM && strcmp(button->value, "back") == 0 &&
+          button->choices != NULL && strcmp(button->choices, "back|lb|rb") == 0 &&
+          button->group != NULL && strcmp(button->group, "hold_dash") == 0);
+    CHECK(strstr(text, "dash_button = back") != NULL);
+    CHECK(strstr(text, "[upgrades]") != NULL);
+    for (S32 i = 0; i < IGAMEPLAY_UPGRADE_MOVES; i++)
+    {
+        const char* key = iGameplayUpgradeKey(i);
+        CHECK(key != NULL);
+        const iConfigSetting* row = key != NULL ? iConfigTableFind(key) : NULL;
+        CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+              row->comment != NULL);
+        char line[96];
+        snprintf(line, sizeof(line), "%s = off", key != NULL ? strchr(key, '.') + 1 : "");
+        CHECK(strstr(text, line) != NULL);
+    }
+    CHECK(iGameplayUpgradeKey(-1) == NULL && iGameplayUpgradeKey(IGAMEPLAY_UPGRADE_MOVES) == NULL);
+    const iConfigSetting* menu = iConfigTableFind("upgrades.menu_button");
+    CHECK(menu != NULL && menu->kind == ICONFIG_BOOL && strcmp(menu->value, "off") == 0);
+    CHECK(strstr(text, "menu_button = off") != NULL);
+
+    // All off: the word is 0 and the game reads the original.
+    CHECK(!iCheatsFollowing() && iGameplayOwnOpts() == 0 && iGameplayOpts() == 0);
+    CHECK(iGameplayUpgradesOff() == 0 && !iGameplayDash() && iGameplayFoggerScale() == 1.0f &&
+          iGameplayOwnFoggerPercent() == 100);
+
+    // The Fogger size: read to the nearest percent, held to 25 to 400; 1 is off.
+    iConfigSet("gameplay.fogger_size", "1.5");
+    CHECK(iGameplayOwnFoggerPercent() == 150 && iGameplayFoggerScale() == 0.01f * 150.0f &&
+          iGameplayOwnOpts() == (150u << IGAMEPLAY_OPTS_FOGGER_SHIFT));
+    iConfigSet("gameplay.fogger_size", "0.1");
+    CHECK(iGameplayOwnFoggerPercent() == 25);
+    iConfigSet("gameplay.fogger_size", "9");
+    CHECK(iGameplayOwnFoggerPercent() == 400);
+    iConfigSet("gameplay.fogger_size", "big");
+    CHECK(iGameplayOwnFoggerPercent() == 100 && iGameplayFoggerScale() == 1.0f);
+    iConfigSet("gameplay.fogger_size", "nan");
+    CHECK(iGameplayOwnFoggerPercent() == 100);
+    iConfigSet("gameplay.fogger_size", "1");
+    CHECK(iGameplayOwnOpts() == 0);
+
+    // Each on by itself.
+    iConfigSet("upgrades.spongebowl_off", "on");
+    CHECK(iGameplayUpgradesOff() == (1u << 2) && iGameplayOwnOpts() == (1u << 2));
+    iConfigSet("upgrades.throw_off", "on");
+    CHECK(iGameplayUpgradesOff() == ((1u << 2) | (1u << 7)));
+    iConfigSet("gameplay.hold_dash", "on");
+    CHECK(iGameplayDash() && iGameplayOwnOpts() == ((1u << 2) | (1u << 7) | IGAMEPLAY_OPTS_DASH));
+    CHECK(iGameplayOptsValid(iGameplayOwnOpts()));
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "spongebowl_off = on") != NULL && strstr(text, "throw_off = on") != NULL &&
+          strstr(text, "hold_dash = on") != NULL);
+
+    // The word check.
+    CHECK(iGameplayOptsValid(0) && iGameplayOptsValid(IGAMEPLAY_OPTS_BITS & ~IGAMEPLAY_OPTS_FOGGER_MASK) &&
+          iGameplayOptsValid(25u << IGAMEPLAY_OPTS_FOGGER_SHIFT) &&
+          iGameplayOptsValid(400u << IGAMEPLAY_OPTS_FOGGER_SHIFT) &&
+          !iGameplayOptsValid(100u << IGAMEPLAY_OPTS_FOGGER_SHIFT) &&
+          !iGameplayOptsValid(24u << IGAMEPLAY_OPTS_FOGGER_SHIFT) &&
+          !iGameplayOptsValid(401u << IGAMEPLAY_OPTS_FOGGER_SHIFT) && !iGameplayOptsValid(1u << 9) &&
+          !iGameplayOptsValid(1u << 31));
+
+    // A joiner with bowl and throw off and the dash follows a host with only the Karate Spin
+    // off and Foggers at 2x.
+    iGameplayOptsSetHost((1u << 0) | (200u << IGAMEPLAY_OPTS_FOGGER_SHIFT));
+    iCheatsShared host;
+    memset(&host, 0, sizeof(host));
+    host.version = ICHEATS_SHARED_VERSION;
+    host.pointsMultiplier = 1;
+    iCheatsSharedSet(&host);
+    CHECK(iCheatsFollowing() && iGameplayUpgradesOff() == 1u && !iGameplayDash() &&
+          iGameplayFoggerScale() == 2.0f &&
+          iGameplayOpts() == ((1u << 0) | (200u << IGAMEPLAY_OPTS_FOGGER_SHIFT)));
+    // Its own settings wait, untouched.
+    CHECK(iGameplayOwnOpts() == ((1u << 2) | (1u << 7) | IGAMEPLAY_OPTS_DASH) &&
+          iGameplayOwnFoggerPercent() == 100);
+    // A bad word from a host is taken as all off.
+    iGameplayOptsSetHost(1u << 30);
+    CHECK(iGameplayOpts() == 0 && iGameplayFoggerScale() == 1.0f);
+    iGameplayOptsSetHost(IGAMEPLAY_OPTS_DASH);
+    CHECK(iGameplayDash() && iGameplayUpgradesOff() == 0);
+
+    // The session ends: its own are back.
+    iCheatsSharedRelease();
+    CHECK(!iCheatsFollowing() && iGameplayUpgradesOff() == ((1u << 2) | (1u << 7)) && iGameplayDash() &&
+          iGameplayFoggerScale() == 1.0f);
+
+    for (S32 i = 0; i < IGAMEPLAY_UPGRADE_MOVES; i++)
+    {
+        iConfigSet(iGameplayUpgradeKey(i), "off");
+    }
+    iConfigSet("gameplay.hold_dash", "off");
+    CHECK(iGameplayOwnOpts() == 0);
+    CHECK(iConfigSave());
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -1101,6 +1222,7 @@ int main(int argc, char** argv)
     TestDevExtras(argv[1]);
     TestDevExtrasCoop();
     TestGameplayCoop();
+    TestPlayerOptions(argv[1]);
     TestFlopButton(argv[1]);
     TestBashMomentum(argv[1]);
     TestDrawDistance(argv[1]);

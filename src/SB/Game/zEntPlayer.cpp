@@ -73,6 +73,7 @@
 #include "iTweaks.h"
 #include "iPlayerMoves.h"
 #include "iGameplay.h"
+#include "iPlayerOpts.h"
 #include "iReplay.h"
 #endif
 
@@ -1142,7 +1143,7 @@ static void PcBashMomentumStart()
     F32 vx = tslide_lastrealvel.x - ent->frame->vel.x;
     F32 vz = tslide_lastrealvel.z - ent->frame->vel.z;
     F32 speed = xsqrt(vx * vx + vz * vz);
-    F32 top = globals.player.s->MoveSpeed[2] * globals.player.SpeedMult;
+    F32 top = globals.player.s->MoveSpeed[2] * iPlayerOptsDashScale() * globals.player.SpeedMult;
     if (!(speed > 0.01f) || !(top > 0.0f))
     {
         return;
@@ -1478,7 +1479,14 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
                     else
                     {
                         globals.player.Speed = 2;
+#ifdef PLATFORM_PC
+                        // Enhancements > Player options' hold to dash: the run's top speed
+                        // times kPlayerOptsDashScale while the button is held (1 otherwise).
+                        const F32 pcRun = globals.player.s->MoveSpeed[2] * iPlayerOptsDashScale();
+                        maxVelmag = pcRun * m;
+#else
                         maxVelmag = globals.player.s->MoveSpeed[2] * m;
+#endif
 
                         scalemag =
                             (mag - globals.player.s->MoveSpeed[4]) /
@@ -1488,9 +1496,14 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
                             scalemag = 1.0f;
                         }
 
+#ifdef PLATFORM_PC
+                        scalemag = scalemag * (pcRun * m - globals.player.s->MoveSpeed[1] * m) +
+                                   globals.player.s->MoveSpeed[1] * m;
+#else
                         scalemag = scalemag * (globals.player.s->MoveSpeed[2] * m -
                                                globals.player.s->MoveSpeed[1] * m) +
                                    globals.player.s->MoveSpeed[1] * m;
+#endif
                     }
                 }
             }
@@ -2644,7 +2657,11 @@ static U32 BbowlCheck(xAnimTransition*, xAnimSingle*, void*)
         return false;
     }
 
+#ifdef PLATFORM_PC
+    if (zEntPlayer_PcPowerUp(PLYR_ATAK_SB_BOWL - 1) == 1)
+#else
     if (globals.player.g.PowerUp[PLYR_ATAK_SB_BOWL - 1] == 1)
+#endif
     {
         if (!xEntIsVisible(zEntPlayerGetBBowl()) || sStartBubbleBowlLeftGround)
         {
@@ -2658,7 +2675,11 @@ static U32 BbowlCheck(xAnimTransition*, xAnimSingle*, void*)
 
         return doBowl;
     }
+#ifdef PLATFORM_PC
+    else if (zEntPlayer_PcPowerUp(PLYR_ATAK_SB_BOWL - 1) > 1)
+#else
     else if (globals.player.g.PowerUp[PLYR_ATAK_SB_BOWL - 1] > 1)
+#endif
     {
         if (!xEntIsVisible(zEntPlayerGetBBowl()) && !gBowlButton)
         {
@@ -2676,7 +2697,11 @@ static U32 BbowlCB(xAnimTransition*, xAnimSingle*, void*)
     zEntPlayer_SNDPlay(ePlayerSnd_BowlWindup, true);
     zEntPlayer_SNDStop(ePlayerSnd_SlipLoop);
 
+#ifdef PLATFORM_PC
+    if (zEntPlayer_PcPowerUp(PLYR_ATAK_SB_BOWL - 1) == 1)
+#else
     if (globals.player.g.PowerUp[PLYR_ATAK_SB_BOWL - 1] == 1)
+#endif
     {
         zEntPlayer_SNDPlayStream(ePlayerStreamSnd_SBBowl);
     }
@@ -4387,7 +4412,11 @@ static U32 StunRadiusCB(xAnimTransition*, xAnimSingle*, void*)
 
     zEntPlayer_SNDPlayStream(ePlayerStreamSnd_PatBellyFlop);
 
+#ifdef PLATFORM_PC
+    S32 upgraded = zEntPlayer_PcPowerUp(PLYR_ATAK_PAT_FLOP - 1) > 1;
+#else
     S32 upgraded = globals.player.g.PowerUp[PLYR_ATAK_PAT_FLOP - 1] > 1;
+#endif
     if (tslide_lastrealvel.y > -1.0f)
     {
         if (stun_rumble[upgraded][0])
@@ -6702,7 +6731,11 @@ void zEntPlayerBowlTargetUpdate(F32 dt)
         curr = next;
     }
 
+#ifdef PLATFORM_PC
+    if (zEntPlayer_PcPowerUp(2) > 1 && zEntPlayerGetBBowl())
+#else
     if (globals.player.g.PowerUp[2] > 1 && zEntPlayerGetBBowl())
+#endif
     {
         zEntPlayerFX::SuperMachoBowlLightning::Update(dt);
     }
@@ -6747,7 +6780,11 @@ void zEntPlayerExplodeHammerThrow(xVec3* pos)
 
 void zEntPlayerExplodeBowl()
 {
+#ifdef PLATFORM_PC
+    if (zEntPlayerGetBBowl() && zEntPlayer_PcPowerUp(2) > 1 && sBowlBlastRadius == 0.0f)
+#else
     if (zEntPlayerGetBBowl() && globals.player.g.PowerUp[2] > 1 && sBowlBlastRadius == 0.0f)
+#endif
     {
         sBowlBlastRadius = zEntPlayerGetBBowl()->bound.sph.r;
         zEntPlayerFX::SuperMachoBowlExplosion::Explode(zEntPlayerGetBBowl()->frame->mat.pos);
@@ -7305,7 +7342,11 @@ void zEntPlayer_Update(xEnt* ent, xScene* sc, F32 dt)
             sRingDelay -= s;
         }
 
+#ifdef PLATFORM_PC
+        if (zEntPlayer_PcPowerUp(6) > 1)
+#else
         if (globals.player.g.PowerUp[6] > 1)
+#endif
         {
             if ((strcmp(astate->Name, "StunLand") == 0 ||
                  strcmp(astate->Name, "StunLand02") == 0) &&
@@ -7332,7 +7373,11 @@ void zEntPlayer_Update(xEnt* ent, xScene* sc, F32 dt)
                 zFX_SpawnBubbleSlam(&pos, 24, 0.15f, 12.0f, 2.0f);
             }
         }
+#ifdef PLATFORM_PC
+        else if (zEntPlayer_PcPowerUp(6) == 1)
+#else
         else if (globals.player.g.PowerUp[6] == 1)
+#endif
         {
             if ((strcmp(astate->Name, "StunLand") == 0 ||
                  strcmp(astate->Name, "StunLand02") == 0) &&
@@ -9241,7 +9286,11 @@ catchtunnel_done:
             strcmp(playerAnim->State->Name, "Carry_HammerStart") == 0 ||
             strcmp(playerAnim->State->Name, "Carry_HammerSpin") == 0)
         {
+#ifdef PLATFORM_PC
+            if (zEntPlayer_PcPowerUp(7) > 1)
+#else
             if (globals.player.g.PowerUp[7] > 1)
+#endif
             {
                 if (!globals.player.ControlOff && (globals.pad0->released & XPAD_BUTTON_R1))
                 {
@@ -9287,8 +9336,13 @@ catchtunnel_done:
                 sThrowChargeTime = 2.2f;
             }
 
+#ifdef PLATFORM_PC
+            if (!hammer_first && zEntPlayer_PcPowerUp(7) > 1 &&
+                (!hammer_button || 2.2f == sThrowChargeTime))
+#else
             if (!hammer_first && globals.player.g.PowerUp[7] > 1 &&
                 (!hammer_button || 2.2f == sThrowChargeTime))
+#endif
             {
                 hammer_throw = 1;
                 zEntPlayerFX::HammerThrow::SetDust(false);
@@ -11003,8 +11057,39 @@ en_plyrpup zEntPlayer_PowerupLevel(en_plyratak forThisAttack)
     }
 #endif
 
+#ifdef PLATFORM_PC
+    return (en_plyrpup)zEntPlayer_PcPowerUp(forThisAttack - 1);
+#else
     return (en_plyrpup)globals.player.g.PowerUp[forThisAttack - 1];
+#endif
 }
+
+#ifdef PLATFORM_PC
+// Enhancements > Player options: the moves whose bought upgrade is turned off play at level
+// 1. The switches are taken once a frame, but not while a SpongeBowl is out: the plain and
+// the upgraded bowl are two things (zEntPlayerGetBBowl), so one rolling keeps its own.
+U8 zEntPlayer_PcPowerUp(S32 slot)
+{
+    static U32 sFrame = 0xFFFFFFFF;
+    static U32 sOff;
+    if (sFrame != gFrameCount)
+    {
+        sFrame = gFrameCount;
+        xEntBoulder* plain = globals.player.bubblebowl[0];
+        xEntBoulder* macho = globals.player.bubblebowl[1];
+        if (!(plain != NULL && xEntIsVisible(plain)) && !(macho != NULL && xEntIsVisible(macho)))
+        {
+            sOff = iGameplayUpgradesOff();
+        }
+    }
+    U8 level = globals.player.g.PowerUp[slot];
+    if (level > 1 && slot >= 0 && slot < IGAMEPLAY_UPGRADE_MOVES && (sOff & (1u << slot)))
+    {
+        return 1;
+    }
+    return level;
+}
+#endif
 
 // Placeholder for dead-stripped code (name and body unknown) that interned these anim-state names
 // in retail's string pool here; their later users share the pooled copies.
@@ -16460,7 +16545,11 @@ static const char* __deadstripped_zEntPlayer()
 // address the bubblebowl array with lwzx as retail does; the out-of-line code is the same.
 xEntBoulder* zEntPlayerGetBBowl()
 {
+#ifdef PLATFORM_PC
+    return globals.player.bubblebowl[zEntPlayer_PcPowerUp(2) >= 2 ? 1 : 0];
+#else
     return globals.player.bubblebowl[globals.player.g.PowerUp[2] >= 2 ? 1 : 0];
+#endif
 }
 
 S32 zEntPlayerIsInSlidingMode()

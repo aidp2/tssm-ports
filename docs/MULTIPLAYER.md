@@ -5348,3 +5348,39 @@ host gave landed within a frame or two of the grant, before the session could en
 (12/12), settings (13/13, Xbox and GameCube), extras (29/29), save (27/27), PT01 press (28/28),
 BB02 (24/24, Xbox and GameCube) and DE01 (26/26) runs of `tools/coop_test.py` and
 `tools/gameplay_runs.py` (143 rows) pass; in the kick run the guest's BB02 is reset to its own.
+
+## 20. Player options (protocol version 14)
+
+0.9.9's Enhancements tab gained **Player options** (`docs/GUI.md`, `src/SB/Core/pc/iPlayerOpts.h`),
+Proboscis-2's suggestions:
+
+| Setting | In co-op | How |
+|---|---|---|
+| `[gameplay] fogger_size` | the host's | the player options word, below. The host's game runs the enemies; a guest's copy of a host's Fogger (whose `Process` is not run, 5.5) is sized by `zNMEFogger_PcApplySize` from `iCoopWorld.cpp`, so both screens show the host's size. |
+| `[gameplay] hold_dash` | the host's | the word's bit 8: the guest dashes only with the host's on |
+| `[gameplay] dash_button` | each player's own | a button choice; each game reads its own player's buttons |
+| `[upgrades] karate_spin_off` ... `throw_off` | the host's | the word's bits 0 to 7, by PowerUp slot. A guest's moves are the host's save's already (13), so both play the same levels of them. |
+| `[upgrades] menu_button` | each player's own | it only presses Back for the game (the upgrade window, as in 13) |
+
+**The word.** `EV_EXTRAS` is 39 bytes: the 35 of 18, then `bits` (u32, little-endian): the moves
+whose bought upgrade is turned off in bits 0 to 7, the dash in bit 8, and the Fogger size in percent
+in bits 16 to 24 (0 for 100, else 25 to 400). The parser (`event_valid`, `player_opts_valid`) allows
+no other bit and no other size; `iGameplayOptsSetHost` checks again and takes a bad word as all
+off. `iNetProto.h`'s `kPlayerOpts*` and `iGameplayShared.h`'s `IGAMEPLAY_OPTS_*` are held equal by a
+`static_assert` in `iCoopExtras.cpp`. The host sends the word with the cheat record (a change of
+either sends both); the guest hands it to `iGameplayOptsSetHost` before `iCheatsSharedSet`, and the
+game reads it through `iGameplayShared.h` (`iGameplayUpgradesOff`, `iGameplayDash`,
+`iGameplayFoggerScale`), which answers with the host's while `iCheatsFollowing` and with
+config.ini's otherwise. The guest's config.ini is never written; its Player options rows show the
+host's, greyed, under a line saying so. When the session ends its own are back (logged:
+"player options: this game's own are back").
+
+Protocol 14 was never published, so its `EV_EXTRAS` grew without a new number. The co-op version
+covers `iPlayerOpts.*` and every file changed here (`tools/coop_id.cmake`), so a build without the
+word and one with it refuse each other at the handshake ("the host's game is a different version").
+
+Tests: `tssm_nettest` (each byte of the word, accepted and refused, the 39 bytes, the round trip),
+the fuzz target's invariant, `tssm_tweaktest` (the word as config.ini gives it, a joiner following
+the host's, a bad one taken as all off, its own back after) and `tools/coop_test.py --variant
+settings` (the host's Fogger 2x, dash and Karate Spin off; the guest's 0.5x, SpongeBowl and Throw
+off: the guest's log shows the host's word while joined and its own after the kick).

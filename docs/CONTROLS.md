@@ -50,7 +50,7 @@ Notes on the table:
 | **RT** | Talk and activate (Mindy, challenge pads, switch points). Pick up and throw (Patrick; hold to Macho Throw). Sonic Wave (SpongeBob's guitar; press again to home in). Patrick's belly flop in the air, with **Belly flop button** set to RT (Enhancements > Gameplay changes). | Car: nitro. Bus stops: call the bus. |
 | **white** | Not used in normal play. | It sets L2, which only the debug flight reads. |
 | **black** | Not used in normal play. | It sets R2, which only picks the stick that the zCam cameras are handed (no TSSM camera reads it), and Z, which wakes the menus. |
-| **Back** | Upgrade window. | |
+| **Back** | Upgrade window. With **Hold to dash** on (Enhancements > Player options) and Back as its button, the default: held, SpongeBob and Patrick run twice as fast; a tap shorter than 0.3 s still opens the upgrade window, when it is let go. White or black can be the dash button instead. | Menus, cutscenes and the pause screen: as before. |
 | **Start** | Pause. | Title: "Press Start". |
 | **D-pad** | Walks, at full speed. | Menus and talk boxes. |
 | **Left stick** | Move: the further you push, the faster you go. Slides: push forward or back to speed up or slow down. | Car, boulder and bungee: steer. Menus: works as the D-pad, repeating every 0.35 s. |

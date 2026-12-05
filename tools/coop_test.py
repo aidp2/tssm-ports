@@ -1577,6 +1577,7 @@ def run(a, scene, variant):
         host_extra["CONFIG"] = host_extra.get("CONFIG", "") + SETTINGS_HOST
         guest_extra["CONFIG"] = guest_extra.get("CONFIG", "") + SETTINGS_GUEST
         guest_extra["TSSM_TEST_CHEATLOG"] = "30"
+        guest_extra["TSSM_TEST_OPTSLOG"] = "30"
         guest_extra["TSSM_TEST_REPLAY"] = SETTINGS_GUEST_REPLAY
     if variant == "ghost":
         # Protocol 14: each copy's own best beside its slot; the host's choice decides.
@@ -1857,6 +1858,20 @@ def run(a, scene, variant):
         row("the guest's own challenge options in force after the kick (challenges 0x%X)" %
             SETTINGS_GUEST_CHALLENGES, ("0", "%X" % SETTINGS_GUEST_CHALLENGES) in ch_after,
             " ".join(sorted(set("%s/%s" % p for p in ch_after))))
+        # Protocol 14: Enhancements > Player options' word (TSSM_TEST_OPTSLOG).
+        opts = r"tssm: player options: frame \d+ word 0x([0-9A-F]{8}) following (\d)"
+        op_before = re.findall(opts, guest[:told] if told >= 0 else guest)
+        op_after = re.findall(opts, guest[told:]) if told >= 0 else []
+        row("the guest followed the host's player options (word 0x%08X)" % SETTINGS_HOST_OPTS,
+            ("%08X" % SETTINGS_HOST_OPTS, "1") in op_before and
+            not any(f == "1" and w != "%08X" % SETTINGS_HOST_OPTS for w, f in op_before),
+            " ".join(sorted(set("%s/%s" % p for p in op_before))))
+        row("the guest's own player options in force after the kick (word 0x%08X)" % SETTINGS_GUEST_OPTS,
+            ("%08X" % SETTINGS_GUEST_OPTS, "0") in op_after and not any(f == "1" for w, f in op_after),
+            " ".join(sorted(set("%s/%s" % p for p in op_after))))
+        row("the guest logged the host's player options, and its own back after the kick",
+            "player options: the host's are in force: upgrades off 0x01, dash on, Fogger size 200%" in guest and
+            "player options: this game's own are back: upgrades off 0x84, dash off, Fogger size 50%" in guest, "")
         # Replay: the guest's own replay.tasks is on, the host's off: the guest starts none.
         warp = re.search(r"tssm: replay: warp to world 1 task 1 [^\n]*", guest)
         row("the guest's task select while joined started no replay of its own (the host decides)",
@@ -1875,6 +1890,9 @@ def run(a, scene, variant):
             re.search(r"character_switch\s*=\s*on", cfg) is not None and
             re.search(r"manliness_max\s*=\s*on", cfg) is None and
             re.search(r"next_rings\s*=\s*5", cfg) is not None and
+            re.search(r"fogger_size\s*=\s*0\.5", cfg) is not None and
+            re.search(r"spongebowl_off\s*=\s*on", cfg) is not None and
+            re.search(r"hold_dash\s*=\s*on", cfg) is None and
             re.search(r"tasks\s*=\s*on", cfg) is not None and
             re.search(r"no_time_limit\s*=\s*on", cfg) is None, "")
     elif variant == "ghost":
@@ -4126,20 +4144,26 @@ PRESS_VARIANTS = ("press", "press-pressed", "press-refused")
 # each copy's own challenge options and the record's challenges word each gives
 # (ICHEATS_SHARED_CH_*: rings shown less one in bits 0-2, checkpoints 3, no time limit 4,
 # show both 5, both tokens 6), and different replay and enemy settings (the host's decide).
-# Protocol 14: the host's bash momentum (bit 22); the guest's is off.
+# Protocol 14: the host's bash momentum (bit 22); the guest's is off. And Enhancements >
+# Player options' word (EV_EXTRAS's bits, iGameplayShared.h's IGAMEPLAY_OPTS_*): the host's
+# Fogger size 2x, the dash and the Karate Spin's upgrade off; the guest's 0.5x and the
+# SpongeBowl's and Throw's upgrades off.
 SETTINGS_HOST = ("[developer]\nalways_portal = on\n[gameplay]\nmanliness_max = on\nslide_drive_health = on\n"
-                 "popper_sneak = on\n"
+                 "popper_sneak = on\nfogger_size = 2\nhold_dash = on\n[upgrades]\nkarate_spin_off = on\n"
                  "[game]\npatrick_air_spin = on\npatrick_flop_button = r\nspringboard_boost = 35\nbash_momentum = on\n"
                  "[rings]\nnext_rings = 3\nno_time_limit = on\n[time]\nboth_tokens = on\n"
                  "[replay]\ntasks = off\n[ghost]\ncoop = mine\n")
 SETTINGS_HOST_PORT = (1 << 16) | (1 << 18) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22) | (35 << 24)
 SETTINGS_HOST_CHALLENGES = 2 | (1 << 4) | (1 << 6)
 SETTINGS_GUEST = ("[developer]\ncharacter_switch = on\n[gameplay]\nspinner_dizzy = on\n"
-                  "spinner_dizzy_seconds = 4\n[game]\nspringboard_boost = 10\n"
+                  "spinner_dizzy_seconds = 4\nfogger_size = 0.5\n[upgrades]\nspongebowl_off = on\n"
+                  "throw_off = on\n[game]\nspringboard_boost = 10\n"
                   "[rings]\nnext_rings = 5\ncheckpoints = on\n[time]\nshow_both = on\n"
                   "[replay]\ntasks = on\n")
 SETTINGS_GUEST_PORT = (1 << 17) | (10 << 24)
 SETTINGS_GUEST_CHALLENGES = 4 | (1 << 3) | (1 << 5)
+SETTINGS_HOST_OPTS = (1 << 0) | (1 << 8) | (200 << 16)
+SETTINGS_GUEST_OPTS = (1 << 2) | (1 << 7) | (50 << 16)
 # The guest picks task 1 of world 1 in the pause menu while joined, with its own replay.tasks on.
 SETTINGS_GUEST_REPLAY = "1200:1:1"
 PRESS_FRAME = 1300

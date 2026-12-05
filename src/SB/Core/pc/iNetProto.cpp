@@ -568,7 +568,7 @@ size_t event_size(uint8_t type)
     case EV_PRESS_ACK: return 1 + 4 + 4 + 2 + 1;
     case EV_JOIN_REQ: return 1 + 4 + 2;
     case EV_JOIN_ACK: return 1 + 4 + 2 + 1;
-    case EV_EXTRAS: return 1 + 4 + 1 + 1 + sizeof(GameEvent::cheats);
+    case EV_EXTRAS: return 1 + 4 + 1 + 1 + sizeof(GameEvent::cheats) + 4;
     default: return 0;
     }
 }
@@ -686,10 +686,17 @@ bool event_valid(const GameEvent& e, Role from)
         return (e.kind & ~XB_MASK) == 0 && (e.level & ~XB_MASK) == 0 && version == kCheatsVersion &&
                cheats_port_valid(switches) && multiplier <= kCheatsMultiplierMax &&
                (challenges & ~(uint32_t)kCheatsChallengeBits) == 0 &&
-               (challenges & kCheatsRingsMask) <= kCheatsRingsMax;
+               (challenges & kCheatsRingsMask) <= kCheatsRingsMax && player_opts_valid(e.bits);
     }
     default: return false;
     }
+}
+
+bool player_opts_valid(uint32_t word)
+{
+    const uint32_t fogger = (word & kPlayerOptsFoggerMask) >> kPlayerOptsFoggerShift;
+    return (word & ~(uint32_t)kPlayerOptsBits) == 0 &&
+           (fogger == 0 || (fogger >= kPlayerOptsFoggerMin && fogger <= kPlayerOptsFoggerMax && fogger != 100));
 }
 
 bool cheats_port_valid(uint32_t port)
@@ -1056,6 +1063,7 @@ static void put_event(Writer& w, const GameEvent& e)
         w.u8(e.kind);
         w.u8(e.level);
         w.bytes(e.cheats, sizeof(e.cheats));
+        w.u32(e.bits);
         break;
     }
 }
@@ -1146,6 +1154,7 @@ static void get_event(Reader& r, Role from, GameEvent* e)
         e->kind = r.u8();
         e->level = r.u8();
         r.bytes(e->cheats, sizeof(e->cheats));
+        e->bits = r.u32();
         break;
     }
     if (r.ok && !event_valid(*e, from)) r.fail();

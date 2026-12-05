@@ -207,6 +207,10 @@ void validate_payload(const Payload& p, Role from)
                     CHECK(version == kCheatsVersion && (port & ~(uint32_t)kCheatsPortBits) == 0 &&
                           (spring == 0 || (spring >= 5 && spring <= 50)) && mult <= 2 &&
                           (ch & ~(uint32_t)kCheatsChallengeBits) == 0 && (ch & 7u) <= 4);
+                    // Protocol 14: the player options word.
+                    const uint32_t fog = (e.bits & kPlayerOptsFoggerMask) >> kPlayerOptsFoggerShift;
+                    CHECK((e.bits & ~(uint32_t)kPlayerOptsBits) == 0 &&
+                          (fog == 0 || (fog >= 25 && fog <= 400 && fog != 100)));
                 }
                 // The guest's inbox takes exactly what the parser let through.
                 ExtrasInbox in;
@@ -1861,6 +1865,8 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
             x[0].cheats[20] = 2;
             // Protocol 13: five rings and every challenge switch.
             x[0].cheats[24] = 0x7C;
+            // Protocol 14: every upgrade off, the dash, Foggers at 400%.
+            x[0].bits = 0xFFu | 0x100u | (400u << 16);
             x[1].type = EV_EXTRAS;
             x[1].cheats[0] = 2;
             x[1].kind = XB_MASK;

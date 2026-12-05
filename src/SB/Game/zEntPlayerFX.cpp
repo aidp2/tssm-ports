@@ -135,8 +135,12 @@ namespace zEntPlayerFX
         // Puts the end of every live bolt on a sphere of the given radius around the bowl.
         inline void MoveEndpoints(F32 radius)
         {
+#ifdef PLATFORM_PC
+            xVec3 center = globals.player.bubblebowl[zEntPlayer_PcPowerUp(2) >= 2]->frame->mat.pos;
+#else
             xVec3 center =
                 globals.player.bubblebowl[globals.player.g.PowerUp[2] >= 2]->frame->mat.pos;
+#endif
 
             for (S32 i = 0; i < 16; i++)
             {
@@ -152,10 +156,17 @@ namespace zEntPlayerFX
                     Lightning[i].randomPoint.z = radius * Lightning[i].u;
                     Lightning[i].randomPoint += center;
 
+#ifdef PLATFORM_PC
+                    zLightningModifyEndpoints(
+                        Lightning[i].lightning,
+                        &globals.player.bubblebowl[zEntPlayer_PcPowerUp(2) >= 2]->frame->mat.pos,
+                        &Lightning[i].randomPoint, 0.3f);
+#else
                     zLightningModifyEndpoints(
                         Lightning[i].lightning,
                         &globals.player.bubblebowl[globals.player.g.PowerUp[2] >= 2]->frame->mat.pos,
                         &Lightning[i].randomPoint, 0.3f);
+#endif
                 }
             }
         }
@@ -163,8 +174,12 @@ namespace zEntPlayerFX
         // Bolts crawl just above the bowl's surface.
         inline void MoveToBowlSurface()
         {
+#ifdef PLATFORM_PC
+            MoveEndpoints(globals.player.bubblebowl[zEntPlayer_PcPowerUp(2) >= 2]->bound.sph.r + 0.2f);
+#else
             MoveEndpoints(globals.player.bubblebowl[globals.player.g.PowerUp[2] >= 2]->bound.sph.r +
                           0.2f);
+#endif
         }
 
         // Defined below Update, as in the PS2 build.
@@ -211,8 +226,12 @@ namespace zEntPlayerFX
         // No symbol on GC (always inlined into Update)
         inline void UpdateFlashing(F32 dt)
         {
+#ifdef PLATFORM_PC
+            xModelInstance* model = globals.player.bubblebowl[zEntPlayer_PcPowerUp(2) >= 2]->model;
+#else
             xModelInstance* model =
                 globals.player.bubblebowl[globals.player.g.PowerUp[2] >= 2]->model;
+#endif
 
             if (TargetCount > 0)
             {

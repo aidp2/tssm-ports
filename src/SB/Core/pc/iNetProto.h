@@ -52,8 +52,9 @@ namespace iNet {
 // 0.9.9 game, and the record's port word carries the Developer tab's two switches and Enhancements >
 // Gameplay changes (kCheatsPortBits); 13: the record's version 2, four bytes longer, whose last word
 // carries Enhancements > Challenges (kCheatsChallengeBits), and the 0.9.9 game with the challenge and
-// replay options; 14: the bash momentum's bit in the record's port word (kCheatsPortGameplay), and the
-// time trial ghost's bests and ghosts (GHOST, docs/GHOST.md)
+// replay options; 14: the bash momentum's bit in the record's port word (kCheatsPortGameplay), the
+// time trial ghost's bests and ghosts (GHOST, docs/GHOST.md), and EV_EXTRAS's player options word
+// (kPlayerOpts*, docs/MULTIPLAYER.md 20)
 enum : uint16_t
 {
     kProtoVersion = 14
@@ -449,6 +450,22 @@ enum : uint32_t
 // TRUE for a record's port word within those bits and percents.
 bool cheats_port_valid(uint32_t port);
 
+// EV_EXTRAS's `bits` (protocol 14): Enhancements > Player options, iGameplayShared.h's
+// word (iCoopExtras.cpp holds the two equal): the moves whose bought upgrade is turned
+// off (bits 0 to 7), hold to dash (bit 8) and the Fogger size in percent (bits 16 to 24:
+// 0, or 25 to 400 but not 100).
+enum : uint32_t
+{
+    kPlayerOptsUpgradesOff = 0xFFu,
+    kPlayerOptsDash = 1u << 8,
+    kPlayerOptsFoggerShift = 16,
+    kPlayerOptsFoggerMask = 0x1FFu << 16,
+    kPlayerOptsFoggerMin = 25,
+    kPlayerOptsFoggerMax = 400,
+    kPlayerOptsBits = kPlayerOptsUpgradesOff | kPlayerOptsDash | kPlayerOptsFoggerMask,
+};
+bool player_opts_valid(uint32_t word);
+
 // EV_PRESS's `bits`: the attacks a button is pressed with, as the game's own
 // masks (zEntButton_Press's, which a button's buttonActFlags take). Nothing
 // else is accepted: a pressure plate's (pressed by standing on it) is each
@@ -603,7 +620,8 @@ struct GameEvent
     float pos[3];     // HIT: where the guest drew the target; DAMAGE: DK_FROM the point, DK_PUSH the
                       // velocity (each within kPushLimit), DK_PLAIN all zero; PRESS: where the guest's player
                       // was
-    uint32_t bits;    // PRESS: the attack bits it pressed with, PB_* (within kPressBits, not 0)
+    uint32_t bits;    // PRESS: the attack bits it pressed with, PB_* (within kPressBits, not 0);
+                      // EXTRAS: the host's player options (kPlayerOptsBits, player_opts_valid)
     uint8_t cheats[28]; // EV_EXTRAS: iCheatsSharedPack's little-endian record
 };
 
