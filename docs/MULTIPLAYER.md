@@ -1,6 +1,10 @@
 # Online co-op (two players)
 
-Protocol 13 (0.9.9, sections 17 and 18) shares the host's cheats, Developer switches, gameplay
+Co-op is part of TSSM Dehydrated 0.9.9 on Windows, Linux, macOS, Android and the Switch (the
+New 3DS has none): the same program, one download, nothing to install beside it. The players'
+guides are `HOSTING.txt` (over the internet), `JOINING.txt` and `LAN.txt` (home network), in this folder.
+
+Protocol 14 (0.9.9, sections 17 to 19) shares the host's cheats, Developer switches, gameplay
 changes and challenge options with the guest while joined. Leaving restores the guest's own choices, including the points
 multiplier. Both players need matching builds.
 

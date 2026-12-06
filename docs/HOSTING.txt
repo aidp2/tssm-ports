@@ -9,8 +9,8 @@ You need to do steps 1 to 3 once. After that, hosting takes a few seconds.
 
 SAME HOME NETWORK? START HERE
 -----------------------------
-If the other player's PC, phone or Switch (with the co-op version of the
-game on it) is on the same Wi-Fi or home network as you, you need none of
+If the other player's PC, phone or Switch (with TSSM Dehydrated 0.9.9 on
+it) is on the same Wi-Fi or home network as you, you need none of
 the steps below: in the Co-op tab, press
 "Host on this network". Your game shows a join code in large letters, the
 other device finds your game in its list, and its player types the code.
@@ -52,7 +52,7 @@ That 192.168.1.23 (yours will differ) is your PC's local address. Write it
 down for step 2.
 
 The first time you press "Start hosting", Windows may ask about the firewall
-(step 3). You can answer it now.
+(step 3; on Linux and macOS see the end of step 3). You can answer it now.
 
 
 2. FORWARD THE PORT ON YOUR ROUTER
@@ -117,6 +117,11 @@ and pick it), tick "Private" and press OK.
 
 The game never changes your firewall by itself. Only you do, here.
 
+On Linux there is usually no firewall in the way. If you use one (ufw, for
+example), allow UDP port 2171 in: "sudo ufw allow 2171/udp". On macOS, if the
+firewall is on, the first time you host a window asks whether "tssm" may
+accept incoming network connections: choose "Allow".
+
 
 4. FIND YOUR PUBLIC ADDRESS
 ---------------------------
@@ -166,9 +171,11 @@ game".
 
 WHAT TO TELL THE OTHER PLAYER
 -----------------------------
-- Install the same version of the port as yours. Both Co-op tabs show a
-  "Co-op version" code at the bottom: the two codes must be the same.
-  32-bit and 64-bit builds of the same version play together.
+- Install the same version of the port as yours (TSSM Dehydrated 0.9.9,
+  from the Releases page). Both Co-op tabs show a "Co-op version" code at
+  the bottom: the two codes must be the same. 32-bit and 64-bit builds of
+  the same version play together, and so do Windows, Linux, macOS, Android
+  and Switch. The New 3DS has no co-op.
 - Use their own copy of the game files (from their own copy of the game,
   the same release and region as yours), with the same mods turned on as
   yours, or none. Never send them your game files.
@@ -195,6 +202,9 @@ WHILE YOU PLAY
   together: the tokens, shiny objects and moves the other player gets count
   in it. The other player's game does not write its save while it is
   joined, and their own save keeps nothing from the session.
+- The options in Enhancements and the Cheats tab are yours: while the other
+  player is in, their game plays with your choices, and gets its own back
+  when the game ends. Everything you leave off stays as in the original.
 - Each of you picks a character: tap LB (Z on the keyboard) to switch
   between SpongeBob and Patrick, hold it to change your costume. Both of you
   may play the same character. The Co-op tab's "Customize" section does the
@@ -230,7 +240,8 @@ The other player's game tells them why it could not join. What to check:
 "The host's game is a different version"
     You need the same version of the port: compare the "Co-op version" at
     the bottom of both Co-op tabs. This is what you see when one of you
-    still runs an older co-op zip: both switch to the newest one.
+    still runs an older version: both switch to the newest one (0.9.9 is
+    the first with co-op).
 "Your game files differ from the host's"
     You need the same release and region of the game, and the same mods on
     (easiest: both turn mods off in the Mods tab). Compare the "Game files"
