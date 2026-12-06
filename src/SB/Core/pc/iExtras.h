@@ -51,12 +51,12 @@ enum iExtrasFiles
 // The renderer, as far as a feature cares.
 enum iExtrasRenderer
 {
-    iEXTRAS_RENDERER_SHADERS, // D3D9's shader path, D3D11, OpenGL 3
+    iEXTRAS_RENDERER_SHADERS, // D3D9's shader path, D3D11, desktop GL3, Vulkan with effect shaders
     iEXTRAS_RENDERER_FIXED,   // D3D9's fixed-function path
     iEXTRAS_RENDERER_3DS,     // citro3d
     // Shaders as well, and SHADERS to every feature that does not name them:
     iEXTRAS_RENDERER_DEVICE_GL, // Android's GLES 3 and the Switch's OpenGL
-    iEXTRAS_RENDERER_VULKAN
+    iEXTRAS_RENDERER_VULKAN // Vulkan without the port's effect shaders
 };
 
 // "extras.crowds", and the feature's name for the log ("crowds").

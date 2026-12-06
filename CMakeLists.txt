@@ -613,6 +613,10 @@ endif()
 
 add_subdirectory(third_party/librw)
 target_compile_options(librw PRIVATE ${TSSM_NO_WARNINGS} -Werror=switch)
+if(TSSM_BACKEND_VULKAN)
+  # The skinned MatFX patch uses the port's generated Vulkan shader headers.
+  target_include_directories(librw PRIVATE ${PC_DIR}/rw/shadersvk)
+endif()
 
 # librw's Debug configuration defines DEBUG, and under DEBUG its Direct3D 11
 # device asks for the D3D11 debug layer (D3D11_CREATE_DEVICE_DEBUG in

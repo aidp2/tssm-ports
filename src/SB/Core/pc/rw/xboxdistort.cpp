@@ -44,6 +44,12 @@ namespace sm4
 #include "shaders11/xboxdistort_PS.h"
 } // namespace sm4
 #endif
+#ifdef RW_VULKAN
+namespace spv
+{
+#include "shadersvk/xboxdistort_PS.h"
+} // namespace spv
+#endif
 #endif
 
 #ifdef RW_GL3
@@ -79,10 +85,7 @@ static void distortFail(const char* what)
     fflush(stdout);
 }
 
-// Whether the renderer has a pixel shader for the pass. Not Direct3D 9's fixed
-// path, and not Vulkan, which has no SPIR-V blob for it yet
-// (shaders/make_shaders.cmd); with one, Vulkan takes the Direct3D branches
-// below, as it does in xboxglow.cpp.
+// Direct3D 9's fixed path cannot run the pixel shader.
 static bool rendererHasShader()
 {
 #ifdef RW_D3D9
@@ -91,7 +94,7 @@ static bool rendererHasShader()
         return false;
     }
 #endif
-    return iBackendIsD3D() || iBackendIsGL3();
+    return iBackendIsD3D() || iBackendIsVulkan() || iBackendIsGL3();
 }
 
 static bool makeShader()
@@ -100,12 +103,9 @@ static bool makeShader()
     {
         sShaderTried = true;
 #ifdef RW_D3D_ANY
-        if (iBackendIsD3D())
+        if (iBackendIsD3D() || iBackendIsVulkan())
         {
-            // This shader is only built for the two Direct3D devices.
-            void* bytecode = iBackendIsD3D11() ? RWD3D_SHADER11(xboxdistort_PS) :
-                                              RWD3D_SHADER9(xboxdistort_PS);
-            sShader = rw::d3d::createPixelShader(bytecode);
+            sShader = rw::d3d::createPixelShader(RWD3D_SHADER(xboxdistort_PS));
         }
 #endif
 #ifdef RW_GL3
@@ -125,7 +125,7 @@ static bool makeShader()
 static void bindShader(void* shader)
 {
 #ifdef RW_D3D_ANY
-    if (iBackendIsD3D())
+    if (iBackendIsD3D() || iBackendIsVulkan())
     {
         rw::d3d::im2dOverridePS = shader;
         return;
@@ -144,7 +144,7 @@ static void bindShader(void* shader)
 static void setMap(RwTexture* map)
 {
 #ifdef RW_D3D_ANY
-    if (iBackendIsD3D())
+    if (iBackendIsD3D() || iBackendIsVulkan())
     {
         rw::d3d::setTexture(1, reinterpret_cast<rw::Texture*>(map));
         return;
@@ -161,7 +161,7 @@ static void setMap(RwTexture* map)
 static void uploadDisplace(F32* displace)
 {
 #ifdef RW_D3D_ANY
-    if (iBackendIsD3D())
+    if (iBackendIsD3D() || iBackendIsVulkan())
     {
         // c1: librw keeps c0 for the fog colour.
         rw::d3d::setPixelShaderConstantF(1, displace, 1);
@@ -259,10 +259,6 @@ const char* iXboxDistortRendererStatus()
         return "Direct3D 9's fixed path has no pixel shader for the swirl: none is drawn.";
     }
 #endif
-    if (iBackendIsVulkan())
-    {
-        return "The Vulkan renderer has no shader for the swirl yet: none is drawn.";
-    }
     if (!rendererHasShader())
     {
         return "This renderer cannot draw the swirl: none is drawn.";

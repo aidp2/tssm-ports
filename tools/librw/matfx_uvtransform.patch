@@ -280,21 +280,20 @@ index e54e08e..9b923d7 100644
  	pipe->pluginData = 0;
  	return pipe;
 diff --git a/src/d3d/d3d9skinmatfx.cpp b/src/d3d/d3d9skinmatfx.cpp
-index 4b7edef..e51803c 100644
 --- a/src/d3d/d3d9skinmatfx.cpp
 +++ b/src/d3d/d3d9skinmatfx.cpp
-@@ -45,6 +45,19 @@ static void *skin_matfx_env_amb_VS;
+@@ -45,6 +45,19 @@
  static void *skin_matfx_env_amb_dir_VS;
  static void *skin_matfx_env_all_VS;
  
 +// skin_VS.hlsl with UVXFORM: the plain skinning shaders with the texture
-+// coordinates put through the material's RpMatFX UV transform. Nil on Vulkan,
-+// whose SPIR-V tree has no build of them, and nil for any variant the device
-+// refused; a nil one draws the mesh untransformed, as before.
++// coordinates put through the material's RpMatFX UV transform. A variant
++// the device refuses stays nil and draws the mesh with unmodified UVs.
 +//
-+// make_shaders.cmd compiles them with :d3dvs (vs_2_0 into shaders/, vs_4_0
-+// /DSM4 into shaders11/), from skin_VS.hlsl with /DUVXFORM added to
-+// skin_amb_VS's, skin_amb_dir_VS's, skin_all_VS's and skin_pp_VS's defines.
++// make_shaders.cmd builds the Direct3D variants. The port builds the Vulkan
++// variants with make_spirv.py. All use skin_VS.hlsl with UVXFORM added to the
++// skin_amb_VS, skin_amb_dir_VS, skin_all_VS and skin_pp_VS defines.
++// The register layout is the same on all three backends.
 +static void *skin_uvxform_amb_VS;
 +static void *skin_uvxform_amb_dir_VS;
 +static void *skin_uvxform_all_VS;
@@ -303,7 +302,7 @@ index 4b7edef..e51803c 100644
  enum
  {
  	// 64 bones at three registers each leave nowhere after the lights for the
-@@ -60,10 +73,18 @@ enum
+@@ -60,10 +73,18 @@
  	// c237 and c238 are.
  	VSLOC_colorClamp = VSLOC_texMat + 4,
  	VSLOC_envColor,
@@ -323,7 +322,7 @@ index 4b7edef..e51803c 100644
  {
  	Material *m = inst->material;
  
-@@ -83,14 +104,26 @@ skinMatfxRender_Default(InstanceDataHeader *header, InstanceData *inst, int32 li
+@@ -83,14 +104,26 @@
  
  	uploadToonConstants();
  
@@ -358,7 +357,7 @@ index 4b7edef..e51803c 100644
  
  	d3d::setPipelineVertexAlpha(inst->vertexAlpha || m->color.alpha != 255);
  
-@@ -204,8 +237,14 @@ skinMatfxRenderCB(Atomic *atomic, InstanceDataHeader *header)
+@@ -204,8 +237,14 @@
  		setMaterial(flags, m->color, m->surfaceProps);
  
  		MatFX *matfx = MatFX::get(m);
@@ -373,7 +372,7 @@ index 4b7edef..e51803c 100644
  		else
  			// Every other effect is unsupported here for the same reason it is
  			// unsupported in the unskinned matfx pipeline: no shader for it.
-@@ -222,6 +261,10 @@ namespace sm2 {
+@@ -222,6 +261,10 @@
  #include "shaders/skin_matfx_env_amb_VS.h"
  #include "shaders/skin_matfx_env_amb_dir_VS.h"
  #include "shaders/skin_matfx_env_all_VS.h"
@@ -384,7 +383,7 @@ index 4b7edef..e51803c 100644
  }
  #endif
  #ifdef RW_D3D11
-@@ -229,8 +272,33 @@ namespace sm4 {
+@@ -229,13 +272,37 @@
  #include "shaders11/skin_matfx_env_amb_VS.h"
  #include "shaders11/skin_matfx_env_amb_dir_VS.h"
  #include "shaders11/skin_matfx_env_all_VS.h"
@@ -394,12 +393,6 @@ index 4b7edef..e51803c 100644
 +#include "shaders11/skin_uvxform_pp_VS.h"
  }
  #endif
-+
-+// The UV-transforming skin shaders have D3D9 and D3D11 builds and no SPIR-V one
-+// (make_shaders.cmd needs a dxc with SPIR-V output to make it), so on Vulkan
-+// they are not created and a skinned UV transform draws untransformed.
-+#define SKIN_UVXFORM_SHADER(name) \
-+	(RWD3D_ISVK ? (void*)0 : RWD3D_IS11 ? RWD3D_SHADER11(name) : RWD3D_SHADER9(name))
 +
 +static void*
 +createOptionalVertexShader(void *blob)
@@ -418,19 +411,29 @@ index 4b7edef..e51803c 100644
  #ifdef RW_VULKAN
  namespace spv {
  #include "shadersvk/skin_matfx_env_amb_VS.h"
-@@ -251,6 +319,11 @@ createSkinMatFXShaders(void)
+ #include "shadersvk/skin_matfx_env_amb_dir_VS.h"
+ #include "shadersvk/skin_matfx_env_all_VS.h"
++#include "skin_uvxform_amb_VS.h"
++#include "skin_uvxform_amb_dir_VS.h"
++#include "skin_uvxform_all_VS.h"
++#include "skin_uvxform_pp_VS.h"
++
+ }
+ #endif
+ 
+@@ -251,6 +318,11 @@
  	// fitting, so it is not asserted. If it ever comes back nil the env pass
  	// is skipped for that lighting setup rather than drawn wrong.
  	skin_matfx_env_all_VS = createVertexShader(RWD3D_SHADER(skin_matfx_env_all_VS));
 +
-+	skin_uvxform_amb_VS = createOptionalVertexShader(SKIN_UVXFORM_SHADER(skin_uvxform_amb_VS));
-+	skin_uvxform_amb_dir_VS = createOptionalVertexShader(SKIN_UVXFORM_SHADER(skin_uvxform_amb_dir_VS));
-+	skin_uvxform_all_VS = createOptionalVertexShader(SKIN_UVXFORM_SHADER(skin_uvxform_all_VS));
-+	skin_uvxform_pp_VS = createOptionalVertexShader(SKIN_UVXFORM_SHADER(skin_uvxform_pp_VS));
++	skin_uvxform_amb_VS = createOptionalVertexShader(RWD3D_SHADER(skin_uvxform_amb_VS));
++	skin_uvxform_amb_dir_VS = createOptionalVertexShader(RWD3D_SHADER(skin_uvxform_amb_dir_VS));
++	skin_uvxform_all_VS = createOptionalVertexShader(RWD3D_SHADER(skin_uvxform_all_VS));
++	skin_uvxform_pp_VS = createOptionalVertexShader(RWD3D_SHADER(skin_uvxform_pp_VS));
  }
  
  void
-@@ -266,6 +339,11 @@ destroySkinMatFXShaders(void)
+@@ -266,6 +338,11 @@
  		destroyVertexShader(skin_matfx_env_all_VS);
  		skin_matfx_env_all_VS = nil;
  	}
@@ -442,7 +445,7 @@ index 4b7edef..e51803c 100644
  }
  
  #endif
-@@ -283,8 +361,9 @@ makeSkinMatFXPipeline(void)
+@@ -283,8 +360,9 @@
  	pipe->uninstanceCB = nil;
  	// No environment map under fixed function: it needs a second texture stage
  	// with a camera-space reflection texgen, which the plain skin path does not
@@ -502,8 +505,8 @@ index f8f83b9..3d13ea6 100644
  call :vs skin_outline_VS skin_VS.hlsl /DOUTLINE || goto fail
 +rem The same with the texture coordinates put through a material's RpMatFX UV
 +rem transform, for d3d9skinmatfx.cpp (c239-c240, past the bones). D3D9 and
-+rem D3D11 only: there is no SPIR-V build, and Vulkan draws a skinned UV
-+rem transform untransformed.
++rem The port generates the Vulkan blobs with its shaders/make_spirv.py.
++rem The port's CMake supplies their include directory.
 +call :d3dvs skin_uvxform_amb_VS skin_VS.hlsl /DUVXFORM || goto fail
 +call :d3dvs skin_uvxform_amb_dir_VS skin_VS.hlsl /DUVXFORM /DDIRECTIONALS || goto fail
 +call :d3dvs skin_uvxform_all_VS skin_VS.hlsl /DUVXFORM /DDIRECTIONALS /DPOINTLIGHTS /DSPOTLIGHTS || goto fail

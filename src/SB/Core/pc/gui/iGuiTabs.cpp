@@ -90,9 +90,8 @@ namespace
 
         ImGui::SeparatorText("Xbox");
         ImGui::TextWrapped("Every Xbox extra: the Xbox water in Google-Eyes and Smelly Knick Knacks "
-                           "and Dennis Strikes Back, the Sonic Wave Guitar swirl (these two not on "
-                           "Vulkan or Direct3D 9's fixed mode, and the swirl not yet on Android or "
-                           "the Switch), both moving fish "
+                           "and Dennis Strikes Back, the Sonic Wave Guitar swirl (both need shaders, "
+                           "and the swirl is unavailable on Android or the Switch), both moving fish "
                            "crowds and all the spotlights and disco lights. The sharpest textures, "
                            "640x480 movies, the clearest sound effects and stereo music. The most "
                            "tested files. The Enhancements tab can still give any extra the "

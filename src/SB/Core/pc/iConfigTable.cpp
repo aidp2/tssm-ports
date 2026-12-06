@@ -253,8 +253,7 @@ const iConfigSetting kConfigSettings[] = {
       "; ripples), ps2 (the PS2 release's water: a rolling wave surface with\n"
       "; reflections and refraction) or gamecube (the GameCube release's water).\n"
       "; The Xbox water needs the Xbox files, the PS2 water the Xbox or PS2 files;\n"
-      "; with GameCube files, on Direct3D 9's fixed path or on Vulkan, gamecube is\n"
-      "; used.\n"
+      "; with GameCube files or on Direct3D 9's fixed path, gamecube is used.\n"
       "; Applies when a level loads. An older file's [video] water is read as this.",
       ICONFIG_ENUM, "xbox|ps2|gamecube", kNone, kNone },
     { "extras", "frame_lock", TSSM_EXTRAS_DEFAULT,
@@ -267,7 +266,7 @@ const iConfigSetting kConfigSettings[] = {
       "The Sonic Wave Guitar: xbox (the screen swirls while you steer the wave, as\n"
       "; on the Xbox) or gamecube (no swirl, as on the GameCube and the PlayStation\n"
       "; 2). Without the Xbox files (the GameCube and PS2 files have no swirl), on\n"
-      "; Direct3D 9's fixed path or on Vulkan, gamecube is used.",
+      "; Direct3D 9's fixed path, gamecube is used.",
       ICONFIG_ENUM, "xbox|gamecube", kNone, kNone },
     // TSSM: the port's own cheats (iCheats.h, docs/CHEATS.md). The game's own cheats
     // are not settings: they are entered, and saved, as in the original.
