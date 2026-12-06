@@ -1,7 +1,7 @@
-TSSM Dehydrated 0.9.9 for macOS: third-party notices
+TSSM Dehydrated 0.9.6 for macOS: third-party notices
 ====================================================
 
-This file goes with the macOS download (zip or disk image) of the TSSM Dehydrated 0.9.9
+This file goes with the macOS download (zip or disk image) of the TSSM Dehydrated 0.9.6
 release. It holds the app, TSSM Dehydrated.app, whose Contents/MacOS holds the program (tssm)
 and whose Contents/Frameworks holds five FFmpeg shared libraries (libavcodec.63.dylib,
 libavformat.63.dylib, libavutil.61.dylib, libswresample.7.dylib and libswscale.10.dylib). This file lists the third-party software inside it, with its licence and where
