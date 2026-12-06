@@ -2,12 +2,19 @@
 #define IGECKO_MEMORY_H
 
 #include <types.h>
+
+// The field tables are included at the end of the game's unity files (gecko/roots_*.inc),
+// after game code such as xParGroup.cpp has defined a clamp() macro; the C++ library uses
+// that name (libc++ on Android), so the macro is set aside around the standard headers.
+#pragma push_macro("clamp")
+#undef clamp
 #include <cstdint>
 #include <cstring>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
+#pragma pop_macro("clamp")
 
 namespace Gecko
 {
