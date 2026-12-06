@@ -505,8 +505,8 @@ index f8f83b9..3d13ea6 100644
  call :vs skin_outline_VS skin_VS.hlsl /DOUTLINE || goto fail
 +rem The same with the texture coordinates put through a material's RpMatFX UV
 +rem transform, for d3d9skinmatfx.cpp (c239-c240, past the bones). D3D9 and
-+rem The port generates the Vulkan blobs with its shaders/make_spirv.py.
-+rem The port's CMake supplies their include directory.
++rem D3D11 only here: the port generates the Vulkan blobs with its
++rem shaders/make_spirv.py, and its CMake supplies their include directory.
 +call :d3dvs skin_uvxform_amb_VS skin_VS.hlsl /DUVXFORM || goto fail
 +call :d3dvs skin_uvxform_amb_dir_VS skin_VS.hlsl /DUVXFORM /DDIRECTIONALS || goto fail
 +call :d3dvs skin_uvxform_all_VS skin_VS.hlsl /DUVXFORM /DDIRECTIONALS /DPOINTLIGHTS /DSPOTLIGHTS || goto fail

@@ -899,7 +899,8 @@ tssm.exe          (with [video] backend = gl3, width = 640, height = 480, mode =
 ### Known limits
 
 - Vulkan overlay captures with `TSSM_GUI_CAPTURE` require a swapchain that supports transfer reads
-  and an 8-bit RGBA or BGRA color format.
+  and an 8-bit RGBA or BGRA color format. The swapchain is made readable only once a capture is
+  asked for, and librw rebuilds it then.
 - **Android has not been built or tested yet.** The CMake arm (GLES 3) is written. These still need a
   device:
   - the launcher (Android has one window, and the launcher closes it before the game opens its own)

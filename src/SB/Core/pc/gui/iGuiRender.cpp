@@ -570,7 +570,32 @@ namespace
     // -------------------------------------------------------------- Vulkan
 
     namespace vk = rw::d3d::implvk;
+    // The swap chain format ImGui's pipeline was made for.
     VkFormat sVulkanFormat = VK_FORMAT_UNDEFINED;
+    // A format ImGui could not make its pipeline for. The overlay is not drawn
+    // until the swap chain changes to another format, which is tried afresh.
+    VkFormat sVulkanFailedFormat = VK_FORMAT_UNDEFINED;
+    // The first error ImGui's backend reported since this was last cleared.
+    VkResult sVulkanError = VK_SUCCESS;
+    bool sVulkanErrorLogged = false;
+
+    void CheckVulkanResult(VkResult err)
+    {
+        if (err >= 0)
+        {
+            return;
+        }
+        if (sVulkanError == VK_SUCCESS)
+        {
+            sVulkanError = err;
+        }
+        if (!sVulkanErrorLogged)
+        {
+            sVulkanErrorLogged = true;
+            printf("tssm: gui: a Vulkan call in the overlay failed (VkResult %d)\n", (int)err);
+            fflush(stdout);
+        }
+    }
 
     ImGui_ImplVulkan_PipelineInfo VulkanPipelineInfo(const VkFormat* format)
     {
@@ -604,8 +629,19 @@ namespace
         info.ImageCount = FRAMESINFLIGHT;
         info.PipelineCache = g.pipelineCache;
         info.UseDynamicRendering = true;
+        info.CheckVkResultFn = CheckVulkanResult;
         // The surface format is known by the first present that can draw.
-        return ImGui_ImplVulkan_Init(&info);
+        sVulkanError = VK_SUCCESS;
+        if (!ImGui_ImplVulkan_Init(&info))
+        {
+            return false;
+        }
+        if (sVulkanError != VK_SUCCESS)
+        {
+            ImGui_ImplVulkan_Shutdown();
+            return false;
+        }
+        return true;
     }
 
     void CaptureVulkan(unsigned char* pixels, rw::int32 w, rw::int32 h, VkFormat format)
@@ -630,7 +666,8 @@ namespace
         }
 
         const VkFormat format = vk::presentOverlayFormat();
-        if (sVulkanFormat != format)
+        if (format != VK_FORMAT_UNDEFINED && format != sVulkanFormat &&
+            format != sVulkanFailedFormat)
         {
             // A surface recreated on another display may change format.
             // Finish draws using the old pipeline before ImGui destroys it.
@@ -639,9 +676,33 @@ namespace
             {
                 return 0;
             }
+            sVulkanFormat = VK_FORMAT_UNDEFINED;
+            sVulkanError = VK_SUCCESS;
             const ImGui_ImplVulkan_PipelineInfo pipeline = VulkanPipelineInfo(&format);
             ImGui_ImplVulkan_CreateMainPipeline(&pipeline);
-            sVulkanFormat = format;
+            if (sVulkanError != VK_SUCCESS)
+            {
+                sVulkanFailedFormat = format;
+                printf("tssm: gui: Vulkan could not make the overlay's pipeline for swap chain "
+                       "format %d (VkResult %d); the overlay is off until the format changes\n",
+                       (int)format, (int)sVulkanError);
+                fflush(stdout);
+            }
+            else
+            {
+                sVulkanFormat = format;
+                sVulkanFailedFormat = VK_FORMAT_UNDEFINED;
+            }
+        }
+        if (format == VK_FORMAT_UNDEFINED || format != sVulkanFormat)
+        {
+            // No pipeline to draw with. A capture asked for now is written as
+            // failed rather than waited for.
+            if (sCaptureArmed)
+            {
+                WriteCapture(NULL, 0, 0, 0);
+            }
+            return 0;
         }
 
         drawData->FramebufferScale = ImVec2(winWidth / drawData->DisplaySize.x,
@@ -842,6 +903,7 @@ void iGuiRenderShutdown()
         vkDeviceWaitIdle(vk::vkGlobals.device);
         ImGui_ImplVulkan_Shutdown();
         sVulkanFormat = VK_FORMAT_UNDEFINED;
+        sVulkanFailedFormat = VK_FORMAT_UNDEFINED;
         break;
 #endif
     default:
@@ -906,6 +968,14 @@ void iGuiRenderRequestCapture(const char* path)
     snprintf(sCapturePath, sizeof(sCapturePath), "%s", path != NULL ? path : "");
     sCaptureArmed = sCapturePath[0] != '\0';
     sCaptureDone = false;
+#ifdef RW_VULKAN
+    // The swap chain is made readable only once a capture is asked for. librw
+    // rebuilds it before this frame's overlay draws.
+    if (sKind == KIND_VULKAN && sCaptureArmed)
+    {
+        vk::setPresentCapture(1);
+    }
+#endif
 }
 
 bool iGuiRenderCaptureDone()

@@ -267,7 +267,9 @@ drawn before the scene) and 2 in B301, and a 16x16 pair for a body out of view (
 **Vulkan** compiles the same Xbox water shaders to SPIR-V. Configure the port to apply the librw
 patches, then run `python src/SB/Core/pc/rw/shaders/make_spirv.py --glslc PATH` to rebuild the
 Xbox water, guitar distortion and skinned UV transform headers. Use glslc with HLSL support, such
-as the Android NDK or Vulkan SDK copy. Normal builds use the checked-in headers.
+as the Android NDK or Vulkan SDK copy. Normal builds use the checked-in headers. Each header's
+first line names the glslc that made it (its `glslc --version`); the checked-in ones came from the
+Android NDK r28b's, `shaderc v2022.3 ndk-r27-beta1`. Another glslc may write different bytes.
 
 **Drawn before the scene.** The Xbox draws each body's two targets in the middle of the scene,
 between `xLightVolume::render_all` and `xDecal::render_all`, and its surface right after. On a
@@ -929,7 +931,10 @@ stops.
   monster's back in the trench levels is a skinned conveyor (`hump_hump_bind`). The fixed-function
   D3D9 mode sets each such mesh's transform as the texture matrix. Vulkan uses the SPIR-V builds
   of the same HLSL skin shaders. The second pass of `DUALUVTRANSFORM` is still unimplemented.
-  No stock surface requests that pass.
+  No stock surface requests that pass. This patch changed in 0.9.9 for those SPIR-V builds, so a
+  librw that applied an earlier version stops the configure once, whatever the renderers: start
+  librw from clean as above (`git -C third_party/librw checkout -- .` and
+  `git -C third_party/librw clean -fd`) and configure again.
 - `perf11_cpu.patch`: what the GL3 backend costs the game thread per draw, which matters where the
   GL driver runs on the calling thread and checks the vertex state again at every draw (a phone's
   GLES driver). Every instanced geometry and both immediate-mode streams get a vertex array object

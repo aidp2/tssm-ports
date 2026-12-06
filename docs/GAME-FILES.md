@@ -39,11 +39,13 @@ PlayStation 2 USA disc (SLUS-209.04).
 | Saves and gameplay | the same | the same | the same |
 | Testing | the most | | |
 
-(1) Drawn on Direct3D 11, Direct3D 9 in shader mode, OpenGL 3, Vulkan, Android and the Switch.
-The PS2 water has been checked on Windows.
+(1) Drawn on Direct3D 11, Direct3D 9 in shader mode, OpenGL 3, Vulkan, Android and the Switch
+(the PS2 water not yet checked on a phone or a Switch); not on Direct3D 9's fixed mode or the
+New 3DS.
 (2) An Xbox extra. The New 3DS leaves the Xbox extras out whatever the files, so there all
 three look the same on these rows.
-(3) Drawn on a PC with Direct3D 11, Direct3D 9 in shader mode, OpenGL 3 or Vulkan.
+(3) Drawn on a PC with Direct3D 11, Direct3D 9 in shader mode, OpenGL 3 or Vulkan; not on
+Direct3D 9's fixed mode, Android, the Switch or the New 3DS.
 
 ## Why they differ
 

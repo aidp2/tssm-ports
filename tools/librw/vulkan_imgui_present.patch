@@ -1,19 +1,22 @@
 --- a/src/d3d/rwd3dvk.h
 +++ b/src/d3d/rwd3dvk.h
-@@ -72,6 +72,13 @@
- 	int numIndexBuffers;
+@@ -73,6 +73,16 @@
  };
  extern VkGlobals vkGlobals;
-+
+ 
 +// Only inside the present overlay callback, with dynamic rendering open.
 +VkFormat presentOverlayFormat(void);
 +// Read the overlay and the scaled game together after this frame is submitted.
 +// The callback receives tight 32-bit rows, or nil if the swapchain cannot be read.
 +typedef void (*PresentCaptureFn)(uint8 *pixels, int32 width, int32 height, VkFormat format);
 +void capturePresentOverlay(PresentCaptureFn callback);
- 
++// Swap chain images are readable only after this is turned on. A change
++// rebuilds the swap chain at the next present, before its overlay callback.
++void setPresentCapture(bool32 enable);
++
  // --- the frame, in vkdevice.cpp ---------------------------------------------
  //
+ // Everything is recorded into one command buffer a frame, submitted at
 --- a/src/d3d/vkdevice.cpp
 +++ b/src/d3d/vkdevice.cpp
 @@ -475,6 +475,7 @@
@@ -24,11 +27,20 @@
  	// Created without the surface's own transform, which the compositor then
  	// applies. Every present says VK_SUBOPTIMAL_KHR while that holds, and it
  	// is not a reason to rebuild.
-@@ -583,6 +584,12 @@
+@@ -484,6 +485,8 @@
+ 	// surface cannot be moved to the new one.
+ 	bool32 surfaceLost;
+ } swap;
++// Set by setPresentCapture. Outside the struct so a device restart keeps it.
++static bool32 captureWanted;
+ 
+ static void
+ releaseSwapchainViews(void)
+@@ -583,6 +586,12 @@
  	ci.imageExtent = extent;
  	ci.imageArrayLayers = 1;
  	ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-+	const bool32 captureSupported =
++	const bool32 captureSupported = captureWanted &&
 +		(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) &&
 +		(fmt.format == VK_FORMAT_B8G8R8A8_UNORM || fmt.format == VK_FORMAT_B8G8R8A8_SRGB ||
 +		 fmt.format == VK_FORMAT_R8G8B8A8_UNORM || fmt.format == VK_FORMAT_R8G8B8A8_SRGB);
@@ -37,7 +49,7 @@
  	ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
  	ci.preTransform = transform;
  	ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-@@ -605,6 +612,7 @@
+@@ -605,6 +614,7 @@
  		vkDestroySwapchainKHR(vkGlobals.device, swap.swapchain, nil);
  	swap.swapchain = sc;
  	swap.format = fmt.format;
@@ -45,7 +57,7 @@
  	swap.extent = extent;
  	swap.compositorRotates = transform != caps.currentTransform;
  
-@@ -937,6 +945,56 @@
+@@ -937,6 +947,66 @@
  // Set while the overlay callback runs, which is the only time
  // drawPresentOverlay has a pass to draw into.
  static bool32 overlayOpen;
@@ -62,6 +74,16 @@
 +{
 +	if(overlayOpen)
 +		captureOverlay = callback;
++}
++
++void
++setPresentCapture(bool32 enable)
++{
++	enable = !!enable;
++	if(enable != captureWanted){
++		captureWanted = enable;
++		swap.dirty = 1;
++	}
 +}
 +
 +// The test capture is the only present that reads back or waits on the GPU.
@@ -102,7 +124,7 @@
  
  void
  setPresentOverlay(PresentOverlayFn fn)
-@@ -1066,14 +1124,31 @@
+@@ -1066,14 +1136,31 @@
  	presenting = 0;
  	vkCmdEndRendering(cmd);
  
