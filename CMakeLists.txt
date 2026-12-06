@@ -143,7 +143,7 @@ endif()
 # --- render backends -----------------------------------------------------------
 # A list; one executable carries all of it and config.ini's video.backend picks.
 if(WIN32)
-  set(TSSM_RENDER_BACKENDS_DEFAULT "D3D9;D3D11;GL3")
+  set(TSSM_RENDER_BACKENDS_DEFAULT "D3D9;D3D11;GL3;VULKAN")
 else()
   set(TSSM_RENDER_BACKENDS_DEFAULT "GL3")
 endif()
