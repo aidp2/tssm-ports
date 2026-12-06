@@ -922,6 +922,44 @@ static void GlDebugOutputStart(void)
 }
 #endif
 
+#ifdef RW_D3D9
+static rw::DeviceSystem* sD3D9StartupSystem;
+
+static int D3D9InitializedSystem(rw::DeviceReq request, void* argument, rw::int32 value)
+{
+    return request == rw::DEVICEINIT ? 1 : sD3D9StartupSystem(request, argument, value);
+}
+
+static bool StartD3D9Engine()
+{
+    if (rw::engine == NULL || rw::Engine::state != rw::Engine::Opened)
+    {
+        return false;
+    }
+
+    // librw ignores DEVICEINIT's return value, then constructs plugins that use the
+    // device. Check the real result first, while the engine can still be closed.
+    rw::DeviceSystem*& system = rw::engine->device.system;
+    const char* testLoss = getenv("TSSM_TEST_DEVICE_LOST");
+    const bool simulateFailure = testLoss != NULL && strcmp(testLoss, "start") == 0;
+    if (simulateFailure || !system(rw::DEVICEINIT, NULL, 0) || rw::d3d::d3ddevice == NULL)
+    {
+        printf("tssm: Direct3D 9 could not initialize its device%s\n",
+               simulateFailure ? " (simulated startup failure)" : "");
+        fflush(stdout);
+        return false;
+    }
+
+    // Let librw construct its plugins and finish startup without creating a second device.
+    sD3D9StartupSystem = system;
+    system = D3D9InitializedSystem;
+    const bool started = rw::Engine::start();
+    system = sD3D9StartupSystem;
+    sD3D9StartupSystem = NULL;
+    return started;
+}
+#endif
+
 RwBool RwEngineStart(void)
 {
     if (RwEngineInstance == NULL)
@@ -936,7 +974,12 @@ RwBool RwEngineStart(void)
     }
 #endif
 
-    if (!rw::Engine::start())
+#ifdef RW_D3D9
+    const bool started = iBackendIsD3D9() ? StartD3D9Engine() : rw::Engine::start();
+#else
+    const bool started = rw::Engine::start();
+#endif
+    if (!started)
     {
         return FALSE;
     }
@@ -1016,30 +1059,6 @@ RwBool RwEngineStart(void)
 #ifdef RW_D3D9
     if (iBackendIsD3D9())
     {
-        // Engine::start DISCARDS what the device said.
-        //
-        // engine.cpp:311 is `engine->device.system(DEVICEINIT, nil, 0);` with the
-        // result thrown away, and DEVICEINIT is where the d3d9 backend actually
-        // creates the device -- d3ddevice.cpp:1622. So start() reports success
-        // whether or not there is a device, and everything afterwards runs against
-        // a null one and dies somewhere with no bearing on the cause. That is what
-        // an intermittent segfault inside RwFrameCreate turned out to be.
-        //
-        // Engine::open discards its DEVICEOPEN result the same way, but the device
-        // does not exist yet at that point, so this is the first place worth
-        // asking. The adapter probe in RwEngineOpen catches the case where no
-        // adapter admits to hardware support; this catches the case where one does
-        // and the device still fails to come up, which on a working machine is
-        // usually a display that has gone to sleep.
-        if (rw::d3d::d3ddevice == NULL)
-        {
-            printf("tssm: Direct3D 9 reported a hardware adapter but the device did not "
-                   "come up\n");
-            printf("tssm:   (a display that is asleep or switched off does this)\n");
-            fflush(stdout);
-            return FALSE;
-        }
-
         // TSSM-ADAPTED: librw resets this device without checking that the
         // reset can succeed or did; iDeviceReset.h keeps it to the moments it
         // can, and holds back what a failed one would crash.
