@@ -74,9 +74,12 @@ iExtrasLook iExtrasSetting(iExtrasFeature feature);
 
 // Whether config.ini's water value is ps2: the PS2 water (iPs2Water.h). The
 // extras decision treats it as xbox (the PS2 water runs on the Xbox water's
-// bodies, targets and fallbacks); xWaterScenePrepare reads this as the level
-// loads.
+// bodies, targets and fallbacks).
 bool iExtrasWaterPs2();
+
+// The level's water request, including the PS2 sea for B301's PS2 package
+// when the Xbox option is selected. The water renderer checks support separately.
+bool iExtrasWaterPs2AtLevelLoad();
 
 // --- a co-op session's choices ----------------------------------------------------------
 //
