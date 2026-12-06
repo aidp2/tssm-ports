@@ -102,7 +102,10 @@ static bool makeShader()
 #ifdef RW_D3D_ANY
         if (iBackendIsD3D())
         {
-            sShader = rw::d3d::createPixelShader(RWD3D_SHADER(xboxdistort_PS));
+            // This shader is only built for the two Direct3D devices.
+            void* bytecode = iBackendIsD3D11() ? RWD3D_SHADER11(xboxdistort_PS) :
+                                              RWD3D_SHADER9(xboxdistort_PS);
+            sShader = rw::d3d::createPixelShader(bytecode);
         }
 #endif
 #ifdef RW_GL3
