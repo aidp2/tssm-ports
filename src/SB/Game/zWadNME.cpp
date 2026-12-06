@@ -1,3 +1,9 @@
+#ifdef PLATFORM_PC
+#define GECKO_TABLE
+#else
+#define GECKO_TABLE const
+#endif
+
 #include "zWadNME.h"
 
 // Original source order: the reverse of retail's .text sections, which run in reverse alphabetical
@@ -235,3 +241,9 @@ zNMESoundTable* gzSoundTableList[58] = {
 #include "zNMETypeTongueSpin.cpp"
 #include "zNMERumble.cpp"
 #include "zNMEZapGun.cpp"
+
+#undef GECKO_TABLE
+
+#ifdef PLATFORM_PC
+#include "gecko/roots_zWadNME.inc"
+#endif

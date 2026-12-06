@@ -30,6 +30,16 @@ static S32 sAlphaCount;
 static xModelAlphaBucket* sAlphaList;
 static S32 sBucketOpaqueRenderStart;
 
+#ifdef PLATFORM_PC
+#include "iDrawDist.h"
+
+// PC: a longer draw distance (iDrawDist.h) puts more alpha models in a frame than the console's
+// list holds, and a full list drops models however near. At Original the console's length is
+// the limit, so the same models are dropped as there.
+static S32 sAlphaOriginal;
+static S32 sAlphaLimit;
+#endif
+
 namespace
 {
     S32 compare_opaque_buckets(const void* e1, const void* e2);
@@ -160,6 +170,11 @@ void xModelBucket_PreCountBucket(RpAtomic* data, xModelPipe& pipe, U32 subObject
 
 void xModelBucket_PreCountAlloc(S32 maxAlphaModels)
 {
+#ifdef PLATFORM_PC
+    sAlphaOriginal = maxAlphaModels;
+    sAlphaLimit = maxAlphaModels;
+    maxAlphaModels = iDrawDistAlphaModels(maxAlphaModels);
+#endif
     sAlphaCount = maxAlphaModels;
     sBucketList = (xModelBucket*)xMemAlloc(gActiveHeap, sBucketCount * sizeof(xModelBucket), 0);
     sBucketClipCullList =
@@ -430,6 +445,9 @@ void xModelBucket_Begin()
         sBucketList[i].List = NULL;
     }
     xModelBucketEnabled = 1;
+#ifdef PLATFORM_PC
+    sAlphaLimit = iDrawDistScale() == 1.0f ? sAlphaOriginal : sAlphaCount;
+#endif
 }
 
 void xModelBucket_Add(xModelInstance* minst)
@@ -506,7 +524,11 @@ void xModelBucket_Add(xModelInstance* minst)
 
     if (alphaFlags || alphaProg)
     {
+#ifdef PLATFORM_PC
+        if (sAlphaCurr < sAlphaLimit)
+#else
         if (sAlphaCurr < sAlphaCount)
+#endif
         {
             sAlphaList[sAlphaCurr].Data = bucket->Data;
             sAlphaList[sAlphaCurr].MInst = minst;
@@ -590,7 +612,11 @@ void xModelBucket_AddAlphaFade(xModelInstance* minst, F32 alphaFade)
 
     if (alphaFlags || alphaProg)
     {
+#ifdef PLATFORM_PC
+        if (sAlphaCurr < sAlphaLimit)
+#else
         if (sAlphaCurr < sAlphaCount)
+#endif
         {
             sAlphaList[sAlphaCurr].Data = bucket->Data;
             sAlphaList[sAlphaCurr].MInst = minst;

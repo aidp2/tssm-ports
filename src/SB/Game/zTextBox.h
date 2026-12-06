@@ -143,4 +143,10 @@ struct ztextbox : xBase
     bool visible();
 };
 
+#ifdef PLATFORM_PC
+// Lays a box out from its asset and text as its first render does (iChallenges.cpp draws
+// copies of a level's timer boxes).
+void ztextbox_layout_pc(ztextbox& e);
+#endif
+
 #endif

@@ -16,6 +16,7 @@
 
 #include "iCheats.h"
 #include "iConfig.h"
+#include "iPadPrompts.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -23,6 +24,27 @@
 namespace
 {
     const ImVec4 kWarn(0.98f, 0.82f, 0.31f, 1.0f);
+
+    // Every button the tab names follows the player's chosen glyphs (the owner,
+    // 2026-12-04): the Xbox's X reads Square with PlayStation glyphs, a key with the
+    // keyboard's. iCheatsButtonText keeps this platform's own name when the glyphs
+    // cannot name one.
+    const char* GlyphName(const char* row)
+    {
+        return iPadPromptsButtonText(row);
+    }
+
+    // `text` with its {row} buttons named; one of four buffers, so a few can be used at
+    // once (a label and its help).
+    const char* Named(const char* text)
+    {
+        static char sBuf[4][1024];
+        static S32 sNext;
+        char* out = sBuf[sNext];
+        sNext = (sNext + 1) % 4;
+        iCheatsButtonText(text, out, sizeof(sBuf[0]), GlyphName);
+        return out;
+    }
 
     void Warn(const char* text)
     {
@@ -45,26 +67,22 @@ namespace
         ImGui::Unindent();
     }
 
-    // "X X Y Y X Y Y X". The Switch and the 3DS play the Xbox layout by
-    // position, so the game's X is the button printed Y there and its Y the
-    // one printed X (the Controls of docs/SWITCH.md and docs/3DS.md): the code
-    // shows the printed letters.
+    // "X X Y Y X Y Y X", each press named as the player's glyphs name the game's X and Y
+    // buttons ("Square Square Triangle ..." with PlayStation glyphs).
     void SpacedCode(const char* code, char* out, size_t outSize)
     {
         size_t n = 0;
-        for (const char* c = code; *c != '\0' && n + 2 < outSize; c++)
+        out[0] = '\0';
+        for (const char* c = code; *c != '\0'; c++)
         {
-            if (c != code)
+            const char* name = Named(*c == 'X' ? "{x}" : *c == 'Y' ? "{y}" : "?");
+            const int w = snprintf(out + n, outSize - n, "%s%s", c != code ? " " : "", name);
+            if (w < 0 || n + (size_t)w >= outSize)
             {
-                out[n++] = ' ';
+                break;
             }
-#if defined(__SWITCH__) || defined(__3DS__)
-            out[n++] = *c == 'X' ? 'Y' : (*c == 'Y' ? 'X' : *c);
-#else
-            out[n++] = *c;
-#endif
+            n += (size_t)w;
         }
-        out[n] = '\0';
     }
 
     // The code whose Enter button has been pressed once and now asks "for good?",
@@ -84,27 +102,16 @@ namespace
 
         ImGui::Spacing();
         ImGui::TextUnformatted("Button codes");
-#if defined(__SWITCH__) || defined(__3DS__)
-        // The console's own names: LT and RT are ZL and ZR here (docs/CONTROLS.md).
-        iGui::Note("On the pause screen, hold ZL and ZR and press the eight buttons. That works "
-                   "as it always has; choosing a code here does the same thing without the "
-                   "buttons. A code that cannot be undone asks once more first.");
-#elif defined(__ANDROID__)
-        iGui::Note("On the pause screen, hold LT and RT (L and R on the touch controls) and press "
-                   "the eight buttons. That works as it always has; a tap here does the same "
-                   "thing without the buttons. A code that cannot be undone asks once more first.");
-#else
-        iGui::Note("On the pause screen, hold LT and RT (L and R on a GameCube controller; by "
-                   "default R and E on the keyboard, with F for X and Q for Y) and press the "
-                   "eight buttons. That works as it always has; a click here does the same thing "
-                   "without the buttons. A code that cannot be undone asks once more first.");
-#endif
+        iGui::Note("%s", Named("On the pause screen, hold {lt} and {rt} and press the eight "
+                               "buttons ({x} and {y}). That works as it always has; a click here "
+                               "does the same thing without the buttons. A code that cannot be "
+                               "undone asks once more first."));
 
         for (S32 i = 0; i < iCheatCodeCount(); i++)
         {
             const iCheatCode* code = iCheatCodeAt(i);
             const bool on = (status.gameFlags & code->flag) != 0;
-            char spaced[32];
+            char spaced[128];
             SpacedCode(code->code, spaced, sizeof(spaced));
 
             ImGui::PushID(i);
@@ -116,6 +123,7 @@ namespace
                 {
                     iCheatsRequest(iCHEAT_REQUEST_CODE, i);
                 }
+                iGui::TestClickTarget(code->name);
             }
             else
             {
@@ -233,6 +241,7 @@ namespace
             {
                 iCheatsRequest(iCHEAT_REQUEST_EXTRA, row);
             }
+            iGui::TestClickTarget(extra->name);
             ImGui::EndDisabled();
             if (row >= 0)
             {
@@ -255,11 +264,250 @@ namespace
         }
     }
 
+    // --- the 0.9.9 port cheats: rows under headings, as the Settings tab's ---------------
+
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    const bool kShortLabels = true;
+#else
+    const bool kShortLabels = false;
+#endif
+
+    bool BeginRows(const char* id)
+    {
+        if (!ImGui::BeginTable(id, 2, ImGuiTableFlags_SizingStretchProp))
+        {
+            return false;
+        }
+        ImGui::TableSetupColumn("label", ImGuiTableColumnFlags_WidthFixed,
+                                ImGui::GetFontSize() * 11.0f);
+        ImGui::TableSetupColumn("control", ImGuiTableColumnFlags_WidthStretch);
+        return true;
+    }
+
+    void Row(const char* label)
+    {
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(0);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(label);
+        ImGui::TableSetColumnIndex(1);
+    }
+
+    // The n-th word of "a|b|c" into out.
+    void Nth(const char* list, S32 n, char* out, size_t size)
+    {
+        const char* p = list;
+        for (S32 i = 0; i < n && p != NULL; i++)
+        {
+            p = strchr(p, '|');
+            p = p != NULL ? p + 1 : NULL;
+        }
+        if (p == NULL)
+        {
+            snprintf(out, size, "?");
+            return;
+        }
+        const char* bar = strchr(p, '|');
+        const int len = bar != NULL ? (int)(bar - p) : (int)strlen(p);
+        snprintf(out, size, "%.*s", len, p);
+    }
+
+    // One cheat's control: the host's, greyed, while following one (unless it is
+    // each player's own); else config.ini's, committed and applied at once.
+    void CheatControl(S32 i, bool following, bool inGame)
+    {
+        const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
+        const bool host = following && iCheatsIsShared((iCheatPort)i);
+        const S32 value = host ? iCheatsValue((iCheatPort)i) : iCheatsOwnValue((iCheatPort)i);
+        ImGui::PushID(info->word);
+        ImGui::BeginDisabled(host);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
+        if (info->kind == iCHEAT_KIND_SWITCH)
+        {
+            bool on = value != 0;
+            if (ImGui::Checkbox("##on", &on) && !host)
+            {
+                iGui::Commit(info->key, on ? "on" : "off");
+                iCheatsApply();
+            }
+            iGui::TestClickTarget(info->word);
+        }
+        else if (info->kind == iCHEAT_KIND_CHOICE)
+        {
+            char shown[64];
+            Nth(info->choiceLabels, value, shown, sizeof(shown));
+            const bool open = ImGui::BeginCombo("##choice", shown);
+            if (!open)
+            {
+                iGui::TestClickTarget(info->word);
+            }
+            if (open)
+            {
+                for (S32 c = 0; c <= info->max; c++)
+                {
+                    char label[64], word[32];
+                    Nth(info->choiceLabels, c, label, sizeof(label));
+                    Nth(info->choices, c, word, sizeof(word));
+                    if (ImGui::Selectable(label, c == value) && c != value && !host)
+                    {
+                        iGui::Commit(info->key, word);
+                        iCheatsApply();
+                    }
+                }
+                ImGui::EndCombo();
+            }
+        }
+        else
+        {
+            int v = value;
+            if (ImGui::SliderInt("##number", &v, 0, info->max, v == 0 ? "Off" : "%d",
+                                 ImGuiSliderFlags_AlwaysClamp) &&
+                !host)
+            {
+                iGui::CommitInt(info->key, v, false);
+                iCheatsApply();
+            }
+            if (ImGui::IsItemDeactivatedAfterEdit() && !host)
+            {
+                iGui::CommitInt(info->key, v, true);
+            }
+        }
+        ImGui::EndDisabled();
+        if (i == iCHEAT_POINTS_BUTTON)
+        {
+            // The owner's answer 2: a button next to the box that gives the points. Each
+            // player's own points, so a co-op guest's works too (the host decides only
+            // whether the cheat is on). Taken on the game's next frame.
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!inGame || !iCheatsInForce(iCHEAT_POINTS_BUTTON));
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+            if (ImGui::Button("+1,000"))
+#else
+            if (ImGui::Button("Give points"))
+#endif
+            {
+                iCheatsRequest(iCHEAT_REQUEST_POINTS, ICHEATS_GIVE_POINTS);
+            }
+            iGui::TestClickTarget("Give points");
+            ImGui::EndDisabled();
+        }
+        char help[1024];
+        snprintf(help, sizeof(help), "%s%s%s%s", info->what, info->caution != NULL ? " " : "",
+                 info->caution != NULL ? info->caution : "",
+                 host ? " In co-op the host decides." : "");
+        iGui::HelpMarker(Named(help));
+        ImGui::PopID();
+    }
+
+    // A button choice under its cheat: each player's own. The D-pad's is offered only
+    // while D-pad movement is off (Controls), as the D-pad walks otherwise.
+    void ButtonChoice(const char* label, const char* key, const char* def, const char* padWord,
+                      const char* defLabelText, const char* padLabel, const char* help)
+    {
+        // Copied: Named's buffers are reused below.
+        char defLabel[96], altLabel[96];
+        snprintf(defLabel, sizeof(defLabel), "%s", Named(defLabelText));
+        snprintf(altLabel, sizeof(altLabel), "%s", Named(padLabel));
+        Row(label);
+        const bool dpadFree = iCheatsDpadFree();
+        const bool pad = strcmp(iConfigGetString(key, def), padWord) == 0;
+        ImGui::PushID(key);
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
+        const bool open = ImGui::BeginCombo("##button", pad && dpadFree ? altLabel : defLabel);
+        if (!open)
+        {
+            iGui::TestClickTarget(key);
+        }
+        if (open)
+        {
+            if (ImGui::Selectable(defLabel, !pad))
+            {
+                iGui::Commit(key, def);
+            }
+            iGui::TestClickTarget(defLabel);
+            ImGui::BeginDisabled(!dpadFree);
+            if (ImGui::Selectable(altLabel, pad))
+            {
+                iGui::Commit(key, padWord);
+            }
+            iGui::TestClickTarget(altLabel);
+            ImGui::EndDisabled();
+            ImGui::EndCombo();
+        }
+        char text[512];
+        snprintf(text, sizeof(text), "%s%s", help,
+                 dpadFree ? "" :
+                            " The D-pad is offered once D-pad movement is off (Settings, "
+                            "input.dpad_move_off).");
+        iGui::HelpMarker(Named(text));
+        ImGui::PopID();
+    }
+
+    void MorePortCheats(bool following, bool inGame)
+    {
+        ImGui::Spacing();
+        ImGui::SeparatorText("More port cheats");
+        iGui::Note("The community's codes, ported. Each is off until you turn it on, and "
+                   "applies at once. In co-op the host decides them, except the character "
+                   "switch and the buttons.");
+        for (S32 g = iCHEAT_GROUP_HEALTH; g < iCHEAT_GROUP_COUNT; g++)
+        {
+            ImGui::PushID(g);
+            const bool open = ImGui::CollapsingHeader(iCheatGroupName(g));
+            iGui::TestClickTarget(iCheatGroupName(g));
+            if (open)
+            {
+                char id[16];
+                snprintf(id, sizeof(id), "rows%d", (int)g);
+                if (BeginRows(id))
+                {
+                    for (S32 i = 0; i < iCHEAT_PORT_COUNT; i++)
+                    {
+                        const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
+                        if (info->group != g)
+                        {
+                            continue;
+                        }
+                        Row(kShortLabels ? info->shortName : Named(info->name));
+                        CheatControl(i, following, inGame);
+                        if (i == iCHEAT_QUICK_DEATH)
+                        {
+                            ButtonChoice(kShortLabels ? "Death button" : "Quick death button",
+                                         "cheats.quick_death_button", "lrz", "dpad_down",
+                                         "{lt}+{rt}+{back}", "D-pad down",
+                                         "The buttons for Quick death. Each player's own.");
+                        }
+                        if (i == iCHEAT_CHARACTER_SWITCH)
+                        {
+                            ButtonChoice(kShortLabels ? "Switch button" : "Character switch button",
+                                         "cheats.character_switch_button", "lb", "dpad_up",
+                                         "{white} (tap)", "D-pad up",
+                                         "The button for the character switch. Each player's "
+                                         "own. On {white}, hold to dash (Enhancements) "
+                                         "cannot use it too.");
+                        }
+                        if (i == iCHEAT_SPONGEBALL_SWAP)
+                        {
+                            ButtonChoice(kShortLabels ? "Ball button" : "SpongeBall swap button",
+                                         "cheats.spongeball_swap_button", "rs", "dpad_right",
+                                         "{right_stick}", "D-pad ({right})",
+                                         "Each player chooses their own button.");
+                        }
+                    }
+                    ImGui::EndTable();
+                }
+            }
+            ImGui::PopID();
+        }
+    }
+
     void PortCheats(const iCheatsStatus& status, bool following)
     {
         ImGui::SeparatorText("Port cheats");
         iGui::Note("Cheats this port adds. Each one is off unless you turn it on here, is kept "
-                   "in the settings file and never in a save, and applies at once.");
+                   "in the settings file, and applies at once. None is in a save, but what two "
+                   "of them give you is: the upgrades bought with Infinite upgrade points and "
+                   "the Points button's points.");
 
         ImGui::BeginDisabled(following);
         if (ImGui::Button("Turn all port cheats off"))
@@ -268,27 +516,28 @@ namespace
             iGui::SaveNow();
         }
 
-        for (S32 i = 0; i < iCHEAT_PORT_COUNT; i++)
+        for (S32 i = 0; i < ICHEATS_PORT_WORD_CHEATS; i++)
         {
             const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
             // While a host is followed the box shows what is in force.
             bool on = following ? iCheatsInForce((iCheatPort)i) :
                                   iConfigGetBool(info->key, FALSE) != 0;
             ImGui::PushID(200 + i);
-            if (ImGui::Checkbox(info->name, &on))
+            if (ImGui::Checkbox(Named(info->name), &on))
             {
                 iGui::Commit(info->key, on ? "on" : "off");
                 iCheatsApply();
             }
-            Indented(info->what);
+            iGui::TestClickTarget(info->word);
+            Indented(Named(info->what));
             if (info->caution != NULL)
             {
-                Indented(info->caution, true);
+                Indented(Named(info->caution), true);
             }
             if (i == iCHEAT_FLY && status.inGame && status.flying)
             {
                 Indented(on ? "You are flying." :
-                              "You are still flying: hold white and press black to land.",
+                              Named("You are still flying: hold {white} and press {black} to land."),
                          true);
             }
             ImGui::PopID();
@@ -301,6 +550,7 @@ namespace
         {
             iGui::Commit("cheats.enemy_health", health ? "on" : "off");
         }
+        iGui::TestClickTarget("enemy_health");
         Indented("Shows each enemy's health, such as 3/5, over its head. Hits and damage are "
                  "unchanged. The bosses keep their own health bars.");
 
@@ -319,6 +569,8 @@ namespace
         }
         Indented("Once: the character you are playing gets full health. Works while a level is "
                  "running.");
+
+        MorePortCheats(following, status.inGame);
     }
 } // namespace
 

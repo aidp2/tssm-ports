@@ -48,7 +48,8 @@ const iConfigSetting kConfigSettings[] = {
     // TSSM-ADAPTED: treedome's table less the settings of BfBB features this
     // port did not import (toon, hipoly, world lighting, day/night, fonts,
     // its cheats, fixes, Xbox screen passes, menus, soundtrack, load-screen and
-    // shadow tuning, button glyphs) and video.profile/draw_distance. A key that
+    // shadow tuning, button glyphs) and video.profile/draw_distance (TSSM's own
+    // draw_distance, a multiplier rather than a switch, is further down). A key that
     // nothing reads would be written into every config.ini as if it did
     // something. src/SB/Core/pc/PORTING.md lists what was removed.
     { "assets", "path", "",
@@ -76,6 +77,9 @@ const iConfigSetting kConfigSettings[] = {
       ICONFIG_STRING, NULL, kNone, kNone },
     { "game", "intro_movies", "on",
       "Play the logo movies at startup.", ICONFIG_BOOL, NULL,
+      kNone, kNone },
+    { "game", "skip_all_movies", "off",
+      "Skip all fullscreen movies, including the startup logos.", ICONFIG_BOOL, NULL,
       kNone, kNone },
     { "game", "skip_startup", "off",
       "Skip the copyright screen and logo movies when the game starts.",
@@ -119,7 +123,7 @@ const iConfigSetting kConfigSettings[] = {
       "Patrick can do his spin attack in the air. With patrick_flop_button = attack,\n"
       "; once a jump: the attack button's first press in the air spins, the next does\n"
       "; the belly flop. Off: the attack button in the air belly flops, as in the\n"
-      "; original game.",
+      "; original game. In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "game", "patrick_flop_button", "attack",
       "With patrick_air_spin on, the button that belly flops in the air. attack: the\n"
@@ -127,14 +131,36 @@ const iConfigSetting kConfigSettings[] = {
       "; a Switch or 3DS, R2 on a PlayStation pad, R on a GameCube pad, E on the\n"
       "; keyboard, R on the touch controls) belly flops, during a spin or without\n"
       "; one, and the attack button spins again each time a spin ends. Where R talks\n"
-      "; to Mindy or answers a prompt, it does that and Patrick does not flop.",
+      "; to Mindy or answers a prompt, it does that and Patrick does not flop.\n"
+      "; In co-op the host decides.",
       ICONFIG_ENUM, "attack|r", kNone, kNone },
     { "game", "springboard_boost", "0",
       "Percent higher (5 to 50) a springboard bounces you when you press or hold\n"
       "; jump as you hit it, or at any time after that until you can jump again,\n"
       "; and for at least a fifth of a second (the double jump waits for that).\n"
-      "; Only springboards that send you straight up. 0: off, the original height.",
+      "; Only springboards that send you straight up. 0: off, the original height.\n"
+      "; In co-op the host decides.",
       ICONFIG_INT, NULL, 0.0f, 50.0f },
+    { "game", "bash_momentum", "off",
+      "SpongeBob's bash keeps the speed he was moving at while it rises, instead of\n"
+      "; stopping dead; the stick takes over as he falls back, as in the original. The\n"
+      "; height is the original's. Off: the original bash. In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "game", "spongebob_air_bash", "off",
+      "SpongeBob can bash in the air too (after a jump, a double jump, a fall or a\n"
+      "; springboard): the same bash, from where he is, once until he lands. Any\n"
+      "; bash counts, so none follows a bash before the landing; a double jump not\n"
+      "; yet used still can. A springboard's sideways throw stops with the bash\n"
+      "; unless bash_momentum is on. Off: the bash only from the ground, as in the\n"
+      "; original. In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "game", "patrick_smash_cancel", "off",
+      "Jump during Patrick's smash (his belly flop from the air), before it lands,\n"
+      "; stops it: he falls on with air control. The press is not a jump. On the way\n"
+      "; down he can still double jump if he had not before the smash, and Star Spin\n"
+      "; once; no second smash until he lands. Off: the original smash, which always\n"
+      "; lands. In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "video", "mode", "borderless",
 #ifdef __SWITCH__
       "Not used on the Switch: the picture always fills the screen.",
@@ -180,6 +206,13 @@ const iConfigSetting kConfigSettings[] = {
       "The race and challenge timers show minutes:seconds:60ths of a second, as\n"
       "; 1:05:30. Off: minutes and seconds, as the original.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: Enhancements > Draw distance (iDrawDist.h).
+    { "video", "draw_distance", "original",
+      "How far away things are drawn: original (where the game stops drawing them),\n"
+      "; 1.5x, 2x, 3x, 4x or far (as far as the view or the fog reaches). Only the\n"
+      "; picture changes: enemies and pickups the game acts on keep their own\n"
+      "; distance. The 3DS offers original and 1.5x. Applies at once.",
+      ICONFIG_ENUM, "original|1.5x|2x|3x|4x|far", kNone, kNone },
     { "video", "framerate", "60",
       "Frame rate cap: a number, display (the monitor's refresh rate), or 0 or off\n"
       "; for no cap. Above 60 the work per second, and a phone's heat, go up with\n"
@@ -247,8 +280,7 @@ const iConfigSetting kConfigSettings[] = {
       "; ripples), ps2 (the PS2 release's water: a rolling wave surface with\n"
       "; reflections and refraction) or gamecube (the GameCube release's water).\n"
       "; The Xbox water needs the Xbox files, the PS2 water the Xbox or PS2 files;\n"
-      "; with GameCube files, on Direct3D 9's fixed path or on Vulkan, gamecube is\n"
-      "; used.\n"
+      "; with GameCube files or on Direct3D 9's fixed path, gamecube is used.\n"
       "; Applies when a level loads. An older file's [video] water is read as this.",
       ICONFIG_ENUM, "xbox|ps2|gamecube", kNone, kNone },
     { "extras", "frame_lock", TSSM_EXTRAS_DEFAULT,
@@ -261,7 +293,7 @@ const iConfigSetting kConfigSettings[] = {
       "The Sonic Wave Guitar: xbox (the screen swirls while you steer the wave, as\n"
       "; on the Xbox) or gamecube (no swirl, as on the GameCube and the PlayStation\n"
       "; 2). Without the Xbox files (the GameCube and PS2 files have no swirl), on\n"
-      "; Direct3D 9's fixed path or on Vulkan, gamecube is used.",
+      "; Direct3D 9's fixed path, gamecube is used.",
       ICONFIG_ENUM, "xbox|gamecube", kNone, kNone },
     // TSSM: the port's own cheats (iCheats.h, docs/CHEATS.md). The game's own cheats
     // are not settings: they are entered, and saved, as in the original.
@@ -281,6 +313,116 @@ const iConfigSetting kConfigSettings[] = {
       "Show each enemy's health, such as 3/5, over its head. Display only: hits and\n"
       "; damage are unchanged. The bosses keep their own health bars.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM 0.9.9: more port cheats (iCheats.h, docs/CHEATS.md "More port cheats"), each off
+    // by default. In co-op a joiner follows the host's, except the character switch and the
+    // two button choices, which are each player's own.
+    { "cheats", "infinite_health", "off",
+      "Your health fills up again after every hit (not the Patty Wagon's).",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "moon_jump", "off",
+      "Hold A and B together to rise.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "super_jump", "off",
+      "Hold LT and A while you jump to jump far higher.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "quick_death", "off",
+      "LT+RT+Back together (or D-pad down, quick_death_button) lose all your\n"
+      "; health at once: back to the last checkpoint. It costs a chance.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "upgrade_points", "off",
+      "At least 30 unused upgrade points, always. Upgrades bought with them are\n"
+      "; saved with your game.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "points_button", "off",
+      "Hold Y for Manliness Points, 120 a second (Y also bashes); the Cheats tab's\n"
+      "; Give points gives 1,000. They are saved with your game.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "infinite_nitros", "off",
+      "A Patty Wagon boost uses no nitro.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "nitro_far", "off",
+      "A Patty Wagon boost pushes at full strength at any speed.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "always_boost", "off",
+      "The Patty Wagon boosts all the time.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "infinite_guitar", "off",
+      "The Sonic Wave Guitar's wave never runs out.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "pause_timer", "off",
+      "The clocks of timed challenges stand still.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "bowl_aim", "off",
+      "The SpongeBowl's wind-up lasts as long as you hold the button.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "flythrough_skip", "off",
+      "A level's fly-through can be skipped at once.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "cruise_boost", "off",
+      "Bowl again while bowling, keeping your speed; the Sonic Wave fires while\n"
+      "; bowling.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "slippery", "off",
+      "Every floor is as slippery as the slipperiest.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "goo_frozen", "off",
+      "Frozen goo stays frozen.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "fruit_no_decay", "off",
+      "Fruit never rots away.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "talk_control", "off",
+      "You keep control while a talk box is up, also where its text would\n"
+      "; freeze you partway through.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "teleport_box", "off",
+      "The game thinks you are always in a teleport box: no hits, enemies don't\n"
+      "; see you, no attacks.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "spongeball_swap", "off",
+      "Switch between SpongeBob and the SpongeBall. The host decides in co-op.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "no_hans", "off",
+      "Hans no longer brings you back: off, world_edge (only past the level's\n"
+      "; outer edge) or all (never). You can fall forever: use quick_death.",
+      ICONFIG_ENUM, "off|world_edge|all", kNone, kNone },
+    { "cheats", "player_speed", "off",
+      "off, or double (everything you do runs twice as fast). To run faster only\n"
+      "; while a button is held: [gameplay] hold_dash.",
+      ICONFIG_ENUM, "off|double", kNone, kNone },
+    { "cheats", "spin_stall", "off",
+      "off, infinite (every spin in a jump slows the fall, not only the first) or\n"
+      "; floaty (a spin stops the fall).",
+      ICONFIG_ENUM, "off|infinite|floaty", kNone, kNone },
+    { "cheats", "nitro_limit", "0",
+      "The most nitros the Patty Wagon holds, 1 to 99. 0: off (10, the original).",
+      ICONFIG_INT, NULL, 0.0f, 99.0f },
+    { "cheats", "character_switch", "off",
+      "Tap LB (the white button; or D-pad up, character_switch_button) to switch\n"
+      "; between SpongeBob and Patrick in levels that have both. Each co-op\n"
+      "; player's own; in co-op, co-op's own switch is used.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "cheats", "character_switch_button", "lb",
+      "The character switch's button: lb, or dpad_up\n"
+      "; (only while input.dpad_move_off is on; else lb). Each player's own.",
+      ICONFIG_ENUM, "lb|dpad_up", kNone, kNone },
+    { "cheats", "spongeball_swap_button", "rs",
+      "SpongeBall swap button: rs (right stick click) or dpad_right (with D-pad movement off).",
+      ICONFIG_ENUM, "rs|dpad_right", kNone, kNone, "spongeball_swap" },
+    { "cheats", "quick_death_button", "lrz",
+      "Quick death's button: lrz (LT+RT+Back), or dpad_down (only while\n"
+      "; input.dpad_move_off is on; else lrz). Each player's own.",
+      ICONFIG_ENUM, "lrz|dpad_down", kNone, kNone },
+    // TSSM: the Codes tab (iCodesState.h, docs/CODES.md). Off: no code is read or run.
+    { "codes", "enabled", "off",
+      "Codes: Gecko and Action Replay codes for the GameCube game, from the list of\n"
+      "; known codes or your own (the overlay's Codes tab). Off: no code is read or\n"
+      "; runs, and the game is as without codes.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "codes", "file", "codes.ini",
+      "The codes file, in Dolphin's game settings format (its GGVE78.ini works).\n"
+      "; A name alone is beside this file.",
+      ICONFIG_STRING, NULL, kNone, kNone, "enabled" },
     // TSSM: the bosses' own cameras, each off on request (iTweaks.h).
     { "camera", "frogfish_cam_off", "off",
       "The Frogfish fight keeps your own camera instead of the boss camera, and\n"
@@ -304,7 +446,8 @@ const iConfigSetting kConfigSettings[] = {
       "Raise Manliness Point cap to max: the cap is 4,294,967,295 (the most the\n"
       "; game's counter holds) instead of 99,999. Past 99,999 the HUD shows new\n"
       "; points at once instead of counting up to them. A save keeps the bigger\n"
-      "; count; loaded with this off, it is cut back to 99,999.",
+      "; count; loaded with this off, it is cut back to 99,999. In co-op the host\n"
+      "; decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "gameplay", "manliness_quiet", "off",
       "Mute Manliness Point sound: the HUD's Manliness Points counter makes no\n"
@@ -313,7 +456,144 @@ const iConfigSetting kConfigSettings[] = {
     { "gameplay", "slide_drive_health", "off",
       "Full health on sliding and driving levels: their health is the most\n"
       "; SpongeBob or Patrick has on foot (3 to 6, with health upgrades) instead of\n"
-      "; 3. Applies when a level starts or restarts.",
+      "; 3. Applies when a level starts or restarts. In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: the enemy options of "Gameplay changes" (iEnemyTweaks.h).
+    { "gameplay", "popper_sneak", "off",
+      "Poppers don't notice SpongeBob sneaking up behind them (tiptoeing or\n"
+      "; walking slowly, as the sneak sound plays). From the front, or running, they\n"
+      "; notice you as in the original. Once one has noticed you, nothing changes.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "gameplay", "spinner_dizzy", "off",
+      "Spinners get dizzy after spinning for spinner_dizzy_seconds without a\n"
+      "; break: they stop with stars over their head, as when Patrick stuns them,\n"
+      "; and start again when they recover. Off: they spin for as long as you stay\n"
+      "; near them, as in the original.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "gameplay", "spinner_dizzy_seconds", "10",
+      "With spinner_dizzy on: the seconds a Spinner spins before it gets dizzy,\n"
+      "; 1 to 60; tenths count (7.5).",
+      ICONFIG_FLOAT, NULL, 1.0f, 60.0f, "spinner_dizzy" },
+    // TSSM: the Enhancements tab's "Player options" (iPlayerOpts.h): Proboscis-2's
+    // suggestions, each off by default; off, the game plays as the original. In co-op the
+    // host decides all but the two buttons (iGameplayShared.h).
+    { "gameplay", "fogger_size", "1",
+      "Fogger size: Foggers are drawn this many times their size, 0.25 to 4; 1 is the\n"
+      "; original. Only the picture: where they reach, see and hit you is unchanged.\n"
+      "; With the Tiny Foggers cheat on, its small size is the one scaled. In co-op\n"
+      "; the host decides.",
+      ICONFIG_FLOAT, NULL, 0.25f, 4.0f },
+    { "gameplay", "hold_dash", "off",
+      "Hold to dash: while dash_button is held, SpongeBob and Patrick run twice as\n"
+      "; fast (the mod kit's \"Speed Shoes\"). A short tap of the button still does what\n"
+      "; it did (Back opens the upgrade window). In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "gameplay", "dash_button", "back",
+      "With hold_dash on: the button held to dash: back (the GameCube's Z, as in the\n"
+      "; mod kit), lb (white) or rb (black); white and black also reach the game.\n"
+      "; No dash on lb while cheats.character_switch is on lb. Each player's own.",
+      ICONFIG_ENUM, "back|lb|rb", kNone, kNone, "hold_dash" },
+    { "upgrades", "karate_spin_off", "off",
+      "Upgrades turned off: on plays the move as before its upgrade was bought, while\n"
+      "; the save keeps the upgrade (only config.ini changes). Each move its own. In\n"
+      "; co-op the host decides. SpongeBob's Karate Spin.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "bash_off", "off", "SpongeBob's Bash, as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "spongebowl_off", "off",
+      "SpongeBob's SpongeBowl, as karate_spin_off. A change waits until no bowl is\n"
+      "; rolling.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "sonic_wave_off", "off", "SpongeBob's Sonic Wave (the guitar), as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "star_spin_off", "off", "Patrick's Star Spin, as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "cartwheel_off", "off", "Patrick's Cartwheel, as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "smash_off", "off", "Patrick's Smash, as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "throw_off", "off", "Patrick's Throw, as karate_spin_off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "upgrades", "menu_button", "off",
+      "An Upgrades button beside Resume in the overlay: it closes the overlay and\n"
+      "; opens the game's own upgrade window, as Back does in play. Buying works as\n"
+      "; there. Each player's own.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: the Enhancements tab's "Challenges" (iChallengeConfig.h). Each off by
+    // default; off, the challenges are as the original.
+    { "rings", "next_rings", "1",
+      "How many rings of a ring challenge show at once: 1 (the original) to 5, the\n"
+      "; most the game can draw. The ring to go through is bright, the ones after it\n"
+      "; darker. Applies when a ring challenge starts.",
+      ICONFIG_INT, NULL, 1.0f, 5.0f },
+    { "rings", "checkpoints", "off",
+      "Mindy's ring challenges in the Patty Wagon and sliding levels restart at the\n"
+      "; last checkpoint passed, at the ring reached there, instead of the start; the\n"
+      "; time keeps counting. Sliding: the checkpoint flags the level's other\n"
+      "; challenges use. The Patty Wagon levels have no checkpoints of their own, so\n"
+      "; there the six lap points are used. The first ring after a restart gets 2 s\n"
+      "; more with the Patty Wagon and 4 s more sliding, for starting from a\n"
+      "; standstill. The Sonic Wave Guitar's rings have none.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "rings", "no_time_limit", "off",
+      "Rings never run out or flash red, and the Sonic Wave Guitar's wave does not\n"
+      "; run out during its ring challenge: a ring challenge cannot be lost on time. A\n"
+      "; clock shows how long it takes, and the best time for each level is kept in a\n"
+      "; file beside the save slot (not in the save).",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "time", "show_both", "off",
+      "Mindy's Time Challenge also shows Macho Time's time, and Macho Time the Time\n"
+      "; Challenge's, below the two timer boxes.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "time", "both_tokens", "off",
+      "A Time Challenge finished in Macho Time's time also wins Macho Time. Its token\n"
+      "; is given when Macho Time would come up, after the Ring Challenge, as the game\n"
+      "; orders the tasks. Kept in a file beside the save slot until then.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: Enhancements > Time trials (iGhost.h, docs/GHOST.md).
+    { "ghost", "time_trial", "off",
+      "Time trial ghost: in Mindy's Patty Wagon and sliding challenges, your best\n"
+      "; run is drawn as a see-through copy of you to race against. It has no\n"
+      "; collision and no sound. The best runs are kept in files beside the save\n"
+      "; (SpongeBobMovie01-BB01-2.ghost and the like); the save itself is unchanged.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "ghost", "coop", "fastest",
+      "In co-op, whose ghost both players see: fastest (the player with the better\n"
+      "; time for that challenge) or mine (each their own). The host's choice is\n"
+      "; the session's. A partner's ghost is never saved.",
+      ICONFIG_ENUM, "fastest|mine", kNone, kNone },
+    // TSSM: the Developer tab (iDevExtras.h): switches the original developers left in
+    // the game, each off by default; off, the game plays as the original. None is part
+    // of a save.
+    { "developer", "super_guitar", "off",
+      "Super Sonic Wave Guitar: the stronger guitar the developers left in the game\n"
+      "; (faster, sharper turns, a wider hit, a bigger blast), from settings and\n"
+      "; textures already in the game's files that no button code switches on.\n"
+      "; In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "developer", "always_portal", "off",
+      "Always Portal: the pause menu's task warp is always allowed, even where the\n"
+      "; level would refuse it. The developers' switch, which only that warp reads.\n"
+      "; Leaving a place the level did not expect can leave a task unfinished.\n"
+      "; In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "developer", "character_switch", "off",
+      "The developers' D-pad character switch: up SpongeBob, left Patrick, right\n"
+      "; SpongePat, down the Patty Wagon, in levels that have them. The D-pad then\n"
+      "; no longer walks. It can break a level (a task may not start or finish, or\n"
+      "; you get stuck): save first. In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "developer", "safe_area", "off",
+      "The developers' TV safe-area frame: a thin red box around the part of the\n"
+      "; picture an old TV could cut off.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    // TSSM: replaying finished tasks (iReplay.h, docs/REPLAY.md). Off: as the original.
+    { "replay", "tasks", "off",
+      "Replay finished tasks: a task you already have the token for, chosen in the\n"
+      "; pause menu's task select, starts fresh (Mindy's challenges, the bosses and the\n"
+      "; small side levels; story levels as before). Afterwards the level is as you\n"
+      "; left it: only new progress and better best times are kept, and shinies and\n"
+      "; chests found in a replay give nothing.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "input", "controller", "auto",
       "Controller to use: auto (the first one found) or 1 to 4 for a specific slot.",
@@ -506,6 +786,65 @@ const iConfigSetting kConfigSettings[] = {
       "; Off: only the Check for updates button in the settings window does.",
       ICONFIG_BOOL, NULL, kNone, kNone },
 #endif
+    // TSSM: online co-op (docs/MULTIPLAYER.md). The password is never stored
+    // here; the Co-op tab asks for it.
+    { "coop", "mode", "off",
+      "Online co-op at startup: off, host (start hosting; the Co-op tab shows the\n"
+      "; join code) or join (join [coop] address; the Co-op tab asks for the\n"
+      "; password). TSSM_COOP, --host and --join override this.",
+      ICONFIG_ENUM, "off|host|join", kNone, kNone },
+    { "coop", "port", "2171",
+      "UDP port to host on (forward it on your router), and the port joining uses\n"
+      "; when the address has none.",
+      ICONFIG_INT, NULL, 1024.0f, 65535.0f },
+    { "coop", "address", "",
+      "Address to join: numbers only, like 203.0.113.7 or 203.0.113.7:2171.",
+      ICONFIG_STRING, NULL, kNone, kNone },
+    { "coop", "name", "",
+      "Your name, shown above your head on the other player's screen: 1 to 16\n"
+      "; letters, digits, spaces, _ . or -. Empty: Player.",
+      ICONFIG_STRING, NULL, kNone, kNone },
+    { "coop", "bind", "any",
+      "Host on every network (any) or only for this PC (loopback, for tests).",
+      ICONFIG_ENUM, "any|loopback", kNone, kNone },
+    { "coop", "nametag", "on",
+      "Show the other player's name above their head.", ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "follow", "on",
+      "When joining: go to the host's level by yourself whenever the host is in\n"
+      "; another one.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "reconnect", "on",
+      "When joining: if the connection drops (nothing heard for 10 seconds), join\n"
+      "; the host's game again by yourself for up to a minute.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "quality", "on",
+      "Show the connection's quality (a coloured dot and the ping) at the top right\n"
+      "; while playing together.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "lan_visible", "on",
+      "When hosting from the start (mode = host, --host): devices on the same home\n"
+      "; network see this game in their list (UDP port 2172, never answered for the\n"
+      "; internet). Off: they join by address. The Co-op tab's host buttons set their own.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "show_code", "on",
+      "When hosting visible on the home network: show the join code in a corner of\n"
+      "; the screen until a player joins, so it can be read off the TV.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "coop", "character", "auto",
+      "Your character in co-op: auto (a guest takes the other character than the\n"
+      "; host's when it joins and when a level starts; a host keeps the level's),\n"
+      "; spongebob or patrick (whenever a level with both starts). Tap LB (Z) in\n"
+      "; play, or use the Co-op tab, to switch at any time.",
+      ICONFIG_ENUM, "auto|spongebob|patrick", kNone, kNone },
+    { "coop", "costume_spongebob", "game",
+      "SpongeBob's costume in co-op, worn from the next level when your save has\n"
+      "; it unlocked: game (the game's own), mermaidman, plain, caveman or\n"
+      "; rippedshorts.",
+      ICONFIG_ENUM, "game|mermaidman|plain|caveman|rippedshorts", kNone, kNone },
+    { "coop", "costume_patrick", "game",
+      "Patrick's costume in co-op, worn from the next level when your save has it\n"
+      "; unlocked: game (the game's own), disco, plain, caveman or goofygoober.",
+      ICONFIG_ENUM, "game|disco|plain|caveman|goofygoober", kNone, kNone },
 };
 
 const S32 kConfigSettingCount = (S32)(sizeof(kConfigSettings) / sizeof(kConfigSettings[0]));

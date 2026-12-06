@@ -10,6 +10,7 @@
 // hand, and on an AZERTY keyboard it stays under ZQSD without rebinding.
 
 #include "iPadKeyboard.h"
+#include "iCheats.h"
 
 #include "iPadBind.h"
 #include "iPadHost.h"
@@ -431,6 +432,10 @@ bool iPadKeyboardPoll(iPadHostState* s)
 
     U32 axes = 0;
     U32 on = iPadBindEvaluate(sKeyBind, KeyDown, &axes);
+    if (!iCheatsInForce(iCHEAT_SPONGEBALL_SWAP))
+    {
+        on &= ~IPAD_BUTTON_RIGHT_STICK;
+    }
 
     bool used =
         on != 0 || axes != 0 || mdx != 0.0f || mdy != 0.0f || sMouseButtons != 0 || sPollWheel != 0;

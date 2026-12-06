@@ -41,6 +41,9 @@
 // other at startup rather than by the compiler.
 #define IPAD_BIND_MAX_BUTTONS 32
 
+// Port-only pad bit for the normally unused right stick click.
+const U32 IPAD_BUTTON_RIGHT_STICK = 0x400;
+
 // One parsed binding. Empty -- `alts` of 0 -- is a button nothing presses.
 struct iPadBind
 {

@@ -27,3 +27,7 @@
 #include "xutil.cpp"
 #include "xVolume.cpp"
 #include "xVec3.cpp"
+
+#ifdef PLATFORM_PC
+#include "gecko/roots_xWad5.inc"
+#endif

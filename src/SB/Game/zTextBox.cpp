@@ -358,6 +358,13 @@ inline void ztextbox::render()
     tb.render(true);
 }
 
+#ifdef PLATFORM_PC
+void ztextbox_layout_pc(ztextbox& e)
+{
+    init_textbox(e);
+}
+#endif
+
 void ztextbox::render_backdrop()
 {
     if (asset->backdrop.type < sizeof(render_bk_table) / sizeof(render_bk_table[0]))

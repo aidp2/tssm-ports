@@ -1,7 +1,7 @@
 // The Xbox release's water surface: the renderer's half (iXboxWaterDraw.h).
 //
 // Two arms, the way distort.cpp and glow.cpp have them: rw::d3d for Direct3D 9's
-// shader path and Direct3D 11 (one HLSL source, two blobs), and rw::gl3 for
+// shader path, Direct3D 11 and Vulkan (one HLSL source), and rw::gl3 for
 // OpenGL 3 and OpenGL ES 3. Each keeps one vertex buffer of (i, j) and one strip
 // index buffer per grid size and draws a tile with its corner in a constant
 // (water_VS.hlsl says why).
@@ -90,7 +90,7 @@ namespace
     iRenderStateSnap sSaved;
 } // namespace
 
-#if defined(RW_D3D9) || defined(RW_D3D11)
+#ifdef RW_D3D_ANY
 #ifdef RW_D3D9
 namespace sm2
 {
@@ -105,32 +105,30 @@ namespace sm4
 #include "shaders11/water_VS.h"
 } // namespace sm4
 #endif
+#ifdef RW_VULKAN
+namespace spv
+{
+#include "shadersvk/water_PS.h"
+#include "shadersvk/water_VS.h"
+} // namespace spv
+#endif
 
 namespace d3dwater
 {
+#ifndef RW_D3D9
+    using rw::d3d::D3DDECLMETHOD_DEFAULT;
+    using rw::d3d::D3DDECLTYPE_FLOAT2;
+    using rw::d3d::D3DDECLTYPE_UNUSED;
+    using rw::d3d::D3DDECLUSAGE_POSITION;
+    using rw::d3d::D3DPT_TRIANGLESTRIP;
+#endif
+
     void* sVS;
     void* sPS;
     void* sDecl;
     void* sVB[iXBOXWATERDRAW_GRIDS];
     void* sIB[iXBOXWATERDRAW_GRIDS];
     U32 sIndices[iXBOXWATERDRAW_GRIDS];
-
-    void* Blob(bool vertex)
-    {
-#ifdef RW_D3D11
-        if (iBackendIsD3D11())
-        {
-            return vertex ? (void*)sm4::water_VS : (void*)sm4::water_PS;
-        }
-#endif
-#ifdef RW_D3D9
-        if (iBackendIsD3D9())
-        {
-            return vertex ? (void*)sm2::water_VS : (void*)sm2::water_PS;
-        }
-#endif
-        return NULL;
-    }
 
     bool MakeGrid(U32 g)
     {
@@ -180,11 +178,6 @@ namespace d3dwater
 
     const char* Open()
     {
-        if (iBackendIsVulkan())
-        {
-            return "the Vulkan renderer has no water shaders";
-        }
-
 #ifdef RW_D3D9
         if (iBackendIsD3D9() && rw::d3d::getFixedFunction())
         {
@@ -192,13 +185,8 @@ namespace d3dwater
         }
 #endif
 
-        if (Blob(true) == NULL)
-        {
-            return "this renderer has no water shaders";
-        }
-
-        sVS = rw::d3d::createVertexShader(Blob(true));
-        sPS = rw::d3d::createPixelShader(Blob(false));
+        sVS = rw::d3d::createVertexShader(RWD3D_SHADER(water_VS));
+        sPS = rw::d3d::createPixelShader(RWD3D_SHADER(water_PS));
 
         if (sVS == NULL || sPS == NULL)
         {
@@ -478,15 +466,10 @@ const char* iXboxWaterDrawOpen()
 
     const char* why = "no renderer";
 
-#if defined(RW_D3D9) || defined(RW_D3D11)
+#ifdef RW_D3D_ANY
     if (iBackendIsD3D() || iBackendIsVulkan())
     {
         why = d3dwater::Open();
-    }
-#elif defined(RW_VULKAN)
-    if (iBackendIsVulkan())
-    {
-        why = "the Vulkan renderer has no water shaders";
     }
 #endif
 #ifdef RW_GL3
@@ -535,8 +518,8 @@ bool iXboxWaterDrawBegin(const iXboxWaterSurface& s)
 
     sGrid = g;
 
-#if defined(RW_D3D9) || defined(RW_D3D11)
-    if (iBackendIsD3D())
+#ifdef RW_D3D_ANY
+    if (iBackendIsD3D() || iBackendIsVulkan())
     {
         d3dwater::Begin(s, g, &world);
         return true;
@@ -562,8 +545,8 @@ void iXboxWaterDrawTile(const F32 tile[4], const F32 refract[4], const F32 refle
         return;
     }
 
-#if defined(RW_D3D9) || defined(RW_D3D11)
-    if (iBackendIsD3D())
+#ifdef RW_D3D_ANY
+    if (iBackendIsD3D() || iBackendIsVulkan())
     {
         d3dwater::Tile(sGrid, tile, refract, reflect);
         return;
@@ -585,8 +568,8 @@ void iXboxWaterDrawEnd()
         return;
     }
 
-#if defined(RW_D3D9) || defined(RW_D3D11)
-    if (iBackendIsD3D())
+#ifdef RW_D3D_ANY
+    if (iBackendIsD3D() || iBackendIsVulkan())
     {
         d3dwater::End();
     }
@@ -606,7 +589,7 @@ void iXboxWaterDrawEnd()
 
 #else
 
-// No renderer with shaders (LIBRW_PLATFORM=NULL, or Vulkan alone).
+// No renderer with shaders (LIBRW_PLATFORM=NULL).
 const char* iXboxWaterDrawOpen()
 {
     if (ForcedFailure())

@@ -1,6 +1,6 @@
 ## Legal notice
 
-**TSSM Dehydrated is an unofficial, non-commercial fan project.** It is not affiliated with, endorsed by, or sponsored by THQ Nordic, Nickelodeon, Paramount, Heavy Iron Studios, Nintendo, Google, Microsoft or Sony.
+**TSSM Dehydrated is an unofficial, non-commercial fan project.** It is not affiliated with, endorsed by, or sponsored by THQ Nordic, Nickelodeon, Paramount, Heavy Iron Studios, Nintendo, Google, Microsoft, Sony, Apple or Valve.
 
 - **No game data is included.** These files contain no graphics, models, sounds, music, video, dialogue or level data from the game, and no files copied from the game disc. The program is compiled from the source code in this repository and from free third-party libraries. That source was reconstructed by decompiling the game's program (see the decomp repository), so the program carries the short strings that code itself uses, such as file names and debug messages. The icon, banner and chime were made for this project.
 - **You need your own copy of the game.** To play, you must own a legally obtained copy of *The SpongeBob SquarePants Movie* and extract its files yourself. Do not ask for, share or link game files, disc images or ROMs here; issues or comments that do will be removed.

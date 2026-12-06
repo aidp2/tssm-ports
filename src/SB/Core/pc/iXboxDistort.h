@@ -40,10 +40,8 @@
 //   - The offsets are shares of the picture (A/640 across, A/480 down), so the
 //     swirl is the same at any render size and covers a wide picture as the
 //     Xbox's own arithmetic does on a 16:9 television.
-//   - The same shader on Direct3D 9, Direct3D 11 and OpenGL 3 / GLES 3.
-//     Direct3D 9's fixed path has no pixel shader, the Vulkan renderer has no
-//     SPIR-V build of this one yet, and GameCube files have no swirl map: all
-//     three get the GameCube look, and the overlay says why.
+//   - The pass runs on Direct3D 9's shader path, Direct3D 11, OpenGL 3 and
+//     Vulkan. The overlay reports when the renderer or game files lack the swirl.
 
 // --- the game's side (iXboxDistort.cpp) ----------------------------------------------
 
@@ -78,8 +76,8 @@ const char* iXboxDistortStatus();
 // after a failure it stays off for the run and the log says why.
 bool iXboxDistortDraw(RwCamera* cam, RwTexture* map, F32 amount, F32 ms);
 
-// Why this renderer does not draw the pass (Direct3D 9's fixed path, Vulkan,
-// no device, a failure): a sentence for the overlay's row, else NULL.
+// Why this renderer does not draw the pass (Direct3D 9's fixed path, no
+// device, a failure): a sentence for the overlay's row, else NULL.
 const char* iXboxDistortRendererStatus();
 
 // Names the shader's constant to librw's GL3 uniform registry, before any

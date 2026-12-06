@@ -4,7 +4,9 @@
 #include "types.h"
 
 // The Enhancements tab's "Gameplay changes" ([gameplay] in config.ini). Each is
-// off by default, and off the game plays as the original.
+// off by default, and off the game plays as the original. In co-op the host's
+// manliness_max and slide_drive_health are in force for a joiner
+// (iGameplayShared.h); manliness_quiet is only heard, so each player's own.
 
 // gameplay.manliness_max ("Raise Manliness Point cap to max"): the Manliness
 // Points cap is the most the game's 32-bit counter holds instead of 99,999.

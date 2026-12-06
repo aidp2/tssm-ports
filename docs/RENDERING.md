@@ -20,7 +20,7 @@ the GameCube's, and it needs shaders.
 | Glow | `[video] hdr_glow` | `xFXHighDynamicRange.cpp`, GX | `iHDRGlow.h`, `rw/hdrglow.cpp`; with `[extras] glow = xbox` the Xbox release's chain instead, `iXboxGlow.h`, `rw/xboxglow.cpp` (`docs/EXTRAS.md`) |
 | Screen warp | `[video] screen_warp` | `xScreenWarp.cpp`, GX | `iScreenWarp.h`, `rw/screenwarp.cpp` |
 | Lens flares | none | `iScrFX.cpp`, never drawn | not drawn (see below) |
-| The Sonic Wave Guitar's screen distortion | `[extras] guitar_distortion` | not drawn on the GameCube (`cruise_bubble`'s `distort_screen` is empty); the Xbox's `0x1afcb0` | with `xbox`: `iXboxDistort.h`, `rw/xboxdistort.cpp`, a pixel shader of its own (`rw/shaders/xboxdistort_PS.hlsl`, `rw/shadersgl/xboxdistort.frag`) over a copy of the frame; not on D3D9's fixed path or Vulkan (`docs/EXTRAS.md`, "guitar_distortion") |
+| The Sonic Wave Guitar's screen distortion | `[extras] guitar_distortion` | not drawn on the GameCube (`cruise_bubble`'s `distort_screen` is empty); the Xbox's `0x1afcb0` | with `xbox`: `iXboxDistort.h`, `rw/xboxdistort.cpp`. A pixel shader over a copy of the frame on D3D11, D3D9's shader path, GL3 and Vulkan. |
 | Spotlights' light volumes and lamp flares | `[extras] spotlights` | not drawn on the GameCube (`xLightVolume.cpp` empty, flares collected and never drawn); the Xbox's `0x17ece0`, `0x60110` | with `xbox`: `iLightVolume.h`, `rw/lightvolume.cpp` (stencil), the flares in `zSpotlight.cpp` (`docs/EXTRAS.md`) |
 | Movies on textures | none | `xFMV.cpp`, Bink; no retail use | not ported (see below) |
 | Water (the Xbox files' water bodies) | `[extras] water` | plain models, some of them goo; the Xbox has its own `xWater`/`iWater` | the GameCube look: `iWaterBody.h`; the Xbox look: `iXboxWater.h`, `iXboxWaterPass.h`, `iXboxWaterDraw.h`, `rw/xboxwater.cpp` |
@@ -264,10 +264,12 @@ frame cap; the GL3 timer query and the frame metrics of `TSSM_PERF`), the same p
 Two targets of 1536x1152 a body at this size, about 14 MB each with its depth: 4 in SC02 (56 MB,
 drawn before the scene) and 2 in B301, and a 16x16 pair for a body out of view (below).
 
-**Vulkan** has no water shaders. Its blobs are SPIR-V, which needs a dxc with SPIR-V output (the
-Vulkan SDK's, not the Windows SDK's), and none was built for the water:
-`shaders/make_shaders.cmd` builds its Direct3D blobs only. Vulkan uses the GameCube look and
-says so.
+**Vulkan** compiles the same Xbox water shaders to SPIR-V. Configure the port to apply the librw
+patches, then run `python src/SB/Core/pc/rw/shaders/make_spirv.py --glslc PATH` to rebuild the
+Xbox water, guitar distortion and skinned UV transform headers. Use glslc with HLSL support, such
+as the Android NDK or Vulkan SDK copy. Normal builds use the checked-in headers. Each header's
+first line names the glslc that made it (its `glslc --version`); the checked-in ones came from the
+Android NDK r28b's, `shaderc v2022.3 ndk-r27-beta1`. Another glslc may write different bytes.
 
 **Drawn before the scene.** The Xbox draws each body's two targets in the middle of the scene,
 between `xLightVolume::render_all` and `xDecal::render_all`, and its surface right after. On a
@@ -311,9 +313,10 @@ legs. `iXboxWaterSetPartnerDraw` (`iXboxWater.h`) takes a function that draws th
 which every refraction pass calls right after the player's: inside the target's camera, with
 `SDRS_OpaqueModels` set afresh (whatever the player's `Render` left), before the scene's camera has
 begun this frame, and once per body per frame (out of view too, into the stand-in). It must only
-draw (not move, animate, or work out the name tag from the scene camera). The co-op branches fill it
-once at start-up; `iCoopRenderPartner` as it is cannot be used, because it also places the name tag
-from the scene camera.
+draw (not move, animate, or work out the name tag from the scene camera). Co-op fills it
+(`iCoopPuppet.cpp`'s `WaterPartner`) with the body-drawing half of `iCoopRenderPartner`, which sets
+the partner's pose from its newest state rather than advancing it, so drawing it again gives the same
+picture; the name tag stays with the scene camera's call. The reflection draws neither player.
 
 **Differences from the Xbox that remain**: the Xbox's combiners have 9 bits of precision and the
 port's shaders use floats (2 of 255 at most); the targets are larger than 512x512 above 640x480,
@@ -340,7 +343,6 @@ gets the GameCube look, and one log line says why and what the GameCube look's f
     tssm: water: GameCube water in SC02 -- extras: "This level's files are GameCube files: they have no Xbox water."; ...
     tssm: water: GameCube water in B301 -- plat.HIP has no bumps0 (GameCube or incomplete files); 1 water body drawn the GameCube way: 7 reflection/refraction models hidden
     tssm: water: GameCube water in SC02 -- Direct3D 9's fixed path has no water shaders; ...
-    tssm: water: GameCube water in SC02 -- the Vulkan renderer has no water shaders; ...
     tssm: water: Xbox water in SC02: 2 bodies; targets drawn before the scene
 
 The overlay's **Water** row (Xbox extras) says why when the level in play got the GameCube water
@@ -376,8 +378,9 @@ body or for those left out beside the Xbox water:
 In Enhancements, choose PS2 in the water row (`[extras] water = ps2`) to use its wave,
 reflection and refraction effects. The change applies when the next level
 loads. This works with Xbox and PlayStation 2 files on Direct3D 11,
-Direct3D 9 in shader mode, and OpenGL 3. The GameCube files and unsupported
-renderers use the GameCube water.
+Direct3D 9 in shader mode, and OpenGL 3. With PS2 files, B301 also uses the
+PS2 sea under the default Xbox water setting. The GameCube files and
+unsupported renderers use the GameCube water.
 
 The PS2 release draws the same water bodies (SC02's two tanks, B301's sea) with a surface of its
 own (`iPs2Water.h`, `iPs2WaterGrid.h`); the bodies, their lists of models, the two targets and the
@@ -409,9 +412,9 @@ fallback are the Xbox water's, which keeps running underneath.
   tile in view, draws neither its targets nor its surface.
 - **Files.** The Xbox files and the PS2 files (the PS2 `plat.HIP` has none of the bump frames the
   Xbox water needs; the PS2 surface reads none). The GameCube files have no water body.
-- **Renderers.** Direct3D 11, Direct3D 9's shader path and OpenGL 3 (the vertices are made on the
-  CPU and drawn through Im3D); Direct3D 9's fixed path and Vulkan get the GameCube water, as with
-  `xbox`.
+- **Renderers.** Direct3D 11, Direct3D 9's shader path, OpenGL 3 and Vulkan. The vertices are made
+  on the CPU and drawn through each backend's Im3D shaders. Direct3D 9's fixed path uses the
+  GameCube water for both the `ps2` and `xbox` settings.
 - **Compared with the PS2.** Against PCSX2 pictures of the retail disc (software renderer, the same
   camera placements): B301's sea (colour, wave bands, reflections of the islands and sun) looks
   alike. SC02's tanks have the PS2's green tint and bright, broken window glints.
@@ -454,6 +457,125 @@ is set to an asset of type `BINK`. Neither happens in the game's data:
 - Neither data set has a single `BINK` asset (138 GameCube and 136 Xbox packages).
 
 So `iFMVOpen` still returns NULL, and no level or menu loses anything.
+
+## Draw distance (`[video] draw_distance`)
+
+The game stops drawing far things in several places, each with its own distance. The setting
+(`iDrawDist.h`, Enhancements > View) multiplies the ones that only decide the picture: `original`
+(the default, the console's), `1.5x`, `2x`, `3x`, `4x`, and `far` (a factor of 1000, past any
+distance a level gives, so the far plane or the fog ends the view). It is read where the distances
+are used, so it applies at once. At `original` every comparison is the console's: the distances are
+divided by exactly 1, and the far plane, the alpha list's limit and the pickups are as before. The
+memory is too, except the alpha list on a PC, phone or Switch, which is allocated at its longer
+length whatever the setting (about 86 KB more on a 64-bit build, unused at `original`).
+
+What it scales:
+
+| Where | What the console does | With the setting |
+|---|---|---|
+| `zLOD.cpp` (LODT assets) | past `(10 + d)` units (`d` the row's `noRenderDist`, times the model's scale) sets the model's flag 0x400 and stops drawing it; the last 4 units before `FadeEnd` fade it (`xModelBucket_Add`); past `lodDist[0..2]` swaps in a lower model (only SC02's 12 knick-knack rows have one) | the camera distance is divided by the scale before the tests, and `FadeEnd`/`FadeStart` are set from the console's values times the scale, the fade band with them (also on a destructible's state models), when the scale changes |
+| `zEntSimpleObj.cpp` | the static props' own copy of the same distances (`noRenderDist`, `lodDist0`, `fadeDist`); this is where most of the popping is | compared at the scaled distance |
+| `zEntPickup.cpp` | pickups (the shiny objects, the tokens) are drawn only within 50 units across and 70 up or down (100 across in the levels with their own pickup scale) | those past it and inside the scaled range are drawn after the others (`zEntPickup_RenderFar`) |
+| `iCamera.cpp` | the main camera's far plane is 400 in a level without fog | `400 x scale`, up to 1600 |
+| `xModelBucket.cpp` | the alpha model list holds 512; more are dropped, however near | the list is 8 times as long; past 512 only above `original`. On the 3DS it is the console's 512 unless the level loads with `1.5x`, and then 1152 (2.25 times, the area 1.5x covers) |
+
+The far plane is the one part that changes more than objects: in a level running without fog at
+the time (B401, B402, BL01 to BL04, FB01 to FB03), scenery past 400 units is drawn too. The sky is
+not: it looks as on the console at every setting (below).
+
+What it leaves alone, and why:
+
+- **The table itself.** `zSceneSetup` makes the same `noRenderDist` the update cull distance
+  (`SQR(10 + sqrt(d))`, `xUpdateCull_DistanceSquaredCB`): a thing stops moving where it stops
+  drawing. That stays, so past the console's distance a moving platform or a turning prop is drawn
+  still, and starts where the console would have shown it start.
+- **NPCs, pickups and animated simple objects in `zLOD.cpp`** (enemies, friends, bosses, pickups
+  with a LODT row, and props with an animation or a destructible's states). Game code acts on their
+  flag 0x400: `zNMECommon.cpp`, `zNMEMessenger.cpp`, `xAntenna.cpp`, `zNMETypeStdMervyn.cpp`,
+  `zNMETypeStdZapper.cpp`, `zNMETypeTiki.cpp`, the pickup's own update (`zEntPickup_Update`'s state
+  machine runs only without it), and `zEntSimpleObj_Update`, which advances a prop's animation, and
+  the bones an animated collision (`moreFlags` 0x20) is built from, only without it. Their flag is
+  set and cleared where and when the console's is, 5% of the rows a frame. An NPC also stops
+  thinking at that distance, and drawing it there would show it frozen. An animated prop the
+  simple-object manager draws (`zEntSimpleObj.cpp`, which does not read the flag) is still drawn to
+  the scaled distance, still past the console's.
+- **What the game's random numbers decide.** A simple object drawn with its full model sometimes
+  sends up a bubble trail (`zFX_SpawnBubbleTrail`), drawing a random number for each one. Past the
+  console's distance, or its far plane, no bubbles rise and no number is drawn, so the sequence is
+  the console's; a reactive object (`zReactiveAnimation.cpp`) is let go there as on the console.
+- **Particles and effects with a cull distance of their own** (`xParEmitter` emitters, entity
+  trails in `zFX.cpp`, lightning at 200 units in `zLightning.cpp`): their culling is in their
+  update and draws random numbers.
+- **The sky.** The sky domes (`xSkyDome.cpp`) are drawn first, with their own far plane (10000)
+  and no distance, so the setting never reached them. Two levels draw sky as scenery instead, and
+  there the setting showed more of it than the console:
+  - PT02's cloud dome (`PT02_CLOUD_SIMP`, model `pt02_cloud`, about 2250 units across, around the
+    whole level). Its LODT row draws it only within 360 units of its middle, so from most of the
+    level the console does not draw it. At a larger setting it was drawn: bright clouds over the
+    sky and a brighter picture all over. PT02's fog (`CLIPPING_PLANE_WORK`, 200 to 2000) is on
+    once the opening talks are over, so this was the distance, not the far plane.
+  - The sky ball of FB01 to FB03 (`SKYDOME_MECH_01`, model `fb01_sky`), a platform those levels
+    never make a sky dome: 262 units around (175 in FB02) a course that stays within about 100
+    of its middle. The 400-unit plane cuts off its far side only when the camera is near its wall.
+    The same asset is a real sky dome in BL01 to BL04, GG02, TR02 and TR03, where it sends itself
+    SetSkyDome on SceneBegin; the FB levels lack that link, which is why it is listed. As a dome
+    it is drawn by `xSkyDome_Render`, which the list does not reach.
+
+  `iDrawDistIsSky` names the two by asset ID (a hash of the name, the same in every release's
+  files). Their distances stay the console's (`zLOD_KeepsDistance`, `zEntSimpleObj_MgrUpdateRender`),
+  and while the far plane is moved out, `xModelRenderSingle` and the simple-object manager's own
+  draw put the main camera's plane back to the game's around them (`iCameraSkyClipBegin` and
+  `iCameraSkyClipEnd`), as `xSkyDome_Render` changes it around the domes, with the per-model cull
+  (`xModelCullSingle`). The whole-object culls before it (`xModelCullGroup` in `xEntRender`,
+  `xModelSphereCull` in the manager) still use the longer plane: a sky object wholly past the
+  game's plane is then removed by that cull and the plane, but `_isCulled` stays 0 where the
+  console sets 1. Neither sky object can be wholly past it today. The rest of the frame keeps the
+  longer plane, so far scenery still shows in front of the sky. A sky object's depth is then
+  written against the game's plane and the scenery's against the longer one, so scenery behind
+  the sky can show through: at Far, up to about half as far again behind a sky 200 units away,
+  and farther for sky nearer the game's plane. Nothing in either level stands behind its sky.
+
+  Why a list: nothing in the files marks these two as sky, and no size or distance rule tells them
+  from scenery (TR01's track is 1370 units across and should reach farther). The other sky-like
+  objects in the 34 scenes are domes, have no distance (B101's, B201's, JK01's and JK02's clouds,
+  TR01's particle cloud) or one that is never reached (TT02's clouds, 10000), all in fogged
+  levels, so the setting changes nothing there. At `original` the plane is never moved, so nothing
+  is switched.
+- **Fog.** In a fogged level the far plane is the fog's end (`iCameraSetFogRenderStates`): RenderWare's
+  linear fog runs from the fog plane to the far plane, so moving it would thin the fog. Past it the
+  picture is all fog colour anyway. Of the 34 scenes, all but B401, B402, BL01 to BL04, FB01 to FB03
+  and the menu have a fog asset; there only the object distances grow, up to the fog's end. Where the
+  fog ends near (BB02 at 350, TR02 at 200, TT01 at 125) a larger setting adds little.
+- **Other cameras.** Only the main camera's far plane moves; the HUD's and the shadows' keep
+  theirs. The Xbox water's passes (`iXboxWaterPass.cpp`, `CopyCamera`) copy the main camera, far
+  plane included, so in a level without fog their reflection and refraction reach as far as the
+  view; the PS2 water's projection (`iPs2Water.cpp`, `ViewFor`) reads the same plane. Neptune's
+  scope view (`zNMETypeBossNeptune.cpp`) copies it too, but `zRenderStateBegin` puts the scope
+  camera's plane back to the game's 400, and `iCameraPastGameFarClip` answers only for the main
+  camera, so the scope's culling, and the random numbers drawn behind it, are the console's.
+
+Depth: the port's projection spends its depth precision near the near plane (0.1); moving the far
+plane from 400 to 1600 leaves the precision at 400 units almost as it was and is coarser only
+beyond.
+
+What it costs, measured on Windows x64 (Direct3D 9, 1920x1080, 4x anti-aliasing, no frame cap,
+no vsync; eight held views a level from above the start, two runs each, 2026-12-01), mean ms a
+frame:
+
+| Level | `original` | `4x` | `far` |
+|---|---|---|---|
+| TR01 (2048 LOD models, the table's limit) | 1.24 | 1.38 (+0.13) | 1.40 (+0.15) |
+| PT02 (after the opening talks) | 1.26 | 1.35 (+0.09) | 1.36 (+0.10) |
+| GG02 | 2.03 | 2.28 (+0.25) | 2.30 (+0.27) |
+| TT02 | 1.31 | 1.35 (+0.04) | 1.33 (+0.02) |
+| DE01 | 1.27 | 1.28 (+0.01) | 1.26 (-0.02) |
+
+At most about 0.3 ms, under 4% of a 120 Hz frame (8.3 ms). In those views `4x` and `far` drew the
+same: nothing a level places is more than 4 times its distance inside the view.
+
+The 3DS offers `original` and `1.5x` (`iDrawDistMaxLevel`); a file that asks for more gets 1.5x
+there. A phone or the Switch has the whole range: the cost is CPU time walking more models and
+the GPU drawing them, not memory, and it has not been measured there yet.
 
 ## What a frame costs the GPU
 
@@ -812,10 +934,15 @@ stops.
   pipelines do the same with new UV-transforming builds of the skinning shaders (`skin_VS.hlsl` and
   `skin.vert` with `UVXFORM`; the transform sits at c239-c240 there, past the bones): the sea
   monster's back in the trench levels is a skinned conveyor (`hump_hump_bind`). The fixed-function
-  D3D9 mode sets each such mesh's transform as the texture matrix. Two gaps: the second pass of
-  `DUALUVTRANSFORM` is still not drawn (no surface in the game's files asks for it), and the Vulkan
-  backend has no SPIR-V build of the skinned shaders (`make_shaders.cmd` needs a dxc with SPIR-V
-  output), so a skinned transform draws untransformed there.
+  D3D9 mode sets each such mesh's transform as the texture matrix. Vulkan uses the SPIR-V builds
+  of the same HLSL skin shaders. The second pass of `DUALUVTRANSFORM` is still unimplemented.
+  No stock surface requests that pass. This patch changed in 0.9.9 for those SPIR-V builds, so a
+  librw that applied an earlier version stops the configure once, whatever the renderers: start
+  librw from clean as above (`git -C third_party/librw checkout -- .` and
+  `git -C third_party/librw clean -fd`) and configure again. Where `third_party/librw` is a plain
+  copy rather than a git checkout, copy a fresh librw in instead. A build folder configured before
+  0.9.9 also keeps its cached `TSSM_RENDER_BACKENDS` (D3D9;D3D11;GL3): delete its CMakeCache.txt, or
+  pass `-DTSSM_RENDER_BACKENDS=D3D9;D3D11;GL3;VULKAN`, to get the Vulkan choice on Windows.
 - `perf11_cpu.patch`: what the GL3 backend costs the game thread per draw, which matters where the
   GL driver runs on the calling thread and checks the vertex state again at every draw (a phone's
   GLES driver). Every instanced geometry and both immediate-mode streams get a vertex array object

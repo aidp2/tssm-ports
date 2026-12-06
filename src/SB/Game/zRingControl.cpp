@@ -14,6 +14,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifdef PLATFORM_PC
+#include "iChallenges.h"
+#endif
 
 zRingControl* zRingControl::ringControlForScene;
 
@@ -21,6 +24,10 @@ void zRingControl::Load(xBase& data, xDynAsset& asset, size_t)
 {
     if (ringControlForScene == NULL)
     {
+#ifdef PLATFORM_PC
+        // A new level: no ring challenge in progress.
+        iRingsLoad();
+#endif
         xBaseInit(&data, &asset);
         data.baseType = eBaseTypeRingControl;
         ((zRingControl&)data).ringControlAsset = (zRingControlType*)&asset;
@@ -41,6 +48,10 @@ void zRingControl::EventHandler(xBase* from, xBase* to, U32 toEvent, const F32* 
                                 xBase* toParamWidget, U32 toParamWidgetID)
 {
     zRingControl& ringControl = (zRingControl&)*to;
+
+#ifdef PLATFORM_PC
+    iRingsEvent(ringControl, toEvent);
+#endif
 
     switch (toEvent)
     {
@@ -125,6 +136,10 @@ void zRingControl::Reset()
 
     numNextRingsToShow =
         ringControlAsset->numNextRingsToShow > 5 ? 5 : ringControlAsset->numNextRingsToShow;
+#ifdef PLATFORM_PC
+    // rings.next_rings
+    numNextRingsToShow = iRingsShowCount(numNextRingsToShow);
+#endif
     isLastPosValid = 0;
 }
 
@@ -141,6 +156,10 @@ void zRingControl::ShowNextRings() const
 
         ringList[activeRing + i]->Show(modelInstances[i]);
     }
+
+#ifdef PLATFORM_PC
+    iRingsAfterShow(*this);
+#endif
 
     playerMatrix = GetPlayerToCheck();
     if (playerMatrix != NULL)
@@ -165,7 +184,12 @@ void zRingControl::Update(F32 dt)
         previousActiveRing = -1;
         break;
     case eRingControlStart:
+#ifdef PLATFORM_PC
+        // rings.checkpoints: a restart begins at the checkpoint's ring.
+        activeRing = iRingsStartRing(*this);
+#else
         activeRing = 0;
+#endif
         ShowNextRings();
         break;
     case eRingControlRun:
@@ -173,6 +197,10 @@ void zRingControl::Update(F32 dt)
         {
             return;
         }
+
+#ifdef PLATFORM_PC
+        iRingsRunUpdate(*this, dt);
+#endif
 
         ringList[activeRing]->Activate();
 
