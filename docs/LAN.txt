@@ -14,12 +14,12 @@ JOINING.txt instead.
 
 WHAT YOU NEED
 -------------
-1. The co-op version of the game on both devices (on a phone or a Switch
-   too, co-op is its own app), and the same co-op version: the bottom of the
-   Co-op tab says "Co-op version:" and eight letters and digits, and they
-   must be the same. When a new release comes, every device updates to it
-   (the PC zip, the phone's co-op app and the Switch's tssm-coop.nro): an
-   older one and a newer one never play together.
+1. TSSM Dehydrated 0.9.9 on both devices (Windows, Linux, macOS, Android or
+   Switch; the New 3DS has no co-op), and the same co-op version: the bottom
+   of the Co-op tab says "Co-op version:" and eight letters and digits, and
+   they must be the same. When a new release comes, every device updates to
+   it: an older one and a newer one never play together (0.9.9 is the first
+   with co-op).
 2. Each player's own game files, the same release and region, and the same
    mods turned on (or none).
 3. Both devices on the same Wi-Fi or home network. Not a guest network: those
@@ -46,7 +46,10 @@ show the join code on screen".)
 The first time, Windows may ask about the firewall (a "Windows Security"
 window naming tssm.exe). Tick "Private networks" and press "Allow access".
 Please don't press Cancel: Windows then blocks the game. The game never
-changes your firewall by itself.
+changes your firewall by itself. On macOS, if the firewall is on, a window
+asks whether "tssm" may accept incoming network connections: choose "Allow".
+On Linux there is usually nothing to answer; with a firewall such as ufw,
+allow UDP port 2171 in ("sudo ufw allow 2171/udp").
 
 A new code is made every time you host.
 
@@ -98,13 +101,14 @@ says more.
 
 On a PC, Windows may ask about the firewall the first time the list searches
 (a "Windows Security" window naming tssm.exe). Tick "Private networks" and
-press "Allow access"; without it the list stays empty.
+press "Allow access"; without it the list stays empty. The same on a Mac with
+its firewall on ("Allow"); on Linux a firewall may need UDP port 2171 open.
 
 
 WHAT THE LIST SAYS
 ------------------
-Each row: the host's name, the device (Windows, Android, Switch, or "other
-device"), the host's level ("at the title" when the host's game is on the
+Each row: the host's name, the device (Windows, Linux, macOS, Android, Switch, or
+"other device"), the host's level ("at the title" when the host's game is on the
 title screen), "waiting" or "has a player", and whether you can join:
 
 "Ready"
@@ -131,7 +135,7 @@ After a few seconds the tab shows a checklist:
 - any VPN is off: on a phone, open the VPN app and pause or disconnect it
   (some VPN apps keep the phone from finding games or being found even
   while the home Wi-Fi works);
-- a PC host lets the game through Windows Firewall on private networks;
+- a PC host lets the game through its firewall (Windows: private networks);
 - a phone or Switch has Wi-Fi on.
 
 "Search again" asks once more. If it still stays empty, join by address: the
@@ -163,13 +167,9 @@ Joining still needs the code: being in the list lets nobody in.
 
 ON A PHONE (ANDROID)
 --------------------
-The co-op app is "TSSM co-op", a second app beside SpongeBob Movie Port. It
-plays on that app's saves, settings and game files, so it needs
-SpongeBob Movie Port 0.9, build 14 or newer, from the same place as the
-co-op app (both must be built with the same key).
+Co-op is part of the normal app, with the same saves, settings and game
+files; there is no second app to install.
 
-- Only one of the two can be open at a time: they share the saves. Quit one
-  from its menu (or swipe it away in Recent apps) before you open the other.
 - The overlay opens with three fingers on the screen at once (on a
   controller: hold Back and press Start). Then the Co-op tab, as above.
 - Hosting on the home network needs Wi-Fi. On mobile data the tab says so
@@ -178,9 +178,8 @@ co-op app (both must be built with the same key).
 
 ON A SWITCH
 -----------
-The co-op program is tssm-coop.nro, beside tssm.nro in /switch on the SD
-card. It uses the same folder, /switch/tssm (saves, settings and game files).
-Only one of the two can be open at a time.
+Co-op is part of the normal program, tssm.nro: the same folder, /switch/tssm
+(saves, settings and game files), and no second program to install.
 
 - The overlay opens when you hold - and press +. Then the Co-op tab, as
   above. The code pad works with the stick, the d-pad and touch.

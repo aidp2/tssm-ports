@@ -1,7 +1,7 @@
-TSSM Dehydrated 0.9.8 for Linux: third-party notices
+TSSM Dehydrated 0.9.9 for Linux: third-party notices
 ====================================================
 
-This file goes with TSSM-Dehydrated-0.9.8-Linux-x86_64.tar.gz of the TSSM Dehydrated 0.9.8
+This file goes with TSSM-Dehydrated-0.9.9-Linux-x86_64.tar.gz of the TSSM Dehydrated 0.9.9
 release. The archive holds the program (tssm), five FFmpeg shared libraries in lib/
 (libavcodec.so.63, libavformat.so.63, libavutil.so.61, libswresample.so.7 and libswscale.so.10)
 and run.sh. This file lists the third-party software inside it, with its licence and where

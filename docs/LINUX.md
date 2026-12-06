@@ -14,8 +14,8 @@ GameCube or PlayStation 2 version) and must extract its files yourself.
 
 ## Play
 
-1. Extract `TSSM-Dehydrated-0.9.8-Linux-x86_64.tar.gz` into a folder of its own:
-   `tar xzf TSSM-Dehydrated-0.9.8-Linux-x86_64.tar.gz`
+1. Extract `TSSM-Dehydrated-0.9.9-Linux-x86_64.tar.gz` into a folder of its own:
+   `tar xzf TSSM-Dehydrated-0.9.9-Linux-x86_64.tar.gz`
 2. Run `./run.sh` from that folder, or double-click `run.sh` and choose Run
    in your file manager. If the file manager does not offer it, run
    `chmod +x run.sh tssm` once.
@@ -89,13 +89,13 @@ parent of the source checkout. From the checkout:
 tools/linux/build_ffmpeg.sh ../FFmpeg-n9.0.2 ../ffmpeg-build ../ffmpeg
 cmake -S . -B ../build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DTSSM_RENDER_BACKENDS=GL3 -DTSSM_BUILD_TESTS=OFF \
-  -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.8 \
-  -DTSSM_VERSION_LINE=0.9.8 \
+  -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.9 \
+  -DTSSM_VERSION_LINE=0.9.9 \
   -DCMAKE_PREFIX_PATH="$(realpath ../ffmpeg/usr)" \
   -DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++ -static-libgcc' \
   -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=$ORIGIN/lib'
 cmake --build ../build-linux --target tssm
-tools/linux/package.sh ../build-linux ../ffmpeg/usr/lib TSSM-Dehydrated-0.9.8-Linux-x86_64
+tools/linux/package.sh ../build-linux ../ffmpeg/usr/lib TSSM-Dehydrated-0.9.9-Linux-x86_64
 ```
 
 `package.sh` needs `patchelf`. The Vulkan renderer is not part of the Linux
