@@ -677,6 +677,199 @@ static void TestButtonText()
     CHECK(strcmp(out, "Points button (hold Y)") == 0);
 }
 
+// Every port cheat at its top value and every button on the D-pad, then whether all of it
+// reads back: the tab's switches show what config.ini holds, so a key the config layer has
+// no room for springs back off.
+static void SetEveryCheat()
+{
+    for (S32 i = 0; i < iCHEAT_PORT_COUNT; i++)
+    {
+        const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
+        char word[32];
+        if (info->kind == iCHEAT_KIND_CHOICE)
+        {
+            snprintf(word, sizeof(word), "%s", strrchr(info->choices, '|') + 1);
+        }
+        else if (info->kind == iCHEAT_KIND_NUMBER)
+        {
+            snprintf(word, sizeof(word), "%d", (int)info->max);
+        }
+        else
+        {
+            snprintf(word, sizeof(word), "on");
+        }
+        iConfigSet(info->key, word);
+    }
+    iConfigSet("cheats.enemy_health", "on");
+    iConfigSet("input.dpad_move_off", "on");
+    iConfigSet("cheats.quick_death_button", "dpad_down");
+    iConfigSet("cheats.character_switch_button", "dpad_up");
+    iConfigSet("cheats.spongeball_swap_button", "dpad_right");
+    iCheatsApply();
+}
+
+static S32 EveryCheatHeld()
+{
+    S32 off = 0;
+    for (S32 i = 0; i < iCHEAT_PORT_COUNT; i++)
+    {
+        const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
+        const S32 want = info->kind == iCHEAT_KIND_SWITCH ? 1 : info->max;
+        if (iCheatsOwnValue((iCheatPort)i) != want)
+        {
+            printf("  %s reads %d, not %d\n", info->key, (int)iCheatsOwnValue((iCheatPort)i),
+                   (int)want);
+            off++;
+        }
+    }
+    if (iConfigGetBool("cheats.enemy_health", FALSE) == FALSE)
+    {
+        printf("  cheats.enemy_health reads off\n");
+        off++;
+    }
+    if (!iCheatsDpadFree() || !iCheatsQuickDeathOnDpad() || !iCheatsCharSwitchOnDpad() ||
+        !iCheatsSpongeBallOnDpad())
+    {
+        printf("  the D-pad choices do not hold (input.dpad_move_off reads %s)\n",
+               iConfigGetString("input.dpad_move_off", "?"));
+        off++;
+    }
+    return off;
+}
+
+static S32 Count(const char* text, const char* what)
+{
+    S32 n = 0;
+    for (const char* p = strstr(text, what); p != NULL; p = strstr(p + 1, what))
+    {
+        n++;
+    }
+    return n;
+}
+
+// config.ini as the player has it: written whole by this build, or by an older build and
+// then given this build's new settings at the end (the owner's phone, 2026-12-06: 111
+// settings from 0.9.8, then 0.9.9's); and saved and read again.
+static void TestWholeFile(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/whole.ini", scratch);
+    static char env[1100];
+    snprintf(env, sizeof(env), "TSSM_CONFIG=%s", path);
+    putenv(env);
+    static char text[262144];
+
+    // 1. A new file, every setting this build has.
+    remove(path);
+    iConfigTestReset();
+    iConfigLoad();
+    iConfigTestReset();
+    iConfigLoad();
+    SetEveryCheat();
+    printf("whole file, new:\n");
+    CHECK(EveryCheatHeld() == 0);
+    // Every setting takes a value, not only the cheats'.
+    S32 refused = 0;
+    for (S32 i = 0; i < kConfigSettingCount; i++)
+    {
+        char key[128];
+        snprintf(key, sizeof(key), "%s.%s", kConfigSettings[i].section, kConfigSettings[i].name);
+        iConfigSet(key, "cheattest");
+        if (strcmp(iConfigGetString(key, ""), "cheattest") != 0)
+        {
+            refused++;
+        }
+    }
+    printf("  %d of %d settings refused a value\n", (int)refused, (int)kConfigSettingCount);
+    CHECK(refused == 0);
+
+    // 2. An older build's file: every setting but 0.9.9's cheats and D-pad movement off.
+    FILE* f = fopen(path, "wb");
+    CHECK(f != NULL);
+    if (f == NULL)
+    {
+        return;
+    }
+    const char* section = "";
+    S32 written = 0;
+    for (S32 i = 0; i < kConfigSettingCount; i++)
+    {
+        const iConfigSetting& s = kConfigSettings[i];
+        char key[128];
+        snprintf(key, sizeof(key), "%s.%s", s.section, s.name);
+        const bool old = strcmp(s.section, "cheats") != 0 || strcmp(s.name, "no_damage") == 0 ||
+                         strcmp(s.name, "fly") == 0 || strcmp(s.name, "unlock_extras") == 0 ||
+                         strcmp(s.name, "enemy_health") == 0;
+        if (!old || strcmp(key, "input.dpad_move_off") == 0)
+        {
+            continue;
+        }
+        if (strcmp(section, s.section) != 0)
+        {
+            section = s.section;
+            fprintf(f, "\n[%s]\n", section);
+        }
+        fprintf(f, "\n; %s\n%s = %s\n", s.name, s.name, s.value);
+        written++;
+    }
+    fclose(f);
+
+    iConfigTestReset();
+    iConfigLoad();
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(Count(text, "Settings added by a newer build") == 1);
+    SetEveryCheat();
+    printf("older file (%d settings), new ones added:\n", (int)written);
+    CHECK(EveryCheatHeld() == 0);
+    CHECK(iConfigSave());
+
+    // 3. Read again: all of it kept, and nothing added a second time.
+    iConfigTestReset();
+    iConfigLoad();
+    iCheatsApply();
+    printf("older file, saved and read again:\n");
+    CHECK(EveryCheatHeld() == 0);
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(Count(text, "Settings added by a newer build") == 1);
+
+    // 4. The same file with the new block repeated, as the game left it at each start while
+    // it could not hold the file: the first of each setting is the one in force, and every
+    // one can still be changed.
+    f = fopen(path, "ab");
+    CHECK(f != NULL);
+    if (f != NULL)
+    {
+        for (S32 copy = 0; copy < 4; copy++)
+        {
+            fprintf(f, "\n[cheats]\n");
+            for (S32 i = 0; i < iCHEAT_PORT_COUNT; i++)
+            {
+                const iCheatPortInfo* info = iCheatPortAt((iCheatPort)i);
+                fprintf(f, "%s = %s\n", info->word,
+                        info->kind == iCHEAT_KIND_NUMBER ? "0" : "off");
+            }
+            fprintf(f, "quick_death_button = lrz\n\n[input]\ndpad_move_off = off\n");
+        }
+        fclose(f);
+    }
+    iConfigTestReset();
+    iConfigLoad();
+    iCheatsApply();
+    printf("older file with the new block repeated:\n");
+    CHECK(EveryCheatHeld() == 0);
+    iCheatsAllPortOff();
+    CHECK(!iCheatsInForce(iCHEAT_INFINITE_HEALTH) && !iCheatsInForce(iCHEAT_CHARACTER_SWITCH));
+    SetEveryCheat();
+    CHECK(EveryCheatHeld() == 0);
+    CHECK(iConfigSave());
+    iConfigTestReset();
+    iConfigLoad();
+    iCheatsApply();
+    CHECK(EveryCheatHeld() == 0);
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(Count(text, "Settings added by a newer build") == 1);
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -702,6 +895,7 @@ int main(int argc, char** argv)
     TestShared();
     TestNewCheats();
     TestButtonText();
+    TestWholeFile(argv[1]);
 
     if (sFailures != 0)
     {
