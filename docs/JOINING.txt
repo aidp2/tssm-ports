@@ -31,7 +31,7 @@ it to a folder of your own, for example C:\Games\TSSM. The 32-bit and the
 64-bit build of the same release play together; anything else does not.
 An older co-op zip and a newer one never play together, so when a new zip
 comes, both of you switch to it. The same goes for a phone's co-op app and a
-Switch's tssm-coop.nro: every device in the game updates to the same
+Switch's tssm.nro: every device in the game updates to the same
 release.
 
 To check: in the game, open the overlay with F1 (on a controller: hold Back

@@ -9,13 +9,16 @@ through OpenGL on the console's Mesa driver.
 - For consoles running custom firmware (Atmosphere) and the Homebrew Menu.
 - It has been played on one console so far; `docs/SWITCH.md` lists what is still
   unchecked.
+- Online co-op (0.9.9), over the internet or the home network, with a PC, a phone or
+  another Switch: the settings window's Co-op tab, in this same program
+  (`docs/SWITCH.md`, `docs/MULTIPLAYER.md`).
 - This branch still builds the Windows version too, exactly as on the `pc` branch.
 
 Two ways to play
 ----------------
 
-- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.8
-  for the Switch: `TSSM-Dehydrated-0.9.8-Switch.nro`. It is this branch, built under that
+- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.9
+  for the Switch: `TSSM-Dehydrated-0.9.9-Switch.nro`. It is this branch, built under that
   neutral name with the port's own icon (a dried sponge and a sea star), and has no game data. Copy it as
   `/switch/tssm/tssm.nro` (below). 0.9.2 and later update themselves when you ask:
   settings window (hold -, press +), Settings tab, *Updates*, *Check for updates* (it needs

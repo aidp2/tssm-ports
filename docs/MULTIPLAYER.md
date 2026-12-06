@@ -4105,8 +4105,10 @@ No firewall prompt.
 
 ### 14.4 The phone and the Switch
 
-Both are co-op builds of their own beside the normal game, on the normal
-game's folders (8 of the plan, the user's decisions). The players' side is in
+In the development line both were co-op builds of their own beside the normal
+game, on the normal game's folders (8 of the plan, the user's decisions); in
+the 0.9.9 release the Switch's co-op is part of its one program (below). The
+players' side is in
 `docs/LAN.txt`; the details in `docs/ANDROID.md` ("The co-op app") and
 `docs/SWITCH.md` ("Co-op on the home network").
 
@@ -4134,18 +4136,19 @@ as the Switch's does.
   Hosting on the home network needs Wi-Fi; on mobile data "Host on this
   network" is off.
 
-**The Switch** (`port/coop.switch`): `tssm-coop.nro`, "TSSM co-op (port)",
-beside `tssm.nro`, version `0.9-<code>`. It shares `/switch/tssm/` (saves,
-`config.ini`, game files) and keeps its log in `/switch/tssm/coop-log/`.
+**The Switch** (0.9.9 release, `switch` branch): co-op is part of `tssm.nro`
+itself, with the normal name, icon, Updates section and `/switch/tssm/` folder
+(saves, `config.ini`, game files, the log). The co-op version code is the
+Co-op tab's; the NACP version is the plain release number, which the updater
+compares. (The test program `tssm-coop.nro` of the 0.9.9 development, with its
+own name, icon, `coop-log` folder and test kit, is not part of the release.)
 
-- Both programs claim the save folder with a lock file held open for
-  writing, for the case of one in title mode and one from the Album at the
-  same time.
+- The program claims the save folder with a lock file held open for writing,
+  so a second copy (one in title mode, one from the Album) closes.
 - Sockets: six BSD sessions (three when six are refused), waits that never
   block, the sockets made again after sleep; the network thread off the
   game's core.
-- The log server on TCP 28772 runs only under nxlink or the armed test kit,
-  in both programs.
+- The log server on TCP 28772 runs only under nxlink.
 - Overlay: hold - and press +. The Wi-Fi safety text is in `LAN.txt` and
   `SWITCH.md`.
 

@@ -14,11 +14,11 @@ JOINING.txt instead.
 
 WHAT YOU NEED
 -------------
-1. The co-op version of the game on both devices (on a phone or a Switch
-   too, co-op is its own app), and the same co-op version: the bottom of the
+1. The co-op version of the game on both devices (on a phone, co-op is its
+   own app; on a Switch it is part of tssm.nro), and the same co-op version: the bottom of the
    Co-op tab says "Co-op version:" and eight letters and digits, and they
    must be the same. When a new release comes, every device updates to it
-   (the PC zip, the phone's co-op app and the Switch's tssm-coop.nro): an
+   (the PC zip, the phone's co-op app and the Switch's tssm.nro): an
    older one and a newer one never play together.
 2. Each player's own game files, the same release and region, and the same
    mods turned on (or none).
@@ -178,9 +178,9 @@ co-op app (both must be built with the same key).
 
 ON A SWITCH
 -----------
-The co-op program is tssm-coop.nro, beside tssm.nro in /switch on the SD
-card. It uses the same folder, /switch/tssm (saves, settings and game files).
-Only one of the two can be open at a time.
+Co-op is part of the game's own program, tssm.nro (0.9.9 and later), in
+/switch/tssm on the SD card, with the saves, settings and game files it
+always used. Only one copy of the game can be open at a time.
 
 - The overlay opens when you hold - and press +. Then the Co-op tab, as
   above. The code pad works with the stick, the d-pad and touch.

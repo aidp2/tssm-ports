@@ -7,6 +7,10 @@ froze on Quit (changed since; untested). The builds after that compile, link
 and pack but wait for their own run on the console; "Stubs and gaps" below
 says what is still unchecked.
 
+From 0.9.9 the same program has online co-op (section "Co-op on the home
+network" below): there is one `tssm.nro` for everything, with no separate
+co-op file.
+
 ## For players
 
 You need:
@@ -67,7 +71,8 @@ game, as for any title.
   renderer (it shows OpenGL 3), the Open with key (`[gui] key` stays in
   config.ini), buttons that would open a folder, a file or a web link, the
   keyboard column and the mouse settings of the Controls tab. Nothing in it
-  types text either: that would open the system keyboard.
+  types text either (that would open the system keyboard), except the Co-op
+  tab's code and password, which have a pad of keys of their own (below).
 - **Xbox extras** (Settings, after Display): the Xbox release's glow,
   spotlights, moving crowds, water and 60 fps levels, each with the GameCube's
   version one choice away (docs/EXTRAS.md). They are the Xbox's by default, as
@@ -86,6 +91,13 @@ game, as for any title.
   (the stick moves you). docs/GUI.md describes each. The springboard slider
   is moved with the d-pad or the stick like the others and never opens a
   keyboard. Not yet played on a console.
+- **0.9.9's settings** (Enhancements, Cheats, Codes, Developer, Co-op): every
+  one is off by default, so the game plays as the original, and the window
+  uses the short labels of the small screens, as on the 3DS and Android
+  (**Replay tasks**, **Rings**, **Time: Both times**, **Tokens: One run**, the
+  Cheats and Codes tabs' short rows, **Cancel with jump** for Patrick's smash).
+  docs/GUI.md describes each. In co-op the host decides every gameplay
+  setting for both players. Not yet played on a console.
 - **Save screen text** (Settings, Game): Automatic uses the Switch's own
   words ("Please don't close the game or turn off the console."); any other platform's line
   can be chosen.
@@ -235,6 +247,50 @@ controller type stay the PC's).
 HOME and Capture belong to the system. The game's clock stops while the HOME
 menu is open, while a system applet is in front and while the console sleeps.
 
+## Co-op on the home network
+
+From 0.9.9 `tssm.nro` has online co-op: co-op over the internet and on the home
+network (docs/LAN.txt), with a PC, a phone or another Switch. It is the same
+program as the normal game, with the same name, icon and Updates section: the
+Co-op tab (settings window) is where it starts, and with the tab's switches off
+the game plays as it always did. The Co-op tab shows the co-op version code
+(eight letters and digits, the same on every platform that has the same game
+code); every device in a game needs the same one, which in practice means the
+same release. The New 3DS has no co-op.
+
+The program uses the folder `/switch/tssm/` as before. What co-op adds to it:
+
+- the `[coop]` lines in `config.ini` (your name, the last host's address, the
+  tab's switches);
+- `coop_files.cache` in the saves folder: the record of the game files co-op
+  has checked, so the check is quick after the first time.
+
+Saves, game files and the log are the same as without co-op. Only one copy of
+the game may be open at a time, as before ("One copy at a time" below).
+
+**Playing:** open the settings window (hold -, press +), Co-op tab.
+
+- **Joining:** the list "Games on this network" shows the games other devices
+  host. Pick one with the controller or a tap, then enter the host's code on
+  the **code pad**: 32 keys, moved over with the stick or the D-pad and
+  pressed with the bottom button, or tapped. The console's keyboard opens for
+  the code field as well. "Join by address" stays below, for the internet or
+  when the list stays empty. With Wi-Fi off, the list says so.
+- **Hosting:** "Host on this network" shows a code, large, for the other player
+  to type. "Copy" is not offered: the Switch has no clipboard.
+- **Xbox extras:** while joined, the host's choices for the frame lock, the
+  spotlights and the crowds are used (docs/MULTIPLAYER.md 16), and their
+  Settings rows say so; glow and water stay your own. Yours are back when the
+  session ends.
+- **Before the game runs:** the launcher (shown when the game's files are not
+  found) has a Co-op tab with the switches only; hosting and joining start in
+  the game.
+- **HOME and sleep:** the game pauses, and its network stops with it. Back
+  within about 10 seconds, the game goes on; longer, the session ends and a
+  joining player joins again by themselves for a minute. After sleep the
+  console's Wi-Fi takes a few seconds to come back; co-op makes its network
+  connections again by itself.
+
 ## Building
 
 Everything comes from devkitPro. The build runs in devkitPro's MSYS2 shell
@@ -278,7 +334,7 @@ NACP and a 256x256 icon. These CMake options set what the Homebrew Menu shows:
 |---|---|---|
 | `TSSM_SWITCH_NAME` | `The SpongeBob SquarePants Movie Video Game` | the program's name (the prebuilt release sets `TSSM Dehydrated`, below) |
 | `TSSM_SWITCH_AUTHOR` | `TSSM port` | the author line |
-| `TSSM_SWITCH_VERSION` | `0.9.8` | the version |
+| `TSSM_SWITCH_VERSION` | `0.9.9` | the version |
 | `TSSM_SWITCH_ICON` | empty | a 256x256 JPEG; empty uses `TSSM_ICON_DIR`'s `icon.jpg` when one was made (docs/ICON.md), otherwise `dist/switch/default_icon.jpg` (the dried sponge and sea star, 256x256) |
 
 CMake caches them, so a build directory keeps what it was configured with
@@ -353,9 +409,9 @@ debug information clean as well. In devkitPro's MSYS2 shell:
         "-DTSSM_SWITCH_NAME=TSSM Dehydrated" \
         "-DTSSM_PC_TITLE=TSSM Dehydrated" \
         -DTSSM_SWITCH_AUTHOR=aidp2 \
-        -DTSSM_SWITCH_VERSION=0.9.8 \
+        -DTSSM_SWITCH_VERSION=0.9.9 \
         -DTSSM_SWITCH_ICON=$R/src/tssm/dist/switch/default_icon.jpg \
-        "-DTSSM_VERSION_LINE=0.9.8 (TSSM Dehydrated)" \
+        "-DTSSM_VERSION_LINE=0.9.9 (TSSM Dehydrated)" \
         -DTSSM_UPDATE=ON
 
 `TSSM_VERSION_LINE` is the About tab's version line (docs/GUI.md). The
@@ -379,7 +435,10 @@ Start the Homebrew Menu by title takeover, press Y (netloader), then on the PC:
     nxlink -s -a <console IP> tssm.nro
 
 With `-s` the game's output streams back to the PC as it runs, as well as into
-`last_run.log`. Arguments after `--` reach the game's command line.
+`last_run.log`. Arguments after `--` reach the game's command line. The log can
+name a co-op partner, so the pull-log server (TCP 28772) runs only for a test
+sent with nxlink; started from the Homebrew Menu nothing on the console
+listens for it.
 
 A crash writes the registers and the call chain to `crash.log` (and the log) as
 offsets into the image:
@@ -474,12 +533,30 @@ Notes:
 - **Threads.** libnx's default thread stack is small; every thread made without
   a larger stack gets 2 MB (`pthread_create` is wrapped at link time). The main
   thread has hbloader's 1 MB.
+- **Co-op's network thread** is the program's only `std::thread`. Its start is
+  wrapped at link time too, and the thread moves itself to cores 1 and 2, off
+  core 0, the game thread's: a join's key derivation and the first check of
+  the game files would otherwise take the game's own core. The log says where
+  it runs (`co-op's network thread: cores 1 and 2 ...`), or that the system
+  refused and it stays where it started.
+- **Sockets.** They come up at boot with 6 BSD service sessions instead of
+  libnx's 3 (the log says how many it got; with 3 it still works). Co-op never
+  blocks in a socket call: it polls without waiting and sleeps 2 ms between
+  polls, so it holds no session while it waits. Co-op's addresses come from
+  nifm (the console's one current network). The applet hook only raises flags
+  for co-op (`iNetSock.h`): after sleep the network thread makes every co-op
+  socket again, bound to the same port, and after the HOME menu or an applet
+  it makes again those that report an error; a socket whose calls fail as dead
+  is made again each second until it works. The random bytes of a join's keys
+  come from the system's csrng service.
 - **Quitting.** hbloader runs the .nro inside its own process and, when it
   returns, loads the Homebrew Menu into the same memory, so nothing of the
   game may be left running or mapped. Every `exit()` goes through
   `iSwitchQuit` (`exit` is wrapped at link time): it stops the pull-log server
   (port 28772; polled with a stop flag, because a blocked `accept` can keep
-  `socketExit` waiting for ever), the SDL audio thread, librw's GL context and
+  `socketExit` waiting for ever), co-op (a goodbye to the other player and its
+  network thread joined, while the sockets are certainly up), the SDL audio
+  thread, librw's GL context and
   SDL itself (window, EGL and with it Mesa's GPU session, controllers), then
   runs `exit()` as usual. libnx's `userAppExit` then closes the sockets and the
   RomFS, unmaps the low memory last and returns. Each step writes a
@@ -597,10 +674,16 @@ What is known not to work or not to exist yet, with the place to change it:
   Homebrew Menu.
 - **The quit** (Notes above) is untested on a console. A good one ends the log
   with `quit: exit(0): back to the Homebrew Menu`, `stopping the log server`,
-  `stopping audio`, `destroying the GL context`, `stopping SDL`, `exiting`,
+  `stopping co-op`, `stopping audio`, `destroying the GL context`, `stopping SDL`, `exiting`,
   the `widen: at exit` report, `closing sockets and the RomFS`, `releasing
   the save folder's claim`, two `low memory ... released` and `returning to
   the Homebrew Menu`.
+- **0.9.9 on a console** (co-op, and every 0.9.9 setting): the build compiles,
+  links and packs, and the host tests and the updater's page tests pass, but it
+  has not been played on a console. For co-op the unchecked parts are the
+  sockets' six sessions, the network thread's move off core 0, the code pad
+  and the console's keyboard in the Co-op tab, the reasons the tab gives when
+  Wi-Fi is off or not connected, and a session through HOME and sleep.
 - **Touch** (the SDL patch, the settings window's taps, the three-finger
   toggle and the finger in the game's menus) is untested on a console.
 - **0.9.4's and 0.9.5's additions** have not been on a console (the Switch had
