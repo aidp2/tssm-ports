@@ -19,8 +19,12 @@ namespace
     // truncated with a message rather than silently losing its tail.
     // 64 was enough when every setting was a feature switch. The two binding
     // sections are one line per game button each, so a file that spells out
-    // every binding is already 45 lines before anyone adds a comment.
-    const S32 kMaxEntries = 128;
+    // every binding is already 45 lines before anyone adds a comment. 128 was
+    // outgrown by 0.9.9 (157 settings and 24 key bindings): the settings past
+    // it could not be read or changed, so the Cheats tab's new switches sprang
+    // back off. A file with every setting and both binding sections uncommented
+    // is about 205; this leaves room for the versions to come.
+    const S32 kMaxEntries = 384;
     const S32 kMaxKey = 64;
     const S32 kMaxValue = 512;
     const S32 kMaxLine = 512;
@@ -34,6 +38,10 @@ namespace
 
     Entry sEntries[kMaxEntries];
     S32 sCount;
+    // The file being read had more settings than kMaxEntries, or a setting
+    // more than once; see readFile.
+    bool sTruncated;
+    S32 sRepeated;
     S32 sLoaded;
     char sPath[kMaxPath];
     S32 sHavePath;
@@ -375,6 +383,7 @@ namespace
         {
             printf("tssm: %s:%d: more than %d settings, the rest are ignored\n", path, (int)lineNo,
                    (int)kMaxEntries);
+            sTruncated = true;
             return;
         }
 
@@ -415,6 +424,16 @@ namespace
             return;
         }
 
+        // A setting the file has already given: the first line is the one read,
+        // and the one a save rewrites (iConfigEditSet), so a repeat takes no room.
+        // Builds before this one appended the settings they could not hold again
+        // at every start.
+        if (findEntry(e->key) != NULL)
+        {
+            sRepeated++;
+            return;
+        }
+
         sCount++;
     }
 
@@ -437,6 +456,8 @@ namespace
 
         char line[kMaxLine];
         S32 lineNo = 0;
+        sTruncated = false;
+        sRepeated = 0;
         while (fgets(line, sizeof(line), f) != NULL)
         {
             lineNo++;
@@ -445,9 +466,17 @@ namespace
 
         fclose(f);
 
+        if (sRepeated > 0)
+        {
+            printf("tssm: %s: %d line%s a setting given above; the first of each is read\n",
+                   path, (int)sRepeated, sRepeated == 1 ? " repeats" : "s repeat");
+        }
+
         // Only now, with the whole file parsed: whether a key is missing is a
-        // question about the file as a whole, not about any one line.
-        if (!sReadOnly)
+        // question about the file as a whole, not about any one line. Not when
+        // its tail went unread: what is there would be added again at every
+        // start.
+        if (!sReadOnly && !sTruncated)
         {
             appendMissingSettings(path);
         }
@@ -1025,6 +1054,8 @@ void iConfigTestReset()
 {
     sLoaded = 0;
     sCount = 0;
+    sTruncated = false;
+    sRepeated = 0;
     sHavePath = 0;
     sPath[0] = '\0';
     sReadOnly = false;
