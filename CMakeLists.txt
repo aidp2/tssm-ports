@@ -738,7 +738,7 @@ target_sources(tssm_rw PRIVATE ${PC_DIR}/iXboxWaterGrid.cpp)
 # TSSM Dehydrated release").
 set(TSSM_PC_TITLE "The SpongeBob SquarePants Movie Video Game" CACHE STRING
   "The program's name: window titles, the launcher, the overlay, message boxes, tssm.exe's version information")
-set(TSSM_PC_VERSION "0.9.8" CACHE STRING
+set(TSSM_PC_VERSION "0.9.9" CACHE STRING
   "The version in tssm.exe's version information: up to four numbers, such as 0.9.1")
 set(TSSM_VERSION_LINE "" CACHE STRING
   "The About tab's version line; empty: the branch and the build's commit")
@@ -759,7 +759,7 @@ message(STATUS "Program name: \"${TSSM_PC_TITLE}\", version ${TSSM_PC_VERSION}")
 # last_run.log's "built" stamp and the About tab name the build they are in.
 # The Switch names its own version there (TSSM_SWITCH_VERSION, the NACP's and the updater's).
 if(TSSM_SWITCH)
-  set(TSSM_SWITCH_VERSION "0.9.8" CACHE STRING "The version the Switch's NACP shows")
+  set(TSSM_SWITCH_VERSION "0.9.9" CACHE STRING "The version the Switch's NACP shows")
   set(_tssm_build_version "${TSSM_SWITCH_VERSION}")
 else()
   set(_tssm_build_version "${TSSM_PC_VERSION}")
@@ -1578,6 +1578,10 @@ if(TSSM_SWITCH)
   # Every exit() goes through switch/iSwitch.cpp's iSwitchQuit, which stops
   # the threads, the GPU and SDL before hbloader gets the memory back.
   target_link_options(tssm PRIVATE -Wl,--wrap=exit)
+  # std::thread's start (co-op's I/O thread is its only user): iHostSwitch.cpp
+  # marks the thread it makes, which then moves off the game thread's core.
+  target_link_options(tssm PRIVATE
+    -Wl,--wrap=_ZNSt6thread15_M_start_threadESt10unique_ptrINS_6_StateESt14default_deleteIS1_EEPFvvE)
 
   # The RomFS: only the port's own files, assembled in the build directory
   # (dist/switch/romfs plus the license texts the About tab also shows).

@@ -4,6 +4,9 @@
 // The libnx side (iSwitch.h): nothing of the game's is included here.
 #include "iSwitch.h"
 
+// Co-op's socket seam: only the C library's types.
+#include "iNetSock.h"
+
 // struct in_addr, which libnx's nxlink.h uses without including.
 #include <netinet/in.h>
 
@@ -121,11 +124,13 @@ namespace
     //
     // Runs on the game thread: SDL pumps applet messages (appletMainLoop) from
     // SDL_PumpEvents.
+    // Co-op only gets flags (iNetSock.h): its I/O thread owns the sockets.
     void Away(const char* why)
     {
         if (!sAway)
         {
             sAway = true;
+            iNet::net_note_away(true);
             iSwitchGameAway();
             printf("tssm: switch: %s; the game clock is paused\n", why);
         }
@@ -136,6 +141,7 @@ namespace
         if (sAway)
         {
             sAway = false;
+            iNet::net_note_away(false);
             iSwitchGameBack();
             printf("tssm: switch: %s; the game clock runs again\n", why);
         }
@@ -162,6 +168,7 @@ namespace
             }
             break;
         case AppletHookType_OnResume:
+            iNet::net_note_wake();
             Back("woke from sleep");
             break;
         case AppletHookType_OnOperationMode:
@@ -408,7 +415,8 @@ namespace
     // nxlink's incoming connection by default, but not the PC connecting out.
     // Whoever connects to TCP 28772 gets last_run.log as it is now; the
     // connection then closes. It sends only the game's own log and reads
-    // nothing from the network, and only to a test: started by nxlink.
+    // nothing from the network, and only to a test: started by nxlink (the log
+    // can hold a co-op partner's name, so it is never served otherwise).
     constexpr int kLogServerPort = 28772;
 
     // The exit has to stop and join this thread before socketExit: closing
@@ -691,6 +699,11 @@ void iSwitchQuit(int code)
     Step("stopping the log server");
     StopBackground();
 
+    // Co-op's goodbye and its I/O thread, while the sockets are certainly up;
+    // its atexit handler then finds nothing left to do.
+    Step("stopping co-op");
+    iSwitchGameStopCoop();
+
     // The SDL audio thread runs the port's mixers, which read the game's
     // sound state, and hbloader unmaps the code it runs. Each user of audio
     // holds a reference, so it is released until SDL has really stopped it.
@@ -828,6 +841,13 @@ int iSwitchNxlinkSocket()
     return sNxlinkSocket;
 }
 
+namespace
+{
+    constexpr u32 kBsdSessions = 6;
+    u32 sSessions; // the BSD sessions the sockets came up with; 0: no sockets
+    Result sSocketsResult; // the six-session attempt's
+} // namespace
+
 void iSwitchEarly()
 {
     // First, so that refusing starts nothing the exit would have to stop.
@@ -850,15 +870,65 @@ void iSwitchEarly()
     // redirection of its own, so the log still gets everything. The PC can also
     // pull last_run.log from TCP 28772 (StartLogServer), only when nxlink
     // started the game.
-    if (R_SUCCEEDED(socketInitializeDefault()))
+    //
+    // Six BSD sessions, not libnx's three: co-op's I/O thread, the log's
+    // sends and the log server each hold one while in a call. The waits do
+    // not block (iNetSockPosix.cpp), so three still work if six are refused.
+    SocketInitConfig config = *socketGetDefaultInitConfig();
+    config.num_bsd_sessions = kBsdSessions;
+    sSocketsResult = socketInitialize(&config);
+    if (R_SUCCEEDED(sSocketsResult))
+    {
+        sSessions = kBsdSessions;
+    }
+    else if (R_SUCCEEDED(socketInitializeDefault()))
+    {
+        sSessions = socketGetDefaultInitConfig()->num_bsd_sessions;
+    }
+    if (sSessions > 0)
     {
         sSocketsUp = true;
         if (__nxlink_host.s_addr != 0)
         {
             sNxlinkSocket = ConnectNxlink(3000);
+        }
+        if (__nxlink_host.s_addr != 0)
+        {
             StartLogServer();
         }
     }
+}
+
+bool iSwitchSocketsUp()
+{
+    return sSocketsUp;
+}
+
+void iSwitchMoveOffGameCore(const char* who)
+{
+    // Core 3 is the system's. The ideal core may stay "don't care"; where
+    // that is refused, core 1 is named.
+    const u32 kCores12 = 0x6;
+    const u32 before = svcGetCurrentProcessorNumber();
+    Result rc = svcSetThreadCoreMask(CUR_THREAD_HANDLE, -1, kCores12);
+    if (R_FAILED(rc))
+    {
+        rc = svcSetThreadCoreMask(CUR_THREAD_HANDLE, 1, kCores12);
+    }
+    // The move happens at the next scheduling.
+    svcSleepThread(YieldType_WithCoreMigration);
+    const u32 now = svcGetCurrentProcessorNumber();
+    if (R_SUCCEEDED(rc))
+    {
+        printf("tssm: switch: %s: cores 1 and 2 (started on core %u, now on %u)\n", who,
+               (unsigned)before, (unsigned)now);
+    }
+    else
+    {
+        printf("tssm: switch: %s: stays on core %u (the core mask was refused: %#x)\n", who,
+               (unsigned)now, rc);
+    }
+    fflush(stdout);
 }
 
 void iSwitchStartup()
@@ -876,13 +946,28 @@ void iSwitchStartup()
            (unsigned long long)(used >> 20), (unsigned long long)(total >> 20),
            (unsigned)HOSVER_MAJOR(hosversionGet()), (unsigned)HOSVER_MINOR(hosversionGet()),
            (unsigned)HOSVER_MICRO(hosversionGet()), hosversionIsAtmosphere() ? ", Atmosphere" : "");
-    printf("tssm: switch: romfs %s; nxlink %s; log server %s\n", sRomfs ? "mounted" : "not mounted",
-           sNxlinkSocket >= 0 ? "connected" : "not used",
-           sLogThreadUp ? "on TCP 28772 (started by nxlink)" : "off");
+    printf("tssm: switch: romfs %s; nxlink %s\n", sRomfs ? "mounted" : "not mounted",
+           sNxlinkSocket >= 0 ? "connected" : "not used");
     if (!sRomfs)
     {
         printf("tssm: switch: romfsInit failed: %#x\n", sRomfsResult);
     }
+    if (sSessions == kBsdSessions)
+    {
+        printf("tssm: switch: sockets up with %u BSD sessions\n", (unsigned)sSessions);
+    }
+    else if (sSessions > 0)
+    {
+        printf("tssm: switch: sockets up with %u BSD sessions (%u refused: %#x)\n",
+               (unsigned)sSessions, (unsigned)kBsdSessions, sSocketsResult);
+    }
+    else
+    {
+        printf("tssm: switch: no sockets (%#x): co-op and the log server are off\n",
+               sSocketsResult);
+    }
+    printf("tssm: switch: log server %s\n",
+           sLogThreadUp ? "on TCP 28772 (started by nxlink)" : "off");
 
     appletHook(&sHook, OnApplet, NULL);
     sHooked = true;
