@@ -843,6 +843,14 @@ void iExtrasApply()
 
 F32 iExtrasGlowStrength(U32 sceneID)
 {
+    if (sceneID == 'B301' && sHaveScene && sSceneID == sceneID && sScenePlatform == IGCPLAT_PS2 &&
+        iExtrasWaterPs2AtLevelLoad())
+    {
+        // The Xbox strength overexposes the PS2 sunset. Match the bright area in the retail
+        // battle view while keeping the same blur and the authored water surface.
+        return 0.13f;
+    }
+
     switch (sceneID)
     {
     case 'JK01':

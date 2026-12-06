@@ -982,12 +982,14 @@ static void TestPs2Sea()
     CHECK(iExtrasLevelFiles() == iEXTRAS_FILES_XBOX);
     CHECK(iExtrasWaterPs2AtLevelLoad());
     CHECK(!iExtrasWaterPs2());
+    CHECK(iExtrasGlowStrength('B301') == 0.13f);
 
     iConfigSet("extras.water", "gamecube");
     CHECK(iExtrasWaterPs2AtLevelLoad());
     CHECK(iExtrasNeedsLevelLoad(iEXTRAS_WATER));
     iExtrasSceneEnter('B301');
     CHECK(!iExtrasWaterPs2AtLevelLoad());
+    CHECK(iExtrasGlowStrength('B301') == 0.45f);
 
     // A flat mod package can also supply the PS2 level.
     iConfigSet("extras.water", "xbox");
@@ -1002,6 +1004,7 @@ static void TestPs2Sea()
     CHECK(!iExtrasWaterPs2AtLevelLoad());
     iExtrasSceneEnter('B301');
     CHECK(!iExtrasWaterPs2AtLevelLoad());
+    CHECK(iExtrasGlowStrength('B301') == 0.45f);
     sPs2Hip = NULL;
 
     sGameCubeHip = "B3/B301.HIP";
