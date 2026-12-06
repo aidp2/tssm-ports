@@ -91,10 +91,22 @@ namespace
     bool sShareTimed;
 #ifdef __3DS__
     F32 sSplitShare;
+    F32 sNativePauseShare;
 
     F32 SplitShare()
     {
         return sSplitShare * sSplitShare * (3.0f - 2.0f * sSplitShare);
+    }
+
+    // How much of the bigger HUD is in force: none beside the game's own pause
+    // boxes, which were laid out around the HUD at its normal size.
+    F32 EnlargeShare()
+    {
+        if (!i3DSBigHUDEnabled())
+        {
+            return 0.0f;
+        }
+        return 1.0f - sNativePauseShare * sNativePauseShare * (3.0f - 2.0f * sNativePauseShare);
     }
 #endif
 
@@ -122,6 +134,15 @@ namespace
             else
             {
                 sSplitShare = sSplitShare > step ? sSplitShare - step : 0.0f;
+            }
+            if (zGameIsPaused() && !i3DSScreensPauseHUD())
+            {
+                sNativePauseShare =
+                    sNativePauseShare < 1.0f - step ? sNativePauseShare + step : 1.0f;
+            }
+            else
+            {
+                sNativePauseShare = sNativePauseShare > step ? sNativePauseShare - step : 0.0f;
             }
 #endif
             if (zGameIsPaused() && !iScreenUIPauseEdges())
@@ -167,8 +188,7 @@ void iHudAnchorBegin(const xhud::widget& w)
 {
     const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
 #ifdef __3DS__
-    const bool enlarge = i3DSBigHUDEnabled();
-    const bool screens = enlarge || i3DSTwoScreenMenusEnabled();
+    const bool screens = i3DSBigHUDEnabled() || i3DSTwoScreenMenusEnabled();
 #else
     const bool screens = false;
 #endif
@@ -189,7 +209,7 @@ void iHudAnchorBegin(const xhud::widget& w)
 #ifdef __3DS__
     if (screens)
     {
-        i3DSScreensScaleHUD(sideX, sideY, SplitShare(), enlarge);
+        i3DSScreensScaleHUD(sideX, sideY, SplitShare(), EnlargeShare());
     }
 #endif
 
@@ -210,8 +230,7 @@ void iHudAnchorBegin(F32 x, F32 y)
 {
     const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
 #ifdef __3DS__
-    const bool enlarge = i3DSBigHUDEnabled();
-    const bool screens = enlarge || i3DSTwoScreenMenusEnabled();
+    const bool screens = i3DSBigHUDEnabled() || i3DSTwoScreenMenusEnabled();
 #else
     const bool screens = false;
 #endif
@@ -231,7 +250,7 @@ void iHudAnchorBegin(F32 x, F32 y)
 #ifdef __3DS__
     if (screens)
     {
-        i3DSScreensScaleHUD(sideX, sideY, SplitShare(), enlarge);
+        i3DSScreensScaleHUD(sideX, sideY, SplitShare(), EnlargeShare());
     }
 #endif
 
@@ -273,9 +292,11 @@ RwMatrixTag* iHudAnchorBossMeter()
     {
         // In the parallel HUD camera, y = -1 is the bottom of the UI box.
         // Enlarge the meter from that edge without changing its depth.
-        const RwV3d scale = { k3DSHUDScale, k3DSHUDScale, 1.0f };
+        PlayShare();
+        const F32 size = 1.0f + (k3DSHUDScale - 1.0f) * EnlargeShare();
+        const RwV3d scale = { size, size, 1.0f };
         RwMatrixScale(&sBossMeter, &scale, rwCOMBINEREPLACE);
-        sBossMeter.pos.y = k3DSHUDScale - 1.0f - 2.0f * down;
+        sBossMeter.pos.y = size - 1.0f - 2.0f * down;
         return &sBossMeter;
     }
 #endif

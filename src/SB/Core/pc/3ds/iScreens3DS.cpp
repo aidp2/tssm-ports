@@ -51,9 +51,9 @@ bool i3DSTwoScreenMenusEnabled()
     return ConfigThisFrame(k3DSTwoScreenMenusKey, frame, enabled);
 }
 
-void i3DSScreensScaleHUD(S32 sideX, S32 sideY, F32 splitShare, bool enlarge)
+void i3DSScreensScaleHUD(S32 sideX, S32 sideY, F32 splitShare, F32 enlarge)
 {
-    const F32 scale = enlarge ? k3DSHUDScale : 1.0f;
+    const F32 scale = 1.0f + (k3DSHUDScale - 1.0f) * enlarge;
     const F32 pivotX = iScreenAnchorX(0.5f + 0.5f * sideX);
     const F32 pivotY = iScreenAnchorY(0.5f + 0.5f * sideY);
     // The split menu can use the widescreen gutters in either HUD mode.

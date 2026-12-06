@@ -18,6 +18,7 @@
 #include "iPadTokens.h"
 #include "iSaveStore.h"
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -517,7 +518,15 @@ void iGui::HelpMarker(const char* text)
 #endif
     if (ImGui::BeginItemTooltip())
     {
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
+        float wrap = ImGui::GetFontSize() * 30.0f;
+#ifdef __3DS__
+        // The bottom screen is narrower than that. The wrap position is measured from
+        // the tooltip's left edge, so leave its right padding and the safe area.
+        const ImGuiStyle& style = ImGui::GetStyle();
+        wrap = fminf(wrap, ImGui::GetMainViewport()->Size.x -
+                                2.0f * style.DisplaySafeAreaPadding.x - style.WindowPadding.x);
+#endif
+        ImGui::PushTextWrapPos(wrap);
         ImGui::TextUnformatted(text);
         ImGui::PopTextWrapPos();
         ImGui::EndTooltip();

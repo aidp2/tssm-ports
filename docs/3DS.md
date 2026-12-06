@@ -181,7 +181,8 @@ takes no input from the buttons.
   edges while the game is paused (`[video] ui_edges_paused`, off by default).
 - **Two-Screen Comfort** (since 0.9.9): Enhancements, two switches, each off by default and
   each working without the other. *Bigger HUD and text* enlarges the HUD, the bosses' health
-  bar and the talk and text boxes on the top screen (`[enh] 3ds_big_hud` in `config.ini`).
+  bar and the talk and text boxes on the top screen (`[enh] 3ds_big_hud` in `config.ini`);
+  beside the game's own pause menus the HUD goes back to its normal size.
   *Two-screen menus* shows the upgrade window's and the pause level select's choices on the
   bottom screen, where you can tap them or use the D-pad and buttons, and moves the HUD
   aside on the top screen while either is open (`[enh] 3ds_two_screen_menus`). The game's

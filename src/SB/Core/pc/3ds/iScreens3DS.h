@@ -34,7 +34,8 @@ struct i3DSUIScale
 bool i3DSBigHUDEnabled();
 bool i3DSTwoScreenMenusEnabled();
 extern i3DSUIScale g3DSUIScale;
-void i3DSScreensScaleHUD(S32 sideX, S32 sideY, F32 splitShare, bool enlarge);
+// enlarge runs from 0 (normal size) to 1 (k3DSHUDScale).
+void i3DSScreensScaleHUD(S32 sideX, S32 sideY, F32 splitShare, F32 enlarge);
 
 void i3DSScreensScaleText(F32 x, F32 y, F32 w, F32 h);
 
@@ -70,7 +71,7 @@ bool i3DSScreensPauseHUD();
 inline i3DSUIScale g3DSUIScale;
 inline bool i3DSBigHUDEnabled() { return false; }
 inline bool i3DSTwoScreenMenusEnabled() { return false; }
-inline void i3DSScreensScaleHUD(S32, S32, F32, bool) {}
+inline void i3DSScreensScaleHUD(S32, S32, F32, F32) {}
 template <class Rect> struct i3DSTextBoxScale
 {
     explicit i3DSTextBoxScale(const Rect&) {}
