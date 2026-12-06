@@ -705,8 +705,9 @@ While the overlay is open, each backend does the following:
   `virtualScreenTexture()`, drawn with blending off and placed with librw's letterbox arithmetic. ImGui's
   DX11 renderer then draws it and the overlay into the back buffer, and the hook calls `Present` with
   the same vsync flag librw would have used.
-- **Vulkan:** there is no ImGui renderer for it here yet. The overlay logs that it cannot draw and stays
-  off.
+- **Vulkan:** uses ImGui's Vulkan renderer through the same present hook as GL3. It records after
+  librw's scaling blit, in the single-sample swapchain pass, using the Vulkan device already loaded
+  by volk. It recreates the pipeline if the swapchain's color format changes.
 
 Keeping librw's state cache valid:
 
@@ -868,6 +869,7 @@ the variable for that run.
   - `dx9` for `D3D9`
   - `dx11` for `D3D11` (links `d3dcompiler`)
   - `opengl3` for `GL3`
+  - `vulkan` for `VULKAN` (uses the same volk loader as librw)
 - The vendored SDL is built with `SDL_RENDER` and `SDL_DIALOG` on. An installed SDL3 normally has both.
 - The About tab's version line is the branch at configure time and the build's own commit (`iBuildCommit`), or `TSSM_VERSION_LINE` when
   given (a release build's version). Its heading, the overlay's title, the launcher's heading and both windows'
@@ -917,8 +919,9 @@ tssm.exe          (with [video] backend = gl3, width = 640, height = 480, mode =
 
 ### Known limits
 
-- **Vulkan has no overlay yet.** It needs ImGui's Vulkan renderer recording into the render pass that
-  librw's `drawPresentOverlay` uses.
+- Vulkan overlay captures with `TSSM_GUI_CAPTURE` require a swapchain that supports transfer reads
+  and an 8-bit RGBA or BGRA color format. The swapchain is made readable only once a capture is
+  asked for, and librw rebuilds it then.
 - **Android has not been built or tested yet.** The CMake arm (GLES 3) is written. These still need a
   device:
   - the launcher (Android has one window, and the launcher closes it before the game opens its own)

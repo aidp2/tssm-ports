@@ -19,6 +19,8 @@
 //          controls' hook back (iTouchOverlayInstall). The touch controls are
 //          not drawn under the open overlay, which is right: the game is not
 //          taking input then.
+//   Vulkan uses the same hook as GL3. ImGui records into librw's single-sample
+//          dynamic rendering pass on the acquired swapchain image.
 //   D3D9   does the stretch itself -- the same StretchRect from the resolved
 //          virtual screen that librw does -- then ImGui's DX9 renderer, then
 //          Present. A device that is lost is left to the present behind this
@@ -76,6 +78,11 @@
 #ifdef RW_D3D_ANY
 #include "src/d3d/rwd3dimpl.h"
 #endif
+#ifdef RW_VULKAN
+#include "imgui_impl_vulkan.h"
+#include "src/d3d/vkincludes.h"
+#include "src/d3d/rwd3dvk.h"
+#endif
 
 #include "rw/backend.h"
 
@@ -98,7 +105,8 @@ namespace
         KIND_NONE,
         KIND_D3D9,
         KIND_D3D11,
-        KIND_GL3
+        KIND_GL3,
+        KIND_VULKAN
     };
 
     Kind sKind = KIND_NONE;
@@ -558,6 +566,156 @@ namespace
     }
 #endif
 
+#ifdef RW_VULKAN
+    // -------------------------------------------------------------- Vulkan
+
+    namespace vk = rw::d3d::implvk;
+    // The swap chain format ImGui's pipeline was made for.
+    VkFormat sVulkanFormat = VK_FORMAT_UNDEFINED;
+    // A format ImGui could not make its pipeline for. The overlay is not drawn
+    // until the swap chain changes to another format, which is tried afresh.
+    VkFormat sVulkanFailedFormat = VK_FORMAT_UNDEFINED;
+    // The first error ImGui's backend reported since this was last cleared.
+    VkResult sVulkanError = VK_SUCCESS;
+    bool sVulkanErrorLogged = false;
+
+    void CheckVulkanResult(VkResult err)
+    {
+        if (err >= 0)
+        {
+            return;
+        }
+        if (sVulkanError == VK_SUCCESS)
+        {
+            sVulkanError = err;
+        }
+        if (!sVulkanErrorLogged)
+        {
+            sVulkanErrorLogged = true;
+            printf("tssm: gui: a Vulkan call in the overlay failed (VkResult %d)\n", (int)err);
+            fflush(stdout);
+        }
+    }
+
+    ImGui_ImplVulkan_PipelineInfo VulkanPipelineInfo(const VkFormat* format)
+    {
+        ImGui_ImplVulkan_PipelineInfo info = {};
+        info.MSAASamples = VK_SAMPLE_COUNT_1_BIT;
+        info.PipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+        info.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
+        info.PipelineRenderingCreateInfo.pColorAttachmentFormats = format;
+        return info;
+    }
+
+    bool InitVulkan()
+    {
+        const vk::VkGlobals& g = vk::vkGlobals;
+        if (g.device == VK_NULL_HANDLE)
+        {
+            return false;
+        }
+
+        ImGui_ImplVulkan_InitInfo info = {};
+        info.ApiVersion = VK_API_VERSION_1_3;
+        info.Instance = g.instance;
+        info.PhysicalDevice = g.physicalDevice;
+        info.Device = g.device;
+        info.QueueFamily = g.queueFamily;
+        info.Queue = g.queue;
+        info.DescriptorPoolSize = IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE;
+        // ImGui cycles one set of buffers per draw. There is at most one draw
+        // per librw frame, and librw waits before recycling a frame slot.
+        info.MinImageCount = FRAMESINFLIGHT;
+        info.ImageCount = FRAMESINFLIGHT;
+        info.PipelineCache = g.pipelineCache;
+        info.UseDynamicRendering = true;
+        info.CheckVkResultFn = CheckVulkanResult;
+        // The surface format is known by the first present that can draw.
+        sVulkanError = VK_SUCCESS;
+        if (!ImGui_ImplVulkan_Init(&info))
+        {
+            return false;
+        }
+        if (sVulkanError != VK_SUCCESS)
+        {
+            ImGui_ImplVulkan_Shutdown();
+            return false;
+        }
+        return true;
+    }
+
+    void CaptureVulkan(unsigned char* pixels, rw::int32 w, rw::int32 h, VkFormat format)
+    {
+        if (pixels != NULL &&
+            (format == VK_FORMAT_B8G8R8A8_UNORM || format == VK_FORMAT_B8G8R8A8_SRGB))
+        {
+            for (int y = 0; y < h; ++y)
+            {
+                SwizzleBGRA(pixels + (size_t)y * w * 4, w);
+            }
+        }
+        WriteCapture(pixels, w, h, w * 4);
+    }
+
+    rw::bool32 DrawVulkan(rw::int32 winWidth, rw::int32 winHeight)
+    {
+        ImDrawData* drawData = ImGui::GetDrawData();
+        if (drawData == NULL || drawData->DisplaySize.x <= 0 || drawData->DisplaySize.y <= 0)
+        {
+            return 0;
+        }
+
+        const VkFormat format = vk::presentOverlayFormat();
+        if (format != VK_FORMAT_UNDEFINED && format != sVulkanFormat &&
+            format != sVulkanFailedFormat)
+        {
+            // A surface recreated on another display may change format.
+            // Finish draws using the old pipeline before ImGui destroys it.
+            if (sVulkanFormat != VK_FORMAT_UNDEFINED &&
+                vkQueueWaitIdle(vk::vkGlobals.queue) != VK_SUCCESS)
+            {
+                return 0;
+            }
+            sVulkanFormat = VK_FORMAT_UNDEFINED;
+            sVulkanError = VK_SUCCESS;
+            const ImGui_ImplVulkan_PipelineInfo pipeline = VulkanPipelineInfo(&format);
+            ImGui_ImplVulkan_CreateMainPipeline(&pipeline);
+            if (sVulkanError != VK_SUCCESS)
+            {
+                sVulkanFailedFormat = format;
+                printf("tssm: gui: Vulkan could not make the overlay's pipeline for swap chain "
+                       "format %d (VkResult %d); the overlay is off until the format changes\n",
+                       (int)format, (int)sVulkanError);
+                fflush(stdout);
+            }
+            else
+            {
+                sVulkanFormat = format;
+                sVulkanFailedFormat = VK_FORMAT_UNDEFINED;
+            }
+        }
+        if (format == VK_FORMAT_UNDEFINED || format != sVulkanFormat)
+        {
+            // No pipeline to draw with. A capture asked for now is written as
+            // failed rather than waited for.
+            if (sCaptureArmed)
+            {
+                WriteCapture(NULL, 0, 0, 0);
+            }
+            return 0;
+        }
+
+        drawData->FramebufferScale = ImVec2(winWidth / drawData->DisplaySize.x,
+                                            winHeight / drawData->DisplaySize.y);
+        ImGui_ImplVulkan_RenderDrawData(drawData, vk::frameCommands());
+        if (sCaptureArmed)
+        {
+            vk::capturePresentOverlay(CaptureVulkan);
+        }
+        return 1;
+    }
+#endif
+
     // ------------------------------------------------------------------ hook
 
     void HookShowRaster(rw::Raster* raster, rw::uint32 flags)
@@ -606,6 +764,14 @@ namespace
 #ifdef RW_GL3
         case KIND_GL3:
             rw::gl3::setPresentOverlay(DrawGL);
+            sLibrwShowRaster(raster, flags);
+            iTouchOverlayInstall();
+            presented = true;
+            break;
+#endif
+#ifdef RW_VULKAN
+        case KIND_VULKAN:
+            vk::setPresentOverlay(DrawVulkan);
             sLibrwShowRaster(raster, flags);
             iTouchOverlayInstall();
             presented = true;
@@ -675,9 +841,16 @@ bool iGuiRenderInit(iGuiRenderFrameFn frame, const char** name)
         sKind = KIND_GL3;
         break;
 #endif
+#ifdef RW_VULKAN
     case iSCREENBACKEND_VULKAN:
         *name = "Vulkan";
-        return false;
+        if (!InitVulkan())
+        {
+            return false;
+        }
+        sKind = KIND_VULKAN;
+        break;
+#endif
     default:
         *name = iScreenBackendName(iScreenGetBackend());
         return false;
@@ -725,6 +898,14 @@ void iGuiRenderShutdown()
         ImGui_ImplOpenGL3_Shutdown();
         break;
 #endif
+#ifdef RW_VULKAN
+    case KIND_VULKAN:
+        vkDeviceWaitIdle(vk::vkGlobals.device);
+        ImGui_ImplVulkan_Shutdown();
+        sVulkanFormat = VK_FORMAT_UNDEFINED;
+        sVulkanFailedFormat = VK_FORMAT_UNDEFINED;
+        break;
+#endif
     default:
         break;
     }
@@ -750,6 +931,11 @@ void iGuiRenderNewFrame()
 #ifdef RW_GL3
     case KIND_GL3:
         ImGui_ImplOpenGL3_NewFrame();
+        break;
+#endif
+#ifdef RW_VULKAN
+    case KIND_VULKAN:
+        ImGui_ImplVulkan_NewFrame();
         break;
 #endif
     default:
@@ -782,6 +968,14 @@ void iGuiRenderRequestCapture(const char* path)
     snprintf(sCapturePath, sizeof(sCapturePath), "%s", path != NULL ? path : "");
     sCaptureArmed = sCapturePath[0] != '\0';
     sCaptureDone = false;
+#ifdef RW_VULKAN
+    // The swap chain is made readable only once a capture is asked for. librw
+    // rebuilds it before this frame's overlay draws.
+    if (sKind == KIND_VULKAN && sCaptureArmed)
+    {
+        vk::setPresentCapture(1);
+    }
+#endif
 }
 
 bool iGuiRenderCaptureDone()

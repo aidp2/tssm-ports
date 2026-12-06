@@ -1006,7 +1006,7 @@ void iGui::SettingsExtras()
              "size makes them). PS2: the PS2 release's water in the same places, a rolling wave "
              "surface with reflections and refraction. GameCube: the GameCube release's water. "
              "The Xbox water needs the Xbox files, the PS2 water the Xbox or PS2 files; both need "
-             "shaders: Direct3D 9's fixed path and Vulkan use the GameCube water.");
+             "shaders. Direct3D 9's fixed path uses the GameCube water.");
         ExtrasStatusNote(iEXTRAS_WATER);
     }
 
