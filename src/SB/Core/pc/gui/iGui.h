@@ -44,7 +44,7 @@ void iGuiLauncherRun();
 // Hooks the overlay into the running device: librw's present, the SDL event
 // queue and the ImGui renderer backend for the active librw backend. Called
 // once RenderWare has started. Does nothing -- and says why, once -- on a
-// backend the overlay cannot draw on (Vulkan, the null device).
+// backend the overlay cannot draw on, such as the null device.
 void iGuiInit();
 void iGuiShutdown();
 

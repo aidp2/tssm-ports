@@ -827,9 +827,19 @@ void iGuiInit()
     iGui::SetInLauncher(false);
     iGui::SetupContext();
 
-    const bool gl = iScreenGetBackend() == iSCREENBACKEND_GL3;
-    bool platform = gl ? ImGui_ImplSDL3_InitForOpenGL(sWindow, SDL_GL_GetCurrentContext()) :
-                         ImGui_ImplSDL3_InitForD3D(sWindow);
+    bool platform;
+    switch (iScreenGetBackend())
+    {
+    case iSCREENBACKEND_GL3:
+        platform = ImGui_ImplSDL3_InitForOpenGL(sWindow, SDL_GL_GetCurrentContext());
+        break;
+    case iSCREENBACKEND_VULKAN:
+        platform = ImGui_ImplSDL3_InitForVulkan(sWindow);
+        break;
+    default:
+        platform = ImGui_ImplSDL3_InitForD3D(sWindow);
+        break;
+    }
 
     const char* renderer = "none";
     if (!platform || !iGuiRenderInit(Frame, &renderer))
