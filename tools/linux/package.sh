@@ -20,6 +20,8 @@ for l in libavcodec.so.63 libavformat.so.63 libavutil.so.61 libswresample.so.7 l
     patchelf --set-rpath '$ORIGIN' "$out/lib/$l"
 done
 install -m 644 "$root/docs/LINUX.md" "$out/README.txt"
+# the co-op guides, which the Co-op tab names
+install -m 644 "$root/docs/HOSTING.txt" "$root/docs/JOINING.txt" "$root/docs/LAN.txt" "$out/"
 install -m 644 "$here/LEGAL-NOTICE.md" "$here/THIRD-PARTY-NOTICES.txt" "$out/"
 install -m 644 "$here"/licenses/* "$out/licenses/"
 # fixed order, owner and time: the same input makes the same archive. The file time is

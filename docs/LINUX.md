@@ -69,6 +69,19 @@ keys instead; the game plays that way too. Back + Start is View + Menu. The
 Steam button plus X opens Steam's on-screen keyboard for typing a folder
 path. The game also runs without Steam's runtime container and inside it.
 
+## Co-op
+
+Online and home-network co-op for two players is part of this build: open the
+settings (F1), go to the Co-op tab, and one player hosts while the other joins
+with a short code. The archive holds the three guides, `HOSTING.txt` (over the
+internet), `JOINING.txt` and `LAN.txt` (the same home network), and they are in
+`docs/` too. Nothing opens a network port until you press a host button. The
+game uses UDP port 2171 for hosting; if your firewall is on (`ufw`, for
+example), allow that port in (`sudo ufw allow 2171/udp`). Both players need the
+same version (this one) and their own copy of the game's files. Windows, macOS,
+Android and the Switch play with Linux. Two copies on one PC ("Local co-op") is
+for Windows only.
+
 ## Updates
 
 This build has no updater. Download a newer archive from the releases page
