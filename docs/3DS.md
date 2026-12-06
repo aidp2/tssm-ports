@@ -288,13 +288,21 @@ What it does and does not do:
 ### HOME Menu banner (the .cia only)
 
 Settings, HOME Menu banner: **Make my banner** gives this console's HOME Menu a 3D Patty Wagon
-banner (the car driving, with the Macho Sound Pack's first clip) and an icon, made from your own
+banner (the car driving, with a voice clip of your choice) and an icon, made from your own
 Xbox, GameCube or PlayStation 2 files. Nothing of the game is in the program or the release; the banner is made
 on the console, for this console only, and is not to be shared. Choices: the name on the HOME
 Menu (TSSM Dehydrated, the whole game name, or your own text through the system keyboard) and
 the icon picture (automatic: the Xbox's life ring, the GameCube disc's save icon `SBGCIcon.tpl`,
 or its banner picture `opening.bnr`); a name too long for one line is broken between words near
-its middle. The PlayStation 2 disc has no such picture, so with its files the icon list has only
+its middle. **Banner sound** (since 0.9.9, with a (?) note) picks what the HOME Menu plays:
+**Patrick: How much of a man...** (the default and the only sound before 0.9.9: Patrick's "How
+much of a man do I have to be?", the Macho Sound Pack's first clip, `Extra_PSGLO_099a`, 2.94 s
+trimmed to 2.80 s) or **SpongeBob: We're men!** (the end of his "Of course we did, we're men."
+when the Trench's challenge is won: `TR/tr01.HIP`'s sound group `SBTRS_003_SFX_GROUP`, the same
+in all three releases, cut at the line's last pause to 1.07 s). Like the name and the icon, a
+change is used at the next **Make my banner**; the choice is kept in `banner-maker.ini`
+(`sound=patrick` or `spongebob`; a file without it is `patrick`), so the run after an update
+makes the same banner. The PlayStation 2 disc has no such picture, so with its files the icon list has only
 **Automatic (the standard icon)** and the icon stays the standard one (the name is still
 changed). **Put back the standard look** installs the usual icon, banner and name again. A
 .3dsx has no HOME Menu title, so there the section only says so.
@@ -575,8 +583,8 @@ At run time only where closing goes differs: libctru's exit returns an installed
 the HOME Menu and a .3dsx to the Homebrew Launcher. The log's start says which it is, and
 the settings menu's Quit names that menu.
 
-The title version follows `TSSM_3DS_VERSION`: 0.9.8 is the TMD's and the ticket's 0.9.8
-(`0 << 10 | 9 << 4 | 8`, 152; 0.9.7 was 151), which the system compares when one build is
+The title version follows `TSSM_3DS_VERSION`: 0.9.9 is the TMD's and the ticket's 0.9.9
+(`0 << 10 | 9 << 4 | 9`, 153; 0.9.8 was 152, 0.9.7 151), which the system compares when one build is
 installed over another. makerom v0.19.0 loses the minor number, so CMake gives makerom the
 major and the micro and `tools/3ds/cia_version.py` then writes the whole version into the
 TMD and the ticket (no hash covers the field). Without Python the version stays `major.0.micro` (a
@@ -588,7 +596,7 @@ The prebuilt `tssm.3dsx` and `tssm.cia` on this repository's Releases page, *TSS
 Dehydrated*, are this build with six settings: the name "TSSM Dehydrated"
 (`TSSM_3DS_TITLE`: the SMDH's short and long title in the Homebrew Launcher and the HOME
 Menu, the About tab's heading and the game-files screen), the release's version
-(`TSSM_3DS_VERSION`, 0.9.8 for TSSM Dehydrated 0.9.8), author "aidp2", the updater
+(`TSSM_3DS_VERSION`, 0.9.9 for TSSM Dehydrated 0.9.9), author "aidp2", the updater
 (`TSSM_UPDATE`), the port's own icon for both files (`dist/3ds/cia_icon.png`) and the
 banner picture
 `dist/3ds/cia_banner_dehydrated.png` with the port's chime (`TSSM_3DS_BANNER` takes a
@@ -613,7 +621,7 @@ bannertool on the `PATH` and FFmpeg n9.0.2's source extracted into the work fold
     sh tools/3ds/build_ffmpeg.sh $R/FFmpeg-n9.0.2 $R/ffmpeg $R/prefix
     CFLAGS="$MAP" CXXFLAGS="$MAP" sh tools/3ds/build_port.sh $R/build $R/prefix \
       -DTSSM_PYTHON=/c/Python314/python.exe \
-      "-DTSSM_3DS_TITLE=TSSM Dehydrated" -DTSSM_3DS_VERSION=0.9.8 -DTSSM_3DS_AUTHOR=aidp2 \
+      "-DTSSM_3DS_TITLE=TSSM Dehydrated" -DTSSM_3DS_VERSION=0.9.9 -DTSSM_3DS_AUTHOR=aidp2 \
       -DTSSM_3DS_ICON=$S/dist/3ds/cia_icon.png \
       -DTSSM_3DS_BANNER=$S/dist/3ds/cia_banner_dehydrated.png \
       -DTSSM_UPDATE=ON
@@ -668,7 +676,8 @@ because nothing from the game can be in this repository. If you want the HOME Me
 the game instead, `tools/3ds/banner_from_game_files.py` makes a banner from **your own copy**
 of the game files: the Patty Wagon with SpongeBob and Patrick, moving in 3D on the top
 screen, with the first clip of the Extras menu's Macho Sound Pack (trimmed to under 3
-seconds). It also makes a flat version, a still picture of the car with the same sound, to
+seconds; `--sound spongebob` takes SpongeBob's "We're men!" instead, as the game's Banner
+sound choice does). It also makes a flat version, a still picture of the car with the same sound, to
 use if the 3D one does not show. The icon is made separately (next section).
 
 You need:
@@ -1094,6 +1103,17 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
   checked in Azahar only: the title, the save screens, the menu, fourteen levels and two runs
   of eight loads (*PlayStation 2 disc files*, above); no console has played them yet, and
   the sound was decoded but not heard (the emulator had no DSP firmware).
+- **0.9.9** brings the 0.9.9 work of the other ports that fits the 3DS, each a setting that is
+  off by default: the rings and challenge options, replaying finished tasks, the time trial
+  ghost, the bash's momentum, SpongeBob's bash in midair, Patrick's smash cancel, *Skip all
+  movies*, the player options, the new port cheats, the Codes tab with its code engine (64
+  codes and 1,024 lines here), the Developer tab and the draw distance (*Original* and *1.5x*
+  here); also the settings file's room for every setting (384 entries; past 128 the newer
+  settings sprang back), LB/RB names for the white and black buttons, and two of the 3DS's own:
+  *Two-Screen Comfort* (above) and the HOME Menu banner's sound choice. Not on the 3DS: co-op
+  (online and local; the build has no Co-op tab), Vulkan, the PS2
+  sea and the rest of the Xbox extras (the 3DS keeps the GameCube look). The ghost's drawing
+  has not been looked at on the 3DS yet.
 - **0.9.8** brings the 0.9.8 settings of the other ports (the race timer in 60ths, D-pad
   movement off, the boss cameras, the Manliness Point cap and sound, full sliding and driving
   health, Patrick's midair spin, the springboard bounce), the HOME Menu banner maker, the

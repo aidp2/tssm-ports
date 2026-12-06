@@ -974,7 +974,7 @@ message(STATUS "Program name: \"${TSSM_PC_TITLE}\", version ${TSSM_PC_VERSION}")
 # last_run.log's "built" stamp and the About tab name the build they are in.
 # The 3DS names its own version there (TSSM_3DS_VERSION, the SMDH's and the title's).
 if(TSSM_3DS)
-  set(TSSM_3DS_VERSION "0.9.8" CACHE STRING "The version in the 3DS's SMDH description")
+  set(TSSM_3DS_VERSION "0.9.9" CACHE STRING "The version in the 3DS's SMDH description")
   set(_tssm_build_version "${TSSM_3DS_VERSION}")
 else()
   set(_tssm_build_version "${TSSM_PC_VERSION}")
