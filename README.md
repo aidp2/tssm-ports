@@ -10,14 +10,17 @@ game files.
 - Android 7.0 or newer, OpenGL ES 3. Two APKs: `arm64-v8a` (64-bit phones, which is most
   phones today) and `armeabi-v7a` (older 32-bit phones). The 64-bit app has been played
   on one phone so far; the 32-bit one is build-checked only.
+- Two-player co-op is in the app (0.9.9 and later): online, or with a PC, a phone or a
+  Switch on the same Wi-Fi, from the settings window's Co-op tab (`docs/MULTIPLAYER.md`,
+  `docs/ANDROID.md`, "Co-op"). Off until you host or join.
 - This branch still builds the Windows version too, exactly as on the `pc` branch.
 
 Two ways to play
 ----------------
 
-- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.8
-  for Android: `TSSM-Dehydrated-0.9.8-Android.apk` for 64-bit phones and
-  `TSSM-Dehydrated-0.9.8-Android-32bit.apk` for older 32-bit-only ones, with no game data.
+- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.9
+  for Android: `TSSM-Dehydrated-0.9.9-Android.apk` for 64-bit phones and
+  `TSSM-Dehydrated-0.9.9-Android-32bit.apk` for older 32-bit-only ones, with no game data.
   0.9.2 and later update themselves when you ask: settings window (three fingers on the
   screen), Settings tab, *Updates*, *Check for updates*. A first install, or one over 0.9,
   is by hand (it installs over 0.9; saves stay). The APKs are this branch's release build
@@ -41,11 +44,11 @@ GitHub's branch menu, or clone it with `git clone --branch <name>`.
 | Branch | What it is for |
 |---|---|
 | `pc` | Windows (64-bit and 32-bit; Direct3D 9, Direct3D 11, OpenGL). The main port: every other branch is built on it. |
-| `android` (this one) | Android phones and tablets: the PC port as an app, with touch controls and an import screen for the game files. |
+| `android` (this one) | Android phones and tablets: the PC port as an app, with touch controls, an import screen for the game files and, from 0.9.9, co-op. |
 | `switch` | Nintendo Switch homebrew (custom firmware): `tssm.nro`. |
 | `3ds` | New 3DS homebrew (custom firmware): `tssm.3dsx` and `tssm.cia`. **Still in progress**: it runs, but has been played on a console only a little. |
 | `coop` | Windows with two-player co-op: online, on the home network, or two copies on one PC. Built on `pc`. |
-| `coop-android` | The co-op app for Android, a second app beside the normal one. Built on `android`. |
+| `coop-android` | The earlier co-op app for Android, a second app beside the normal one (before 0.9.9, when co-op came into the `android` app itself). Built on `android`. |
 | `coop-switch` | The co-op Switch program, `tssm-coop.nro`. Built on `switch`. |
 
 Every branch builds from source; you bring your own game files.
@@ -115,6 +118,7 @@ More documentation:
 | `docs/SAVES.md` | save files, and moving them to and from the PC, Dolphin or a GameCube; Xbox, PlayStation 2 and PlayStation 3 saves |
 | `docs/EXTRAS.md`, `docs/CHEATS.md` | the Xbox release's extras; the Cheats tab |
 | `docs/MODDING.md` | mods |
+| `docs/LAN.txt`, `docs/MULTIPLAYER.md` | co-op: how to play it on the home network, and how it works |
 | `docs/ICON.md` | using your own picture as the app's icon |
 | `src/SB/Core/pc/README.md`, `src/SB/Core/pc/PORTING.md` | the platform layer, and where each file came from |
 
