@@ -868,6 +868,61 @@ static void TestWholeFile(const char* scratch)
     CHECK(EveryCheatHeld() == 0);
     CHECK(ReadFile(path, text, sizeof(text)));
     CHECK(Count(text, "Settings added by a newer build") == 1);
+
+    // 5. A new file the old build grew at every start, past the 2048 lines a save can open:
+    // the last 53 settings appended again each time, banner and comments as the old build
+    // wrote them. The repeats are taken out on the first start, so a save works again and
+    // the file is the one the player had before the old build grew it.
+    remove(path);
+    iConfigTestReset();
+    iConfigLoad();
+    static char fresh[262144];
+    CHECK(ReadFile(path, fresh, sizeof(fresh)));
+    f = fopen(path, "ab");
+    CHECK(f != NULL);
+    if (f == NULL)
+    {
+        return;
+    }
+    for (S32 copy = 0; copy < 12; copy++)
+    {
+        fprintf(f, "\n; ------------------------------------------------------------------\n");
+        fprintf(f, "; Settings added by a newer build of the port. Every value below is\n");
+        fprintf(f, "; its default (or what this file had for the setting it came from),\n");
+        fprintf(f, "; so this block changes nothing.\n");
+        section = "";
+        for (S32 i = kConfigSettingCount - 53; i < kConfigSettingCount; i++)
+        {
+            const iConfigSetting& s = kConfigSettings[i];
+            if (strcmp(section, s.section) != 0)
+            {
+                section = s.section;
+                fprintf(f, "\n[%s]\n", section);
+            }
+            fprintf(f, "\n; %s\n%s = %s\n", s.comment, s.name, s.value);
+        }
+        fprintf(f, "\n[keyboard]\na            = space\n");
+    }
+    fclose(f);
+    CHECK(ReadFile(path, text, sizeof(text)));
+    const S32 grownLines = Count(text, "\n");
+    printf("new file grown by the old build: %d lines\n", (int)grownLines);
+    CHECK(grownLines > 2048);
+
+    iConfigTestReset();
+    iConfigLoad();
+    CHECK(ReadFile(path, text, sizeof(text)));
+    printf("  read once: %d lines, %s the file it grew from\n", (int)Count(text, "\n"),
+           strcmp(text, fresh) == 0 ? "the same as" : "NOT the same as");
+    CHECK(strcmp(text, fresh) == 0);
+    SetEveryCheat();
+    CHECK(EveryCheatHeld() == 0);
+    CHECK(iConfigSave());
+    iConfigTestReset();
+    iConfigLoad();
+    iCheatsApply();
+    printf("  saved and read again:\n");
+    CHECK(EveryCheatHeld() == 0);
 }
 
 int main(int argc, char** argv)
