@@ -237,11 +237,13 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       first frame until it lands, stops it: he goes to the fall of a jump (`Fall01`). The smash
       falls by the jump's own gravity and the stick steers it as it steers a fall, so the fall
       goes on as it was, speed, steering and all; what the cancel takes away is the smash's
-      landing (its hit around him, the shake and the time it holds him). The press is not a
-      jump, and he gets no double jump and no second smash until he lands (or a springboard or
-      bounce throws him into a new jump). Not on the frame he lands: the landing has the press
-      then. SpongeBob's moves are unchanged, so this and the bash momentum never meet. Applies
-      at once. In co-op the host's setting is the one in force for both games (the shared
+      landing (its hit around him, the shake and the time it holds him) and its blur trail. The
+      press is not a jump (not a springboard bounce's late boost either), and he gets no double
+      jump, no jump off a slide track and no second smash until he lands (or a springboard or
+      bounce throws him into a new jump); he can still grab a ledge, as in any fall. Not on the
+      frame he lands: the landing has the press then. SpongeBob's moves are unchanged, so this
+      and the bash momentum never meet. Applies at once: turned off before he lands, the fall is
+      the original's again, and he can smash. In co-op the host's setting is the one in force for both games (the shared
       cheats record's port word, bit 23, from co-op protocol 14).
     - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): pressing or
       holding jump as you hit a springboard that sends you straight up, or at any time after that

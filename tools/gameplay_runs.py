@@ -84,6 +84,15 @@ scaled with the frame rate, so the 30 and 120 fps runs do the same in the same t
                    lands as from a jump. After the landing a jump and the attack smash again.
   smash_off_<fps>/smash_on_<fps>  the same landing frame, give or take one (the game steps by the
                    real frame time): the cancel changes the state, not the fall.
+  smashup_off_<fps>, smashup_on_<fps>  the same with the upgraded smash (power-up level 2:
+                   StunJump02, StunFall02, StunLand02).
+  smashjump_off_<fps>, smashjump_on_<fps>  the smash from a real jump, while he still rises
+                   (the double jump still his): after the placed fall lands, a short jump, the
+                   attack, jump to cancel, then jump (the double jump) and the attack again before
+                   he lands. Off: smash states to StunLand. On: Fall01 one frame after the press,
+                   then Fall01 to a plain landing (the double jump spent, no second smash). Both:
+                   vel y never goes up before the landing; the same landing frame, give or take
+                   one; on, after the landing a jump and the attack smash again.
 
 Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
 Python standard library is used.
@@ -509,13 +518,13 @@ def scaled(f, fps):
     return int(round(f * fps / 60.0))
 
 
-def smash_run(fps, on):
+def smash_run(fps, on, level=1):
     presses = [(650 + 25 * i, "backspace", 3) for i in range(29)]
     presses += [(1450, "z", 10), (1560, "f", 4), (1575, "space", 4), (1580, "w", 40),
                 (1590, "f", 4), (1600, "space", 4), (1650, "space", 20), (1665, "f", 4)]
     keys = ["%d:%s/%d" % (scaled(f, fps), key, max(2, scaled(n, fps))) for f, key, n in presses]
     env = {"TSSM_TEST_PLAYERLOG": "%d-%d" % (scaled(1500, fps), scaled(1720, fps)),
-           "TSSM_TEST_POWERUP": "%d:1" % scaled(1440, fps),
+           "TSSM_TEST_POWERUP": "%d:%d" % (scaled(1440, fps), level),
            "TSSM_TEST_PLACE": "%d:%.2f:%.2f:%.2f:%d" % ((scaled(1520, fps),) + SMASH_PLACE),
            "TSSM_TEST_KEYS": ",".join(keys)}
     config = (("patrick_smash_cancel = on\n" if on else "") +
@@ -524,18 +533,39 @@ def smash_run(fps, on):
     return ("PT01", config, [], scaled(1730, fps), "", env)
 
 
+# The same smash after a real jump (the double jump still his until the smash): the placed fall
+# lands (about 1634) with no attack; jump (space) at 1650, a short press, smashes with f at
+# 1656, still rising; jump at 1662 cancels; jump at 1670 would be his double jump, f at 1678 a
+# second smash, both before he lands; after the landing a jump at 1720 and f at 1735 smash again.
+def smash_jump_run(fps, on):
+    presses = [(650 + 25 * i, "backspace", 3) for i in range(29)]
+    presses += [(1450, "z", 10), (1650, "space", 6), (1656, "f", 4), (1662, "space", 4),
+                (1670, "space", 4), (1678, "f", 4), (1720, "space", 20), (1735, "f", 4)]
+    keys = ["%d:%s/%d" % (scaled(f, fps), key, max(2, scaled(n, fps))) for f, key, n in presses]
+    env = {"TSSM_TEST_PLAYERLOG": "%d-%d" % (scaled(1500, fps), scaled(1790, fps)),
+           "TSSM_TEST_POWERUP": "%d:1" % scaled(1440, fps),
+           "TSSM_TEST_PLACE": "%d:%.2f:%.2f:%.2f:%d" % ((scaled(1520, fps),) + SMASH_PLACE),
+           "TSSM_TEST_KEYS": ",".join(keys)}
+    config = (("patrick_smash_cancel = on\n" if on else "") +
+              "[cheats]\nno_damage = on\ncharacter_switch = on\n"
+              "[video]\nframerate = %d\nvsync = off\n" % fps)
+    return ("PT01", config, [], scaled(1800, fps), "", env)
+
+
 def player_log(text):
     return [(int(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)),
              float(m.group(5)), int(m.group(6)), m.group(7)) for m in PLAYER.finditer(text)]
 
 
-def check_smash(text, rows, on, fps, code):
+def check_smash(text, rows, on, fps, code, level=1):
     """Returns where he is each frame from the smash to the landing, for compare_smash."""
+    # The upgraded smash (level 2) is StunJump02/StunFall02/StunLand02.
+    sfx = "02" if level > 1 else ""
     rows.add("exited by itself", code == 0, "exit %s" % code)
     rows.add("switched to Patrick", "tssm: cheats: switched to Patrick" in text)
     log = [r for r in player_log(text) if r[0] >= scaled(1555, fps)]
-    smash = next((i for i, r in enumerate(log) if r[6] == "StunJump"), None)
-    rows.add("the attack in the air starts the smash (StunJump)",
+    smash = next((i for i, r in enumerate(log) if r[6] == "StunJump" + sfx), None)
+    rows.add("the attack in the air starts the smash (StunJump%s)" % sfx,
              smash is not None and log[smash][0] <= scaled(1560, fps) + 2,
              "at frame %s" % (log[smash][0] if smash is not None else None))
     if smash is None:
@@ -552,7 +582,8 @@ def check_smash(text, rows, on, fps, code):
         rows.add("the smash runs to its landing: jump and the attack change nothing",
                  all(r[6].startswith("Stun") for r in log[smash:land + 1]),
                  "states %s" % sorted(set(r[6] for r in log[smash:land + 1])))
-        rows.add("the smash's own landing (StunLand)", "StunLand" in landing, " ".join(landing))
+        rows.add("the smash's own landing (StunLand%s)" % sfx, "StunLand" + sfx in landing,
+                 " ".join(landing))
         return path
     cancel = next((i for i in range(smash, land) if log[i][6] == "Fall01"), None)
     press = scaled(1575, fps)
@@ -577,9 +608,9 @@ def check_smash(text, rows, on, fps, code):
     moved = ((after[-1][1] - after[0][1]) ** 2 + (after[-1][3] - after[0][3]) ** 2) ** 0.5
     rows.add("air control: the stick moves him while he falls (w held: more than 1 unit)",
              moved > 1.0 and after[-1][3] < after[0][3], "%.3f units" % moved)
-    rows.add("a plain landing, not the smash's", "StunLand" not in landing and
+    rows.add("a plain landing, not the smash's", "StunLand" + sfx not in landing and
              ("Land01" in landing or "Run01" in landing or "Idle01" in landing), " ".join(landing))
-    again = [r for r in log[land:] if r[6] == "StunJump"]
+    again = [r for r in log[land:] if r[6] == "StunJump" + sfx]
     rows.add("after the landing a jump and the attack smash again",
              bool(again) and again[0][0] >= scaled(1665, fps),
              "StunJump at %s" % (again[0][0] if again else None))
@@ -601,6 +632,59 @@ def compare_smash(off, on, rows):
     rows.add("the cancelled fall lands when the smash would have (within a frame)",
              abs(off[-1][0] - on[-1][0]) <= 1,
              "landings at %d and %d" % (off[-1][0], on[-1][0]))
+
+
+def check_smash_jump(text, rows, on, fps, code):
+    """smash_jump_run: the smash from a real jump. Returns the path for compare_smash."""
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    rows.add("switched to Patrick", "tssm: cheats: switched to Patrick" in text)
+    log = [r for r in player_log(text) if r[0] >= scaled(1645, fps)]
+    smash = next((i for i, r in enumerate(log) if r[6] == "StunJump"), None)
+    rows.add("the attack in a real jump starts the smash (StunJump), while he still rises",
+             smash is not None and log[smash][0] <= scaled(1656, fps) + 2 and
+             any(r[5] == 2 for r in log[:smash]) and log[smash][4] > 0.0,
+             "at frame %s, vel y %s" % ((log[smash][0], log[smash][4]) if smash is not None
+                                       else (None, None)))
+    if smash is None:
+        return None
+    land = next((i for i in range(smash, len(log)) if log[i][5] == 0), None)
+    rows.add("he lands", land is not None)
+    if land is None:
+        return None
+    rows.add("the would-be double jump and second attack come before the landing (frame %d)" %
+             log[land][0], scaled(1678, fps) + 2 < log[land][0])
+    landing = [r[6] for r in log[land:land + max(3, scaled(6, fps))]]
+    path = [(r[0], (r[1], r[2], r[3])) for r in log[smash:land + 1]]
+    # No press before the landing adds speed: vel y only falls, by gravity, frame to frame.
+    ups = [(b[0], round(b[4] - a[4], 3)) for a, b in zip(log[smash:land], log[smash + 1:land])
+           if b[4] > a[4] + 1e-3]
+    rows.add("no jump gained from any press before the landing: vel y never goes up",
+             not ups, "ups %s" % ups[:3])
+    if not on:
+        rows.add("the smash runs to its landing: jump and the attack change nothing",
+                 all(r[6].startswith("Stun") for r in log[smash:land + 1]),
+                 "states %s" % sorted(set(r[6] for r in log[smash:land + 1])))
+        rows.add("the smash's own landing (StunLand)", "StunLand" in landing, " ".join(landing))
+        return path
+    cancel = next((i for i in range(smash, land) if log[i][6] == "Fall01"), None)
+    press = scaled(1662, fps)
+    rows.add("jump stops the smash at once, in the air (Fall01)",
+             cancel is not None and press <= log[cancel][0] <= press + 1,
+             "press at %d, Fall01 at %s, landing at %d" %
+             (press, log[cancel][0] if cancel is not None else None, log[land][0]))
+    if cancel is None:
+        return path
+    after = log[cancel:land + 1]
+    rows.add("then a plain fall to the landing: the double jump was spent, no second smash",
+             all(r[6] == "Fall01" for r in after[:-1]),
+             "states %s" % sorted(set(r[6] for r in after)))
+    rows.add("a plain landing, not the smash's", "StunLand" not in landing and
+             ("Land01" in landing or "Run01" in landing or "Idle01" in landing), " ".join(landing))
+    again = [r for r in log[land:] if r[6] == "StunJump"]
+    rows.add("after the landing a jump and the attack smash again",
+             bool(again) and again[0][0] >= scaled(1735, fps),
+             "StunJump at %s" % (again[0][0] if again else None))
+    return path
 
 
 RUNS = {
@@ -646,6 +730,10 @@ RUNS = {
 for _fps in (30, 60, 120):
     RUNS["smash_off_%d" % _fps] = smash_run(_fps, False)
     RUNS["smash_on_%d" % _fps] = smash_run(_fps, True)
+    RUNS["smashup_off_%d" % _fps] = smash_run(_fps, False, 2)
+    RUNS["smashup_on_%d" % _fps] = smash_run(_fps, True, 2)
+    RUNS["smashjump_off_%d" % _fps] = smash_jump_run(_fps, False)
+    RUNS["smashjump_on_%d" % _fps] = smash_jump_run(_fps, True)
 # Each muted run and the run with the same cap and the sound on.
 SOUND_PAIRS = [("sound_off", "sound_quiet"), ("sound_max", "sound_max_quiet")]
 
@@ -718,9 +806,13 @@ def main():
                      "HUD '%s'" % s.get(470, {}).get("hud"))
         elif name.startswith("popper"):
             check_popper(text, rows, name != "popper_on", code)
+        elif name.startswith("smashjump"):
+            fps = int(name.rsplit("_", 1)[1])
+            smash[name] = check_smash_jump(text, rows, "_on_" in name, fps, code)
         elif name.startswith("smash"):
             fps = int(name.rsplit("_", 1)[1])
-            smash[name] = check_smash(text, rows, "_on_" in name, fps, code)
+            smash[name] = check_smash(text, rows, "_on_" in name, fps, code,
+                                      2 if name.startswith("smashup") else 1)
         elif name.startswith("bash"):
             check_bash(text, rows, name.endswith("_on"), code, "_ledge" in name)
         elif name.startswith("spinner"):
@@ -749,8 +841,8 @@ def main():
                 print("  %s  %s%s" % ("PASS" if ok else "FAIL", what,
                                       " (%s)" % detail if detail else ""))
             all_rows += rows.rows
-    for fps in (30, 60, 120):
-        off, on = "smash_off_%d" % fps, "smash_on_%d" % fps
+    for kind, fps in [(k, f) for k in ("smash", "smashup", "smashjump") for f in (30, 60, 120)]:
+        off, on = "%s_off_%d" % (kind, fps), "%s_on_%d" % (kind, fps)
         if off in smash and on in smash:
             rows = Rows("%s/%s" % (off, on))
             compare_smash(smash[off], smash[on], rows)

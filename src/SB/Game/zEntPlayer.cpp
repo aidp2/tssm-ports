@@ -450,8 +450,14 @@ static F32 sPCSpringboardLateTime;
 static const F32 kPCSpringboardWindow = 0.2f;
 // PLATFORM_PC: "Cancel Patrick's smash with jump" (PatrickSmashCancelCheck): a smash was
 // cancelled since he last landed or the game last started a jump (a springboard, a bounce):
-// until then he cannot smash again.
+// until then he cannot smash again. It holds only while the setting is on: turned off before he
+// lands (the pause menu, the co-op host), the fall is the original game's again.
 static S32 sPcSmashCancelled;
+
+static bool PcSmashCancelHolds()
+{
+    return sPcSmashCancelled && iPlayerMovesSmashCancel();
+}
 #endif
 U8 gInitShadow;
 static F32 curVelmag;
@@ -3689,6 +3695,14 @@ static U32 TrackFallCB(xAnimTransition*, xAnimSingle*, void*)
 
 static U32 TrackPrefallJumpCheck(xAnimTransition*, xAnimSingle*, void*)
 {
+#ifdef PLATFORM_PC
+    // "Cancel Patrick's smash with jump": the fall after a cancel is Fall01, but the smash's
+    // own rule stands (no jump before he lands), so not the jump off a slide track either.
+    if (PcSmashCancelHolds())
+    {
+        return false;
+    }
+#endif
     return globals.player.CanJump && !globals.player.ControlOff &&
            globals.pad0->pressed & XPAD_BUTTON_X && tslide_inair_tmr != 0.0f &&
            tslide_inair_tmr < 0.5f;
@@ -3818,7 +3832,7 @@ static U32 PatrickStunCheckButtslam(xAnimTransition*, xAnimSingle*, void*)
 
 #ifdef PLATFORM_PC
     // "Cancel Patrick's smash with jump": no second smash before he lands.
-    if (sPcSmashCancelled)
+    if (PcSmashCancelHolds())
     {
         return false;
     }
@@ -3844,7 +3858,7 @@ static U32 PatrickStunCheckHeadbutt(xAnimTransition*, xAnimSingle*, void*)
     }
 
 #ifdef PLATFORM_PC
-    if (sPcSmashCancelled)
+    if (PcSmashCancelHolds())
     {
         return false;
     }
@@ -3929,6 +3943,12 @@ static U32 PatrickSmashCancelCB(xAnimTransition*, xAnimSingle*, void*)
 {
     sPcSmashCancelled = 1;
     globals.player.Jump_CanDouble = 0;
+    // The press is not a jump: not the springboard bounce's late boost either (later this
+    // frame, zEntPlayerJumpUpdate), which would start a new jump and allow a second smash.
+    sPCSpringboardLate = NULL;
+    // The smash's blur trail ends with it, as at its landing (zEntPlayer_StreakFX).
+    zEntPlayerFX::MotionBlur::Blurring = false;
+    zEntPlayerFX::MotionBlur::EntToTrack = NULL;
     return 0;
 }
 #endif
