@@ -294,11 +294,14 @@ Dolphin's `codehandler.s`. Its other conditional details are the handler's too:
 
 - The 32-bit conditionals (`20`-`26`, `30`-`36`) read the word at the address
   rounded down to a multiple of 4, the 16-bit ones at a multiple of 2.
-- One difference stays: for a code that uses `ba`, the handler keeps only `ba`'s
-  top seven bits (`ba & FE000000`), for conditionals and writes alike; this engine
-  uses the whole of `ba`. The two agree while `ba`'s low bits are zero, as `E0`
-  and `E2` and the start of each run leave it; a `42` line that loads another
-  value gives a different address here than in Dolphin.
+- A line that addresses through `ba` uses only `ba`'s top seven bits
+  (`ba & FE000000`): writes, byte runs, serial writes, conditionals, and the `Y`
+  flag of the `40`-`4E` lines, `48` and `4A` included (they add that, not `po`).
+  So after `42000000 80400000`, `044AF834` writes to `804AF834`, not `808AF834`. The `T` flag
+  adds the whole register being set, and `44`/`4C` store the whole register.
+- One difference stays: `44` and `4C` store at the kept `ba` plus the address
+  whether or not `Y` is set (the handler does not test `Y` for them); this engine
+  adds the kept `ba` only with `Y`, and without it uses the address as given.
 - `E2T000VV` ends `VV` ifs (the low five bits), then with `T` = 1 inverts the if
   that is now innermost, unless the one around it is skipping. So the usual else
   is `E2100000`; `E2100001` ends the innermost if and then inverts the level
@@ -308,17 +311,18 @@ Dolphin's `codehandler.s`. Its other conditional details are the handler's too:
 - The active Gecko codes are one list, as Dolphin installs them: each run (each
   59.94 Hz tick) starts with `ba` and `po` at `80000000` and nothing skipped, and
   a code starts with the registers and the open ifs the code before it left.
-  End a code with `E0000000 80008000` to start the next one clean. Each code is
-  still checked on its own when it is turned on. Action Replay codes have no
-  registers and are unaffected. Where the engine cannot do what Dolphin does:
+  End a code with `E0000000 80008000` to start the next one clean. `F0000000`
+  ends the whole Gecko list for that run, even inside an if that is skipping,
+  so while it is reached the Gecko codes after it do not run.
+  Each code is still checked on its own when it is turned on. Action Replay
+  codes have no registers and are unaffected, `F0` included. Where the engine
+  cannot do what Dolphin does:
   - A code refused when it is turned on is left out of the list, so it does not
     change the registers for the codes after it (in Dolphin it would).
   - A code refused partway while it runs (a line it cannot do with the
     registers it was given) stops there and its writes are dropped; the next
     code then starts clean, as at the start of a run (Dolphin would have run
     the rest of it).
-  - `F0000000` ends only its own code here; in Dolphin it ends the whole list
-    for that run. The next code starts with what the `F0` code left.
 
 Assembly lines (`C0`, `C2`, `F2`, `F4`, `F6`) are
 refused together with their instruction or search lines. The supported Gecko set

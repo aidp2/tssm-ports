@@ -321,6 +321,7 @@ public:
     const std::vector<Image>& staged() const { return transaction.staged(); }
 
     std::vector<Verdict> verdicts;
+    bool listEnded = false; // an F0 line ran: the handler leaves for this run
 
 private:
     Verdict ar(const Line& line, U32& skip, bool& skipBlock, bool& end, Effect& effect);
@@ -336,6 +337,14 @@ private:
     Address& pointer = regs.pointer;
     U32 opened = 0; // ifs this code opened and has not ended, for the line report only
 };
+
+// codehandler.s _readcodes (line 158, rlwinm r12,r6,0,0,6): a line that addresses through ba
+// uses only ba's top seven bits, for writes, conditionals and the 40-4E operations alike. A live
+// pointer is a MEM1 address, so it keeps 80000000.
+Address keptBase(const Address& base)
+{
+    return { base.dynamic ? Mem1 : base.value & 0xFE000000 };
+}
 
 Verdict runs(const Effect& effect)
 {
@@ -452,12 +461,10 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
         bool result = false;
         if (checking || outer)
         {
-            // _conditional32 and _conditional16: (ba/po) plus the address, endif bit and all,
-            // aligned to the width read. The handler keeps only ba's top seven bits
-            // (_readcodes: rlwinm r12,r6,0,0,6), for these as for writes; the engine uses the
-            // whole of ba, the same while its low bits are zero (as an E0 or E2 sets it).
+            // _conditional32 and _conditional16 (lines 321, 328-335): (ba/po) plus the address,
+            // endif bit and all, aligned to the width read.
             Address target;
-            if (!offset(type & 0x10 ? pointer : base, arg, target, effect))
+            if (!offset(type & 0x10 ? pointer : keptBase(base), arg, target, effect))
                 return refused(effect);
             target.value &= ~(width - 1);
             if (!transaction.read(target, width, bits, effect))
@@ -512,8 +519,11 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
     }
     if (type == 0xF0)
     {
+        // _terminator_onoff_ (lines 915-924): F0 branches to _exitcodehandler, before any
+        // execution-status check, so it ends the whole list for this run, skipping or not.
         end = true;
-        return { IGECKO_LINE_RUNS, "end of code" };
+        listEnded = true;
+        return { IGECKO_LINE_RUNS, "end of the code list for this run" };
     }
     if (type == 0xC0 || type == 0xC2 || type == 0xF2 || type == 0xF4 || type == 0xF6)
     {
@@ -540,8 +550,11 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
         const U32 mode = (line.address >> 16) & 0xFF;
         if ((line.address & 0xFFFF) || (mode & ~0x11U))
             return { IGECKO_LINE_SYNTAX, "unsupported Gecko address-register mode" };
+        // _ba_pointer (lines 433-435): the Y flag adds r12, the kept ba for every 40-4E line
+        // (none sets the pointer bit), 48 and 4A included. T (lines 441-446) adds the whole
+        // register being set, and 44/4C store the whole register (lines 456-459).
         Address target = { value };
-        if ((mode & 1) && !offset(dest, value, target, effect))
+        if ((mode & 1) && !offset(keptBase(base), value, target, effect))
             return refused(effect);
         if (operation == 0)
         {
@@ -564,7 +577,7 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
     if (type >= 0x20)
         return { IGECKO_LINE_SYNTAX, "unsupported Gecko code type" };
 
-    const Address start = type & 0x10 ? pointer : base;
+    const Address start = type & 0x10 ? pointer : keptBase(base);
     Address target;
     if (!offset(start, arg, target, effect))
         return refused(effect);
@@ -737,10 +750,14 @@ void executeCodes(State& state, bool log)
     // One run of the handler over the list: the Gecko codes share its registers. Action Replay
     // codes are Dolphin's other engine and have none.
     Registers gecko;
+    bool geckoEnded = false;
     for (const Code& code : state.codes)
     {
+        if (geckoEnded && code.format == IGECKO_FORMAT_GECKO)
+            continue;
         Runner runner(state.memory, false, log, code.format == IGECKO_FORMAT_GECKO ? &gecko : nullptr);
         const iGeckoCheckResult result = runner.run(code);
+        geckoEnded |= runner.listEnded;
         if (runnable(result.status))
             record(state, code, runner);
         else if (code.format == IGECKO_FORMAT_GECKO)

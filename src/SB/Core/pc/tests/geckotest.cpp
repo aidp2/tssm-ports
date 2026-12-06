@@ -425,13 +425,15 @@ void checkHandlerSemantics(Memory& memory)
     expect(read(memory, Points, 4) == 5, "16-bit masked compare matches the unmasked value");
     iGeckoSetActive(nullptr, 0);
 
-    // E0 with a zero half keeps that register.
-    const char* keep = "42000000 80400000\nE0000000 00000000\n040AF834 00000007";
+    // E0 with a zero half keeps that register. A write through ba sees only ba's top seven
+    // bits (codehandler.s line 158), so the kept ba is seen whole where 44 stores it (line 457):
+    // at the kept ba's 80000000 plus 004AF834, which is Points.
+    const char* keep = "42000000 80400000\nE0000000 00000000\n44010000 004AF834";
     expect(iGeckoCheck(keep, IGECKO_FORMAT_GECKO, nullptr, 0).status == IGECKO_CODE_RUNS,
            "E0 zero half keeps ba");
     activate(keep, IGECKO_FORMAT_GECKO);
     tickOnce();
-    expect(read(memory, Points, 4) == 7, "write uses the kept ba");
+    expect(read(memory, Points, 4) == 0x80400000, "write uses the kept ba");
     iGeckoSetActive(nullptr, 0);
 
     constexpr U32 Goober = 0x804AF83C;
@@ -528,6 +530,90 @@ void checkHandlerSemantics(Memory& memory)
     tickOnce();
     expect(read(memory, Points, 4) == 0 && read(memory, Goober, 4) == 3,
            "after a code refused at run time the next code starts with fresh registers");
+    iGeckoSetActive(nullptr, 0);
+
+    mPad[0] = saved;
+    write(memory, Goober, oldGoober);
+    write(memory, Points, old);
+}
+
+// ba's kept top seven bits and F0, as in Dolphin's codehandler.s.
+void checkBaseAndListEnd(Memory& memory)
+{
+    constexpr U32 Points = 0x804AF834;
+    constexpr U32 Goober = 0x804AF83C;
+    const U32 old = read(memory, Points, 4);
+    const U32 oldGoober = read(memory, Goober, 4);
+    const _tagxPad saved = mPad[0];
+    mPad[0].on = 0;
+
+    // Line 158 (rlwinm r12,r6,0,0,6): with ba 80400000 a write to ba + 004AF834 lands at
+    // 80000000 + 004AF834, Points (the whole ba would put it at 808AF834, outside the game).
+    write(memory, Points, 0);
+    activate("42000000 80400000\n044AF834 00000007", IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 7, "a ba write uses ba's top seven bits");
+    write(memory, Points, 0);
+    activate("42000000 80400000\n064AF834 00000004\n0000000B 00000000", IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 11, "a ba byte run uses ba's top seven bits");
+    // Lines 321 and 328-330: a ba conditional reads at the kept ba too.
+    write(memory, Points, 7);
+    write(memory, Goober, 0);
+    activate("42000000 80400000\n204AF834 00000007\n044AF83C 00000004\nE0000000 80008000",
+             IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Goober, 4) == 4, "a ba conditional uses ba's top seven bits");
+    // Lines 433-435: 42 with Y adds the kept ba (80000000 + 10), then 44 stores the whole ba.
+    write(memory, Points, 0);
+    activate("42000000 80400000\n42010000 00000010\n44010000 004AF834", IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 0x80000010, "42 with Y adds ba's top seven bits");
+    iGeckoSetActive(nullptr, 0);
+
+    // Lines 158 and 435: 48 and 4A with Y add the kept ba, not po (both have the pointer bit
+    // clear). po 80400000 plus 004AF834 would be outside the game; ba's 80000000 gives Points.
+    write(memory, Points, 0);
+    activate("42000000 80400000\n4A000000 80400000\n4A010000 004AF834\n14000000 00000009",
+             IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 9, "4A with Y adds ba's top seven bits, not po");
+    iGeckoSetActive(nullptr, 0);
+    expect(iGeckoCheck("4A000000 80400000\n48010000 00393178", IGECKO_FORMAT_GECKO, nullptr, 0).status ==
+               IGECKO_CODE_RUNS,
+           "48 with Y loads po from ba's top seven bits plus the address, not from po");
+
+    // Lines 915-924: F0 branches to _exitcodehandler, so the Gecko codes after it do not run
+    // in that run; each run starts the list again. Action Replay codes are Dolphin's other
+    // engine and still run.
+    write(memory, Points, 0);
+    write(memory, Goober, 0);
+    activateList({ "044AF834 00000001\nF0000000 00000000", "044AF83C 00000003" }, IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 1 && read(memory, Goober, 4) == 0,
+           "F0 ends the whole Gecko list for the run");
+    write(memory, Points, 0);
+    tickOnce();
+    expect(read(memory, Points, 4) == 1 && read(memory, Goober, 4) == 0,
+           "the next run starts the list again and stops at F0 again");
+    const iGeckoActiveCode mixed[] = {
+        { "test", "F0000000 00000000", IGECKO_FORMAT_GECKO },
+        { "test", "044AF834 00000002", IGECKO_FORMAT_GECKO },
+        { "test", "044AF83C 00000005", IGECKO_FORMAT_AR },
+        { "test", "044AF834 00000004", IGECKO_FORMAT_GECKO },
+    };
+    write(memory, Points, 0);
+    write(memory, Goober, 0);
+    iGeckoSetActive(mixed, 4);
+    tickOnce();
+    expect(read(memory, Points, 4) == 0 && read(memory, Goober, 4) == 5,
+           "F0 ends the Gecko list, after an Action Replay code too; Action Replay codes still run");
+    // No execution-status check comes before the exit: an F0 inside a false if still ends it.
+    write(memory, Goober, 0);
+    activateList({ "283A9760 00000800\nF0000000 00000000", "E0000000 80008000\n044AF83C 00000003" },
+                 IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Goober, 4) == 0, "F0 inside a false if still ends the list");
     iGeckoSetActive(nullptr, 0);
 
     mPad[0] = saved;
@@ -688,6 +774,7 @@ int main()
     checkAssemblyPayload();
     checkPadImage();
     checkHandlerSemantics(memory);
+    checkBaseAndListEnd(memory);
     checkSerialReport();
     checkSlowFrames(memory);
     checkCarryOver(memory);
