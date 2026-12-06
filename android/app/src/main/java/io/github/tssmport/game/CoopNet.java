@@ -93,9 +93,10 @@ final class CoopNet {
     // Without it the system drops what the app sends to and receives from
     // the home network: the list's questions, a host's answers, and a game
     // on the same Wi-Fi. A dangerous permission from Android 17 (API 37), in
-    // the Nearby devices group; the manifest declares it, so it is not given
-    // with INTERNET as it is to apps that do not. Asked for when co-op first
-    // needs the home network (iAndroidNet.cpp), never at start-up.
+    // the Nearby devices group. The manifest leaves it out, so below target
+    // SDK 37 Android gives it with INTERNET; this check finds it turned off in
+    // Settings (and asks for it at target 37) when co-op first needs the home
+    // network (iAndroidNet.cpp), never at start-up.
 
     /** Not in the compile SDK (35): the platform's name. */
     private static final String LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
