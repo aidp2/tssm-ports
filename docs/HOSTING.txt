@@ -202,9 +202,10 @@ WHILE YOU PLAY
   together: the tokens, shiny objects and moves the other player gets count
   in it. The other player's game does not write its save while it is
   joined, and their own save keeps nothing from the session.
-- The options in Enhancements and the Cheats tab are yours: while the other
-  player is in, their game plays with your choices, and gets its own back
-  when the game ends. Everything you leave off stays as in the original.
+- The options that change the game (Gameplay changes, Challenges, Player
+  options, the Cheats tab and the like) are yours: while the other player is
+  in, their game plays with your choices, and gets its own back when the
+  session ends. Everything you leave off stays as in the original.
 - Each of you picks a character: tap LB (Z on the keyboard) to switch
   between SpongeBob and Patrick, hold it to change your costume. Both of you
   may play the same character. The Co-op tab's "Customize" section does the
