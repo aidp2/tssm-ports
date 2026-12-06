@@ -29,11 +29,20 @@ endif()
 # So is iCoopNull.cpp, a build without co-op (which has no partner).
 set(kTrees src/SB/Game src/SB/Core/x src/SB/Core/gc include src/rwsdk src/dolphin)
 set(kPcDir src/SB/Core/pc)
-string(CONCAT kPcFiles "^src/SB/Core/pc/("
-  "iCoop[A-Za-z0-9_]*\\.(cpp|h)|iCheats(Game)?\\.(cpp|h)|"
-  "iGameplayShared\\.(cpp|h)|iPlayerOpts\\.(cpp|h)|iChallenge(Config|s)\\.(cpp|h)|iReplay(Rules)?\\.(cpp|h)|"
-  "iNetProto\\.(cpp|h)|iNetSession\\.(cpp|h)|iNetWire\\.h|iNetDisc\\.(cpp|h)|iNetGhost\\.cpp|"
-  "iGhost(Net|Data|Settings|Files)?\\.(cpp|h)|iCutscene\\.cpp)$")
+# One pattern per file family: CMake 3.22 (the Android NDK's) allows only 10 groups in a
+# regular expression, which a single combined pattern exceeds.
+set(kPcFiles
+  "^src/SB/Core/pc/iCoop[A-Za-z0-9_]*\\.(cpp|h)$"
+  "^src/SB/Core/pc/iCheats(Game)?\\.(cpp|h)$"
+  "^src/SB/Core/pc/iGameplayShared\\.(cpp|h)$"
+  "^src/SB/Core/pc/iPlayerOpts\\.(cpp|h)$"
+  "^src/SB/Core/pc/iChallenge(Config|s)\\.(cpp|h)$"
+  "^src/SB/Core/pc/iReplay(Rules)?\\.(cpp|h)$"
+  "^src/SB/Core/pc/iNet(Proto|Session|Disc)\\.(cpp|h)$"
+  "^src/SB/Core/pc/iNetWire\\.h$"
+  "^src/SB/Core/pc/iNetGhost\\.cpp$"
+  "^src/SB/Core/pc/iGhost(Net|Data|Settings|Files)?\\.(cpp|h)$"
+  "^src/SB/Core/pc/iCutscene\\.cpp$")
 set(kPcSkip "^src/SB/Core/pc/iCoop(Local|Null)")
 
 function(coop_covered path out)
@@ -45,8 +54,12 @@ function(coop_covered path out)
       set(hit TRUE)
     endif()
   endforeach()
-  if(path MATCHES "${kPcFiles}" AND NOT path MATCHES "${kPcSkip}")
-    set(hit TRUE)
+  if(NOT path MATCHES "${kPcSkip}")
+    foreach(re IN LISTS kPcFiles)
+      if(path MATCHES "${re}")
+        set(hit TRUE)
+      endif()
+    endforeach()
   endif()
   set(${out} ${hit} PARENT_SCOPE)
 endfunction()
