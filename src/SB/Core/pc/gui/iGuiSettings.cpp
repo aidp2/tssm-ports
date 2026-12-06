@@ -30,6 +30,7 @@
 #include "iGhost.h"
 #include "iHDRGlow.h"
 #include "iHost.h"
+#include "iPadPrompts.h"
 #include "iPlayerOpts.h"
 #include "iSaveText.h"
 #include "iScreen.h"
@@ -1410,15 +1411,16 @@ void iGui::SettingsPlayerOptions()
                    "pause screen the button works as before. In co-op the host decides whether "
                    "it is on; each player picks their own button.");
 
-#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
-        static const Choice kDashButtons[] = { { "back", "Back" }, { "lb", "White" }, { "rb", "Black" } };
+        // Named as the player's button pictures name them (LB, L1, L, a key), as the Cheats
+        // tab does; the Xbox's white and black are the bumpers on today's pads.
+        char dashNames[3][32];
+        iCheatsButtonText("{back}", dashNames[0], sizeof(dashNames[0]), iPadPromptsButtonText);
+        iCheatsButtonText("{white}", dashNames[1], sizeof(dashNames[1]), iPadPromptsButtonText);
+        iCheatsButtonText("{black}", dashNames[2], sizeof(dashNames[2]), iPadPromptsButtonText);
+        const Choice kDashButtons[] = { { "back", dashNames[0] },
+                                        { "lb", dashNames[1] },
+                                        { "rb", dashNames[2] } };
         Row("Dash button");
-#else
-        static const Choice kDashButtons[] = { { "back", "Back (the GameCube's Z)" },
-                                               { "lb", "LB (white)" },
-                                               { "rb", "RB (black)" } };
-        Row("Dash button");
-#endif
         // White is offered only while the Cheats tab's character switch is not on it (its tap).
         const bool lbOffered = iPlayerOptsDashLbOffered();
         ImGui::BeginDisabled(!dash);
@@ -1448,16 +1450,20 @@ void iGui::SettingsPlayerOptions()
             }
         }
         ImGui::EndDisabled();
-        HelpMarker(lbOffered ?
-                       "The button held to dash. Back, as in the mod kit (the GameCube's Z), is the "
-                       "default: a tap of it still opens the upgrade window. White and black pass "
-                       "through to the game while you dash, so what goes with them still works "
-                       "(the fly cheat's white+black, the character switch's white tap). While "
-                       "the Cheats tab's character switch is on white, white is not offered." :
-                       "The button held to dash. Back, as in the mod kit (the GameCube's Z), is the "
-                       "default: a tap of it still opens the upgrade window. White is not offered "
-                       "while the Cheats tab's character switch uses it (a dash on it does "
-                       "nothing then). White and black pass through to the game while you dash.");
+        char dashHelp[640];
+        iCheatsButtonText(
+            lbOffered ?
+                "The button held to dash. {back}, as in the mod kit (the GameCube's Z), is the "
+                "default: a tap of it still opens the upgrade window. {white} and {black} pass "
+                "through to the game while you dash, so what goes with them still works (the fly "
+                "cheat's {white}+{black}, the character switch's {white} tap). While the Cheats "
+                "tab's character switch is on {white}, {white} is not offered." :
+                "The button held to dash. {back}, as in the mod kit (the GameCube's Z), is the "
+                "default: a tap of it still opens the upgrade window. {white} is not offered "
+                "while the Cheats tab's character switch uses it (a dash on it does nothing "
+                "then). {white} and {black} pass through to the game while you dash.",
+            dashHelp, sizeof(dashHelp), iPadPromptsButtonText);
+        HelpMarker(dashHelp);
     }
 
     // The moves whose bought upgrade is turned off. The save keeps what was bought.

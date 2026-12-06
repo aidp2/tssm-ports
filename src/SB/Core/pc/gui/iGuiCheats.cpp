@@ -424,7 +424,7 @@ namespace
                  dpadFree ? "" :
                             " The D-pad is offered once D-pad movement is off (Settings, "
                             "input.dpad_move_off).");
-        iGui::HelpMarker(text);
+        iGui::HelpMarker(Named(text));
         ImGui::PopID();
     }
 
@@ -468,7 +468,7 @@ namespace
                                          "cheats.character_switch_button", "lb", "dpad_up",
                                          "{white} (tap)", "D-pad up",
                                          "The button for the character switch. Each player's "
-                                         "own. On the white button, hold to dash (Enhancements) "
+                                         "own. On {white}, hold to dash (Enhancements) "
                                          "cannot use it too.");
                         }
                         if (i == iCHEAT_SPONGEBALL_SWAP)
