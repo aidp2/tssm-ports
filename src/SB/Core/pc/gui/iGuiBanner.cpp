@@ -201,6 +201,29 @@ void iGui::SettingsBanner()
     {
         Note("The PlayStation 2 files have no icon picture: the icon stays the standard one.");
     }
+
+    ImGui::Spacing();
+    // The sound the HOME Menu plays when the game is chosen there; both are in all three releases.
+    static const char* const kSounds[] = { "Patrick: How much of a man...", "SpongeBob: We're men!" };
+    ImGui::TextUnformatted("Banner sound");
+    ImGui::SameLine();
+    iGui::HelpMarker("What the HOME Menu plays when the game is picked there. Patrick: \"How much of a "
+                     "man do I have to be?\" (the Macho Sound Pack's first clip). SpongeBob: \"We're "
+                     "men!\" (from \"Of course we did, we're men.\" when the Trench's challenge is "
+                     "won). Both come from your own game files. A change is used the next time you "
+                     "press Make my banner.");
+    if (ImGui::BeginCombo("##banner_sound", kSounds[st.sound == 1 ? 1 : 0]))
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            if (ImGui::Selectable(kSounds[i], (st.sound == 1 ? 1 : 0) == i))
+            {
+                st.sound = i;
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
     if (changed)
     {
         i3DSBannerSetState(&st);

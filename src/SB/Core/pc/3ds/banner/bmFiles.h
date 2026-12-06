@@ -28,8 +28,13 @@ struct Clip
     int16_t dspCoef[2][16] = {};
     int16_t dspHist[2][2] = {};
 };
-// Extras > Macho Sound Pack > first clip, found the way the Extras screen finds it.
+// Extras > Macho Sound Pack > first clip, found the way the Extras screen finds it: Patrick's
+// "How much of a man do I have to be?" (the banner's sound unless the player picks another).
 void findMachoClip(const std::string& game, Release release, Clip& clip, Report& rep);
+// SpongeBob's "Of course we did, we're men." when the Trench's challenge is won, found the way its
+// talk box plays it (TR/tr01's sound group); fitSound's lastPhrase keeps its "We're men!".
+constexpr const char* kMenSoundGroup = "SBTRS_003_SFX_GROUP";
+void findMenClip(const std::string& game, Release release, Clip& clip, Report& rep);
 // Per-channel samples of the clip (Xbox ADPCM, GameCube DSP ADPCM, PS2 PS-ADPCM, or 16-bit PCM).
 std::vector<std::vector<int16_t>> decodeClip(const Clip& clip);
 struct SoundFit
@@ -38,8 +43,9 @@ struct SoundFit
     std::string note;
 };
 // Leading and trailing silence off, cut in a pause if still longer than the limit, -3 dB, a
-// short fade. Mono in, mono out.
-std::vector<int16_t> fitSound(const std::vector<int16_t>& mono, int rate, Report& rep, SoundFit& fit);
+// short fade. Mono in, mono out. `lastPhrase`: only the words after the clip's last pause.
+std::vector<int16_t> fitSound(const std::vector<int16_t>& mono, int rate, Report& rep, SoundFit& fit,
+                              bool lastPhrase = false);
 
 // ---- containers --------------------------------------------------------------------------
 // A stereo 16-bit BCWAV of the same samples on both channels.

@@ -1,4 +1,5 @@
 // tssm_makertest GAME_FILES SOURCE.cia OUT.cia [--standard ART_TXT] [--name short|full|TEXT] [--icon-source S]
+//                [--sound patrick|spongebob]
 //                [--title-id HEX --title-version N] [--ini FILE]
 //
 // The 3DS's whole "Make my banner" run (bmRun.cpp, the code the console runs) on the PC, with a
@@ -99,6 +100,13 @@ int main(int argc, char** argv)
             }
             else if (a == "--icon-source")
                 job.settings.iconSource = std::atoi(need().c_str());
+            else if (a == "--sound")
+            {
+                std::string v = need();
+                if (v != "patrick" && v != "spongebob")
+                    bm::fail("--sound takes patrick or spongebob");
+                job.settings.sound = v == "spongebob" ? 1 : 0;
+            }
             else if (a == "--title-id")
                 job.titleId = std::strtoull(need().c_str(), nullptr, 16);
             else if (a == "--title-version")
@@ -141,7 +149,7 @@ int main(int argc, char** argv)
                 bm::MakerSettings back;
                 back.read(ini);
                 if (back.iconSha != s.iconSha || back.bannerSha != s.bannerSha || back.nameKind != s.nameKind ||
-                    back.nameText != s.nameText || back.iconSource != s.iconSource)
+                    back.nameText != s.nameText || back.iconSource != s.iconSource || back.sound != s.sound)
                     bm::fail("the settings file did not read back the same");
                 std::printf("settings file written and read back: %s\n", ini.c_str());
             }

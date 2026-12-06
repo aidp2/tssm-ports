@@ -72,6 +72,7 @@ struct i3DSBannerState
     int nameKind;       // 0 the build's name, 1 the full name, 2 nameText
     char nameText[160]; // UTF-8
     int iconSource;     // 0 automatic, 1 Xbox life ring, 2 GameCube save icon, 3 GameCube disc banner
+    int sound;          // the banner's sound: 0 Patrick ("How much of a man..."), 1 SpongeBob ("We're men!")
     int made;           // the settings file exists: a banner was made
     char builtFor[32];  // the version it was made for
 };

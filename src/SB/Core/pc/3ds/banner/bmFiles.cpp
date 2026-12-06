@@ -228,6 +228,65 @@ void ps2Clip(const Package& pkg, const Asset& snd, uint32_t sndId, Clip& clip, R
     }
     fail("no PS2 sound table entry for %08X", sndId);
 }
+
+// `path` under `game`, as the report shows it.
+std::string relPath(const std::string& path, const std::string& game)
+{
+    std::error_code ec;
+    std::filesystem::path r = std::filesystem::relative(path, game, ec);
+    return ec ? path : r.string();
+}
+
+// The sound `snd` (id `sndId`) of `spkg`, the package that holds it, read the way its release
+// stores it: Xbox ADPCM (or PCM) by the Xbox sound table, GameCube DSP ADPCM, or PS2 PS-ADPCM.
+void readClip(const std::string& game, Release release, const Package& spkg, const Asset& snd, uint32_t sndId,
+              Clip& clip, Report& rep)
+{
+    if (release == Release::GameCube)
+        gcClip(spkg, sndId, clip, rep);
+    else if (release == Release::PS2)
+        ps2Clip(spkg, snd, sndId, clip, rep);
+    else
+    {
+        bool found = false;
+        for (const Asset& a : spkg.assets())
+        {
+            if (std::strcmp(a.type, "SNDI") != 0)
+                continue;
+            Bytes d = spkg.read(a);
+            if (d.size() < 12)
+                continue;
+            uint32_t ns = rd32(&d[0]), nst = rd32(&d[4]), nc = rd32(&d[8]);
+            uint64_t n = (uint64_t)ns + nst + nc;
+            if (d.size() != 12 + 44 * n)
+                continue;
+            for (uint64_t i = 0; i < n; ++i)
+            {
+                const uint8_t* f = &d[12 + 44 * i];
+                if (rd32(f + 24) == sndId)
+                {
+                    clip.format = rd16(f);
+                    clip.channels = rd16(f + 2);
+                    clip.rate = (int)rd32(f + 4);
+                    clip.blockAlign = rd16(f + 12);
+                    clip.bits = rd16(f + 14);
+                    clip.dataSize = (int)rd32(f + 20);
+                    found = true;
+                }
+            }
+        }
+        if (!found)
+            fail("no SNDI entry for %08X", sndId);
+        clip.data = spkg.readPrefix(snd, (size_t)clip.dataSize);
+        rep.log("  format 0x%X (%s), %d ch, %d Hz, block %d, %d bytes of data", clip.format,
+                clip.format == 0x69 ? "Xbox ADPCM" : "PCM", clip.channels, clip.rate, clip.blockAlign, clip.dataSize);
+    }
+    clip.sound = snd.name;
+    char idb[16];
+    std::snprintf(idb, sizeof idb, "%08X", sndId);
+    clip.soundId = idb;
+    clip.package = relPath(spkg.path(), game);
+}
 }  // namespace
 
 void findMachoClip(const std::string& game, Release release, Clip& clip, Report& rep)
@@ -284,60 +343,64 @@ void findMachoClip(const std::string& game, Release release, Clip& clip, Report&
     std::snprintf(nm, sizeof nm, "EXTRAS DESCRIPTION 02-%02d", pack);
     textAsset(text, en, nm, desc);
     rep.log("sound: Extras > %s pack %d, clip 1 \"%s\"", desc.c_str(), pack, title.c_str());
-    std::string rel = spkg->path();
-    {
-        std::error_code ec;
-        std::filesystem::path r = std::filesystem::relative(rel, game, ec);
-        if (!ec)
-            rel = r.string();
-    }
     rep.log("  SDFX %08X %s -> SGRP %08X %s -> %s %08X %s (%d bytes, %s)", sdfxId, sdfx->name.c_str(), sgrpId,
-            sgrp->name.c_str(), snd->type, sndId, snd->name.c_str(), snd->size, rel.c_str());
-    if (release == Release::GameCube)
-        gcClip(*spkg, sndId, clip, rep);
-    else if (release == Release::PS2)
-        ps2Clip(*spkg, *snd, sndId, clip, rep);
-    else
-    {
-        bool found = false;
-        for (const Asset& a : spkg->assets())
+            sgrp->name.c_str(), snd->type, sndId, snd->name.c_str(), snd->size, relPath(spkg->path(), game).c_str());
+    readClip(game, release, *spkg, *snd, sndId, clip, rep);
+    clip.title = title;
+}
+
+void findMenClip(const std::string& game, Release release, Clip& clip, Report& rep)
+{
+    const Endian en = endianOf(release);
+    Package hip(findFile(game, "TR/tr01.HIP"));
+    Package hop(findFile(game, "TR/tr01.HOP"));
+    auto find = [&](uint32_t id, const Package*& owner) -> const Asset* {
+        if (const Asset* a = hip.byId(id))
         {
-            if (std::strcmp(a.type, "SNDI") != 0)
-                continue;
-            Bytes d = spkg->read(a);
-            if (d.size() < 12)
-                continue;
-            uint32_t ns = rd32(&d[0]), nst = rd32(&d[4]), nc = rd32(&d[8]);
-            uint64_t n = (uint64_t)ns + nst + nc;
-            if (d.size() != 12 + 44 * n)
-                continue;
-            for (uint64_t i = 0; i < n; ++i)
+            owner = &hip;
+            return a;
+        }
+        owner = &hop;
+        return hop.byId(id);
+    };
+    // The line's own words, from the talk box text that plays it: {sound:<group>;...}<words>.
+    std::string line;
+    {
+        Package text(findFile(game, "TR/tr01_US.hip"));
+        std::string t;
+        if (textAsset(text, en, "mainchallenge_success_text", t))
+        {
+            const std::string tag = std::string("{sound:") + kMenSoundGroup;
+            size_t at = t.find(tag);
+            if (at != std::string::npos && (at = t.find('}', at)) != std::string::npos)
             {
-                const uint8_t* f = &d[12 + 44 * i];
-                if (rd32(f + 24) == sndId)
-                {
-                    clip.format = rd16(f);
-                    clip.channels = rd16(f + 2);
-                    clip.rate = (int)rd32(f + 4);
-                    clip.blockAlign = rd16(f + 12);
-                    clip.bits = rd16(f + 14);
-                    clip.dataSize = (int)rd32(f + 20);
-                    found = true;
-                }
+                size_t to = t.find('{', at + 1);
+                line = t.substr(at + 1, to == std::string::npos ? std::string::npos : to - at - 1);
+                while (!line.empty() && (line.back() == ' ' || line.back() == '\n' || line.back() == '\r'))
+                    line.pop_back();
             }
         }
-        if (!found)
-            fail("no SNDI entry for %08X", sndId);
-        clip.data = spkg->readPrefix(*snd, (size_t)clip.dataSize);
-        rep.log("  format 0x%X (%s), %d ch, %d Hz, block %d, %d bytes of data", clip.format,
-                clip.format == 0x69 ? "Xbox ADPCM" : "PCM", clip.channels, clip.rate, clip.blockAlign, clip.dataSize);
     }
-    clip.title = title;
-    clip.sound = snd->name;
-    char idb[16];
-    std::snprintf(idb, sizeof idb, "%08X", sndId);
-    clip.soundId = idb;
-    clip.package = rel;
+    const Asset* sgrp = hip.byName(lowerStr(kMenSoundGroup));
+    const Package* o = &hip;
+    if (!sgrp)
+    {
+        sgrp = hop.byName(lowerStr(kMenSoundGroup));
+        o = &hop;
+    }
+    if (!sgrp || std::strcmp(sgrp->type, "SGRP") != 0)
+        fail("no sound group %s in TR/tr01", kMenSoundGroup);
+    uint32_t sndId = en.u32(&o->readPrefix(*sgrp, 36)[32]);
+    const Package* spkg;
+    const Asset* snd = find(sndId, spkg);
+    if (!snd)
+        fail("no sound %08X", sndId);
+    rep.log("sound: SpongeBob, the Trench's challenge won: \"%s\"",
+            line.empty() ? "(its text was not found)" : line.c_str());
+    rep.log("  SGRP %08X %s -> %s %08X %s (%d bytes, %s)", sgrp->id, sgrp->name.c_str(), snd->type, sndId,
+            snd->name.c_str(), snd->size, relPath(spkg->path(), game).c_str());
+    readClip(game, release, *spkg, *snd, sndId, clip, rep);
+    clip.title = line.empty() ? "We're men!" : line;
 }
 
 namespace
@@ -468,7 +531,8 @@ std::vector<std::vector<int16_t>> decodeClip(const Clip& clip)
     return out;
 }
 
-std::vector<int16_t> fitSound(const std::vector<int16_t>& mono, int rate, Report& rep, SoundFit& fit)
+std::vector<int16_t> fitSound(const std::vector<int16_t>& mono, int rate, Report& rep, SoundFit& fit,
+                              bool lastPhrase)
 {
     int w = std::max(1, rate * 10 / 1000);
     std::vector<double> env;
@@ -494,8 +558,35 @@ std::vector<int16_t> fitSound(const std::vector<int16_t>& mono, int rate, Report
     while (!(env[last] > quiet))
         --last;
     int64_t end = std::min<int64_t>((int64_t)mono.size(), ((int64_t)last + 1) * w + rate / 10);
-    int64_t limit = (int64_t)(kSoundLimitSec * rate) - rate / 100;
     std::string note = "nothing cut but silence";
+    if (lastPhrase)
+    {
+        // The words after the line's last pause (at least a fifth of a second as quiet as the
+        // cut below asks), from 20 ms before them.
+        int64_t run = 0;
+        int64_t from = -1;
+        for (int64_t i = (int64_t)last; i > (int64_t)first; --i)
+        {
+            if (env[(size_t)i] <= quiet * 2)
+            {
+                ++run;
+                if (run * w >= (int64_t)rate / 5)
+                {
+                    from = i + run;  // the first window of the words after the pause
+                    break;
+                }
+            }
+            else
+                run = 0;
+        }
+        if (from < 0)
+            fail("the line has no pause before its last words");
+        start = std::max<int64_t>(start, from * w - rate / 50);
+        char b[96];
+        std::snprintf(b, sizeof b, "its last words, from %.2f s of the clip (after a pause)", (double)start / rate);
+        note = b;
+    }
+    int64_t limit = (int64_t)(kSoundLimitSec * rate) - rate / 100;
     bool atLimit = false;
     if (end - start > limit)
     {

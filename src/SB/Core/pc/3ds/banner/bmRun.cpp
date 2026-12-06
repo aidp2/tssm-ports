@@ -62,6 +62,8 @@ bool MakerSettings::read(const std::string& path)
             iconSource = v == "xbox" ? 1 : v == "gamecube-save" ? 2 : v == "gamecube-banner" ? 3 : 0;
         else if (k == "name")
             nameKind = v == "full" ? 1 : v == "own" ? 2 : 0;
+        else if (k == "sound")
+            sound = v == "spongebob" ? 1 : 0;
         else if (k == "name_text")
             nameText = v;
         else if (k == "built_for")
@@ -88,15 +90,18 @@ bool MakerSettings::write(const std::string& path, std::string& why) const
         }
         const char* icon = iconSource == 1 ? "xbox" : iconSource == 2 ? "gamecube-save" : iconSource == 3 ? "gamecube-banner" : "auto";
         const char* nm = nameKind == 1 ? "full" : nameKind == 2 ? "own" : "short";
+        const char* snd = sound == 1 ? "spongebob" : "patrick";
         f << "# The 3DS banner maker's settings (Settings, HOME Menu banner). Made for this console\n"
              "# only: the banner and icon it installs come from your own game files.\n"
              "# animation: a Patty Wagon animation of the car's package\n"
              "# icon:      auto, xbox, gamecube-save or gamecube-banner\n"
              "# name:      short (the build's own name), full (the whole game name) or own (name_text)\n"
+             "# sound:     patrick (\"How much of a man do I have to be?\") or spongebob (\"We're men!\")\n"
           << "animation=" << anim << "\n"
           << "icon=" << icon << "\n"
           << "name=" << nm << "\n"
           << "name_text=" << nameText << "\n"
+          << "sound=" << snd << "\n"
           << "# What the last run recorded; the updater reads these.\n"
           << "built_for=" << builtFor << "\n"
           << "icon_sha256=" << iconSha << "\n"
@@ -316,6 +321,7 @@ MakerResult runMaker(const MakerJob& job, MakerHost& host)
             opt.gameFiles = job.gameFiles;
             opt.anim = job.settings.anim;
             opt.iconSource = job.settings.iconSource;
+            opt.sound = job.settings.sound;
             opt.names = namesFor(job.settings, job.buildName);
             BannerResult br;
             Report rep;

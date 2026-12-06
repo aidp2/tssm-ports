@@ -26,6 +26,10 @@ struct BannerOptions
     // With PS2 files there is none: the standard icon stays, whatever is chosen.
     enum IconSource { kIconAuto = 0, kIconXbe = 1, kIconGcSave = 2, kIconGcBanner = 3 };
     int iconSource = kIconAuto;
+    // The banner's sound: Patrick's "How much of a man do I have to be?" (the Macho Sound Pack's
+    // first clip) or SpongeBob's "We're men!".
+    enum Sound { kSoundPatrick = 0, kSoundSpongeBob = 1 };
+    int sound = kSoundPatrick;
     int forceRelease = -1;  // 0 Xbox, 1 GameCube, 2 PS2: the maker checks the files are that one
     bool previews = false;  // also fill BannerResult::previews
 };

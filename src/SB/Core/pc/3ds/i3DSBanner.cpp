@@ -557,6 +557,7 @@ void i3DSBannerGetState(struct i3DSBannerState* st)
     st->nameKind = s.nameKind;
     snprintf(st->nameText, sizeof(st->nameText), "%s", s.nameText.c_str());
     st->iconSource = s.iconSource;
+    st->sound = s.sound;
     snprintf(st->builtFor, sizeof(st->builtFor), "%s", s.builtFor.c_str());
 }
 
@@ -568,6 +569,7 @@ void i3DSBannerSetState(const struct i3DSBannerState* st)
     s.nameKind = st->nameKind;
     s.nameText = st->nameText;
     s.iconSource = st->iconSource;
+    s.sound = st->sound;
     std::string why;
     s.write(sIni, why);
 }

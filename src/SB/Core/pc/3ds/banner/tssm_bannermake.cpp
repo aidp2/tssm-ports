@@ -1,5 +1,6 @@
 // tssm_bannermake GAME_FILES OUT_DIR [--anim NAME] [--no-fit | --scale S --offset X,Y,Z] [--preview]
 //                 [--name TEXT] [--long-name TEXT] [--publisher TEXT] [--release xbox|gamecube|ps2]
+//                 [--sound patrick|spongebob]
 //
 // The Windows/host test tool for the 3DS banner maker (src/SB/Core/pc/3ds/banner/): reads the
 // player's own Xbox, GameCube or PS2 game files (it finds out which) and writes
@@ -169,6 +170,16 @@ int main(int argc, char** argv)
                 else
                     bm::fail("--icon-source takes auto, xbe, gcsave or gcbanner");
             }
+            else if (a == "--sound")
+            {
+                std::string v = need("--sound");
+                if (v == "patrick")
+                    opt.sound = bm::BannerOptions::kSoundPatrick;
+                else if (v == "spongebob")
+                    opt.sound = bm::BannerOptions::kSoundSpongeBob;
+                else
+                    bm::fail("--sound takes patrick or spongebob");
+            }
             else if (a == "--no-icon")
                 opt.wantIcon = false;
             else if (a == "--name")
@@ -190,7 +201,7 @@ int main(int argc, char** argv)
         {
             std::fprintf(stderr,
                          "usage: tssm_bannermake GAME_FILES OUT_DIR [--anim NAME.anm] [--no-fit | --scale S --offset "
-                         "X,Y,Z] [--preview] [--release xbox|gamecube|ps2] [--no-icon] [--icon-source auto|xbe|gcsave|gcbanner] [--name TEXT] [--long-name TEXT] [--publisher TEXT]\n"
+                         "X,Y,Z] [--preview] [--release xbox|gamecube|ps2] [--no-icon] [--icon-source auto|xbe|gcsave|gcbanner] [--sound patrick|spongebob] [--name TEXT] [--long-name TEXT] [--publisher TEXT]\n"
                          "GAME_FILES is the folder with BB/, MN/, PL/ and DEFAULT.XBE (your own Xbox files), or your GameCube or PS2 files.\n"
                          "The output holds the game's model, textures and voice: keep it to yourself.\n");
             return 2;
