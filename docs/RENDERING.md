@@ -935,7 +935,10 @@ stops.
   No stock surface requests that pass. This patch changed in 0.9.9 for those SPIR-V builds, so a
   librw that applied an earlier version stops the configure once, whatever the renderers: start
   librw from clean as above (`git -C third_party/librw checkout -- .` and
-  `git -C third_party/librw clean -fd`) and configure again.
+  `git -C third_party/librw clean -fd`) and configure again. Where `third_party/librw` is a plain
+  copy rather than a git checkout, copy a fresh librw in instead. A build folder configured before
+  0.9.9 also keeps its cached `TSSM_RENDER_BACKENDS` (D3D9;D3D11;GL3): delete its CMakeCache.txt, or
+  pass `-DTSSM_RENDER_BACKENDS=D3D9;D3D11;GL3;VULKAN`, to get the Vulkan choice on Windows.
 - `perf11_cpu.patch`: what the GL3 backend costs the game thread per draw, which matters where the
   GL driver runs on the calling thread and checks the vertex state again at every draw (a phone's
   GLES driver). Every instanced geometry and both immediate-mode streams get a vertex array object
