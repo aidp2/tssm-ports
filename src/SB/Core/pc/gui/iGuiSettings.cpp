@@ -1264,8 +1264,9 @@ void iGui::SettingsGameplayChanges()
 #endif
     HelpMarker("SpongeBob can bash in the air too: after a jump, a double jump, a fall or a "
                "springboard. It is the same bash, from where he is, once until he lands; a "
-               "double jump he has not used yet still works after it. Off: the bash only "
-               "from the ground, as in the original. In co-op the host decides.");
+               "double jump he has not used yet still works after it. A springboard's "
+               "sideways throw stops with the bash, unless the bash keeps momentum. Off: the "
+               "bash only from the ground, as in the original. In co-op the host decides.");
 
     // iEnemyTweaks.h. Read as the enemies use them, so they apply at once. In co-op the
     // host's game runs the enemies, so a joiner's own settings do nothing until the session

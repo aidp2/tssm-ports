@@ -289,8 +289,14 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       counts, the ground's and the ledge's too, since each lifts him, so no bash follows a bash
       before the landing. His double jump is left as it was, as a bash off a ledge leaves it:
       one he has not used can follow the bash, one he has stays spent. Not on the frame he
-      lands: the landing has the press, then the ground bash. With **Keep momentum into bash**
-      on, an air bash keeps his speed as any bash does. Patrick has no bash: unchanged. Applies
+      lands: the landing has the press, then the ground bash. A straight-up springboard gives
+      the double jump back near the top of its bounce; a bash in that bounce slows him enough
+      for the game to give it back at once (`zEntPlayerJumpUpdate`'s test), as the bounce would
+      have later in the same airtime. A springboard that throws him toward a ledge throws him
+      sideways too; a bash in that throw stops him as any bash does, unless **Keep momentum
+      into bash** is on: then he keeps the throw, as an air bash keeps his speed as any bash
+      does. A springboard that holds his controls for its bounce (`springflags` 0x4) has no bash
+      in it, as it has no jump. Patrick has no bash: unchanged. Applies
       at once. In co-op the host's setting is the one in force for both games (the shared
       cheats record's port word, bit 30, from co-op protocol 14).
     - **Poppers: Don't notice sneaking from behind** (`[gameplay] popper_sneak`; on the 3DS
@@ -632,7 +638,7 @@ saves then, so they are changed there.
 | `[game] patrick_flop_button` | `attack` | **Belly flop button** in Enhancements > Gameplay changes, with the spin on: `attack` (after the spin) or `r` (RT, the mod kit's R, belly flops; the attack button then spins again each time a spin ends). |
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you when jump is pressed or held from hitting it until you can jump again (at least a fifth of a second). `0` is off. |
 | `[game] bash_momentum` | `off` | **Bash: Keep momentum into bash** in Enhancements > Gameplay changes: `on` and SpongeBob's bash keeps his speed while it rises, instead of stopping dead. In co-op the host decides. |
-| `[game] spongebob_air_bash` | `off` | **SpongeBob's bash: Bash in midair** in Enhancements > Gameplay changes: `on` and the bash starts in the air too (after a jump, a double jump, a fall or a springboard), the same bash, once until he lands; his double jump, if unused, still follows it. In co-op the host decides. |
+| `[game] spongebob_air_bash` | `off` | **SpongeBob's bash: Bash in midair** in Enhancements > Gameplay changes: `on` and the bash starts in the air too (after a jump, a double jump, a fall or a springboard), the same bash, once until he lands; his double jump, if unused, still follows it; a springboard's sideways throw stops with it unless `bash_momentum` is on. In co-op the host decides. |
 | `[game] patrick_smash_cancel` | `off` | **Patrick's smash: Cancel Patrick's smash with jump** in Enhancements > Gameplay changes: `on` and jump during Patrick's smash, before it lands, stops it; he falls on with air control, with no jump from the press, his double jump if he had not used it before the smash, one Star Spin on the way down, and no second smash until he lands. In co-op the host decides. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[cheats]` 0.9.9: `infinite_health` ... `teleport_box`, `no_hans`, `player_speed` (`off`, `double`), `spin_stall`, `nitro_limit`, `character_switch` | `off` (`nitro_limit` `0`) | **More port cheats** in the Cheats tab, under seven folding headings, one row and a (?) note each (`docs/CHEATS.md`); `quick_death_button` (`lrz`) and `character_switch_button` (`lb`) choose their buttons, the D-pad only while `[input] dpad_move_off` is on |

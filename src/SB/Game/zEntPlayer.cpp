@@ -2574,6 +2574,11 @@ static U32 BubbleBashCB(xAnimTransition*, xAnimSingle*, void*)
 // bash. The double jump is left as it was, as a ledge bash leaves it: one not yet used can
 // follow the bash. The jump's hold and its lighter gravity end first, as when jump is let go,
 // so the bash rises and falls as one off a ledge does; a springboard's late boost ends too.
+// An aimed springboard throws him by vel x/z, which BubbleBashCB leaves (the original bash
+// never starts with any): with bash momentum off that throw ends too, so he stops as any bash
+// stops him; on, he keeps it as he keeps a run. A straight-up springboard still gives the
+// double jump back once the bash slows him below its vel y test (zEntPlayerJumpUpdate), as
+// the bounce would have later in the same airtime.
 static U32 PcAirBashCheck()
 {
     return !sPcAirBashUsed && globals.player.JumpState != 0 &&
@@ -2596,6 +2601,11 @@ static U32 PcAirBashCB(xAnimTransition* tran, xAnimSingle* anim, void* object)
     globals.player.Jump_ChangeTimer = 0.0f;
     globals.player.Jump_CurrGravity = globals.player.g.Gravity;
     sPCSpringboardLate = NULL;
+    if (!iPlayerMovesBashMomentum())
+    {
+        xglobals->___player_ent_dont_use_directly->frame->vel.x = 0.0f;
+        xglobals->___player_ent_dont_use_directly->frame->vel.z = 0.0f;
+    }
     return BubbleBashCB(tran, anim, object);
 }
 #endif

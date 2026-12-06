@@ -137,6 +137,28 @@ q is the bash, space jump, w forward.
   airpat_on_<fps>, airpat_off_<fps>  Patrick (the character switch) with the airbash_on
                      presses: no bash, and the same states with it on and off (compared as the
                      off run with --base-exe).
+  airsb_on_<fps>     springboards. SpongeBob is put down 3 units over PT01's straight-up
+                     springboard 04302FE9 (a 24-unit bounce) with [game] springboard_boost = 50
+                     too. q early in the bounce (1555) bashes from it (BounceStart01/Lift01);
+                     jump held through the bash's climb and past it (1560 to 1585, where the
+                     boost's 0.2 s window would still be open) is no late boost (the bash's
+                     rise of 4 to 5 units, vel y never above the bash's own climb); q during
+                     the bash (1600) does nothing; jump after it (1628) is his double jump
+                     (DJumpStart01: the straight-up springboard gives it back as the bash slows
+                     him); he lands on the springboard (the landing and its bounce can share
+                     a frame: jump state 0 or vel y turning from falling to the bounce's), it
+                     bounces him again and q (1700) bashes again.
+  airsbplain_on_<fps>  the same without springboard_boost.
+  airsb_off_<fps>    the airsb_on presses with the air bash off: no bash from the bounce.
+  airsbaim_off_<fps> JK01 (a Patrick level: the character switch gives SpongeBob), 3 units over
+                     the aimed springboard 44A799DA (springflags 0: control stays on). q early
+                     in its throw (1556) bashes; with bash_momentum off he does not move
+                     sideways from the bash's start to its end, as any bash stops him.
+  airsbaim_mom_<fps> the same with [game] bash_momentum = on: he keeps the throw, more than 3
+                     units sideways while the bash rises, the way it threw him.
+  airsbctl_<fps>     PT01's aimed springboard D1C680B9, springflags 0x4: it holds his controls
+                     for its bounce, so q in it (1556, 1580, 1610) does nothing even with the air
+                     bash on; after the landing q (1680) bashes on the ground.
 
 Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
 Python standard library is used.
@@ -634,13 +656,13 @@ def airbash_keys(presses, fps, patrick=False):
 
 
 def airbash_run(fps, config, presses, level=1, place=AIRBASH_PLACE, at=1520, patrick=False,
-                last=2150):
+                last=2150, scene="PT01"):
     env = {"TSSM_TEST_PLAYERLOG": "%d-%d" % (scaled(1500 if at > 1450 else 1450, fps),
                                              scaled(last - 10, fps)),
            "TSSM_TEST_POWERUP": "%d:%d" % (scaled(1440, fps), level),
            "TSSM_TEST_PLACE": "%d:%.2f:%.2f:%.2f:%d" % ((scaled(at, fps),) + place),
            "TSSM_TEST_KEYS": airbash_keys(presses, fps, patrick)}
-    return ("PT01", config + "[cheats]\nno_damage = on\n" +
+    return (scene, config + "[cheats]\nno_damage = on\n" +
             ("character_switch = on\n" if patrick else "") +
             "[video]\nframerate = %d\nvsync = off\n" % fps, [], scaled(last, fps), "", env)
 
@@ -949,6 +971,134 @@ def check_air_momentum(text, rows, fps, code, mom):
                  dist < 0.001, "%.4f units, %d rows" % (dist, j - i))
 
 
+# Springboards (the airsb runs): 3 units over PT01's straight-up springboard 04302FE9 (its
+# jump height 24, springflags 1), over JK01's aimed 44A799DA (jmpdir -0.573 0.802 -0.172,
+# springflags 0) and over PT01's aimed D1C680B9 (springflags 4: control off for the bounce).
+AIRSB_PLACE = (7.57, -13.75, -172.91, 180)
+AIRSB_PRESSES = [(1555, "q", 4), (1560, "space", 25), (1600, "q", 4), (1628, "space", 4),
+                 (1700, "q", 4)]
+AIRSBAIM_PLACE = (57.36, 9.00, -23.97, 180)
+AIRSBAIM_PRESSES = [(1556, "q", 4)]
+AIRSBCTL_PLACE = (31.90, 6.08, 55.50, 180)
+AIRSBCTL_PRESSES = [(1556, "q", 4), (1580, "q", 4), (1610, "q", 4), (1680, "q", 4)]
+BOUNCE_STATES = ("BounceStart01", "BounceLift01", "BounceApex01")
+
+
+def bash_end(log, i):
+    """The first row after the bash starting at row i that is not a bash state."""
+    return next((k for k in range(i, len(log)) if not log[k][6].startswith("BbashStart")),
+                len(log))
+
+
+def check_air_springboard(text, rows, on, fps, code):
+    """airsb_on, airsbplain_on, airsb_off: PT01's straight-up springboard."""
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    log = [r for r in player_log(text) if r[0] >= scaled(1540, fps)]
+    bounce = next((i for i, r in enumerate(log) if r[6] == "BounceStart01"), None)
+    rows.add("the springboard bounces him (BounceStart01)", bounce is not None)
+    if bounce is None:
+        return
+    starts = bash_starts(log)
+    first = scaled(1555, fps)
+    st = next((r for r in log if r[0] == first), None)
+    rows.add("the first q comes in the bounce (%s, jump state 2)" % "/".join(BOUNCE_STATES),
+             st is not None and st[6] in BOUNCE_STATES + ("BbashStart01",) and st[5] == 2,
+             "%s" % ((st[6], st[5]) if st else None,))
+    if not on:
+        fromair = [i for i in starts if log[i - 1][6] in AIR_STATES]
+        rows.add("off: no bash from the bounce or the air, as the original", not fromair,
+                 "bashes at %s" % [(log[i][0], log[i - 1][6]) for i in starts])
+        return
+    b = next((i for i in starts if first <= log[i][0] <= first + 2), None)
+    rows.add("q in the bounce bashes there (BbashStart01 from %s)" % "/".join(BOUNCE_STATES),
+             b is not None and log[b - 1][6] in BOUNCE_STATES and log[b - 1][5] == 2,
+             "bashes %s" % [(log[i][0], log[i - 1][6], log[i - 1][5]) for i in starts])
+    if b is None:
+        return
+    e = bash_end(log, b)
+    rise, long_frame = bash_rise(log, b)
+    top = max(r[4] for r in log[b:e])
+    rows.add("jump during the bash is no late boost: the bash's own rise (4 to 5 units) and "
+             "climb (vel y below 12)", (4.0 <= rise <= 5.0 or long_frame) and top < 12.0,
+             "rise %.3f%s, vel y up to %.2f" % (rise, " (long frame)" if long_frame else "",
+                                                top))
+    # On a springboard the landing (jump state 0) and its bounce can come in one frame: then
+    # vel y turns from falling to the bounce's (more than 20 up).
+    land = next((k for k in range(b + 1, len(log)) if log[k][5] == 0 or
+                 (log[k - 1][4] < 0.0 and log[k][4] > 20.0)), None)
+    rows.add("he lands after the bash", land is not None)
+    if land is None:
+        return
+    rows.add("q during the bash does nothing: one bash until he lands",
+             len([i for i in starts if b <= i < land]) == 1 and
+             scaled(1600, fps) + 2 < log[land][0],
+             "bashes before the landing at %s; landing at %d" %
+             ([log[i][0] for i in starts if b <= i < land], log[land][0]))
+    dj = next((i for i in range(e, land) if log[i][6] == "DJumpStart01"), None)
+    rows.add("jump after the bash is his double jump (DJumpStart01), given back by the "
+             "straight-up springboard",
+             dj is not None and log[dj - 1][6] in ("Fall01",) + BOUNCE_STATES and
+             scaled(1628, fps) <= log[dj][0] <= scaled(1628, fps) + 2,
+             "at %s" % ((log[dj][0], log[dj - 1][6]) if dj is not None else None,))
+    again = next((i for i in starts if i > land), None)
+    rows.add("he lands on the springboard, it bounces him again and q bashes again",
+             again is not None and log[again - 1][6] in BOUNCE_STATES and
+             scaled(1700, fps) <= log[again][0] <= scaled(1700, fps) + 2 and
+             any(r[6] == "BounceStart01" for r in log[land:again]),
+             "%s" % ((log[again][0], log[again - 1][6]) if again is not None else None,))
+
+
+def check_air_aimed(text, rows, mom, fps, code):
+    """airsbaim_off, airsbaim_mom: JK01's aimed springboard, control on."""
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    rows.add("switched to SpongeBob", "tssm: cheats: switched to SpongeBob" in text)
+    log = [r for r in player_log(text) if r[0] >= scaled(1540, fps)]
+    starts = bash_starts(log)
+    p = scaled(1556, fps)
+    b = next((i for i in starts if p <= log[i][0] <= p + 2), None)
+    rows.add("q in the aimed bounce bashes there (from %s)" % "/".join(BOUNCE_STATES),
+             b is not None and b >= 2 and log[b - 1][6] in BOUNCE_STATES and log[b - 1][5] == 2,
+             "bashes %s" % [(log[i][0], log[i - 1][6], log[i - 1][5]) for i in starts])
+    if b is None or b < 2:
+        return
+    pre, before = log[b - 2], log[b - 1]
+    tx, tz = before[1] - pre[1], before[3] - pre[3]
+    rows.add("the springboard threw him sideways before the bash",
+             (tx * tx + tz * tz) ** 0.5 > 0.01, "%.3f units in the last frame" %
+             ((tx * tx + tz * tz) ** 0.5))
+    if mom:
+        j = next((k for k in range(b, len(log)) if log[k][4] < 0.0 or
+                  not log[k][6].startswith("BbashStart")), len(log))
+        e = log[j - 1]
+    else:
+        e = log[bash_end(log, b) - 1]
+    dist = ((e[1] - before[1]) ** 2 + (e[3] - before[3]) ** 2) ** 0.5
+    along = ((e[1] - before[1]) * tx + (e[3] - before[3]) * tz) / max(1e-6, (tx * tx + tz * tz)
+                                                                       ** 0.5)
+    if mom:
+        rows.add("bash_momentum on: he keeps the throw, more than 3 units the way it threw him "
+                 "while the bash rises", dist > 3.0 and along > 0.99 * dist,
+                 "%.3f units, %.3f along" % (dist, along))
+    else:
+        rows.add("bash_momentum off: the bash stops the throw, no sideways move from its start "
+                 "to its end", dist < 0.01, "%.4f units" % dist)
+
+
+def check_air_control_off(text, rows, fps, code):
+    """airsbctl: a springboard that holds his controls for its bounce."""
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    log = [r for r in player_log(text) if r[0] >= scaled(1540, fps)]
+    starts = bash_starts(log)
+    inair = [f for f, _, _ in AIRSBCTL_PRESSES[:3] if
+             any(r[0] == scaled(f, fps) and r[6] in AIR_STATES and r[5] == 2 for r in log)]
+    rows.add("the three presses came in the bounce", len(inair) == 3, "in it at %s" % inair)
+    g = scaled(1680, fps)
+    rows.add("no bash in the bounce (control off), then the ground bash after the landing",
+             len(starts) == 1 and g <= log[starts[0]][0] <= g + 2 and
+             log[starts[0] - 1][5] == 0,
+             "bashes %s" % [(log[i][0], log[i - 1][6]) for i in starts])
+
+
 def compare_smash(off, on, rows):
     """The cancel changes the state, not the fall: the same fall, the same landing.
 
@@ -1101,6 +1251,20 @@ for _fps in (30, 60, 120):
     RUNS["airnone_%d" % _fps] = airbash_run(_fps, AIRBASH_ON, AIRONE_PRESSES, level=0, last=1850)
     RUNS["airpat_on_%d" % _fps] = airbash_run(_fps, AIRBASH_ON, AIRBASH_PRESSES, patrick=True)
     RUNS["airpat_off_%d" % _fps] = airbash_run(_fps, "", AIRBASH_PRESSES, patrick=True)
+    RUNS["airsb_on_%d" % _fps] = airbash_run(_fps, AIRBASH_ON + "springboard_boost = 50\n",
+                                             AIRSB_PRESSES, place=AIRSB_PLACE, last=1800)
+    RUNS["airsbplain_on_%d" % _fps] = airbash_run(_fps, AIRBASH_ON, AIRSB_PRESSES,
+                                                  place=AIRSB_PLACE, last=1800)
+    RUNS["airsb_off_%d" % _fps] = airbash_run(_fps, "springboard_boost = 50\n", AIRSB_PRESSES,
+                                              place=AIRSB_PLACE, last=1800)
+    RUNS["airsbaim_off_%d" % _fps] = airbash_run(_fps, AIRBASH_ON, AIRSBAIM_PRESSES,
+                                                 place=AIRSBAIM_PLACE, patrick=True, last=1700,
+                                                 scene="JK01")
+    RUNS["airsbaim_mom_%d" % _fps] = airbash_run(_fps, AIRBASH_ON + "bash_momentum = on\n",
+                                                 AIRSBAIM_PRESSES, place=AIRSBAIM_PLACE,
+                                                 patrick=True, last=1700, scene="JK01")
+    RUNS["airsbctl_%d" % _fps] = airbash_run(_fps, AIRBASH_ON, AIRSBCTL_PRESSES,
+                                             place=AIRSBCTL_PLACE, last=1750)
 for _fps in (30, 60, 120):
     RUNS["smash_off_%d" % _fps] = smash_run(_fps, False)
     RUNS["smash_on_%d" % _fps] = smash_run(_fps, True)
@@ -1209,6 +1373,15 @@ def main():
             check_air_one(text, rows, fps, code, 1560, ("Fall01",),
                           "BbashStart02" if name.startswith("airup_") else "BbashStart01",
                           none=name.startswith("airnone"))
+        elif name.startswith("airsbaim"):
+            fps = int(name.rsplit("_", 1)[1])
+            check_air_aimed(text, rows, "_mom_" in name, fps, code)
+        elif name.startswith("airsbctl"):
+            fps = int(name.rsplit("_", 1)[1])
+            check_air_control_off(text, rows, fps, code)
+        elif name.startswith("airsb"):
+            fps = int(name.rsplit("_", 1)[1])
+            check_air_springboard(text, rows, "_on_" in name, fps, code)
         elif name.startswith("airpat"):
             fps = int(name.rsplit("_", 1)[1])
             rows.add("exited by itself", code == 0, "exit %s" % code)
