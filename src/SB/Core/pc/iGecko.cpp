@@ -560,10 +560,23 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
             return refused(effect);
         if (operation == 0)
         {
-            Address loaded;
-            if (!transaction.dereference(target, loaded, effect))
-                return refused(effect);
-            target = loaded;
+            if (!target.dynamic && target.value >= ScratchStart && target.value < Mem1End &&
+                !(target.value & 3))
+            {
+                // Scratch contains retail bytes, including writes staged by this code. The
+                // result is a retail number and subsequent accesses still use the field map.
+                U32 bits;
+                if (!transaction.read(target, 4, bits, effect))
+                    return refused(effect);
+                target = { bits };
+            }
+            else
+            {
+                Address loaded;
+                if (!transaction.dereference(target, loaded, effect))
+                    return refused(effect);
+                target = loaded;
+            }
         }
         if (operation == 4)
         {

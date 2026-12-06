@@ -598,6 +598,29 @@ void checkBaseAndListEnd(Memory& memory)
                IGECKO_CODE_RUNS,
            "48 with Y loads po from ba's top seven bits plus the address, not from po");
 
+    // These two code bodies were run against retail GGVE78 in Dolphin. The load sees the
+    // staged scratch word in the same code, and 44 stores the complete ba back out.
+    const char* loadBaScratch = "044AF834 00000000\n057FF000 804AF834\n40010000 017FF000\n"
+                                "44000000 017FF004\n217FF004 804AF834\n044AF834 00001389\n"
+                                "E0000000 80008000";
+    activate(loadBaScratch, IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 5001, "40 with Y loads ba from a staged scratch word");
+    iGeckoSetActive(nullptr, 0);
+
+    const char* loadPoScratch = "057FF000 804AF834\n4A000000 80400000\n48010000 017FF000\n"
+                                "14000000 0000138A\nE0000000 80008000";
+    activate(loadPoScratch, IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 5002, "48 with Y loads po from scratch relative to kept ba");
+    iGeckoSetActive(nullptr, 0);
+
+    iGeckoLineReport scratchPatch[3] = {};
+    expect(iGeckoCheck("057FF000 800EA970\n48010000 017FF000\n14000000 00000001",
+                       IGECKO_FORMAT_GECKO, scratchPatch, 3).status == IGECKO_CODE_PARTLY &&
+               scratchPatch[2].status == IGECKO_LINE_NEEDS_PATCH,
+           "an address loaded from scratch still cannot write PowerPC code");
+
     // Lines 915-924: F0 branches to _exitcodehandler, so the Gecko codes after it do not run
     // in that run; each run starts the list again. Action Replay codes are Dolphin's other
     // engine and still run.
