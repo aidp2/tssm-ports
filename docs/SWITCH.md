@@ -94,7 +94,7 @@ game, as for any title.
 - **0.9.9's settings** (Enhancements, Cheats, Codes, Developer, Co-op): every
   one is off by default, so the game plays as the original, and the window
   uses the short labels of the small screens, as on the 3DS and Android
-  (**Replay tasks**, **Rings**, **Time: Both times**, **Tokens: One run**, the
+  (**Replay tasks**, **Rings shown**, **Time: Both times**, **Tokens: One run**, the
   Cheats and Codes tabs' short rows, **Cancel with jump** for Patrick's smash).
   docs/GUI.md describes each. In co-op the host decides every gameplay
   setting for both players. Not yet played on a console.
@@ -533,12 +533,13 @@ Notes:
 - **Threads.** libnx's default thread stack is small; every thread made without
   a larger stack gets 2 MB (`pthread_create` is wrapped at link time). The main
   thread has hbloader's 1 MB.
-- **Co-op's network thread** is the program's only `std::thread`. Its start is
-  wrapped at link time too, and the thread moves itself to cores 1 and 2, off
-  core 0, the game thread's: a join's key derivation and the first check of
-  the game files would otherwise take the game's own core. The log says where
-  it runs (`co-op's network thread: cores 1 and 2 ...`), or that the system
-  refused and it stays where it started.
+- **Co-op's network thread and the updater's worker** are the program's two
+  `std::thread`s. Their start is wrapped at link time too, and each moves
+  itself to cores 1 and 2, off core 0, the game thread's: a join's key
+  derivation, the first check of the game files and a download's checksum
+  would otherwise take the game's own core. The log says where each runs
+  (`a std::thread (co-op's network thread or the updater's): cores 1 and 2
+  ...`), or that the system refused and it stays where it started.
 - **Sockets.** They come up at boot with 6 BSD service sessions instead of
   libnx's 3 (the log says how many it got; with 3 it still works). Co-op never
   blocks in a socket call: it polls without waiting and sleeps 2 ms between

@@ -126,11 +126,12 @@ void iHostRelease(void* p, U32)
 // thread made without an explicit stack of at least this size gets this size.
 // The main thread's stack is hbloader's (1 MB), as on Windows.
 //
-// std::thread is co-op's alone here (its I/O thread, iCoop.cpp). The link
-// also wraps std::thread's start (CMakeLists.txt) to mark the pthread_create
-// it makes, and that thread moves itself off the game thread's core: a join's
-// key derivation and the first game-files hash would otherwise run on the
-// game's own core.
+// Two std::threads run here: co-op's I/O thread (iCoop.cpp) and the
+// updater's worker (iUpdate.cpp). The link also wraps std::thread's start
+// (CMakeLists.txt) to mark the pthread_create it makes, and that thread moves
+// itself off the game thread's core: a join's key derivation, the first
+// game-files hash and a download's checksum would otherwise run on the game's
+// own core.
 
 namespace
 {
@@ -146,7 +147,7 @@ namespace
     {
         const Moved m = *(Moved*)p;
         free(p);
-        iSwitchMoveOffGameCore("co-op's network thread");
+        iSwitchMoveOffGameCore("a std::thread (co-op's network thread or the updater's)");
         return m.start(m.arg);
     }
 

@@ -1168,8 +1168,10 @@ const char* iPadPromptsButtonText(const char* row)
     {
         return NULL;
     }
-    // Icons off: the disc's own pictures show, so its own pad's names.
-    const char* set = sActiveSet != NULL ? sActiveSet : NativeSet();
+    // Icons off (or no set chosen yet): the disc's own pictures show, so its own pad's
+    // names; on the Switch the letters printed on its buttons instead, since a name from
+    // another pad would point at a different button there.
+    const char* set = sActiveSet != NULL ? sActiveSet : iPadSwitchLabels() ? "switch" : NativeSet();
 
     if (iHostStrCaseCmp(set, "keyboard") == 0)
     {
