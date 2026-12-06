@@ -23,6 +23,10 @@ Android layer (the BfBB PC port, CC0), adapted to TSSM.
   release was then played on one phone. The phone had no 0.9.4 release: 0.9.5
   was its first update from 0.9.2. What 0.9.7 and 0.9.8 add ("New in 0.9.7 on
   the phone", "New in 0.9.8 on the phone") has run in the Android 15 emulator only.
+- What 0.9.9 adds ("New in 0.9.9 on the phone") was played on one phone in a
+  0.9.9 test build of the same game code. Co-op ran on a phone as the separate
+  co-op test app, with the same network code and phone glue this app now has
+  ([Co-op](#co-op)).
 - **arm64-v8a is the one for 64-bit phones** (Pixel 7 and later, and most
   phones sold since, run only 64-bit apps). It loads the game as the Windows
   x64 build does: the asset data that keeps pointers in 4-byte slots is
@@ -437,6 +441,27 @@ the same OpenGL pass as the PC's, compared with it in the Android 15 emulator
 not been looked at or timed on a phone. GameCube and PlayStation 2 files have
 no swirl map, so none is drawn with them.
 
+### New in 0.9.9 on the phone
+
+The PC's 0.9.9 settings, all off by default (off, the game plays as the original), in the
+same settings window, with the shorter labels the phone, the Switch and the 3DS share
+(docs/GUI.md has each row):
+
+- **Co-op tab**: two-player co-op, online or on the same Wi-Fi with a PC, another phone or
+  a Switch ([Co-op](#co-op), docs/LAN.txt, docs/MULTIPLAYER.md). In co-op the host decides
+  the gameplay settings.
+- **Enhancements tab**: *Skip all* movies; the draw distance; *Keep momentum* (bash), *In midair* (Air bash), *Cancel with jump* (Patrick's smash);
+  Player options (Fogger size, the dash, each upgrade on or off, and more); Challenges
+  (*Rings shown*, ring checkpoints, no time limit, both times); *Replay tasks*; the time
+  trial *Ghost*.
+- **Cheats tab**: the 25 *More port cheats* under seven headings, SpongeBall swap among
+  them. Their buttons can be any of the game's; the touch controls have no LB (white) or
+  right-stick click, so with touch only the Character switch and SpongeBall swap need
+  another button chosen, or a controller.
+- **Codes tab**: Gecko and Action Replay codes (docs/CODES.md); your own codes are typed
+  in with *Add a code* (there is no import from Dolphin on the phone).
+- With PlayStation 2 files, B301's sea is the PS2's own.
+
 ### New in 0.9.8 on the phone
 
 The PC's 0.9.8 settings, all off by default, in the same settings window (three
@@ -815,6 +840,66 @@ holds those checks and the writes, without Android classes, and
 them on a desktop JVM (the offline Gradle cache has no test framework, so it is
 a plain program; its header has the two commands).
 
+Since 0.9.9 co-op is in this app itself ([Co-op](#co-op)), so the releases have
+no second app. The provider stays, so a co-op test app installed earlier
+(*TSSM co-op*, `io.github.tssmport.game.coop`) keeps playing on these saves.
+
+## Co-op
+
+Two-player co-op (docs/MULTIPLAYER.md; for players, docs/LAN.txt) is part of
+the app from 0.9.9: the Co-op tab in the settings window, as on the PC. The
+co-op version is worked out from the shared game and co-op code
+(`tools/coop_id.cmake`), not from this branch's commit, so the phone plays with
+a PC, Linux, macOS or Switch build of the same release. What the phone adds:
+
+**The network.** The manifest asks for `INTERNET`, `ACCESS_NETWORK_STATE`,
+`CHANGE_WIFI_MULTICAST_STATE` and `WAKE_LOCK` (all granted at install) and
+declares `ACCESS_LOCAL_NETWORK` (Android 17's; not enforced for an app that
+targets SDK 35). `CoopNet.java`:
+- the multicast lock while hosting visibly on the home network (many phones'
+  Wi-Fi drops broadcast questions without it; a joiner needs none, the answers
+  are unicast);
+- the low-latency Wi-Fi lock (`WIFI_MODE_FULL_LOW_LATENCY`, high-performance
+  below Android 10) during a session, while hosting (visible or not: a join
+  by address too) and while the list searches: in power save a phone held back
+  most of what a PC sent it while it waited for a player, until a session
+  started;
+- both only while the game is in front (`onPause` releases them; Android
+  also drops the low-latency lock with the screen off), never in single
+  player.
+
+`iAndroidNetFrame` (`src/SB/Core/pc/android/iAndroidNet.cpp`, each frame from
+`iGui::CoopFrame`) asks for them through `GameActivity.coopLan` when what co-op
+needs changes. The Co-op tab asks `coopNetKind` every two seconds: on mobile
+data or with no network it says so and "Host on this network" is off; joining
+by address still works. Finding games skips the mobile-data interfaces
+(`rmnet`, `ccmni`, `seth`, `wwan`, `pdp`, and clat's `v4-`) even when they have
+a private address (`iNetSockPosix.cpp`).
+
+**Quitting.** A fatal message box ends the process with `_exit`, which skips
+`iCoopShutdown`: first `iAndroidEndProcess` stops hosting or joining through
+the I/O thread, which says goodbye to a partner, and waits for that at most
+half a second (`Farewell` in `iAndroidNet.cpp`).
+
+**Away.** `WatchBackground` (`iPadHostSDL.cpp`) only sets a flag
+(`iNet::net_note_away`). Back in front, the co-op I/O thread reads each
+socket's pending error at its next wait and logs the count. The session's
+socket is bound to any address and outlives a Wi-Fi drop; the finder makes
+its sockets again for each search. Leaving the game for more than about ten
+seconds ends the session; the other player then joins again by themselves for
+a minute.
+
+**Local co-op** (two copies on one PC) is Windows only: the Co-op tab never
+shows its section here, and `TSSM_LOCAL_COOP` is not a test-launch key.
+
+**The Co-op tab by touch.** The name field asks for a name keyboard (words
+capitalised, no autocorrect), the code field for a visible-password one, the
+password fields for a hidden password one. A text field the keyboard opens for
+is scrolled into the top third of the panel, above the keyboard. While a
+visible host waits, the HUD's join code is drawn larger than on a desktop,
+below the touch controls' face buttons and right stick. The tab's hint names
+the three-finger tap or Back+Start to open the settings window in the game.
+
 ## Test launches and benchmarks
 
 A test launch starts the game from adb with test settings for that launch
@@ -837,7 +922,18 @@ adb shell am start -n io.github.tssmport.game/.LauncherActivity \
   and `TSSM_ANDROID_ACCEL` ("Heat, battery and frame drops"), and the GPU's
   `TSSM_GPU_OPT`, `TSSM_GPU_POST`, `TSSM_GPU_FIXEDSIZE`, `TSSM_GPU_LOG`,
   `TSSM_GPU_VERIFY`, `TSSM_GPU_MSRTT` and `TSSM_GPU_MSDISCARD`
-  (docs/RENDERING.md). Anything else is logged and ignored.
+  (docs/RENDERING.md), and co-op's: `TSSM_COOP`,
+  `TSSM_COOP_PORT`, `TSSM_COOP_NAME`, `TSSM_COOP_PASSWORD`, `TSSM_COOP_ADDR`,
+  `TSSM_COOP_BIND`, `TSSM_COOP_LOG`, `TSSM_COOP_FOLLOW`, `TSSM_COOP_RECONNECT`,
+  `TSSM_COOP_SYNC_CAPTURE`, `TSSM_COOP_LAN_PORT`, `TSSM_COOP_LAN_TARGET`, the
+  test actions `TSSM_TEST_COOP_CODE`, `_GO`, `_KICK`, `_LOOK`, `_TAB`,
+  `_BUILD_SALT`, `_ASSET_SALT`, `TSSM_TEST_SCENE`, `TSSM_TEST_WARP`,
+  `TSSM_TEST_EVENT`, `TSSM_TEST_STALL`, `TSSM_TEST_QUIT`, `TSSM_TEST_SAVE`,
+  `TSSM_TEST_PLACE_ON`, `TSSM_TEST_HEALTH`, and the overlay's `TSSM_GUI_OPEN`,
+  `TSSM_GUI_OPEN_AT`, `TSSM_GUI_TAB`, `TSSM_GUI_CAPTURE` (a path key),
+  `TSSM_GUI_CAPTURE_FRAMES` and `TSSM_GUI_CLOSE`. The log shows
+  `TSSM_COOP_PASSWORD` and `TSSM_TEST_COOP_CODE` as `(hidden)`. Anything else
+  is logged and ignored.
 - They are taken only when `files/perf-test/armed` exists in the app's private
   storage. Only the app and `adb shell run-as` (a debuggable APK) can make it,
   so no other app can steer a launch. Without it the extras are ignored and

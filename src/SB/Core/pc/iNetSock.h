@@ -92,6 +92,13 @@ bool udp_open_v4(UdpSocket* s, const uint8_t ip[4], uint16_t port, bool broadcas
 // skipped) is readable. 0 polls.
 bool udp_wait_any(const UdpSocket* const* s, size_t n, int timeout_ms);
 
+#if defined(__ANDROID__)
+// The background watch's flag (iPadHostSDL.cpp), on whichever thread SDL
+// sends the event: nothing is sent from there. Back in front, the co-op I/O
+// thread looks at its sockets at its next wait (udp_wait_any).
+void net_note_away(bool away);
+#endif
+
 } // namespace iNet
 
 #endif

@@ -80,7 +80,11 @@ public class GameActivity extends SDLActivity {
             // process only. Empty for a normal launch.
             for (java.util.Map.Entry<String, String> e
                     : TestLaunch.settings(this, getIntent()).entrySet()) {
-                Log.i(TAG, "test launch: " + e.getKey() + "=" + e.getValue());
+                // A co-op code or password never goes to logcat.
+                boolean secret = e.getKey().equals("TSSM_COOP_PASSWORD")
+                        || e.getKey().equals("TSSM_TEST_COOP_CODE");
+                Log.i(TAG, "test launch: " + e.getKey() + "="
+                        + (secret ? "(hidden)" : e.getValue()));
                 nativeSetenv(e.getKey(), e.getValue());
                 if (e.getKey().equals("TSSM_ANDROID_ACCEL")) {
                     sAccelerometer = e.getValue().equals("1");
@@ -90,6 +94,36 @@ public class GameActivity extends SDLActivity {
             // libmain.so did not load; SDLActivity has already said so.
             Log.w(TAG, "could not pass the assets folder", e);
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        CoopNet.resumed(this, true);
+    }
+
+    @Override
+    protected void onPause() {
+        CoopNet.resumed(this, false);
+        super.onPause();
+    }
+
+    // --- co-op: called by native code on the game's thread -------------------
+    //
+    // src/SB/Core/pc/android/iAndroidNet.cpp.
+
+    /** The Wi-Fi locks co-op wants now (CoopNet). */
+    public static void coopLan(boolean multicast, boolean lowLatency) {
+        Activity activity = mSingleton;
+        if (activity != null) {
+            CoopNet.want(activity, multicast, lowLatency);
+        }
+    }
+
+    /** The network Android sends through (CoopNet.kind). */
+    public static int coopNetKind() {
+        Activity activity = mSingleton;
+        return activity != null ? CoopNet.kind(activity) : 4;
     }
 
     /**

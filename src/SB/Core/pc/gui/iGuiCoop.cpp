@@ -23,6 +23,9 @@
 #include "iCoopLocal.h"
 #include "iNetProto.h"
 #include "iScreen.h"
+#ifdef __ANDROID__
+#include "android/iAndroidNet.h"
+#endif
 
 #include <math.h>
 #include <stdio.h>
@@ -783,6 +786,43 @@ namespace
         SDL_DestroyProperties(props);
     }
 
+#ifdef __ANDROID__
+    // The name field: a person's name, words capitalised, nothing corrected
+    // (the name is checked against the 16 characters NameFilter allows).
+    void StartNameKeyboard()
+    {
+        SDL_Window* w = iGui::Window();
+        SDL_PropertiesID props = w != NULL ? SDL_CreateProperties() : 0;
+        if (props == 0)
+        {
+            return;
+        }
+        SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_TYPE_NUMBER, SDL_TEXTINPUT_TYPE_TEXT_NAME);
+        SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER,
+                              SDL_CAPITALIZE_WORDS);
+        SDL_SetBooleanProperty(props, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, false);
+        SDL_SetBooleanProperty(props, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, false);
+        if (SDL_TextInputActive(w))
+        {
+            SDL_StopTextInput(w);
+        }
+        SDL_StartTextInputWithProperties(w, props);
+        SDL_DestroyProperties(props);
+    }
+#endif
+
+    // The phone's keyboard covers the lower half of the screen in landscape:
+    // a field it opens for is scrolled into the top third first.
+    void AboveKeyboard()
+    {
+#ifdef __ANDROID__
+        if (ImGui::IsItemActivated())
+        {
+            ImGui::SetScrollHereY(0.3f);
+        }
+#endif
+    }
+
     // Back to the defaults for the next field (ImGui starts it again).
     void StopCodeKeyboard()
     {
@@ -1070,6 +1110,7 @@ namespace
                                       ImGuiInputTextFlags_CallbackCharFilter |
                                           ImGuiInputTextFlags_EnterReturnsTrue,
                                       PasswordFilter);
+        AboveKeyboard();
         if (ImGui::IsItemActivated())
         {
             StartCodeKeyboard();
@@ -1146,6 +1187,21 @@ namespace
         {
             ImGui::TextDisabled("not searching");
         }
+
+#ifdef __ANDROID__
+        const iAndroidNetKind kind = iAndroidNetGetKind();
+        if (kind == IANDROID_NET_MOBILE || kind == IANDROID_NET_NONE)
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, kYellow);
+            ImGui::TextWrapped(
+                "%s", kind == IANDROID_NET_MOBILE ?
+                          "This phone is on mobile data. Games on your Wi-Fi are found only "
+                          "over Wi-Fi. Playing over mobile data uses about 130 MB an hour." :
+                          "No home network found: turn on Wi-Fi. Over the internet you can "
+                          "still join by address.");
+            ImGui::PopStyleColor();
+        }
+#endif
 
         if (n > 0)
         {
@@ -1369,6 +1425,7 @@ namespace
             ImGui::InputText("Password", sOwnPassword, sizeof(sOwnPassword),
                              ImGuiInputTextFlags_Password | ImGuiInputTextFlags_CallbackCharFilter,
                              PasswordFilter);
+            AboveKeyboard();
             if (ImGui::IsItemActivated())
             {
                 StartPasswordKeyboard();
@@ -1408,6 +1465,17 @@ namespace
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
         ImGui::InputText("Your name", sName, sizeof(sName), ImGuiInputTextFlags_CallbackCharFilter,
                          NameFilter);
+        AboveKeyboard();
+#ifdef __ANDROID__
+        if (ImGui::IsItemActivated())
+        {
+            StartNameKeyboard();
+        }
+        if (ImGui::IsItemDeactivated())
+        {
+            StopCodeKeyboard();
+        }
+#endif
         iGui::HelpMarker(
             "1 to 16 letters, digits, spaces, _ . or -. Shown above your head on the other "
             "player's screen, and in the list of games on this network.");
@@ -1425,6 +1493,7 @@ namespace
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
             ImGui::InputText("Host's address", sAddress, sizeof(sAddress), ImGuiInputTextFlags_CallbackCharFilter,
                              AddressFilter);
+            AboveKeyboard();
             iGui::HelpMarker(
                 "Numbers only, with the port: the host's public address over the internet "
                 "(203.0.113.7:2171), or on the same network one the host's Co-op tab shows under "
@@ -1432,6 +1501,7 @@ namespace
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
             ImGui::InputText("Join code or password", sJoinPassword, sizeof(sJoinPassword),
                              ImGuiInputTextFlags_Password | ImGuiInputTextFlags_CallbackCharFilter, PasswordFilter);
+            AboveKeyboard();
             if (ImGui::IsItemActivated())
             {
                 StartPasswordKeyboard();
@@ -1448,10 +1518,19 @@ namespace
         }
 
         ImGui::SeparatorText("Host a game");
+#ifdef __ANDROID__
+        // Not on mobile data: nobody on a home network could reach it.
+        const iAndroidNetKind kind = iAndroidNetGetKind();
+        const bool noHome = kind == IANDROID_NET_MOBILE || kind == IANDROID_NET_NONE;
+#else
+        const bool noHome = false;
+#endif
+        ImGui::BeginDisabled(noHome);
         if (ImGui::Button("Host on this network"))
         {
             StartHost(true);
         }
+        ImGui::EndDisabled();
         iGui::HelpMarker(
             "One press: a new join code, shown large on your screen. Devices on the same Wi-Fi "
             "or network find this game in their list.");
@@ -2204,8 +2283,13 @@ namespace
     {
         ImGui::SeparatorText("Online co-op");
         ImGui::PushTextWrapPos(0.0f);
+#ifdef __ANDROID__
+        ImGui::TextDisabled("Hosting and joining start in the game: press Play, then open this tab there "
+                            "(three fingers at once or Back+Start).");
+#else
         ImGui::TextDisabled("Hosting and joining start in the game: press Play, then open this tab there (F1 "
                             "or Back+Start).");
+#endif
         ImGui::PopTextWrapPos();
         ImGui::Spacing();
 
@@ -2375,6 +2459,11 @@ void iGui::DrawCoop()
 
 void iGui::CoopFrame()
 {
+#ifdef __ANDROID__
+    iCoopStatus st;
+    iCoopGetStatus(&st);
+    iAndroidNetFrame(st);
+#endif
     // The list's socket is open only while the list is on screen: frames
     // without the tab, not one long frame (a load) with it.
     if (sTabDrawn)
@@ -2470,7 +2559,10 @@ void iGui::DrawCoopHud()
                     sActiveCode[0] != '\0' && !iGuiIsOpen();
     if (showCode)
     {
-        ImGui::PushFont(NULL, ImGui::GetStyle().FontSizeBase * 1.8f);
+        // Larger on a phone, read off it from beside the player holding it;
+        // still below the touch controls' face buttons and right stick.
+        const bool touch = TouchWords();
+        ImGui::PushFont(NULL, ImGui::GetStyle().FontSizeBase * (touch ? 2.4f : 1.8f));
         char text[48];
         snprintf(text, sizeof(text), "Join code: %s", sActiveCode);
         ImVec2 size = ImGui::CalcTextSize(text);

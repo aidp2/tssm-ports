@@ -1375,6 +1375,10 @@ if(ANDROID)
     ${PC_DIR}/android/iAndroidDocument.cpp
     ${PC_DIR}/android/iAndroidMain.cpp
     ${PC_DIR}/android/iAndroidPerf.cpp)
+  if(TSSM_COOP)
+    # Co-op's Wi-Fi locks and network kind (CoopNet.java), for gui/iGuiCoop.cpp.
+    target_sources(main PRIVATE ${PC_DIR}/android/iAndroidNet.cpp)
+  endif()
   set_source_files_properties(${SB_DIR}/Game/zMain.cpp TARGET_DIRECTORY tssm_game PROPERTIES
     COMPILE_OPTIONS "-include;${PC_DIR}/android/iAndroidGameMain.h;-fno-strict-return")
   target_link_libraries(main PRIVATE log android)

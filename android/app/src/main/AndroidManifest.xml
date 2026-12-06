@@ -34,6 +34,18 @@
         android:maxSdkVersion="29" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
+    <!-- Co-op (docs/MULTIPLAYER.md; docs/ANDROID.md, "Co-op"): sockets; Wi-Fi
+         or mobile data, for the Co-op tab; the multicast lock a visible host
+         needs to receive the questions of devices looking for games; the
+         low-latency Wi-Fi lock during a session (CoopNet.java). All granted
+         at install. Android 17's local-network permission is declared for
+         when it is enforced. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <!-- The co-op app (its own package, the same signing key) plays on this
          app's saves through SaveShareProvider. It declares this permission
          too, so either app can be installed first. -->

@@ -32,6 +32,9 @@
 #include "iPerf.h"
 #include "iTime.h"
 #include "xPad.h"
+#ifdef __ANDROID__
+#include "iNetSock.h"
+#endif
 
 #include <SDL3/SDL.h>
 
@@ -67,16 +70,23 @@ static bool SDLCALL WatchBackButton(void*, SDL_Event* e)
 
 // Android and iOS block the game thread while the app is in the background.
 // The game clock stops for that time, so the frame after it is an ordinary
-// frame and not the whole absence at once.
+// frame and not the whole absence at once. On Android co-op's away flag is
+// set too, and only set: its I/O thread acts on it (iNetSock.h).
 static bool SDLCALL WatchBackground(void*, SDL_Event* e)
 {
     if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND)
     {
         iTimeSuspend();
+#ifdef __ANDROID__
+        iNet::net_note_away(true);
+#endif
     }
     else if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND)
     {
         iTimeResume();
+#ifdef __ANDROID__
+        iNet::net_note_away(false);
+#endif
     }
     return true;
 }

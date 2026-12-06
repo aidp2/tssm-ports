@@ -21,6 +21,10 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #endif
+#if defined(__ANDROID__)
+#include <atomic>
+#include <stdio.h>
+#endif
 
 namespace iNet {
 
@@ -217,8 +221,60 @@ bool udp_open_v4(UdpSocket* out, const uint8_t ip[4], uint16_t port, bool broadc
     return true;
 }
 
+#if defined(__ANDROID__)
+namespace
+{
+
+    std::atomic<bool> sAway{ false };
+    std::atomic<unsigned> sBacks{ 0 }; // returns to the front
+    unsigned sSeenBacks; // the I/O thread's
+
+    // After a return: each socket's pending error is read (which clears it, so a
+    // stale ICMP error does not fail the next receive) and the count logged. The
+    // session's socket is bound to any address and outlives a Wi-Fi drop; the
+    // finder makes its sockets again at each search.
+    void CheckAfterBack(const UdpSocket* const* s, size_t n)
+    {
+        if (sAway.load(std::memory_order_relaxed))
+            return;
+        const unsigned backs = sBacks.load(std::memory_order_relaxed);
+        if (backs == sSeenBacks)
+            return;
+        sSeenBacks = backs;
+        int fine = 0, errors = 0;
+        for (size_t i = 0; i < n; i++)
+        {
+            if (s[i] == NULL || s[i]->fd == -1)
+                continue;
+            int err = 0;
+            socklen_t len = sizeof err;
+            if (getsockopt((int)s[i]->fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0 || err != 0)
+                errors++;
+            else
+                fine++;
+        }
+        if (fine + errors == 0)
+            return;
+        printf("tssm: coop: android: back in the game: %d co-op socket%s fine, %d had an error\n",
+               fine, fine == 1 ? "" : "s", errors);
+        fflush(stdout);
+    }
+
+} // namespace
+
+void net_note_away(bool away)
+{
+    sAway.store(away, std::memory_order_relaxed);
+    if (!away)
+        sBacks.fetch_add(1, std::memory_order_relaxed);
+}
+#endif
+
 bool udp_wait_any(const UdpSocket* const* s, size_t n, int timeout_ms)
 {
+#if defined(__ANDROID__)
+    CheckAfterBack(s, n);
+#endif
     pollfd p[kMaxIfs + 4];
     nfds_t k = 0;
     for (size_t i = 0; i < n && k < sizeof p / sizeof p[0]; i++)
@@ -276,6 +332,21 @@ size_t if_list(IfV4* out, size_t cap)
     return if_filter(&c, 1, out, cap);
 }
 #else
+#if defined(__ANDROID__)
+// Mobile data and its IPv4 translation (clat): never a home network, even
+// with a private address.
+static bool mobile_data_name(const char* name)
+{
+    static const char* const kPrefixes[] = {
+        "rmnet", "ccmni", "seth", "wwan", "pdp", "v4-", "clat"
+    };
+    for (const char* p : kPrefixes)
+        if (strncmp(name, p, strlen(p)) == 0)
+            return true;
+    return false;
+}
+#endif
+
 size_t if_list(IfV4* out, size_t cap)
 {
     ifaddrs* list = NULL;
@@ -302,7 +373,11 @@ size_t if_list(IfV4* out, size_t cap)
             names[n] = a->ifa_name;
             unsigned f = a->ifa_flags;
             recs[n].up = (f & IFF_UP) != 0 && (f & IFF_RUNNING) != 0;
+#if defined(__ANDROID__)
+            recs[n].hardware = !mobile_data_name(a->ifa_name);
+#else
             recs[n].hardware = true;
+#endif
             recs[n].loopback = (f & IFF_LOOPBACK) != 0;
             recs[n].point_to_point = (f & IFF_POINTOPOINT) != 0; // tun VPNs
             recs[n].broadcast = (f & IFF_BROADCAST) != 0;
