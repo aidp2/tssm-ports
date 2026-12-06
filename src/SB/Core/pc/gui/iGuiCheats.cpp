@@ -123,6 +123,7 @@ namespace
                 {
                     iCheatsRequest(iCHEAT_REQUEST_CODE, i);
                 }
+                iGui::TestClickTarget(code->name);
             }
             else
             {
@@ -240,6 +241,7 @@ namespace
             {
                 iCheatsRequest(iCHEAT_REQUEST_EXTRA, row);
             }
+            iGui::TestClickTarget(extra->name);
             ImGui::EndDisabled();
             if (row >= 0)
             {
@@ -328,12 +330,18 @@ namespace
                 iGui::Commit(info->key, on ? "on" : "off");
                 iCheatsApply();
             }
+            iGui::TestClickTarget(info->word);
         }
         else if (info->kind == iCHEAT_KIND_CHOICE)
         {
             char shown[64];
             Nth(info->choiceLabels, value, shown, sizeof(shown));
-            if (ImGui::BeginCombo("##choice", shown))
+            const bool open = ImGui::BeginCombo("##choice", shown);
+            if (!open)
+            {
+                iGui::TestClickTarget(info->word);
+            }
+            if (open)
             {
                 for (S32 c = 0; c <= info->max; c++)
                 {
@@ -405,17 +413,24 @@ namespace
         const bool pad = strcmp(iConfigGetString(key, def), padWord) == 0;
         ImGui::PushID(key);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16.0f);
-        if (ImGui::BeginCombo("##button", pad && dpadFree ? altLabel : defLabel))
+        const bool open = ImGui::BeginCombo("##button", pad && dpadFree ? altLabel : defLabel);
+        if (!open)
+        {
+            iGui::TestClickTarget(key);
+        }
+        if (open)
         {
             if (ImGui::Selectable(defLabel, !pad))
             {
                 iGui::Commit(key, def);
             }
+            iGui::TestClickTarget(defLabel);
             ImGui::BeginDisabled(!dpadFree);
             if (ImGui::Selectable(altLabel, pad))
             {
                 iGui::Commit(key, padWord);
             }
+            iGui::TestClickTarget(altLabel);
             ImGui::EndDisabled();
             ImGui::EndCombo();
         }
@@ -513,6 +528,7 @@ namespace
                 iGui::Commit(info->key, on ? "on" : "off");
                 iCheatsApply();
             }
+            iGui::TestClickTarget(info->word);
             Indented(Named(info->what));
             if (info->caution != NULL)
             {
@@ -534,6 +550,7 @@ namespace
         {
             iGui::Commit("cheats.enemy_health", health ? "on" : "off");
         }
+        iGui::TestClickTarget("enemy_health");
         Indented("Shows each enemy's health, such as 3/5, over its head. Hits and damage are "
                  "unchanged. The bosses keep their own health bars.");
 

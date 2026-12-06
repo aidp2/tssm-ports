@@ -19,8 +19,12 @@ namespace
     // truncated with a message rather than silently losing its tail.
     // 64 was enough when every setting was a feature switch. The two binding
     // sections are one line per game button each, so a file that spells out
-    // every binding is already 45 lines before anyone adds a comment.
-    const S32 kMaxEntries = 128;
+    // every binding is already 45 lines before anyone adds a comment. 128 was
+    // outgrown by 0.9.9 (157 settings and 24 key bindings): the settings past
+    // it could not be read or changed, so the Cheats tab's new switches sprang
+    // back off. A file with every setting and both binding sections uncommented
+    // is about 205; this leaves room for the versions to come.
+    const S32 kMaxEntries = 384;
     const S32 kMaxKey = 64;
     const S32 kMaxValue = 512;
     const S32 kMaxLine = 512;
@@ -34,6 +38,10 @@ namespace
 
     Entry sEntries[kMaxEntries];
     S32 sCount;
+    // The file being read had more settings than kMaxEntries, or a setting
+    // more than once; see readFile.
+    bool sTruncated;
+    S32 sRepeated;
     S32 sLoaded;
     char sPath[kMaxPath];
     S32 sHavePath;
@@ -375,6 +383,7 @@ namespace
         {
             printf("tssm: %s:%d: more than %d settings, the rest are ignored\n", path, (int)lineNo,
                    (int)kMaxEntries);
+            sTruncated = true;
             return;
         }
 
@@ -415,11 +424,367 @@ namespace
             return;
         }
 
+        // A setting the file has already given: the first line is the one read,
+        // and the one a save rewrites (iConfigEditSet), so a repeat takes no room.
+        // Builds before this one appended the settings they could not hold again
+        // at every start.
+        if (findEntry(e->key) != NULL)
+        {
+            sRepeated++;
+            return;
+        }
+
         sCount++;
     }
 
     // Defined below, next to the writer it shares its layout with.
     void appendMissingSettings(const char* path);
+
+    // The banner appendMissingSettings opens its block with, line by line.
+    const char* const kAddedBanner[] = {
+        "; ------------------------------------------------------------------",
+        "; Settings added by a newer build of the port. Every value below is",
+        "; its default (or what this file had for the setting it came from),",
+        "; so this block changes nothing.",
+    };
+    const S32 kAddedBannerLines = 4;
+
+    enum RepeatLineKind
+    {
+        kRepeatBlank,
+        kRepeatComment,
+        kRepeatHeader,
+        kRepeatKey,
+        kRepeatOther // kept whatever happens: a broken line, part of an overlong one
+    };
+
+    struct RepeatLine
+    {
+        unsigned char kind;
+        unsigned char banner; // 1 to 4: that line of kAddedBanner; 0: none
+        bool bannerStart; // the first of the four, all there and in order
+        bool drop;
+    };
+
+    // Whether `text` (a line as fgets gave it) is `want` and its line ending.
+    bool lineIs(const char* text, const char* want)
+    {
+        size_t n = strlen(want);
+        if (strncmp(text, want, n) != 0)
+        {
+            return false;
+        }
+        return strcmp(text + n, "\n") == 0 || strcmp(text + n, "\r\n") == 0;
+    }
+
+    // Drops the blank lines and lines of `kind` in [from, to) when every other line
+    // there is dropped and at least one is, so a section header or a banner with
+    // nothing left under it goes too. True if it did.
+    bool dropIfEmptied(RepeatLine* lines, S32 from, S32 to)
+    {
+        bool any = false;
+        for (S32 i = from; i < to; i++)
+        {
+            if (lines[i].drop)
+            {
+                any = true;
+            }
+            else if (lines[i].kind != kRepeatBlank)
+            {
+                return false;
+            }
+        }
+        if (!any)
+        {
+            return false;
+        }
+        for (S32 i = from; i < to; i++)
+        {
+            lines[i].drop = true;
+        }
+        return true;
+    }
+
+    // Drops `at` if it is a blank line: the one a block, a header or a setting's
+    // comment was written after.
+    void dropBlankBefore(RepeatLine* lines, S32 at)
+    {
+        if (at >= 0 && lines[at].kind == kRepeatBlank)
+        {
+            lines[at].drop = true;
+        }
+    }
+
+    // Builds before this one could not hold the whole file and appended the settings past
+    // their limit again at every start, until the file was longer than iConfigEditOpen
+    // reads and no setting could be saved at all. The first line of each setting is the
+    // one read and the one a save rewrites, so the later ones change nothing: they are
+    // taken out, each with the comment above it, and so are the section headers and the
+    // "added by a newer build" banners left with nothing under them. Every other line is
+    // copied as it was. Line by line rather than through iConfigEdit, which cannot open
+    // the files this is for.
+    void dropRepeats(const char* path)
+    {
+        FILE* f = fopen(path, "rb");
+        if (f == NULL)
+        {
+            return;
+        }
+
+        RepeatLine* lines = NULL;
+        S32 count = 0;
+        S32 room = 0;
+        char (*seen)[kMaxKey] = NULL;
+        S32 seenCount = 0;
+        S32 seenRoom = 0;
+        bool failed = false;
+
+        char section[kMaxKey];
+        section[0] = '\0';
+        char line[kMaxLine];
+        bool continued = false; // the line before had no line ending: this is its rest
+        while (fgets(line, sizeof(line), f) != NULL)
+        {
+            if (count == room)
+            {
+                room = room == 0 ? 1024 : room * 2;
+                RepeatLine* more = (RepeatLine*)realloc(lines, (size_t)room * sizeof(*lines));
+                if (more == NULL)
+                {
+                    failed = true;
+                    break;
+                }
+                lines = more;
+            }
+            RepeatLine* l = &lines[count++];
+            l->drop = false;
+            l->bannerStart = false;
+            l->banner = 0;
+            l->kind = kRepeatOther;
+
+            const bool whole = strchr(line, '\n') != NULL;
+            const bool part = continued || !whole;
+            continued = !whole;
+            if (part)
+            {
+                continue;
+            }
+
+            for (S32 k = 0; k < kAddedBannerLines; k++)
+            {
+                if (lineIs(line, kAddedBanner[k]))
+                {
+                    l->banner = (unsigned char)(k + 1);
+                }
+            }
+
+            // As parseLine reads it.
+            char* s = trim(line);
+            if (*s == ';' || *s == '#')
+            {
+                l->kind = kRepeatComment;
+                continue;
+            }
+            char* comment = strchr(s, ';');
+            if (comment != NULL)
+            {
+                *comment = '\0';
+            }
+            comment = strchr(s, '#');
+            if (comment != NULL)
+            {
+                *comment = '\0';
+            }
+            s = trim(s);
+            if (*s == '\0')
+            {
+                l->kind = kRepeatBlank;
+                continue;
+            }
+            if (*s == '[')
+            {
+                char* close = strchr(s, ']');
+                if (close != NULL)
+                {
+                    *close = '\0';
+                    snprintf(section, sizeof(section), "%s", trim(s + 1));
+                    lowerInPlace(section);
+                    l->kind = kRepeatHeader;
+                }
+                continue;
+            }
+            char* eq = strchr(s, '=');
+            if (eq == NULL)
+            {
+                continue;
+            }
+            *eq = '\0';
+            char* name = trim(s);
+            if (*name == '\0')
+            {
+                continue;
+            }
+            char key[kMaxKey];
+            if (section[0] != '\0')
+            {
+                snprintf(key, sizeof(key), "%s.%s", section, name);
+            }
+            else
+            {
+                snprintf(key, sizeof(key), "%s", name);
+            }
+            lowerInPlace(key);
+
+            l->kind = kRepeatKey;
+            for (S32 i = 0; i < seenCount; i++)
+            {
+                if (strcmp(seen[i], key) == 0)
+                {
+                    l->drop = true;
+                    break;
+                }
+            }
+            if (l->drop)
+            {
+                continue;
+            }
+            if (seenCount == seenRoom)
+            {
+                seenRoom = seenRoom == 0 ? 256 : seenRoom * 2;
+                char (*more)[kMaxKey] =
+                    (char (*)[kMaxKey])realloc(seen, (size_t)seenRoom * sizeof(*seen));
+                if (more == NULL)
+                {
+                    failed = true;
+                    break;
+                }
+                seen = more;
+            }
+            snprintf(seen[seenCount++], kMaxKey, "%s", key);
+        }
+        free(seen);
+
+        for (S32 i = 0; !failed && i + kAddedBannerLines <= count; i++)
+        {
+            bool all = true;
+            for (S32 k = 0; k < kAddedBannerLines; k++)
+            {
+                all = all && lines[i + k].banner == k + 1;
+            }
+            lines[i].bannerStart = all;
+        }
+
+        // A dropped setting's comment, and the blank line it was written after.
+        S32 dropped = 0;
+        for (S32 i = 0; !failed && i < count; i++)
+        {
+            if (lines[i].kind != kRepeatKey || !lines[i].drop)
+            {
+                continue;
+            }
+            dropped++;
+            S32 j = i - 1;
+            while (j >= 0 && lines[j].kind == kRepeatComment && !lines[j].drop)
+            {
+                lines[j--].drop = true;
+            }
+            if (j < i - 1)
+            {
+                dropBlankBefore(lines, j);
+            }
+        }
+
+        // Section headers, then the banners, left with nothing under them. A section ends
+        // at the next header or banner; a banner's block at the next banner.
+        for (S32 i = 0; !failed && dropped > 0 && i < count; i++)
+        {
+            if (lines[i].kind != kRepeatHeader)
+            {
+                continue;
+            }
+            S32 end = i + 1;
+            while (end < count && lines[end].kind != kRepeatHeader && !lines[end].bannerStart)
+            {
+                end++;
+            }
+            if (dropIfEmptied(lines, i + 1, end))
+            {
+                lines[i].drop = true;
+                dropBlankBefore(lines, i - 1);
+            }
+        }
+        for (S32 i = 0; !failed && dropped > 0 && i < count; i++)
+        {
+            if (!lines[i].bannerStart)
+            {
+                continue;
+            }
+            S32 end = i + kAddedBannerLines;
+            while (end < count && !lines[end].bannerStart)
+            {
+                end++;
+            }
+            if (dropIfEmptied(lines, i + kAddedBannerLines, end))
+            {
+                for (S32 k = i; k < i + kAddedBannerLines; k++)
+                {
+                    lines[k].drop = true;
+                }
+                dropBlankBefore(lines, i - 1);
+            }
+        }
+
+        if (failed || dropped == 0)
+        {
+            fclose(f);
+            free(lines);
+            return;
+        }
+
+        char temp[kMaxPath + 8];
+        snprintf(temp, sizeof(temp), "%s.new", path);
+        FILE* out = fopen(temp, "wb");
+        bool ok = out != NULL && fseek(f, 0, SEEK_SET) == 0;
+        S32 at = 0;
+        S32 removed = 0;
+        while (ok && fgets(line, sizeof(line), f) != NULL)
+        {
+            if (at >= count)
+            {
+                ok = false; // the file changed under us
+                break;
+            }
+            if (lines[at].drop)
+            {
+                removed++;
+            }
+            else if (fputs(line, out) == EOF)
+            {
+                ok = false;
+            }
+            at++;
+        }
+        ok = ok && at == count;
+        fclose(f);
+        free(lines);
+        if (out != NULL)
+        {
+            ok = iHostFlushFile(out) && ok;
+            ok = fclose(out) == 0 && ok;
+        }
+        if (!ok || !iHostRenameReplace(temp, path))
+        {
+            remove(temp);
+            printf("tssm: %s: the %d repeated settings could not be taken out\n", path,
+                   (int)dropped);
+            fflush(stdout);
+            return;
+        }
+        printf("tssm: %s: took out %d repeated setting%s that older builds added at each "
+               "start (%d lines)\n",
+               path, (int)dropped, dropped == 1 ? "" : "s", (int)removed);
+        fflush(stdout);
+    }
 
     bool readFile(const char* path)
     {
@@ -437,6 +802,8 @@ namespace
 
         char line[kMaxLine];
         S32 lineNo = 0;
+        sTruncated = false;
+        sRepeated = 0;
         while (fgets(line, sizeof(line), f) != NULL)
         {
             lineNo++;
@@ -445,9 +812,21 @@ namespace
 
         fclose(f);
 
+        if (sRepeated > 0)
+        {
+            printf("tssm: %s: %d line%s a setting given above; the first of each is read\n", path,
+                   (int)sRepeated, sRepeated == 1 ? " repeats" : "s repeat");
+            if (!sReadOnly)
+            {
+                dropRepeats(path);
+            }
+        }
+
         // Only now, with the whole file parsed: whether a key is missing is a
-        // question about the file as a whole, not about any one line.
-        if (!sReadOnly)
+        // question about the file as a whole, not about any one line. Not when
+        // its tail went unread: what is there would be added again at every
+        // start.
+        if (!sReadOnly && !sTruncated)
         {
             appendMissingSettings(path);
         }
@@ -1025,6 +1404,8 @@ void iConfigTestReset()
 {
     sLoaded = 0;
     sCount = 0;
+    sTruncated = false;
+    sRepeated = 0;
     sHavePath = 0;
     sPath[0] = '\0';
     sReadOnly = false;
