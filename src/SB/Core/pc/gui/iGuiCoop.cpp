@@ -25,6 +25,7 @@
 #include "iScreen.h"
 #ifdef __ANDROID__
 #include "android/iAndroidNet.h"
+#include "iHost.h" // TSSM_GAME_TITLE, the app's name in Settings
 #endif
 
 #include <math.h>
@@ -2395,6 +2396,17 @@ void iGui::DrawCoop()
         // at the title; while joining, the joining section shows it).
         JoinNote();
     }
+#ifdef __ANDROID__
+    if (iAndroidNetLocalRefused())
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, kYellow);
+        ImGui::TextWrapped(
+            "%s", "Allow Nearby devices for " TSSM_GAME_TITLE " so other devices on your Wi-Fi can find "
+                  "this game: Settings > Apps > " TSSM_GAME_TITLE " > Permissions > Nearby devices. "
+                  "Joining by address over the internet still works.");
+        ImGui::PopStyleColor();
+    }
+#endif
     ImGui::Spacing();
 
     if (st.role == ICOOP_ROLE_OFF)
@@ -2462,7 +2474,15 @@ void iGui::CoopFrame()
 #ifdef __ANDROID__
     iCoopStatus st;
     iCoopGetStatus(&st);
-    iAndroidNetFrame(st);
+    // Allowed after the prompt or in Settings: the list's sockets again (the
+    // search opens new ones), and a new minute to fill the list.
+    if (iAndroidNetFrame(st, sSearchPending) && st.role == ICOOP_ROLE_OFF &&
+        (st.finding || sSearchPending))
+    {
+        StartSearch();
+        printf("tssm: gui: coop tab: searching again (the local network was allowed)\n");
+        fflush(stdout);
+    }
 #endif
     // The list's socket is open only while the list is on screen: frames
     // without the tab, not one long frame (a load) with it.

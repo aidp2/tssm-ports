@@ -13,7 +13,17 @@ struct iCoopStatus;
 // saving power holds back what is sent to it). Java holds them only while the
 // game is in front. The first call also sets the goodbye a fatal box's end
 // sends a partner (iAndroidAtEndProcess), within half a second.
-void iAndroidNetFrame(const iCoopStatus& st);
+//
+// Android 17's local-network permission: when co-op starts to need the home
+// network (a search: `searching`, the tab's asked and not yet running, or
+// running; hosting; joining), the system's prompt, once for that need. TRUE
+// in the frame it became allowed after being asked for or refused, so the
+// tab searches again.
+bool iAndroidNetFrame(const iCoopStatus& st, bool searching);
+
+// TRUE once the local-network permission was refused (asked for and not
+// given), until co-op sees it allowed: the tab says where to allow it.
+bool iAndroidNetLocalRefused();
 
 enum iAndroidNetKind
 {

@@ -127,6 +127,26 @@ public class GameActivity extends SDLActivity {
     }
 
     /**
+     * Android 17's local-network permission (CoopNet.localNetwork): 0 allowed
+     * or not needed, 1 the system's prompt is open, 2 not allowed. `ask`
+     * opens the prompt when it is not allowed.
+     */
+    public static int coopLocalNetwork(boolean ask) {
+        Activity activity = mSingleton;
+        return activity != null ? CoopNet.localNetwork(activity, ask) : 0;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+            int[] grantResults) {
+        if (requestCode == CoopNet.REQUEST_LOCAL_NETWORK) {
+            CoopNet.localNetworkAnswered(grantResults);
+            return; // not one of SDL's requests
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    /**
      * The game has ended (Quit in its menu, or the activity finished and SDL's
      * thread with it): the process ends too. Until it does, it holds the save
      * folder's lock, and the other app (co-op, or the normal game) would find

@@ -38,8 +38,9 @@
          or mobile data, for the Co-op tab; the multicast lock a visible host
          needs to receive the questions of devices looking for games; the
          low-latency Wi-Fi lock during a session (CoopNet.java). All granted
-         at install. Android 17's local-network permission is declared for
-         when it is enforced. -->
+         at install. Android 17's local-network permission is a runtime one
+         (Nearby devices); declared, it is not given with INTERNET, so
+         CoopNet asks for it when co-op first needs the home network. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />

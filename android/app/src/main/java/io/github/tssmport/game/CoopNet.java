@@ -1,6 +1,8 @@
 package io.github.tssmport.game;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -84,6 +86,58 @@ final class CoopNet {
             // A refused lock costs latency or broadcasts, never the game.
             Log.w(TAG, "coop: a Wi-Fi lock was refused", e);
         }
+    }
+
+    // --- Android 17's local-network permission ------------------------------
+    //
+    // Without it the system drops what the app sends to and receives from
+    // the home network: the list's questions, a host's answers, and a game
+    // on the same Wi-Fi. A dangerous permission from Android 17 (API 37), in
+    // the Nearby devices group; the manifest declares it, so it is not given
+    // with INTERNET as it is to apps that do not. Asked for when co-op first
+    // needs the home network (iAndroidNet.cpp), never at start-up.
+
+    /** Not in the compile SDK (35): the platform's name. */
+    private static final String LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK";
+    /** Above SDL's own request codes, which count up from 1. */
+    static final int REQUEST_LOCAL_NETWORK = 0x7554;
+
+    private static volatile boolean sAsking;
+
+    /** As iAndroidNet.cpp's LOCAL_*: 0 allowed or not needed, 1 asking, 2 not allowed (the game's thread). */
+    static int localNetwork(final Activity activity, boolean ask) {
+        if (Build.VERSION.SDK_INT < 37) {
+            return 0;
+        }
+        if (activity.checkSelfPermission(LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED) {
+            return 0;
+        }
+        if (sAsking) {
+            return 1;
+        }
+        if (!ask) {
+            return 2;
+        }
+        sAsking = true;
+        Log.i(TAG, "coop: asking for the local-network permission");
+        activity.runOnUiThread(() -> {
+            try {
+                activity.requestPermissions(new String[] { LOCAL_NETWORK }, REQUEST_LOCAL_NETWORK);
+            } catch (RuntimeException e) {
+                sAsking = false;
+                Log.w(TAG, "coop: the local-network permission could not be asked for", e);
+            }
+        });
+        return 1;
+    }
+
+    /** The prompt's answer (the UI thread). Empty when it was interrupted. */
+    static void localNetworkAnswered(int[] grantResults) {
+        boolean granted = grantResults.length > 0
+                && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        Log.i(TAG, "coop: local-network permission " + (granted ? "allowed"
+                : grantResults.length == 0 ? "prompt interrupted" : "not allowed"));
+        sAsking = false;
     }
 
     /** As iAndroidNetKind: 0 none, 1 Wi-Fi, 2 Ethernet, 3 mobile data, 4 other. */

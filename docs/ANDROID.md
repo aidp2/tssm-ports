@@ -854,8 +854,12 @@ a PC, Linux, macOS or Switch build of the same release. What the phone adds:
 
 **The network.** The manifest asks for `INTERNET`, `ACCESS_NETWORK_STATE`,
 `CHANGE_WIFI_MULTICAST_STATE` and `WAKE_LOCK` (all granted at install) and
-declares `ACCESS_LOCAL_NETWORK` (Android 17's; not enforced for an app that
-targets SDK 35). `CoopNet.java`:
+declares `ACCESS_LOCAL_NETWORK`, Android 17's runtime permission (Nearby devices
+in Settings): declared, it is not given with `INTERNET` even at target SDK 35,
+so the first search, host or join on Android 17 shows the system's prompt
+(`CoopNet.localNetwork`, never at start-up); refused, the Co-op tab says where
+to allow it, and once allowed the list searches again without a restart.
+`CoopNet.java`:
 - the multicast lock while hosting visibly on the home network (many phones'
   Wi-Fi drops broadcast questions without it; a joiner needs none, the answers
   are unicast);
