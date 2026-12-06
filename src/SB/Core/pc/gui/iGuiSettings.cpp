@@ -1760,8 +1760,11 @@ void iGui::DrawEnhancements()
     ImGui::Spacing();
     Settings3D();
     ImGui::Spacing();
-    BoolSetting(k3DSScreensName, k3DSScreensKey, false);
-    HelpMarker(k3DSScreensDescription);
+    ImGui::SeparatorText(k3DSScreensName);
+    BoolSetting(k3DSBigHUDName, k3DSBigHUDKey, false);
+    HelpMarker(k3DSBigHUDDescription);
+    BoolSetting(k3DSTwoScreenMenusName, k3DSTwoScreenMenusKey, false);
+    HelpMarker(k3DSTwoScreenMenusDescription);
 #endif
     ImGui::Spacing();
     SettingsExtras();

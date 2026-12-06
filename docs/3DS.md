@@ -111,7 +111,7 @@ screen names a button by the letter **printed** on the 3DS.
 | D-pad | D-pad | walk; menus |
 | Circle Pad | left stick | move |
 | C-Stick | right stick | camera |
-| touch screen | - | settings menu and, with Two-Screen Comfort on, upgrades and level select |
+| touch screen | - | settings menu and, with *Two-screen menus* on, upgrades and level select |
 
 So a prompt that says "B Choose" means the bottom button, and "A Return" the right one.
 The game's button pictures are drawn with the 3DS's letters.
@@ -179,10 +179,13 @@ takes no input from the buttons.
   (`[input] dpad_move_off`, off by default); the Circle Pad still does.
 - **HUD when paused** (since 0.9.7): *Stay at the edges* keeps the HUD at the screen's
   edges while the game is paused (`[video] ui_edges_paused`, off by default).
-- **Two-Screen Comfort** (since 0.9.9): Enhancements. Enlarges the HUD and dialogue on the
-  top screen. The upgrade window and pause level select show their choices on the bottom
-  screen, where you can tap them or use the D-pad and buttons. The game's normal purchase
-  and warp confirmations still apply. Off by default (`[enh] 3ds_screens` in `config.ini`).
+- **Two-Screen Comfort** (since 0.9.9): Enhancements, two switches, each off by default and
+  each working without the other. *Bigger HUD and text* enlarges the HUD, the bosses' health
+  bar and the talk and text boxes on the top screen (`[enh] 3ds_big_hud` in `config.ini`).
+  *Two-screen menus* shows the upgrade window's and the pause level select's choices on the
+  bottom screen, where you can tap them or use the D-pad and buttons, and moves the HUD
+  aside on the top screen while either is open (`[enh] 3ds_two_screen_menus`). The game's
+  normal purchase and warp confirmations still apply.
 - **HUD position** (since 0.9.6): Enhancements, *HUD position*, *Screen edges* puts the HUD at
   the top screen's real edges (the health top left, the manliness meter top right, the
   chests bottom left, the tokens and the nitro bottom right); *4:3 area* is the original

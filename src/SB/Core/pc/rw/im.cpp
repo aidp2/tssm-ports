@@ -202,7 +202,7 @@ namespace
         }
 
 #ifdef __3DS__
-        if (placement == PLACE_BOX && g3DSUIScale.scale != 1.0f)
+        if (placement == PLACE_BOX && g3DSUIScale.Active())
         {
             const F32 boxX = iScreenUIOriginXF();
             const F32 boxY = iScreenUIOriginYF();

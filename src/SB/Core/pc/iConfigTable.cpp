@@ -589,7 +589,9 @@ const iConfigSetting kConfigSettings[] = {
       ICONFIG_BOOL, NULL, kNone, kNone },
 #endif
 #ifdef __3DS__
-    { "enh", "3ds_screens", "off", k3DSScreensDescription, ICONFIG_BOOL, NULL, kNone, kNone },
+    { "enh", "3ds_big_hud", "off", k3DSBigHUDDescription, ICONFIG_BOOL, NULL, kNone, kNone },
+    { "enh", "3ds_two_screen_menus", "off", k3DSTwoScreenMenusDescription, ICONFIG_BOOL, NULL,
+      kNone, kNone },
 #endif
 };
 

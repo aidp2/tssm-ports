@@ -606,7 +606,7 @@ void xModelRender2D(const xModelInstance& model, const basic_rect<F32>& r, const
         shearX -= camvw->x * 2.0f * iScreenAnchorX(0.0f);
         shearY -= camvw->y * 2.0f * iScreenAnchorY(0.0f);
 #ifdef __3DS__
-        if (g3DSUIScale.scale != 1.0f)
+        if (g3DSUIScale.Active())
         {
             const F32 scale = g3DSUIScale.scale;
             viewscale *= scale;

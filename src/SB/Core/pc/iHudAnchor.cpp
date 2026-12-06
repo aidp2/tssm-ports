@@ -166,13 +166,13 @@ void iHudAnchorLog(S32 frame)
 void iHudAnchorBegin(const xhud::widget& w)
 {
     const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
-    const bool enlarge =
 #ifdef __3DS__
-        i3DSScreensEnabled();
+    const bool enlarge = i3DSBigHUDEnabled();
+    const bool screens = enlarge || i3DSTwoScreenMenusEnabled();
 #else
-        false;
+    const bool screens = false;
 #endif
-    if (!native && !enlarge && sLogFrame == 0)
+    if (!native && !screens && sLogFrame == 0)
     {
         return;
     }
@@ -181,15 +181,15 @@ void iHudAnchorBegin(const xhud::widget& w)
     S32 sideY = 0;
     SidesOf(w, &sideX, &sideY);
 
-    const F32 share = native || enlarge ? PlayShare() : 0.0f;
+    const F32 share = native || screens ? PlayShare() : 0.0f;
     if (native)
     {
         iScreenSetAnchor(share * (F32)sideX, share * (F32)sideY);
     }
 #ifdef __3DS__
-    if (enlarge)
+    if (screens)
     {
-        i3DSScreensScaleHUD(sideX, sideY, SplitShare());
+        i3DSScreensScaleHUD(sideX, sideY, SplitShare(), enlarge);
     }
 #endif
 
@@ -209,13 +209,13 @@ void iHudAnchorBegin(const xhud::widget& w)
 void iHudAnchorBegin(F32 x, F32 y)
 {
     const bool native = iScreenUIModeInForce() == iSCREENUI_NATIVE;
-    const bool enlarge =
 #ifdef __3DS__
-        i3DSScreensEnabled();
+    const bool enlarge = i3DSBigHUDEnabled();
+    const bool screens = enlarge || i3DSTwoScreenMenusEnabled();
 #else
-        false;
+    const bool screens = false;
 #endif
-    if (!native && !enlarge && sLogFrame == 0)
+    if (!native && !screens && sLogFrame == 0)
     {
         return;
     }
@@ -223,15 +223,15 @@ void iHudAnchorBegin(F32 x, F32 y)
     const S32 sideX = SideOf(x);
     const S32 sideY = SideOf(y);
 
-    const F32 share = native || enlarge ? PlayShare() : 0.0f;
+    const F32 share = native || screens ? PlayShare() : 0.0f;
     if (native)
     {
         iScreenSetAnchor(share * (F32)sideX, share * (F32)sideY);
     }
 #ifdef __3DS__
-    if (enlarge)
+    if (screens)
     {
-        i3DSScreensScaleHUD(sideX, sideY, SplitShare());
+        i3DSScreensScaleHUD(sideX, sideY, SplitShare(), enlarge);
     }
 #endif
 
@@ -269,7 +269,7 @@ RwMatrixTag* iHudAnchorBossMeter()
     }
 
 #ifdef __3DS__
-    if (i3DSScreensEnabled())
+    if (i3DSBigHUDEnabled())
     {
         // In the parallel HUD camera, y = -1 is the bottom of the UI box.
         // Enlarge the meter from that edge without changing its depth.

@@ -23,21 +23,37 @@
 
 i3DSUIScale g3DSUIScale;
 
-bool i3DSScreensEnabled()
+namespace
+{
+    // Read once a frame, so every piece of a frame's HUD agrees.
+    bool ConfigThisFrame(const char* key, U32& frame, bool& enabled)
+    {
+        if (frame != gFrameCount)
+        {
+            frame = gFrameCount;
+            enabled = iConfigGetBool(key, FALSE);
+        }
+        return enabled;
+    }
+}
+
+bool i3DSBigHUDEnabled()
 {
     static U32 frame = ~0u;
     static bool enabled;
-    if (frame != gFrameCount)
-    {
-        frame = gFrameCount;
-        enabled = iConfigGetBool(k3DSScreensKey, FALSE);
-    }
-    return enabled;
+    return ConfigThisFrame(k3DSBigHUDKey, frame, enabled);
 }
 
-void i3DSScreensScaleHUD(S32 sideX, S32 sideY, F32 splitShare)
+bool i3DSTwoScreenMenusEnabled()
 {
-    const F32 scale = k3DSHUDScale;
+    static U32 frame = ~0u;
+    static bool enabled;
+    return ConfigThisFrame(k3DSTwoScreenMenusKey, frame, enabled);
+}
+
+void i3DSScreensScaleHUD(S32 sideX, S32 sideY, F32 splitShare, bool enlarge)
+{
+    const F32 scale = enlarge ? k3DSHUDScale : 1.0f;
     const F32 pivotX = iScreenAnchorX(0.5f + 0.5f * sideX);
     const F32 pivotY = iScreenAnchorY(0.5f + 0.5f * sideY);
     // The split menu can use the widescreen gutters in either HUD mode.
@@ -151,7 +167,7 @@ namespace
 
     Page ActivePage()
     {
-        if (!i3DSScreensEnabled() || zGameModeGet() != eGameMode_Pause ||
+        if (!i3DSTwoScreenMenusEnabled() || zGameModeGet() != eGameMode_Pause ||
             !globals.sceneCur || globals.sceneCur->pendingPortal)
         {
             return Page::None;
