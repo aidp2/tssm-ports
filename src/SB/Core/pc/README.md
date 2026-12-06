@@ -498,7 +498,7 @@ levels are code only and follow the setting with either
   have it, SC02's tanks and B301's sea: refraction, reflections and moving
   ripples, from two extra pictures drawn each frame for each water area (four
   in SC02), sized with the render size (1536x1152 at 1920x1080); or the
-  GameCube release's water. On Direct3D 9's fixed path or on Vulkan the
+  GameCube release's water. On Direct3D 9's fixed path the
   GameCube water is used, and the log says why (`docs/RENDERING.md`, "Water").
   An older `config.ini`'s `[video] water` is read as this.
 - `frame_lock`: the six levels the GameCube holds at 30 frames a second run at
@@ -508,7 +508,7 @@ levels are code only and follow the setting with either
   is steered, as on the Xbox, or does not, as on the GameCube and the
   PlayStation 2. It needs the Xbox files (the swirl's map is in their
   `plat.HIP`) and a pixel shader: with GameCube or PS2 files, on Direct3D 9's
-  fixed path or on Vulkan no swirl is drawn, and the overlay's row says why.
+  fixed path no swirl is drawn, and the overlay's row says why.
 
 ## Cheats
 

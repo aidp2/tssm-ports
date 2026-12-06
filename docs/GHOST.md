@@ -141,7 +141,7 @@ The port tells whether the mask works by setting it and reading it back.
 | Backend / platform | Ghost |
 |---|---|
 | Direct3D 9 (shader and fixed path), Direct3D 11, OpenGL 3 on Windows | see-through, nearest surfaces only (two passes); checked in BB01, the same picture on all four |
-| OpenGL 3 / GLES (Linux, macOS, Android), Vulkan (Switch) | the same code and librw's colour write mask, which these backends keep; not run on this branch (the Windows build has no Vulkan renderer) |
+| OpenGL 3 / GLES (Linux, macOS, Android), Vulkan (Switch) | the same code and librw's colour write mask, which these backends keep; not checked on Vulkan yet (the Windows build offers Vulkan as a choice from 0.9.9) |
 | A backend without the colour write mask | see-through in one pass, depth writes off: its own back parts can show through |
 | 3DS (citro3d) | one pass, depth writes off, as the row above; the 3DS renderer is not on this branch, so this is the code path, not a console result. Its material alpha is the one the game's own fading models use. |
 

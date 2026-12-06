@@ -143,7 +143,7 @@ endif()
 # --- render backends -----------------------------------------------------------
 # A list; one executable carries all of it and config.ini's video.backend picks.
 if(WIN32)
-  set(TSSM_RENDER_BACKENDS_DEFAULT "D3D9;D3D11;GL3")
+  set(TSSM_RENDER_BACKENDS_DEFAULT "D3D9;D3D11;GL3;VULKAN")
 else()
   set(TSSM_RENDER_BACKENDS_DEFAULT "GL3")
 endif()
@@ -613,6 +613,10 @@ endif()
 
 add_subdirectory(third_party/librw)
 target_compile_options(librw PRIVATE ${TSSM_NO_WARNINGS} -Werror=switch)
+if(TSSM_BACKEND_VULKAN)
+  # The skinned MatFX patch uses the port's generated Vulkan shader headers.
+  target_include_directories(librw PRIVATE ${PC_DIR}/rw/shadersvk)
+endif()
 
 # librw's Debug configuration defines DEBUG, and under DEBUG its Direct3D 11
 # device asks for the D3D11 debug layer (D3D11_CREATE_DEVICE_DEBUG in
@@ -728,8 +732,7 @@ target_include_directories(tssm_buildinfo PRIVATE ${PC_DIR})
 # third_party/imgui is Dear ImGui (MIT), pinned to a release tag. One library
 # carries it and the backends this build can use: SDL3 for the platform side,
 # SDL_Renderer for the launcher, and the renderer that matches each librw device
-# in TSSM_RENDER_BACKENDS (DX9, DX11, OpenGL 3 / OpenGL ES 3 on Android).
-# Vulkan has no ImGui renderer here yet; the overlay reports that and stays off.
+# in TSSM_RENDER_BACKENDS (DX9, DX11, OpenGL 3 / OpenGL ES 3 on Android, Vulkan).
 if(TSSM_GUI)
   set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui)
   if(NOT EXISTS ${IMGUI_DIR}/imgui.h)
@@ -756,6 +759,11 @@ if(TSSM_GUI)
   if(TSSM_BACKEND_D3D11)
     target_sources(tssm_imgui PRIVATE ${IMGUI_DIR}/backends/imgui_impl_dx11.cpp)
     target_link_libraries(tssm_imgui PUBLIC d3d11 dxgi d3dcompiler)
+  endif()
+  if(TSSM_BACKEND_VULKAN)
+    target_sources(tssm_imgui PRIVATE ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp)
+    target_compile_definitions(tssm_imgui PUBLIC IMGUI_IMPL_VULKAN_USE_VOLK)
+    target_link_libraries(tssm_imgui PUBLIC volk::volk)
   endif()
   if(TSSM_BACKEND_GL3)
     target_sources(tssm_imgui PRIVATE ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
@@ -1074,6 +1082,9 @@ target_link_libraries(tssm_platform PRIVATE ${FMV_LIBRARIES})
 target_link_libraries(tssm_platform PRIVATE tssm_buildinfo)
 if(TSSM_GUI)
   target_link_libraries(tssm_platform PRIVATE tssm_imgui)
+  if(TSSM_BACKEND_VULKAN)
+    target_link_libraries(tssm_platform PRIVATE GPUOpen::VulkanMemoryAllocator)
+  endif()
   target_include_directories(tssm_platform PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gui)
 endif()
 target_compile_options(tssm_platform PRIVATE ${TSSM_NO_WARNINGS})

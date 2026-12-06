@@ -229,7 +229,11 @@ namespace
         }
         if (iScreenGetBackend() == iSCREENBACKEND_VULKAN)
         {
+#ifdef RW_VULKAN
+            return iEXTRAS_RENDERER_SHADERS;
+#else
             return iEXTRAS_RENDERER_VULKAN;
+#endif
         }
 #if defined(__ANDROID__) || defined(__SWITCH__)
         return iEXTRAS_RENDERER_DEVICE_GL;

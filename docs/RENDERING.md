@@ -20,7 +20,7 @@ the GameCube's, and it needs shaders.
 | Glow | `[video] hdr_glow` | `xFXHighDynamicRange.cpp`, GX | `iHDRGlow.h`, `rw/hdrglow.cpp`; with `[extras] glow = xbox` the Xbox release's chain instead, `iXboxGlow.h`, `rw/xboxglow.cpp` (`docs/EXTRAS.md`) |
 | Screen warp | `[video] screen_warp` | `xScreenWarp.cpp`, GX | `iScreenWarp.h`, `rw/screenwarp.cpp` |
 | Lens flares | none | `iScrFX.cpp`, never drawn | not drawn (see below) |
-| The Sonic Wave Guitar's screen distortion | `[extras] guitar_distortion` | not drawn on the GameCube (`cruise_bubble`'s `distort_screen` is empty); the Xbox's `0x1afcb0` | with `xbox`: `iXboxDistort.h`, `rw/xboxdistort.cpp`, a pixel shader of its own (`rw/shaders/xboxdistort_PS.hlsl`, `rw/shadersgl/xboxdistort.frag`) over a copy of the frame; not on D3D9's fixed path or Vulkan (`docs/EXTRAS.md`, "guitar_distortion") |
+| The Sonic Wave Guitar's screen distortion | `[extras] guitar_distortion` | not drawn on the GameCube (`cruise_bubble`'s `distort_screen` is empty); the Xbox's `0x1afcb0` | with `xbox`: `iXboxDistort.h`, `rw/xboxdistort.cpp`. A pixel shader over a copy of the frame on D3D11, D3D9's shader path, GL3 and Vulkan. |
 | Spotlights' light volumes and lamp flares | `[extras] spotlights` | not drawn on the GameCube (`xLightVolume.cpp` empty, flares collected and never drawn); the Xbox's `0x17ece0`, `0x60110` | with `xbox`: `iLightVolume.h`, `rw/lightvolume.cpp` (stencil), the flares in `zSpotlight.cpp` (`docs/EXTRAS.md`) |
 | Movies on textures | none | `xFMV.cpp`, Bink; no retail use | not ported (see below) |
 | Water (the Xbox files' water bodies) | `[extras] water` | plain models, some of them goo; the Xbox has its own `xWater`/`iWater` | the GameCube look: `iWaterBody.h`; the Xbox look: `iXboxWater.h`, `iXboxWaterPass.h`, `iXboxWaterDraw.h`, `rw/xboxwater.cpp` |
@@ -264,10 +264,12 @@ frame cap; the GL3 timer query and the frame metrics of `TSSM_PERF`), the same p
 Two targets of 1536x1152 a body at this size, about 14 MB each with its depth: 4 in SC02 (56 MB,
 drawn before the scene) and 2 in B301, and a 16x16 pair for a body out of view (below).
 
-**Vulkan** has no water shaders. Its blobs are SPIR-V, which needs a dxc with SPIR-V output (the
-Vulkan SDK's, not the Windows SDK's), and none was built for the water:
-`shaders/make_shaders.cmd` builds its Direct3D blobs only. Vulkan uses the GameCube look and
-says so.
+**Vulkan** compiles the same Xbox water shaders to SPIR-V. Configure the port to apply the librw
+patches, then run `python src/SB/Core/pc/rw/shaders/make_spirv.py --glslc PATH` to rebuild the
+Xbox water, guitar distortion and skinned UV transform headers. Use glslc with HLSL support, such
+as the Android NDK or Vulkan SDK copy. Normal builds use the checked-in headers. Each header's
+first line names the glslc that made it (its `glslc --version`); the checked-in ones came from the
+Android NDK r28b's, `shaderc v2022.3 ndk-r27-beta1`. Another glslc may write different bytes.
 
 **Drawn before the scene.** The Xbox draws each body's two targets in the middle of the scene,
 between `xLightVolume::render_all` and `xDecal::render_all`, and its surface right after. On a
@@ -337,7 +339,6 @@ gets the GameCube look, and one log line says why and what the GameCube look's f
     tssm: water: GameCube water in SC02 -- extras: "This level's files are GameCube files: they have no Xbox water."; ...
     tssm: water: GameCube water in B301 -- plat.HIP has no bumps0 (GameCube or incomplete files); 1 water body drawn the GameCube way: 7 reflection/refraction models hidden
     tssm: water: GameCube water in SC02 -- Direct3D 9's fixed path has no water shaders; ...
-    tssm: water: GameCube water in SC02 -- the Vulkan renderer has no water shaders; ...
     tssm: water: Xbox water in SC02: 2 bodies; targets drawn before the scene
 
 The overlay's **Water** row (Xbox extras) says why when the level in play got the GameCube water
@@ -407,9 +408,9 @@ fallback are the Xbox water's, which keeps running underneath.
   tile in view, draws neither its targets nor its surface.
 - **Files.** The Xbox files and the PS2 files (the PS2 `plat.HIP` has none of the bump frames the
   Xbox water needs; the PS2 surface reads none). The GameCube files have no water body.
-- **Renderers.** Direct3D 11, Direct3D 9's shader path and OpenGL 3 (the vertices are made on the
-  CPU and drawn through Im3D); Direct3D 9's fixed path and Vulkan get the GameCube water, as with
-  `xbox`.
+- **Renderers.** Direct3D 11, Direct3D 9's shader path, OpenGL 3 and Vulkan. The vertices are made
+  on the CPU and drawn through each backend's Im3D shaders. Direct3D 9's fixed path uses the
+  GameCube water for both the `ps2` and `xbox` settings.
 - **Compared with the PS2.** Against PCSX2 pictures of the retail disc (software renderer, the same
   camera placements): B301's sea (colour, wave bands, reflections of the islands and sun) looks
   alike. SC02's tanks have the PS2's green tint and bright, broken window glints.
@@ -929,10 +930,12 @@ stops.
   pipelines do the same with new UV-transforming builds of the skinning shaders (`skin_VS.hlsl` and
   `skin.vert` with `UVXFORM`; the transform sits at c239-c240 there, past the bones): the sea
   monster's back in the trench levels is a skinned conveyor (`hump_hump_bind`). The fixed-function
-  D3D9 mode sets each such mesh's transform as the texture matrix. Two gaps: the second pass of
-  `DUALUVTRANSFORM` is still not drawn (no surface in the game's files asks for it), and the Vulkan
-  backend has no SPIR-V build of the skinned shaders (`make_shaders.cmd` needs a dxc with SPIR-V
-  output), so a skinned transform draws untransformed there.
+  D3D9 mode sets each such mesh's transform as the texture matrix. Vulkan uses the SPIR-V builds
+  of the same HLSL skin shaders. The second pass of `DUALUVTRANSFORM` is still unimplemented.
+  No stock surface requests that pass. This patch changed in 0.9.9 for those SPIR-V builds, so a
+  librw that applied an earlier version stops the configure once, whatever the renderers: start
+  librw from clean as above (`git -C third_party/librw checkout -- .` and
+  `git -C third_party/librw clean -fd`) and configure again.
 - `perf11_cpu.patch`: what the GL3 backend costs the game thread per draw, which matters where the
   GL driver runs on the calling thread and checks the vertex state again at every draw (a phone's
   GLES driver). Every instanced geometry and both immediate-mode streams get a vertex array object
