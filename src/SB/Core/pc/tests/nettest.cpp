@@ -2535,8 +2535,8 @@ static void test_join()
                "extras: the port's cheats only in their three bits");
         EXPECT(event_patched(x, Role::Host, 13, 0x03) && event_patched(x, Role::Host, 13, 0x3C) &&
                    event_patched(x, Role::Host, 13, 0x3F) && event_patched(x, Role::Host, 13, 0x7F) &&
-                   !event_patched(x, Role::Host, 13, 0x80),
-               "extras: the Developer and Gameplay bits 16 to 22 only (22: protocol 14's bash)");
+                   event_patched(x, Role::Host, 13, 0xFF),
+               "extras: the Developer and Gameplay bits 16 to 23 (22, 23: protocol 14's bash and smash cancel)");
         EXPECT(event_patched(x, Role::Host, 14, 0) && event_patched(x, Role::Host, 14, 5) &&
                    event_patched(x, Role::Host, 14, 35) && event_patched(x, Role::Host, 14, 50) &&
                    !event_patched(x, Role::Host, 14, 1) && !event_patched(x, Role::Host, 14, 4) &&
@@ -2593,7 +2593,8 @@ static void test_join()
         EXPECT(cheats_port_valid(kCheatsPortBits & ~kCheatsSpringMask) &&
                    cheats_port_valid((kCheatsPortBits & ~kCheatsSpringMask) | (50u << kCheatsSpringShift)) &&
                    !cheats_port_valid(kCheatsPortBits) && !cheats_port_valid(1u << 8) &&
-                   !cheats_port_valid(1u << 23) && !cheats_port_valid(1u << 30) &&
+                   cheats_port_valid(1u << 23) && !cheats_port_valid(1u << 30) &&
+                   !cheats_port_valid(1u << 31) &&
                    !cheats_port_valid(3u << kCheatsSpringShift),
                "the cheats' port word check");
         n = encode_events(&x, 1, Role::Host, buf, sizeof buf);

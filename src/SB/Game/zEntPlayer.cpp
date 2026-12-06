@@ -448,6 +448,10 @@ static F32 sPCSpringboardLateDirY;
 static F32 sPCSpringboardLatePeak;
 static F32 sPCSpringboardLateTime;
 static const F32 kPCSpringboardWindow = 0.2f;
+// PLATFORM_PC: "Cancel Patrick's smash with jump" (PatrickSmashCancelCheck): a smash was
+// cancelled since he last landed or the game last started a jump (a springboard, a bounce):
+// until then he cannot smash again.
+static S32 sPcSmashCancelled;
 #endif
 U8 gInitShadow;
 static F32 curVelmag;
@@ -765,6 +769,7 @@ inline void zEntPlayerJumpStart(xEnt* ent, zJumpParam* jump)
 {
 #ifdef PLATFORM_PC
     sPCSpringboardLate = NULL;
+    sPcSmashCancelled = 0;
 #endif
     globals.player.Jump_CurrGravity = globals.player.s->JumpGravity;
     globals.player.Jump_HoldTimer = jump->TimeHold;
@@ -3811,6 +3816,14 @@ static U32 PatrickStunCheckButtslam(xAnimTransition*, xAnimSingle*, void*)
         return false;
     }
 
+#ifdef PLATFORM_PC
+    // "Cancel Patrick's smash with jump": no second smash before he lands.
+    if (sPcSmashCancelled)
+    {
+        return false;
+    }
+#endif
+
     if (globals.player.cheat_mode)
     {
         return false;
@@ -3829,6 +3842,13 @@ static U32 PatrickStunCheckHeadbutt(xAnimTransition*, xAnimSingle*, void*)
     {
         return false;
     }
+
+#ifdef PLATFORM_PC
+    if (sPcSmashCancelled)
+    {
+        return false;
+    }
+#endif
 
     if (globals.player.cheat_mode)
     {
@@ -3884,6 +3904,32 @@ static U32 PatrickAirSpinCheckHeadbutt(xAnimTransition* tran, xAnimSingle* anim,
 static U32 PatrickAirSpinFallCheck(xAnimTransition*, xAnimSingle*, void*)
 {
     return PatrickAirSpinAirborne();
+}
+#endif
+
+#ifdef PLATFORM_PC
+// PLATFORM_PC: Enhancements > Gameplay changes > "Cancel Patrick's smash with jump"
+// (iPlayerMoves.h). The smash (the belly flop from the air, plain or upgraded) is StunJump/02,
+// its wind-up, then StunFall/02 until LandCheck lands it (StunLand/02). Jump pressed in either,
+// while he is in the air, hands him to Fall01 (zPatrick_AnimTable), the fall of a jump, with
+// its air control. Not on the frame he lands (JumpState 0): the landing has the press then.
+// The smash falls by the jump's own gravity (zEntPlayerJumpUpdate), so the fall goes on as it
+// was, speed and all. The press is not a jump, and the cancel spends the double jump, so he
+// gets no height from it; sPcSmashCancelled holds the next smash back until he lands or a
+// springboard or bounce starts a new jump (zEntPlayerJumpStart). Only the animation state
+// changes, at the frame's press, so it is the same at any frame rate.
+static U32 PatrickSmashCancelCheck(xAnimTransition*, xAnimSingle*, void*)
+{
+    return !globals.player.ControlOff && !globals.player.cheat_mode &&
+           globals.player.JumpState != 0 && (globals.pad0->pressed & XPAD_BUTTON_X) &&
+           iPlayerMovesSmashCancel();
+}
+
+static U32 PatrickSmashCancelCB(xAnimTransition*, xAnimSingle*, void*)
+{
+    sPcSmashCancelled = 1;
+    globals.player.Jump_CanDouble = 0;
+    return 0;
 }
 #endif
 
@@ -11622,6 +11668,9 @@ static void zEntPlayerJumpLand(xEnt* ent)
         globals.player.JumpState = 0;
         globals.player.SlideNotGroundedSinceSlide = 0;
         zEntPlayerControlOn(CONTROL_OWNER_SPRINGBOARD);
+#ifdef PLATFORM_PC
+        sPcSmashCancelled = 0;
+#endif
 
         if (gCurrentPlayer == eCurrentPlayerSpongePat)
         {
@@ -13686,6 +13735,9 @@ void zEntPlayerReset(xEnt* ent)
     globals.player.Stepping = 0;
     globals.player.JumpState = 0;
     globals.player.LastJumpState = 0;
+#ifdef PLATFORM_PC
+    sPcSmashCancelled = 0;
+#endif
     globals.player.IdleMinorTimer = 0.0f;
     globals.player.IdleMajorTimer = 0.0f;
     globals.player.IdleSitTimer = 0.0f;

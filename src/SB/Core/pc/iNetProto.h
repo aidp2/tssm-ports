@@ -52,9 +52,9 @@ namespace iNet {
 // 0.9.9 game, and the record's port word carries the Developer tab's two switches and Enhancements >
 // Gameplay changes (kCheatsPortBits); 13: the record's version 2, four bytes longer, whose last word
 // carries Enhancements > Challenges (kCheatsChallengeBits), and the 0.9.9 game with the challenge and
-// replay options; 14: the bash momentum's bit in the record's port word (kCheatsPortGameplay), the
-// time trial ghost's bests and ghosts (GHOST, docs/GHOST.md), the record's version 3, eight bytes
-// longer: the 0.9.9 port cheats (kCheatsSwitchBits, kCheatsValueBits), and EV_EXTRAS's player options
+// replay options; 14: the bash momentum's and the smash cancel's bits in the record's port word
+// (kCheatsPortGameplay), the time trial ghost's bests and ghosts (GHOST, docs/GHOST.md), the
+// record's version 3, eight bytes longer: the 0.9.9 port cheats (kCheatsSwitchBits, kCheatsValueBits), and EV_EXTRAS's player options
 // word (kPlayerOpts*, docs/MULTIPLAYER.md 20). 14 was never published, so it changed in place; the
 // build ID (tools/coop_id.cmake) tells the builds apart.
 enum : uint16_t
@@ -430,8 +430,8 @@ enum : uint8_t
 // word may have only these bits (ICHEATS_SHARED_PORT_BITS; iCoopExtras.cpp holds
 // the two equal): the port's three cheats, the Developer tab's two switches
 // (bits 16, 17), Enhancements > Gameplay changes' four (bits 18 to 21, protocol 12)
-// and the bash momentum (bit 22, protocol 14), and the springboard bounce's
-// percent from bit 24, 0 or 5 to 50. Its last word
+// and the bash momentum and Patrick's smash cancel (bits 22 and 23, protocol 14), and
+// the springboard bounce's percent from bit 24, 0 or 5 to 50. Its last word
 // (protocol 13) has only kCheatsChallengeBits: Enhancements > Challenges' rings
 // shown at once less one (0 to 4) in the low three bits, and four switches. Version 3
 // adds two words: the 0.9.9 port cheats' switches (kCheatsSwitchBits) and their
@@ -443,7 +443,7 @@ enum : uint32_t
     kCheatsVersion = 4,
     kCheatsPortCheats = 0x7u,
     kCheatsPortDev = 0x3u << 16,
-    kCheatsPortGameplay = 0x1Fu << 18,
+    kCheatsPortGameplay = 0x3Fu << 18,
     kCheatsSpringShift = 24,
     kCheatsSpringMask = 0x3Fu << 24,
     kCheatsSpringMax = 50,

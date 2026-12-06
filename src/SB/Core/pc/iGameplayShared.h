@@ -24,6 +24,8 @@ enum iGameplayShared
     iGAMEPLAY_FLOP_ON_R,
     // game.bash_momentum (iPlayerMoves.h).
     iGAMEPLAY_BASH_MOMENTUM,
+    // game.patrick_smash_cancel (iPlayerMoves.h).
+    iGAMEPLAY_SMASH_CANCEL,
     iGAMEPLAY_SHARED_COUNT
 };
 

@@ -231,6 +231,18 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       warp), it does that and Patrick does not flop; picking up and throwing, the bus stops and
       the Sonic Wave are on the ground or SpongeBob's, so they never meet the flop. With the spin
       off this changes nothing. Applies at once.
+    - **Patrick's smash: Cancel Patrick's smash with jump** (`[game] patrick_smash_cancel`; on
+      the 3DS, Switch and Android **Cancel with jump**): jump during Patrick's smash (his belly
+      flop from the air, plain or upgraded; `StunJump`/`StunFall` in `zEntPlayer.cpp`), from its
+      first frame until it lands, stops it: he goes to the fall of a jump (`Fall01`). The smash
+      falls by the jump's own gravity and the stick steers it as it steers a fall, so the fall
+      goes on as it was, speed, steering and all; what the cancel takes away is the smash's
+      landing (its hit around him, the shake and the time it holds him). The press is not a
+      jump, and he gets no double jump and no second smash until he lands (or a springboard or
+      bounce throws him into a new jump). Not on the frame he lands: the landing has the press
+      then. SpongeBob's moves are unchanged, so this and the bash momentum never meet. Applies
+      at once. In co-op the host's setting is the one in force for both games (the shared
+      cheats record's port word, bit 23, from co-op protocol 14).
     - **Springboard bounce** (`[game] springboard_boost`, 5% to 50% in steps of 5): pressing or
       holding jump as you hit a springboard that sends you straight up, or at any time after that
       until you can jump again (the moment the game allows the double jump after it, and at least
@@ -595,6 +607,7 @@ saves then, so they are changed there.
 | `[game] patrick_flop_button` | `attack` | **Belly flop button** in Enhancements > Gameplay changes, with the spin on: `attack` (after the spin) or `r` (RT, the mod kit's R, belly flops; the attack button then spins again each time a spin ends). |
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you when jump is pressed or held from hitting it until you can jump again (at least a fifth of a second). `0` is off. |
 | `[game] bash_momentum` | `off` | **Bash: Keep momentum into bash** in Enhancements > Gameplay changes: `on` and SpongeBob's bash keeps his speed while it rises, instead of stopping dead. In co-op the host decides. |
+| `[game] patrick_smash_cancel` | `off` | **Patrick's smash: Cancel Patrick's smash with jump** in Enhancements > Gameplay changes: `on` and jump during Patrick's smash, before it lands, stops it; he falls on with air control, with no jump from the press and no double jump or second smash until he lands. In co-op the host decides. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[cheats]` 0.9.9: `infinite_health` ... `teleport_box`, `no_hans`, `player_speed` (`off`, `double`), `spin_stall`, `nitro_limit`, `character_switch` | `off` (`nitro_limit` `0`) | **More port cheats** in the Cheats tab, under seven folding headings, one row and a (?) note each (`docs/CHEATS.md`); `quick_death_button` (`lrz`) and `character_switch_button` (`lb`) choose their buttons, the D-pad only while `[input] dpad_move_off` is on |
 | `[codes] enabled`, `file` | `off`, `codes.ini` | **Use codes** in the Codes tab, and the codes file beside `config.ini` (`docs/CODES.md`) |

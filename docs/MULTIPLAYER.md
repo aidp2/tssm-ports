@@ -5190,11 +5190,12 @@ point cost or one-time effect happens again) and has its own back when the sessi
 | `[game] patrick_air_spin` | 20 | the host's |
 | `[game] patrick_flop_button` = `r` | 21 | the host's (needs the spin) |
 | `[game] bash_momentum` | 22 (protocol 14, section 19) | the host's |
+| `[game] patrick_smash_cancel` | 23 (protocol 14, section 19) | the host's |
 | `[game] springboard_boost` | 24-29: the percent, 0 or 5 to 50 | the host's |
 | `[gameplay] manliness_quiet`, `[developer] safe_area` | - | each player's own (only heard or drawn) |
 | `[video] draw_distance`, `race_timer_60ths`, `ui_edges_paused`, `[camera] *_cam_off`, `[input] dpad_move_off`, the startup and movie settings | - | each player's own (picture, camera, controls) |
 
-The game reads the six gameplay changes (five from protocol 12, the bash from 14) through `iGameplayShared.h`
+The game reads the seven gameplay changes (five from protocol 12, the bash and the smash cancel from 14) through `iGameplayShared.h`
 (`iGameplayInForce`, `iGameplaySpringboardPercent`), which answers with the host's while
 `iCheatsFollowing`, as `iDevExtraInForce` does for the Developer tab. The guest's config.ini
 is never written; its Enhancements and Developer rows show the host's, greyed, under a line
@@ -5249,6 +5250,7 @@ Three more 0.9.9 options:
 | Setting | In co-op | How |
 |---|---|---|
 | `[game] bash_momentum` | the host's | bit 22 of the record's port word (`ICHEATS_SHARED_GP_BASH_MOMENTUM`, in `kCheatsPortGameplay`), read through `iGameplayShared.h` as the other Gameplay changes (17.1); a joiner's Bash row shows the host's, greyed |
+| `[game] patrick_smash_cancel` | the host's | bit 23 of the record's port word (`ICHEATS_SHARED_GP_SMASH_CANCEL`, in `kCheatsPortGameplay`), the same way; a joiner's Patrick's smash row shows the host's, greyed. Protocol 14 was never published, so the bit joined it in place; the co-op version (the build ID) tells the builds apart |
 | `[game] skip_all_movies` | each player's own | a movie plays inside each game's own `iFMVPlay` (a level script's PlayMovie runs in the game whose script it is; 15.5), and the session rides out the other game being inside one (`STALL`, 5.11), so a skipped movie is the same as a player pressing X |
 | `[ghost] time_trial` | each player's own | each records and keeps their own runs, beside their own save |
 | `[ghost] coop` | the host's | the host's MODE says it at the start of every session and whenever it changes, ghost on or off (and its BEST, `kBestMine`); a guest's row is greyed from the moment it joins and shows it (`docs/GHOST.md`, "Co-op") |

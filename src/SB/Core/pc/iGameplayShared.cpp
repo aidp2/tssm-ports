@@ -20,6 +20,8 @@ namespace
             return "game.patrick_air_spin";
         case iGAMEPLAY_BASH_MOMENTUM:
             return "game.bash_momentum";
+        case iGAMEPLAY_SMASH_CANCEL:
+            return "game.patrick_smash_cancel";
         default:
             return NULL;
         }
@@ -39,6 +41,8 @@ namespace
             return ICHEATS_SHARED_GP_FLOP_ON_R;
         case iGAMEPLAY_BASH_MOMENTUM:
             return ICHEATS_SHARED_GP_BASH_MOMENTUM;
+        case iGAMEPLAY_SMASH_CANCEL:
+            return ICHEATS_SHARED_GP_SMASH_CANCEL;
         default:
             return 0;
         }

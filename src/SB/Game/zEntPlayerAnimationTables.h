@@ -512,6 +512,12 @@ xAnimTable* zPatrick_AnimTable()
                             NULL, 0, 0, 0.0f, 0.0f, 10, 0, 0.125f, NULL);
     xAnimTableNewTransition(table, "Melee01 Melee02", "Fall01", PatrickAirSpinFallCheck, NULL, 0x10,
                             0, 0.0f, 0.0f, 0, 0, 0.15f, NULL);
+
+    // PLATFORM_PC: jump cancels the smash (zEntPlayer.cpp's PatrickSmashCancelCheck), ahead
+    // of the landing and the wind-up's end; the check fails while the setting is off.
+    xAnimTableNewTransition(table, "StunJump StunJump02 StunFall StunFall02", "Fall01",
+                            PatrickSmashCancelCheck, PatrickSmashCancelCB, 0, 0, 0.0f, 0.0f, 12, 0,
+                            0.15f, NULL);
 #endif
 
     xAnimTableNewTransition(table, "JumpStart01 Fall01 FallHigh01 DJumpStart01", "LedgeGrab01",

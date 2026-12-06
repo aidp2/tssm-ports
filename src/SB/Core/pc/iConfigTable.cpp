@@ -146,6 +146,12 @@ const iConfigSetting kConfigSettings[] = {
       "; stopping dead; the stick takes over as he falls back, as in the original. The\n"
       "; height is the original's. Off: the original bash. In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    { "game", "patrick_smash_cancel", "off",
+      "Jump during Patrick's smash (his belly flop from the air), before it lands,\n"
+      "; stops it: he falls on with air control. The press is not a jump, and he has\n"
+      "; no double jump and no second smash until he lands. Off: the original smash,\n"
+      "; which always lands. In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "video", "mode", "borderless",
       "Window mode: borderless, fullscreen (exclusive) or windowed. Alt+Enter\n"
       "; switches between windowed and borderless.",
