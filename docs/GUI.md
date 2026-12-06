@@ -327,7 +327,9 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       same at any frame rate. On Back, a tap shorter than 0.3 s still does what it did: the
       game gets the press when it is let go (so Back still opens the upgrade window, a moment
       later), and no dash starts on a Back pressed with LT and RT down while Quick death is on
-      (that is Quick death's, at once). White and black do nothing alone in play, so they reach
+      (that is Quick death's, at once). The choices are named as the player's button pictures
+      name them (LB/RB, L1/R1, L/R, or keys): the Xbox's white and black buttons, which the
+      Controls tab also lists as LB and RB. White and black do nothing alone in play, so they reach
       the game while you dash: what goes with them still works (the fly cheat's white+black). White
       is greyed out, and a dash on it does nothing, while the Cheats tab's character switch is on
       white (its tap); in co-op, a long white press is the dash and changes no costume. In menus,
