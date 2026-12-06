@@ -170,9 +170,10 @@ own saves, settings and game files. There is no second app to install.
   controller: hold Back and press Start). Then the Co-op tab, as above.
 - Hosting on the home network needs Wi-Fi. On mobile data the tab says so
   and "Host on this network" is off; joining by address still works.
-- On Android 17 the first search, host or join asks to allow Nearby devices
-  (the local network): allow it, or devices on your Wi-Fi cannot find or
-  reach the phone. Later: Settings > Apps > TSSM Dehydrated > Permissions.
+- Android 17 has a Nearby devices (local network) permission. The app has
+  it without asking; if it was turned off, the Co-op tab says so: allow it
+  in Settings > Apps > TSSM Dehydrated > Permissions, or devices on your
+  Wi-Fi cannot find or reach the phone.
 
 
 ON A SWITCH

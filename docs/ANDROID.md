@@ -853,12 +853,15 @@ co-op version is worked out from the shared game and co-op code
 a PC, Linux, macOS or Switch build of the same release. What the phone adds:
 
 **The network.** The manifest asks for `INTERNET`, `ACCESS_NETWORK_STATE`,
-`CHANGE_WIFI_MULTICAST_STATE` and `WAKE_LOCK` (all granted at install) and
-declares `ACCESS_LOCAL_NETWORK`, Android 17's runtime permission (Nearby devices
-in Settings): declared, it is not given with `INTERNET` even at target SDK 35,
-so the first search, host or join on Android 17 shows the system's prompt
-(`CoopNet.localNetwork`, never at start-up); refused, the Co-op tab says where
-to allow it, and once allowed the list searches again without a restart.
+`CHANGE_WIFI_MULTICAST_STATE` and `WAKE_LOCK` (all granted at install). It does
+not declare `ACCESS_LOCAL_NETWORK`, Android 17's local-network permission
+(Nearby devices in Settings): below target SDK 37 Android gives it with
+`INTERNET`, and declaring it would take that away (the 0.9.9 test showed a
+declared, never-asked permission blocking every LAN packet). If a player turns
+it off in Settings, the first search, host or join notices
+(`CoopNet.localNetwork`), the Co-op tab says where to allow it, and once
+allowed the list searches again without a restart. At target SDK 37 the
+permission must be declared and the same code asks for it.
 `CoopNet.java`:
 - the multicast lock while hosting visibly on the home network (many phones'
   Wi-Fi drops broadcast questions without it; a joiner needs none, the answers
