@@ -449,10 +449,12 @@ static F32 sPCSpringboardLatePeak;
 static F32 sPCSpringboardLateTime;
 static const F32 kPCSpringboardWindow = 0.2f;
 // PLATFORM_PC: "Cancel Patrick's smash with jump" (PatrickSmashCancelCheck): a smash was
-// cancelled since he last landed or the game last started a jump (a springboard, a bounce):
-// until then he cannot smash again. It holds only while the setting is on: turned off before he
-// lands (the pause menu, the co-op host), the fall is the original game's again.
+// cancelled since he last landed or the game last started a jump other than his double jump (a
+// springboard, a bounce): until then he cannot smash again. It holds only while the setting is
+// on: turned off before he lands (the pause menu, the co-op host), the fall is the original
+// game's again. sPcSmashCancelSpin: the one Star Spin the cancel gives him, until he spins.
 static S32 sPcSmashCancelled;
+static S32 sPcSmashCancelSpin;
 
 static bool PcSmashCancelHolds()
 {
@@ -3292,7 +3294,15 @@ static U32 DblJumpCB(xAnimTransition*, xAnimSingle*, void*)
         return 0;
     }
 
+#ifdef PLATFORM_PC
+    // "Cancel Patrick's smash with jump": the double jump after a cancel goes on with the same
+    // jump, so the cancel still holds the next smash back until he lands.
+    const S32 smashCancelled = sPcSmashCancelled;
+#endif
     zEntPlayerJumpStart(xglobals->___player_ent_dont_use_directly, &globals.player.s->Double);
+#ifdef PLATFORM_PC
+    sPcSmashCancelled = smashCancelled;
+#endif
     globals.player.Jump_CanDouble = 0;
     startDouble = xglobals->___player_ent_dont_use_directly->frame->mat.pos.y;
     globals.player.IsDJumping = 1;
@@ -3885,22 +3895,35 @@ static U32 PatrickStunCheckHeadbutt(xAnimTransition*, xAnimSingle*, void*)
 // With the belly flop on R (PatrickFlopPressed) the attack spins again once a spin has ended
 // (these transitions leave the jump and fall states, not the spin), as SpongeBob's does; the
 // first still stalls alone.
+// "Cancel Patrick's smash with jump" uses these transitions too, with this setting on or off:
+// after a cancel, one spin on the way down (sPcSmashCancelSpin), stalling only if it is his
+// first attack since he left the ground, as above. The spin cannot smash before he lands
+// (PatrickStunCheckButtslam/Headbutt refuse while the cancel holds).
+static U32 PatrickAirSpinAllowed()
+{
+    return ((sPlayerAttackInAir == 0 || iPlayerMovesFlopOnR()) && iPlayerMovesAirSpin()) ||
+           (sPcSmashCancelSpin && PcSmashCancelHolds());
+}
+
 static U32 PatrickAirSpinCheckMelee1(xAnimTransition* tran, xAnimSingle* anim, void* object)
 {
-    return (sPlayerAttackInAir == 0 || iPlayerMovesFlopOnR()) &&
-           PatrickAttackCheckMelee1(tran, anim, object) && iPlayerMovesAirSpin();
+    return PatrickAirSpinAllowed() && PatrickAttackCheckMelee1(tran, anim, object);
 }
 
 static U32 PatrickAirSpinCheckMelee2(xAnimTransition* tran, xAnimSingle* anim, void* object)
 {
-    return (sPlayerAttackInAir == 0 || iPlayerMovesFlopOnR()) &&
-           PatrickAttackCheckMelee2(tran, anim, object) && iPlayerMovesAirSpin();
+    return PatrickAirSpinAllowed() && PatrickAttackCheckMelee2(tran, anim, object);
 }
 
 // In the air: past the half second of walking off a ledge (FallCheck).
+static U32 PatrickInAir()
+{
+    return globals.player.JumpState != 0 && globals.player.JumpState != 1;
+}
+
 static U32 PatrickAirSpinAirborne()
 {
-    return globals.player.JumpState != 0 && globals.player.JumpState != 1 && iPlayerMovesAirSpin();
+    return PatrickInAir() && iPlayerMovesAirSpin();
 }
 
 static U32 PatrickAirSpinCheckButtslam(xAnimTransition* tran, xAnimSingle* anim, void* object)
@@ -3914,10 +3937,10 @@ static U32 PatrickAirSpinCheckHeadbutt(xAnimTransition* tran, xAnimSingle* anim,
 }
 
 // A spin that ends in the air falls, as SpongeBob's does, rather than holding its last
-// frame until he lands.
+// frame until he lands: the midair spin's, or the one after a smash cancel.
 static U32 PatrickAirSpinFallCheck(xAnimTransition*, xAnimSingle*, void*)
 {
-    return PatrickAirSpinAirborne();
+    return PatrickInAir() && (iPlayerMovesAirSpin() || PcSmashCancelHolds());
 }
 #endif
 
@@ -3928,10 +3951,12 @@ static U32 PatrickAirSpinFallCheck(xAnimTransition*, xAnimSingle*, void*)
 // while he is in the air, hands him to Fall01 (zPatrick_AnimTable), the fall of a jump, with
 // its air control. Not on the frame he lands (JumpState 0): the landing has the press then.
 // The smash falls by the jump's own gravity (zEntPlayerJumpUpdate), so the fall goes on as it
-// was, speed and all. The press is not a jump, and the cancel spends the double jump, so he
-// gets no height from it; sPcSmashCancelled holds the next smash back until he lands or a
-// springboard or bounce starts a new jump (zEntPlayerJumpStart). Only the animation state
-// changes, at the frame's press, so it is the same at any frame rate.
+// was, speed and all. The press is not a jump, so he gets no height from it; his double jump
+// is as it was before the smash (Fall01's DblJumpCheck takes a later press): his if he had not
+// used it, gone if he had. On the way down the attack spins once (PatrickAirSpinAllowed).
+// sPcSmashCancelled holds the next smash back until he lands or a springboard or bounce starts
+// a new jump (zEntPlayerJumpStart; the double jump keeps it, DblJumpCB). Only the animation
+// state changes, at the frame's press, so it is the same at any frame rate.
 static U32 PatrickSmashCancelCheck(xAnimTransition*, xAnimSingle*, void*)
 {
     return !globals.player.ControlOff && !globals.player.cheat_mode &&
@@ -3942,7 +3967,7 @@ static U32 PatrickSmashCancelCheck(xAnimTransition*, xAnimSingle*, void*)
 static U32 PatrickSmashCancelCB(xAnimTransition*, xAnimSingle*, void*)
 {
     sPcSmashCancelled = 1;
-    globals.player.Jump_CanDouble = 0;
+    sPcSmashCancelSpin = 1;
     // The press is not a jump: not the springboard bounce's late boost either (later this
     // frame, zEntPlayerJumpUpdate), which would start a new jump and allow a second smash.
     sPCSpringboardLate = NULL;
@@ -3961,6 +3986,9 @@ static U32 PatrickMeleeCB(xAnimTransition*, xAnimSingle* anim, void*)
 
     zEntPlayer_SNDPlay(ePlayerSnd_BellyMelee, true);
     sPlayerAttackInAir++;
+#ifdef PLATFORM_PC
+    sPcSmashCancelSpin = 0;
+#endif
 
     zEntPlayer_SNDStop(ePlayerSnd_CartwheelLoop);
     zEntPlayer_SNDStop(ePlayerSnd_Cartwheel2Loop);

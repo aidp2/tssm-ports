@@ -1197,9 +1197,10 @@ void iGui::SettingsGameplayChanges()
                    iGAMEPLAY_SMASH_CANCEL, following);
 #endif
     HelpMarker("Press jump during Patrick's smash (his belly flop from the air), before it "
-               "lands, to stop it: he falls on with air control. The press is not a jump, and "
-               "he has no double jump and no second smash until he lands. Off: the original "
-               "smash, which always lands. In co-op the host decides.");
+               "lands, to stop it: he falls on with air control. The press is not a jump. On "
+               "the way down he can still double jump if he had not before the smash, and "
+               "Star Spin once; no second smash until he lands. Off: the original smash, "
+               "which always lands. In co-op the host decides.");
 
     // In steps of 5%: 0 is off. A hand-typed value shows as iPlayerMoves.h reads it (1 to 4
     // as 5, above 50 as 50, others exactly); the slider sits on the nearest step up. A co-op

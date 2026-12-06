@@ -299,9 +299,10 @@ Dolphin's `codehandler.s`. Its other conditional details are the handler's too:
   flag of the `40`-`4E` lines, `48` and `4A` included (they add that, not `po`).
   So after `42000000 80400000`, `044AF834` writes to `804AF834`, not `808AF834`. The `T` flag
   adds the whole register being set, and `44`/`4C` store the whole register.
-- One difference stays: `44` and `4C` store at the kept `ba` plus the address
-  whether or not `Y` is set (the handler does not test `Y` for them); this engine
-  adds the kept `ba` only with `Y`, and without it uses the address as given.
+- `44` and `4C` store at the kept `ba` plus the address whether or not `Y` is
+  set: the handler's store (`codehandler.s` lines 456-459, `stwx r6/r16,r12,r4`)
+  never tests `Y`. So after `42000000 80400000`, `44000000 004AF834` stores
+  `80400000` at `804AF834`, as `44010000 004AF834` does.
 - `E2T000VV` ends `VV` ifs (the low five bits), then with `T` = 1 inverts the if
   that is now innermost, unless the one around it is skipping. So the usual else
   is `E2100000`; `E2100001` ends the innermost if and then inverts the level

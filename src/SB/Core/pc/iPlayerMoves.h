@@ -19,9 +19,11 @@
 //                             it rises, instead of stopping dead.
 //   game.patrick_smash_cancel jump during Patrick's smash (his belly flop from the
 //                             air), before it lands, stops it: he falls on as from
-//                             a jump, with air control, no jump of its own and no
-//                             second smash or double jump until he lands
-//                             (zEntPlayer.cpp, PatrickSmashCancelCheck).
+//                             a jump, with air control and no jump of its own; his
+//                             double jump is his if he had not used it before the
+//                             smash; the attack spins once on the way down, with
+//                             patrick_air_spin on or off; no second smash until he
+//                             lands (zEntPlayer.cpp, PatrickSmashCancelCheck).
 //
 // In co-op the host's five are in force for a joiner (iGameplayShared.h).
 

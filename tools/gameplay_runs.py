@@ -70,29 +70,36 @@ about 8 units over the ground, at 1484 (on it) or 1524 (just off its edge).
   bash_ledge_off   the same with it off: no sideways move, as the original.
 
 Patrick's smash cancel (src/SB/Core/pc/iPlayerMoves.h) is read from TSSM_TEST_PLAYERLOG too. In PT01
-Patrick (the character switch) is put down 30 units over the start platform and falls; the attack
-(f) smashes; jump (space) comes mid-smash; w is held after it; the attack and jump come again
-before he lands; after the landing a jump and the attack. Every frame number is a 60 fps one,
-scaled with the frame rate, so the 30 and 120 fps runs do the same in the same time.
+Patrick (the character switch) is put down 30 units over the start platform and falls, his double
+jump unused; the attack (f) smashes; jump (space) comes mid-smash; w is held after it; more
+jumps and attacks come before he lands; after the landing a jump and the attack. Every frame
+number is a 60 fps one, scaled with the frame rate, so the 30 and 120 fps runs do the same in the
+same time.
 
   smash_off_<fps>  the original smash (30, 60 and 120 frames a second): from the attack to the
                    landing every frame is a smash state, and it lands in its own StunLand.
   smash_on_<fps>   [game] patrick_smash_cancel = on: jump stops the smash on its frame (Fall01),
-                   in the air, its fall speed carried on; then a plain fall: he never rises
-                   (no jump gained), the attack and jump before the landing do nothing (no
-                   second smash, no double jump), the stick moves him more than a unit, and he
-                   lands as from a jump. After the landing a jump and the attack smash again.
-  smash_off_<fps>/smash_on_<fps>  the same landing frame, give or take one (the game steps by the
-                   real frame time): the cancel changes the state, not the fall.
-  smashup_off_<fps>, smashup_on_<fps>  the same with the upgraded smash (power-up level 2:
-                   StunJump02, StunFall02, StunLand02).
-  smashjump_off_<fps>, smashjump_on_<fps>  the smash from a real jump, while he still rises
-                   (the double jump still his): after the placed fall lands, a short jump, the
-                   attack, jump to cancel, then jump (the double jump) and the attack again before
-                   he lands. Off: smash states to StunLand. On: Fall01 one frame after the press,
-                   then Fall01 to a plain landing (the double jump spent, no second smash). Both:
-                   vel y never goes up before the landing; the same landing frame, give or take
-                   one; on, after the landing a jump and the attack smash again.
+                   in the air, its fall speed carried on; the press is no jump (a plain fall,
+                   never rising, up to the next press); the next jump is his double jump
+                   (DJumpStart01, rising: unused before the smash); the attack then Star Spins
+                   (Melee01); the attack during the spin and after it, and jump after it, do
+                   nothing (one spin, no second smash, the double jump spent): a plain fall to
+                   the landing; the stick moves him more than a unit, and he lands as from a
+                   jump. After the landing a jump and the attack smash again.
+  smashup_off_<fps>, smashup_on_<fps>  the upgraded smash (power-up level 2: StunJump02,
+                   StunFall02, StunLand02): on, the cancel, then the attack Star Spins from the
+                   fall (Melee02); the attack during the spin and after it does nothing; then as
+                   smash_on.
+  smashjump_off_<fps>, smashjump_on_<fps>  the smash after his double jump: after the placed fall
+                   lands, a short jump, the double jump, the attack, jump to cancel, then jump
+                   again before he lands. Off: smash states to StunLand. On: Fall01 one frame
+                   after the press, then Fall01 to a plain landing (the double jump used before
+                   the smash stays used, no second smash). Both: vel y never goes up before the
+                   landing. Off against on: from the cancel vel y changes by the same each frame
+                   (all but two frames: the game steps by the real frame time) and, where both
+                   reach the cancel at the same height and speed, the same landing frame, give or
+                   take one: the cancel changes the state, not the fall. On, after the landing a
+                   jump and the attack smash again.
 
 Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
 Python standard library is used.
@@ -508,9 +515,8 @@ def check_bash(text, rows, on, code, midair):
 # Patrick's smash cancel (iPlayerMoves.h, zEntPlayer.cpp's PatrickSmashCancelCheck). Frame
 # numbers are 60 fps ones, scaled with the frame rate, so every rate does the same in the same
 # time: Patrick (the character switch, z) is put down 30 units over PT01's start platform at
-# 1520 and falls; f (the attack, under the Xbox layout) smashes at 1560; jump (space) at 1575;
-# w held from 1580 for 40 frames; f again at 1590 and jump again at 1600, both before he lands
-# (about 1631); after the landing a full jump (space held at 1650) and f at 1665.
+# 1520 and falls (his double jump unused); f (the attack, under the Xbox layout) smashes at
+# 1560; jump (space) at 1575.
 SMASH_PLACE = (35.60, 40.00, 51.00, 180)
 
 
@@ -518,38 +524,54 @@ def scaled(f, fps):
     return int(round(f * fps / 60.0))
 
 
+def smash_keys(presses, fps):
+    presses = [(650 + 25 * i, "backspace", 3) for i in range(29)] + [(1450, "z", 10)] + presses
+    return ",".join("%d:%s/%d" % (scaled(f, fps), key, max(2, scaled(n, fps)))
+                    for f, key, n in presses)
+
+
+def smash_env(fps, level, presses, log_to):
+    return {"TSSM_TEST_PLAYERLOG": "%d-%d" % (scaled(1500, fps), scaled(log_to, fps)),
+            "TSSM_TEST_POWERUP": "%d:%d" % (scaled(1440, fps), level),
+            "TSSM_TEST_PLACE": "%d:%.2f:%.2f:%.2f:%d" % ((scaled(1520, fps),) + SMASH_PLACE),
+            "TSSM_TEST_KEYS": smash_keys(presses, fps)}
+
+
+def smash_config(fps, on):
+    return (("patrick_smash_cancel = on\n" if on else "") +
+            "[cheats]\nno_damage = on\ncharacter_switch = on\n"
+            "[video]\nframerate = %d\nvsync = off\n" % fps)
+
+
+# smash: w held from 1580 for 40 frames; jump at 1590 (the double jump, his: unused before the
+# smash), f at 1600 (the Star Spin, about 38 frames), f at 1615 during the spin (no smash from
+# it), f at 1650 and jump at 1655 after it (no second spin, no smash, the double jump spent),
+# all before he lands (about 1696); after the landing a full jump (space held at 1720) and f at
+# 1735 smash again.
+SMASH_PRESSES = [(1560, "f", 4), (1575, "space", 4), (1580, "w", 40), (1590, "space", 4),
+                 (1600, "f", 4), (1615, "f", 4), (1650, "f", 4), (1655, "space", 4),
+                 (1720, "space", 20), (1735, "f", 4)]
+# smashup, the upgraded smash: w held from 1580; f at 1590 (the spin, Melee02, from the fall),
+# f at 1610 during it and at 1640 after it, before he lands (about 1676); then as above.
+SMASHUP_PRESSES = [(1560, "f", 4), (1575, "space", 4), (1580, "w", 40), (1590, "f", 4),
+                   (1610, "f", 4), (1640, "f", 4), (1720, "space", 20), (1735, "f", 4)]
+# smashjump: the placed fall lands (about 1632) with no attack; jump (space) at 1650, a short
+# press, the double jump at 1660, f at 1668 smashes from it; jump at 1675 cancels; jump at 1685
+# finds the double jump spent; he lands (about 1697) as the smash would have; after the landing
+# a jump at 1760 and f at 1775 smash again.
+SMASHJUMP_PRESSES = [(1650, "space", 6), (1660, "space", 4), (1668, "f", 4), (1675, "space", 4),
+                     (1685, "space", 4), (1760, "space", 20), (1775, "f", 4)]
+
+
 def smash_run(fps, on, level=1):
-    presses = [(650 + 25 * i, "backspace", 3) for i in range(29)]
-    presses += [(1450, "z", 10), (1560, "f", 4), (1575, "space", 4), (1580, "w", 40),
-                (1590, "f", 4), (1600, "space", 4), (1650, "space", 20), (1665, "f", 4)]
-    keys = ["%d:%s/%d" % (scaled(f, fps), key, max(2, scaled(n, fps))) for f, key, n in presses]
-    env = {"TSSM_TEST_PLAYERLOG": "%d-%d" % (scaled(1500, fps), scaled(1720, fps)),
-           "TSSM_TEST_POWERUP": "%d:%d" % (scaled(1440, fps), level),
-           "TSSM_TEST_PLACE": "%d:%.2f:%.2f:%.2f:%d" % ((scaled(1520, fps),) + SMASH_PLACE),
-           "TSSM_TEST_KEYS": ",".join(keys)}
-    config = (("patrick_smash_cancel = on\n" if on else "") +
-              "[cheats]\nno_damage = on\ncharacter_switch = on\n"
-              "[video]\nframerate = %d\nvsync = off\n" % fps)
-    return ("PT01", config, [], scaled(1730, fps), "", env)
+    presses = SMASH_PRESSES if level == 1 else SMASHUP_PRESSES
+    return ("PT01", smash_config(fps, on), [], scaled(1800, fps), "",
+            smash_env(fps, level, presses, 1790))
 
 
-# The same smash after a real jump (the double jump still his until the smash): the placed fall
-# lands (about 1634) with no attack; jump (space) at 1650, a short press, smashes with f at
-# 1656, still rising; jump at 1662 cancels; jump at 1670 would be his double jump, f at 1678 a
-# second smash, both before he lands; after the landing a jump at 1720 and f at 1735 smash again.
 def smash_jump_run(fps, on):
-    presses = [(650 + 25 * i, "backspace", 3) for i in range(29)]
-    presses += [(1450, "z", 10), (1650, "space", 6), (1656, "f", 4), (1662, "space", 4),
-                (1670, "space", 4), (1678, "f", 4), (1720, "space", 20), (1735, "f", 4)]
-    keys = ["%d:%s/%d" % (scaled(f, fps), key, max(2, scaled(n, fps))) for f, key, n in presses]
-    env = {"TSSM_TEST_PLAYERLOG": "%d-%d" % (scaled(1500, fps), scaled(1790, fps)),
-           "TSSM_TEST_POWERUP": "%d:1" % scaled(1440, fps),
-           "TSSM_TEST_PLACE": "%d:%.2f:%.2f:%.2f:%d" % ((scaled(1520, fps),) + SMASH_PLACE),
-           "TSSM_TEST_KEYS": ",".join(keys)}
-    config = (("patrick_smash_cancel = on\n" if on else "") +
-              "[cheats]\nno_damage = on\ncharacter_switch = on\n"
-              "[video]\nframerate = %d\nvsync = off\n" % fps)
-    return ("PT01", config, [], scaled(1800, fps), "", env)
+    return ("PT01", smash_config(fps, on), [], scaled(1840, fps), "",
+            smash_env(fps, 1, SMASHJUMP_PRESSES, 1830))
 
 
 def player_log(text):
@@ -557,10 +579,17 @@ def player_log(text):
              float(m.group(5)), int(m.group(6)), m.group(7)) for m in PLAYER.finditer(text)]
 
 
+def at_press(log, start, end, state, press):
+    """The first row from start to end in state, if it comes on the press's frame or the next."""
+    i = next((i for i in range(start, end) if log[i][6] == state), None)
+    return i, i is not None and press <= log[i][0] <= press + 1
+
+
 def check_smash(text, rows, on, fps, code, level=1):
-    """Returns where he is each frame from the smash to the landing, for compare_smash."""
-    # The upgraded smash (level 2) is StunJump02/StunFall02/StunLand02.
+    """smash_run: the smash from a fall, his double jump unused."""
+    # The upgraded smash (level 2) is StunJump02/StunFall02/StunLand02, its spin Melee02.
     sfx = "02" if level > 1 else ""
+    spin = "Melee02" if level > 1 else "Melee01"
     rows.add("exited by itself", code == 0, "exit %s" % code)
     rows.add("switched to Patrick", "tssm: cheats: switched to Patrick" in text)
     log = [r for r in player_log(text) if r[0] >= scaled(1555, fps)]
@@ -569,120 +598,168 @@ def check_smash(text, rows, on, fps, code, level=1):
              smash is not None and log[smash][0] <= scaled(1560, fps) + 2,
              "at frame %s" % (log[smash][0] if smash is not None else None))
     if smash is None:
-        return None
+        return
     land = next((i for i in range(smash, len(log)) if log[i][5] == 0), None)
     rows.add("he lands", land is not None)
     if land is None:
-        return None
-    rows.add("the second jump and attack come before the landing (frame %d)" % log[land][0],
-             scaled(1600, fps) + 2 < log[land][0])
+        return
+    # Off, the smash lands (about 1633) before the later presses: the cancel's and the next come
+    # during it. On, every press but the jump and attack after the landing comes in the air.
+    last = scaled(1590 if not on else 1655 if level == 1 else 1640, fps)
+    rows.add("the presses %s come before the landing (frame %d)" %
+             ("during the smash" if not on else "in the air", log[land][0]),
+             last + 2 < log[land][0])
     landing = [r[6] for r in log[land:land + max(3, scaled(6, fps))]]
-    path = [(r[0], (r[1], r[2], r[3])) for r in log[smash:land + 1]]
     if not on:
         rows.add("the smash runs to its landing: jump and the attack change nothing",
                  all(r[6].startswith("Stun") for r in log[smash:land + 1]),
                  "states %s" % sorted(set(r[6] for r in log[smash:land + 1])))
         rows.add("the smash's own landing (StunLand%s)" % sfx, "StunLand" + sfx in landing,
                  " ".join(landing))
-        return path
-    cancel = next((i for i in range(smash, land) if log[i][6] == "Fall01"), None)
-    press = scaled(1575, fps)
-    rows.add("jump stops the smash at once, in the air (Fall01)",
-             cancel is not None and press <= log[cancel][0] <= press + 1,
-             "press at %d, Fall01 at %s, landing at %d" %
-             (press, log[cancel][0] if cancel is not None else None, log[land][0]))
+        return
+    cancel, ok = at_press(log, smash, land, "Fall01", scaled(1575, fps))
+    rows.add("jump stops the smash at once, in the air (Fall01)", ok,
+             "Fall01 at %s, landing at %d" % (log[cancel][0] if cancel is not None else None,
+                                              log[land][0]))
     if cancel is None:
-        return path
-    after = log[cancel:land + 1]
-    rows.add("then a plain fall to the landing: no second smash, no double jump",
-             all(r[6] == "Fall01" for r in after[:-1]),
-             "states %s" % sorted(set(r[6] for r in after)))
+        return
     # vel y through the cancel: the frame before it and the cancel's own differ by one frame's
     # gravity (30 units a second, at most 1.5 at 20 frames a second), not by a jump or a stop.
     before, at = log[cancel - 1][4], log[cancel][4]
     rows.add("the fall speed carries on through the cancel (vel y)",
              -1.5 <= at - before <= 0.0, "%.3f, then %.3f" % (before, at))
-    rises = [(a[0], b[2] - a[2]) for a, b in zip(after, after[1:]) if b[2] > a[2] + 1e-4]
-    rows.add("no jump gained: he never rises after the cancel, vel y never up",
-             not rises and all(r[4] <= 0.0 for r in after), "rises %s" % rises[:3])
+    after = log[cancel:land + 1]
+    rows.add("no second smash before the landing (the attack during and after the spin)",
+             not any(r[6].startswith("Stun") for r in after[:-1]),
+             "states %s" % sorted(set(r[6] for r in after)))
+    nxt = scaled(1590, fps)
+    quiet = [r for r in after if r[0] < nxt]
+    rises = [(a[0], b[2] - a[2]) for a, b in zip(quiet, quiet[1:]) if b[2] > a[2] + 1e-4]
+    rows.add("the cancel's press is no jump: a plain fall, never rising, up to the next press",
+             all(r[6] == "Fall01" for r in quiet) and not rises and
+             all(r[4] <= 0.0 for r in quiet), "rises %s" % rises[:3])
+    if level == 1:
+        dj, ok = at_press(log, cancel, land, "DJumpStart01", nxt)
+        rows.add("his double jump, unused before the smash, on the way down (DJumpStart01)",
+                 ok and log[dj][4] > 0.0,
+                 "at %s, vel y %s" % ((log[dj][0], log[dj][4]) if dj is not None else (None, None)))
+        if dj is None:
+            return
+        spun, ok = at_press(log, dj, land, spin, scaled(1600, fps))
+    else:
+        spun, ok = at_press(log, cancel, land, spin, nxt)
+    rows.add("Star Spin on the way down (%s)" % spin, ok,
+             "at %s" % (log[spun][0] if spun is not None else None))
+    if spun is None:
+        return
+    end = next((i for i in range(spun, land) if log[i][6] != spin), land)
+    rest = log[end:land + 1]
+    rises = [(a[0], b[2] - a[2]) for a, b in zip(rest, rest[1:]) if b[2] > a[2] + 1e-4]
+    rows.add("after the spin a plain fall to the landing: one spin, no smash" +
+             (", the double jump spent" if level == 1 else ""),
+             end < land and all(r[6] == "Fall01" for r in rest[:-1]) and not rises,
+             "spin ends at %d; states %s; rises %s" %
+             (log[end][0], sorted(set(r[6] for r in rest)), rises[:3]))
     moved = ((after[-1][1] - after[0][1]) ** 2 + (after[-1][3] - after[0][3]) ** 2) ** 0.5
     rows.add("air control: the stick moves him while he falls (w held: more than 1 unit)",
              moved > 1.0 and after[-1][3] < after[0][3], "%.3f units" % moved)
     rows.add("a plain landing, not the smash's", "StunLand" + sfx not in landing and
-             ("Land01" in landing or "Run01" in landing or "Idle01" in landing), " ".join(landing))
+             any(s in landing for s in ("Land01", "Run01", "Idle01", spin)), " ".join(landing))
     again = [r for r in log[land:] if r[6] == "StunJump" + sfx]
     rows.add("after the landing a jump and the attack smash again",
-             bool(again) and again[0][0] >= scaled(1665, fps),
+             bool(again) and again[0][0] >= scaled(1735, fps),
              "StunJump at %s" % (again[0][0] if again else None))
-    return path
 
 
 def compare_smash(off, on, rows):
-    """The cancel changes the state, not the fall: the same landing, give or take a frame.
+    """The cancel changes the state, not the fall: the same fall, the same landing.
 
-    The smash falls by the jump's gravity and steers as a fall does (the stick is held in both
-    runs), so the cancelled fall lands when the smash would have. The game's step is the real
-    frame time, which differs a little from run to run (most at 120 fps), so the two runs are
-    held to one frame, not to the same place each frame; check_smash checks the speed through
-    the cancel within the one run.
+    The smash falls by the jump's gravity and steers as a fall does, so from the cancel on vel y
+    changes by the same each frame in both runs, and the cancelled fall lands when the smash
+    would have. The game's step is the real frame time, which differs a little from run to run
+    (most at 120 fps): a long frame changes vel y by more in that frame only, so up to two
+    frames may differ, and the landings are held to one frame, not to the same place each
+    frame. A long frame before the cancel (in the jump's hold, which a longer step shortens)
+    can bring the runs to it at a different height or speed: the landing frames then follow
+    that, not the cancel, and only the fall is compared.
     """
     if off is None or on is None:
         rows.add("both runs logged the smash", False)
         return
-    rows.add("the cancelled fall lands when the smash would have (within a frame)",
-             abs(off[-1][0] - on[-1][0]) <= 1,
-             "landings at %d and %d" % (off[-1][0], on[-1][0]))
+    cancel = next((i for i, r in enumerate(on) if r[3] == "Fall01"), None)
+    offs = dict((r[0], r) for r in off)
+    if cancel is None or on[cancel][0] not in offs:
+        rows.add("both runs logged the frame of the cancel", False)
+        return
+    c, o = on[cancel], offs[on[cancel][0]]
+    last = min(off[-1][0], on[-1][0]) - 1
+    vel_on = dict((r[0], r[2]) for r in on[cancel:])
+    frames = [f for f in range(c[0] + 1, last + 1) if f in vel_on and f - 1 in vel_on and
+              f in offs and f - 1 in offs]
+    differ = [f for f in frames if abs((vel_on[f] - vel_on[f - 1]) -
+                                        (offs[f][2] - offs[f - 1][2])) > 0.02]
+    rows.add("the cancelled fall speeds up as the smash's: vel y changes by the same each frame "
+             "from the cancel to the landing (all but two frames, within 0.02)",
+             len(frames) > 3 and len(differ) <= 2,
+             "%d frames, differing at %s" % (len(frames), differ[:5]))
+    dy, dv = o[1][1] - c[1][1], o[2] - c[2]
+    same = abs(dy) <= 0.02 and abs(dv) <= 0.05
+    rows.add("the cancelled fall lands when the smash would have (within a frame), where both "
+             "runs reach the cancel at the same height and speed",
+             not same or abs(off[-1][0] - on[-1][0]) <= 1,
+             "landings at %d and %d; at the cancel %.3f and %.3f apart" %
+             (off[-1][0], on[-1][0], dy, dv) +
+             ("" if same else ": a long frame before it; the fall alone is compared"))
 
 
 def check_smash_jump(text, rows, on, fps, code):
-    """smash_jump_run: the smash from a real jump. Returns the path for compare_smash."""
+    """smash_jump_run: the smash after his double jump. Returns the path for compare_smash."""
     rows.add("exited by itself", code == 0, "exit %s" % code)
     rows.add("switched to Patrick", "tssm: cheats: switched to Patrick" in text)
     log = [r for r in player_log(text) if r[0] >= scaled(1645, fps)]
+    dj = next((i for i, r in enumerate(log) if r[6] == "DJumpStart01"), None)
     smash = next((i for i, r in enumerate(log) if r[6] == "StunJump"), None)
-    rows.add("the attack in a real jump starts the smash (StunJump), while he still rises",
-             smash is not None and log[smash][0] <= scaled(1656, fps) + 2 and
-             any(r[5] == 2 for r in log[:smash]) and log[smash][4] > 0.0,
-             "at frame %s, vel y %s" % ((log[smash][0], log[smash][4]) if smash is not None
-                                       else (None, None)))
+    rows.add("the double jump, then the attack smashes from it (StunJump)",
+             dj is not None and smash is not None and dj < smash and
+             log[smash][0] <= scaled(1668, fps) + 2,
+             "DJumpStart01 at %s, StunJump at %s" % (log[dj][0] if dj is not None else None,
+                                                    log[smash][0] if smash is not None else None))
     if smash is None:
         return None
     land = next((i for i in range(smash, len(log)) if log[i][5] == 0), None)
     rows.add("he lands", land is not None)
     if land is None:
         return None
-    rows.add("the would-be double jump and second attack come before the landing (frame %d)" %
-             log[land][0], scaled(1678, fps) + 2 < log[land][0])
+    rows.add("the jump after the cancel comes before the landing (frame %d)" % log[land][0],
+             scaled(1685, fps) + 2 < log[land][0])
     landing = [r[6] for r in log[land:land + max(3, scaled(6, fps))]]
-    path = [(r[0], (r[1], r[2], r[3])) for r in log[smash:land + 1]]
+    path = [(r[0], (r[1], r[2], r[3]), r[4], r[6]) for r in log[smash:land + 1]]
     # No press before the landing adds speed: vel y only falls, by gravity, frame to frame.
     ups = [(b[0], round(b[4] - a[4], 3)) for a, b in zip(log[smash:land], log[smash + 1:land])
            if b[4] > a[4] + 1e-3]
     rows.add("no jump gained from any press before the landing: vel y never goes up",
              not ups, "ups %s" % ups[:3])
     if not on:
-        rows.add("the smash runs to its landing: jump and the attack change nothing",
+        rows.add("the smash runs to its landing: jump changes nothing",
                  all(r[6].startswith("Stun") for r in log[smash:land + 1]),
                  "states %s" % sorted(set(r[6] for r in log[smash:land + 1])))
         rows.add("the smash's own landing (StunLand)", "StunLand" in landing, " ".join(landing))
         return path
-    cancel = next((i for i in range(smash, land) if log[i][6] == "Fall01"), None)
-    press = scaled(1662, fps)
-    rows.add("jump stops the smash at once, in the air (Fall01)",
-             cancel is not None and press <= log[cancel][0] <= press + 1,
-             "press at %d, Fall01 at %s, landing at %d" %
-             (press, log[cancel][0] if cancel is not None else None, log[land][0]))
+    cancel, ok = at_press(log, smash, land, "Fall01", scaled(1675, fps))
+    rows.add("jump stops the smash at once, in the air (Fall01)", ok,
+             "Fall01 at %s, landing at %d" % (log[cancel][0] if cancel is not None else None,
+                                              log[land][0]))
     if cancel is None:
         return path
     after = log[cancel:land + 1]
-    rows.add("then a plain fall to the landing: the double jump was spent, no second smash",
-             all(r[6] == "Fall01" for r in after[:-1]),
+    rows.add("then a plain fall to the landing: the double jump used before the smash stays "
+             "used, no second smash", all(r[6] == "Fall01" for r in after[:-1]),
              "states %s" % sorted(set(r[6] for r in after)))
     rows.add("a plain landing, not the smash's", "StunLand" not in landing and
              ("Land01" in landing or "Run01" in landing or "Idle01" in landing), " ".join(landing))
     again = [r for r in log[land:] if r[6] == "StunJump"]
     rows.add("after the landing a jump and the attack smash again",
-             bool(again) and again[0][0] >= scaled(1735, fps),
+             bool(again) and again[0][0] >= scaled(1775, fps),
              "StunJump at %s" % (again[0][0] if again else None))
     return path
 
@@ -811,8 +888,8 @@ def main():
             smash[name] = check_smash_jump(text, rows, "_on_" in name, fps, code)
         elif name.startswith("smash"):
             fps = int(name.rsplit("_", 1)[1])
-            smash[name] = check_smash(text, rows, "_on_" in name, fps, code,
-                                      2 if name.startswith("smashup") else 1)
+            check_smash(text, rows, "_on_" in name, fps, code,
+                        2 if name.startswith("smashup") else 1)
         elif name.startswith("bash"):
             check_bash(text, rows, name.endswith("_on"), code, "_ledge" in name)
         elif name.startswith("spinner"):
@@ -841,8 +918,8 @@ def main():
                 print("  %s  %s%s" % ("PASS" if ok else "FAIL", what,
                                       " (%s)" % detail if detail else ""))
             all_rows += rows.rows
-    for kind, fps in [(k, f) for k in ("smash", "smashup", "smashjump") for f in (30, 60, 120)]:
-        off, on = "%s_off_%d" % (kind, fps), "%s_on_%d" % (kind, fps)
+    for fps in (30, 60, 120):
+        off, on = "smashjump_off_%d" % fps, "smashjump_on_%d" % fps
         if off in smash and on in smash:
             rows = Rows("%s/%s" % (off, on))
             compare_smash(smash[off], smash[on], rows)

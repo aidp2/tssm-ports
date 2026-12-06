@@ -552,9 +552,11 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
             return { IGECKO_LINE_SYNTAX, "unsupported Gecko address-register mode" };
         // _ba_pointer (lines 433-435): the Y flag adds r12, the kept ba for every 40-4E line
         // (none sets the pointer bit), 48 and 4A included. T (lines 441-446) adds the whole
-        // register being set, and 44/4C store the whole register (lines 456-459).
+        // register being set. 44/4C (_p2, lines 456-459: bge cr4, then stwx r6/r16,r12,r4)
+        // store the whole register at r12 plus the address and never test Y (cr3), so they
+        // store at the kept ba plus the address with or without it.
         Address target = { value };
-        if ((mode & 1) && !offset(keptBase(base), value, target, effect))
+        if (((mode & 1) || operation == 4) && !offset(keptBase(base), value, target, effect))
             return refused(effect);
         if (operation == 0)
         {

@@ -571,6 +571,21 @@ void checkBaseAndListEnd(Memory& memory)
     expect(read(memory, Points, 4) == 0x80000010, "42 with Y adds ba's top seven bits");
     iGeckoSetActive(nullptr, 0);
 
+    // Lines 456-459: 44 and 4C never test Y, so without it they store at the kept ba plus the
+    // address too (80000000 + 004AF834, Points), not at 004AF834 as given.
+    write(memory, Points, 0);
+    const char* storeBa = "42000000 80400000\n44000000 004AF834";
+    expect(iGeckoCheck(storeBa, IGECKO_FORMAT_GECKO, nullptr, 0).status == IGECKO_CODE_RUNS,
+           "44 without Y checks as running");
+    activate(storeBa, IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 0x80400000, "44 without Y stores at the kept ba plus the address");
+    write(memory, Points, 0);
+    activate("42000000 80400000\n4A000000 80400010\n4C000000 004AF834", IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 0x80400010, "4C without Y stores po at the kept ba plus the address");
+    iGeckoSetActive(nullptr, 0);
+
     // Lines 158 and 435: 48 and 4A with Y add the kept ba, not po (both have the pointer bit
     // clear). po 80400000 plus 004AF834 would be outside the game; ba's 80000000 gives Points.
     write(memory, Points, 0);

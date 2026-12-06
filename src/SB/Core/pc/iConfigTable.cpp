@@ -148,9 +148,10 @@ const iConfigSetting kConfigSettings[] = {
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "game", "patrick_smash_cancel", "off",
       "Jump during Patrick's smash (his belly flop from the air), before it lands,\n"
-      "; stops it: he falls on with air control. The press is not a jump, and he has\n"
-      "; no double jump and no second smash until he lands. Off: the original smash,\n"
-      "; which always lands. In co-op the host decides.",
+      "; stops it: he falls on with air control. The press is not a jump. On the way\n"
+      "; down he can still double jump if he had not before the smash, and Star Spin\n"
+      "; once; no second smash until he lands. Off: the original smash, which always\n"
+      "; lands. In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "video", "mode", "borderless",
       "Window mode: borderless, fullscreen (exclusive) or windowed. Alt+Enter\n"
