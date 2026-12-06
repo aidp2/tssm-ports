@@ -7,8 +7,8 @@
 #include <rpworld.h>
 
 // PC only, compiled with the game units: the PS2 release's water surface, as
-// [extras] water = ps2 (iExtrasWaterPs2), in SC02 and B301, on the Xbox
-// water's bodies, facade lists and targets (iXboxWater.h), which
+// [extras] water = ps2 in SC02 and B301, and the default sea for B301 with
+// PS2 files. It uses the Xbox water's bodies, facade lists and targets, which
 // iXboxWater.cpp keeps running; the surface, the level of detail and the
 // bodies' visibility are the PS2's. Elsewhere ps2 is the Xbox water.
 //

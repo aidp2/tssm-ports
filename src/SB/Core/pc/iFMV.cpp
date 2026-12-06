@@ -16,16 +16,24 @@
 
 #include "iBoot.h"
 #include "iAudioSDLTest.h"
+#include "iConfig.h"
+#include "iCoop.h"
 #include "iFile.h"
 #include "iFMVAudio.h"
 #include "iFMVDecoder.h"
 #include "iMod.h"
+#include "iPad.h"
 #include "iRasterFill.h"
-#include "iPadHost.h"
 #include "iTime.h"
 #include "iWindow.h"
 #include "xFMV.h"
+#include "xPad.h"
+#include "xTRC.h"
 #include "zGameState.h"
+#include "zGlobals.h"
+
+// zGame.cpp's soak flag (SB04.INI's BOOT=Soak, config.ini's [game] boot = soak).
+extern U32 gSoak;
 
 #include <rwcore.h>
 
@@ -322,7 +330,8 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
     // TSSM: the subtitle track (an asset id the console draws per frame with
     // xSubTitles) is not drawn yet. PORTING.md lists it.
     (void)uSubtitlesAID;
-    (void)lockController;
+    // gc/iFMV.cpp's iFMVPlay never reads `time` either.
+    (void)time;
 
     if (filename == NULL)
     {
@@ -413,6 +422,14 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
     _GameOstrich ostrich = zGameGetOstrich();
     zGameSetOstrich(eGameOstrich_PlayingMovie);
 
+    // gc/iFMV.cpp's static iFMVPlay, once the file is found: player 1's rumble stops first, and
+    // a skippable movie also takes X and Select (XPAD_BUTTON_O is the GameCube's X).
+    iPadStopRumble(xglobals->pad0);
+    if (skippable)
+    {
+        buttons |= XPAD_BUTTON_O | XPAD_BUTTON_SELECT;
+    }
+
     // The screen, which is the virtual screen rather than the window: the
     // picture is composited at the size the game renders at and scaled to the
     // window with everything else at present time.
@@ -477,6 +494,7 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
     iTime started = iTimeGet();
     F32 next_frame_at = 0.0f;
     bool have_frame = false;
+    U32 frames_decoded = 0;
 
     // At most 60 passes a second while the movie plays. Every pass draws and
     // presents, and the movies are 30 frames a second or less, so above 60 (a
@@ -485,14 +503,68 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
     // nothing changes. The cap the settings chose comes back afterwards.
     iWindowSetFrameRateCeiling(60);
 
-    if (cam != NULL && raster != NULL)
+    const bool skipAll = iConfigGetBool("game.skip_all_movies", FALSE) != 0;
+    if (skipAll || (cam != NULL && raster != NULL))
     {
         while (true)
         {
+            // Online co-op (docs/MULTIPLAYER.md 5.11): the game thread is held
+            // here, so the partner is told this game is stalled and its shared
+            // world holds until this game's frames (and snapshots) come again.
+            // Nothing when co-op is off.
+            iCoopMovieBusy(true);
+
             // The window was pumped by the last pass's present
             // (rw/camera.cpp).
             if (iWindowShouldClose())
             {
+                break;
+            }
+
+            // Skip All supplies the same result as a fresh X press, even for a
+            // movie that does not accept input. The automatic skip exits before playback.
+            if (skipAll)
+            {
+                ended_with = XPAD_BUTTON_O;
+            }
+            // gc/iFMV.cpp's static iFMVPlay: a skip is a button pressed since the last poll
+            // (xPadUpdate's `pressed`), so one already held when the movie starts does nothing.
+            // Its 2000-tick wait first is about 50 microseconds on the console, so none is kept.
+            else if (skippable)
+            {
+                const S32 controllerStart = lockController ? xglobals->currentActivePad : 0;
+                const S32 controllerEnd = xglobals->currentActivePad + 1;
+                for (S32 i = controllerStart; i < controllerEnd; i++)
+                {
+                    _tagxPad* pad = &mPad[i];
+                    xPadUpdate(i, 0.0f);
+                    if ((pad->pressed & buttons) &&
+                        (gTrcPad[0].state == TRC_PadInserted || !lockController))
+                    {
+                        ended_with = pad->pressed & buttons;
+                        break;
+                    }
+                }
+            }
+            if (ended_with != 0)
+            {
+                if (skipAll)
+                {
+                    printf("tssm: movie skipped (Skip all movies)\n");
+                }
+                else
+                {
+                    printf("tssm: movie skipped (buttons 0x%X)\n", (unsigned)ended_with);
+                }
+                fflush(stdout);
+                break;
+            }
+
+            // gc/iFMV.cpp: a soak run cuts every movie after 2 seconds.
+            if (gSoak && (F32)(frames_decoded + 1) * info.frame_time > 2.0f)
+            {
+                printf("tssm: movie cut at 2 seconds (soak)\n");
+                fflush(stdout);
                 break;
             }
 
@@ -575,6 +647,7 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
 
                 uploadFrame(raster, pixels, pitch, info.width, info.height);
                 have_frame = true;
+                frames_decoded++;
 
                 // The decoder's own timestamp when it has one, because a
                 // container's frame durations are not always uniform; the
@@ -588,29 +661,20 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
             RwCameraEndUpdate(cam);
             RwCameraShowRaster(cam, NULL, rwRASTERFLIPWAITVSYNC);
 
-            // The skip button, and the one place `time` is honoured.
-            //
-            // Every caller passes a `time` -- 2.0 for the boot logos, 0.1 for
-            // the attract demo -- and the console passes it down into Bink's
-            // player, where what it does is not visible from here. Read as the
-            // period before a skip is accepted it explains both numbers: a logo
-            // cannot be dismissed the instant it appears, and the demo can be.
-            // Recorded as an interpretation rather than a fact, because the
-            // Bink side is not in the decomp.
-            if (skippable && buttons != 0 && iTimeDiffSec(started, iTimeGet()) >= time)
+            // Online co-op came on while the title's attract movie plays
+            // (docs/MULTIPLAYER.md 15.6): it ends, as a skip would end it, so
+            // the title's co-op step runs again (the menu loop waits on it).
+            if (skippable && iCoopCutsTitleMovie())
             {
-                iPadHostPoll();
-                const iPadHostState* pad = iPadHostGet(0);
-                if (pad != NULL && pad->connected && (pad->buttons & buttons) != 0)
-                {
-                    ended_with = pad->buttons & buttons;
-                    break;
-                }
+                printf("tssm: coop: the title's attract movie ends: co-op is on\n");
+                fflush(stdout);
+                break;
             }
         }
     }
 
     iWindowSetFrameRateCeiling(0);
+    iCoopMovieBusy(false);
 
     if (audio)
     {

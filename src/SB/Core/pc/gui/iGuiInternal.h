@@ -65,6 +65,9 @@ namespace iGui
     void SettingsDisplay();
     void SettingsExtras();
     void SettingsGameplayChanges();
+    void SettingsPlayerOptions();
+    void SettingsChallenges();
+    void SettingsReplay();
     void SettingsAudio();
     void SettingsGame();
     void SettingsInterface();
@@ -79,7 +82,17 @@ namespace iGui
     void DrawControls();
     void DrawSaves();
     void DrawMods();
+    void DrawCoop();
+    // Every frame, overlay open or not: ends the list's search once the Co-op
+    // tab is no longer drawn.
+    void CoopFrame();
+
+    // The co-op HUD layer (name tag, notices): drawn on every frame while co-op
+    // is on, overlay open or not, into the foreground draw list. No input.
+    void DrawCoopHud();
     void DrawCheats();
+    void DrawCodes();
+    void DrawDeveloper();
     void DrawAbout();
 
     // --- the tabs -------------------------------------------------------------------
@@ -121,6 +134,14 @@ namespace iGui
 
     // Pushes the audio settings to the listener, if one is registered.
     void ApplyAudio();
+
+    // --- tests ---------------------------------------------------------------------
+
+    // TSSM_GUI_CLICK=<present>:<label>[,...] (docs/GUI.md): from that present on, a
+    // real left click -- SDL's mouse events, pushed into the queue as a mouse's are -- on
+    // the overlay button with that label, once it is drawn (scrolled to first). Called
+    // right after each button a test may click; nothing happens without the variable.
+    void TestClickTarget(const char* label);
 
     // --- small widgets ----------------------------------------------------------
 

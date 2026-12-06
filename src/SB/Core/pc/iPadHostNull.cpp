@@ -1,5 +1,6 @@
 #include "iMouseLook.h"
 #include "iPadHost.h"
+#include "iCoop.h"
 #include "iPadPrompts.h"
 #include "iPadTest.h"
 
@@ -31,6 +32,10 @@ void iPadHostExit()
 
 void iPadHostPoll()
 {
+    // Every frame, menus and movies included: co-op's I/O thread tells the
+    // partner when this stops for a while (docs/MULTIPLAYER.md 5.11).
+    iCoopGameBeat();
+
 }
 
 void iPadHostPollDevices()
@@ -183,6 +188,11 @@ void iMouseLookPump()
 bool iMouseLookHeld()
 {
     return false;
+}
+
+const char* iPadPromptsButtonText(const char*)
+{
+    return NULL;
 }
 
 void iPadPromptsShutdown()

@@ -11,7 +11,7 @@ namespace Mervyn
 {
     namespace Config
     {
-        static const NMECfgMervyn cfg_mervyn_v3 = {
+        static GECKO_TABLE NMECfgMervyn cfg_mervyn_v3 = {
             { 9 },
             { 0.5f, 9.0f, 10.0f, 35.0f, 40.0f, 45.0f, 50.0f },
             { 7.0f, 3.0f, DEG2RAD(720) },

@@ -333,12 +333,18 @@ load order wins.
 
 Unlike a file in `files/`, an overlay changes only the keys it names:
 
-    # Sample: start rich, don't take damage.
-    G.InitialShinyCount = 1234
-    G.TakeDamage = 0
-    -G.CheatAlwaysPortal          # a leading minus removes a key
+    # Sample: start rich.
+    G.InitialShinyCount = 1234    # Manliness Points a new game starts with
+    G.InitialSpatulaCount = 40    # Goofy Goober tokens a new game starts with
+    -NoMusic                      # a leading minus removes a key; the game then uses its own default
     [Section]                     # keys inside a section are matched only in that section
     Speed = 2
+
+Not every key in `sb04.ini` is read. The game sets a few developers' switches itself whatever the
+file says (`zMainParseINIGlobals`): `G.TakeDamage` is always 1, and `G.CheatSpongeball`,
+`G.CheatPlayerSwitch`, `G.CheatAlwaysPortal` and `G.CheatFlyToggle` are always 0, so an overlay
+that sets them changes nothing. The port's cheats (`docs/CHEATS.md`) and the Developer tab (`docs/GUI.md`) switch the ones that
+do something.
 
 The rules:
 

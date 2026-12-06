@@ -269,9 +269,8 @@ namespace
                        NULL;
         case iSCREENBACKEND_D3D11:
         case iSCREENBACKEND_GL3:
-            return NULL;
         case iSCREENBACKEND_VULKAN:
-            return "the Vulkan renderer has no water shaders";
+            return NULL;
         default:
             return "no renderer";
         }

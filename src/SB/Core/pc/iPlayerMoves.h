@@ -1,7 +1,7 @@
 #ifndef IPLAYERMOVES_H
 #define IPLAYERMOVES_H
 
-// Three of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
+// Six of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
 // them. All are off by default, and off the game plays as the original.
 //
 //   game.patrick_air_spin     Patrick's spin attack in the air.
@@ -15,24 +15,34 @@
 //                             at any time from landing on it until the game lets
 //                             you jump again, and for at least 0.2 s
 //                             (zEntPlayer.cpp, sPCSpringboardLate).
+//   game.bash_momentum        SpongeBob's bash keeps the speed he was moving at as
+//                             it rises, instead of stopping dead.
+//   game.patrick_smash_cancel jump during Patrick's smash (his belly flop from the
+//                             air), before it lands, stops it: he falls on as from
+//                             a jump, with air control and no jump of its own; his
+//                             double jump is his if he had not used it before the
+//                             smash; the attack spins once on the way down, with
+//                             patrick_air_spin on or off; no second smash until he
+//                             lands (zEntPlayer.cpp, PatrickSmashCancelCheck).
+//   game.spongebob_air_bash   SpongeBob's bash in the air (after a jump, a double
+//                             jump, a fall, a bounce): one bash until he lands
+//                             (zEntPlayer.cpp, PcAirBashCheck).
+//
+// In co-op the host's six are in force for a joiner (iGameplayShared.h).
 
 #include "iConfig.h"
+#include "iGameplayShared.h"
 #include "xDebug.h"
 
 inline S32 iPlayerMovesAirSpin()
 {
-    return iConfigGetBool("game.patrick_air_spin", FALSE);
+    return iGameplayInForce(iGAMEPLAY_AIR_SPIN) ? TRUE : FALSE;
 }
 
 // TRUE with the spin on and its belly flop on R. Any value but "r" is the attack button.
 inline S32 iPlayerMovesFlopOnR()
 {
-    if (!iPlayerMovesAirSpin())
-    {
-        return FALSE;
-    }
-    const char* button = iConfigGetString("game.patrick_flop_button", "attack");
-    return button != NULL && (button[0] == 'r' || button[0] == 'R') && button[1] == '\0';
+    return iPlayerMovesAirSpin() && iGameplayInForce(iGAMEPLAY_FLOP_ON_R) ? TRUE : FALSE;
 }
 
 // R answered this frame by something the game updates before the player: a prompt that
@@ -56,23 +66,28 @@ inline S32 iPlayerMovesRTaken()
 }
 
 // The springboard bounce's height scale: 1 when off. A hand-edited value outside
-// 5 to 50 is brought inside it.
+// 5 to 50 is brought inside it (iGameplayOwnSpringboardPercent).
 inline F32 iPlayerMovesSpringboardScale()
 {
-    S32 percent = iConfigGetInt("game.springboard_boost", 0);
-    if (percent <= 0)
-    {
-        return 1.0f;
-    }
-    if (percent < 5)
-    {
-        percent = 5;
-    }
-    else if (percent > 50)
-    {
-        percent = 50;
-    }
-    return 1.0f + 0.01f * (F32)percent;
+    return 1.0f + 0.01f * (F32)iGameplaySpringboardPercent();
+}
+
+// Read once, as the bash starts (BubbleBashCB): a change takes effect at the next bash.
+inline S32 iPlayerMovesBashMomentum()
+{
+    return iGameplayInForce(iGAMEPLAY_BASH_MOMENTUM) ? TRUE : FALSE;
+}
+
+// Read at each jump press during a smash: a change applies at once.
+inline S32 iPlayerMovesSmashCancel()
+{
+    return iGameplayInForce(iGAMEPLAY_SMASH_CANCEL) ? TRUE : FALSE;
+}
+
+// Read at each bash press in the air: a change applies at once.
+inline S32 iPlayerMovesAirBash()
+{
+    return iGameplayInForce(iGAMEPLAY_AIR_BASH) ? TRUE : FALSE;
 }
 
 #endif

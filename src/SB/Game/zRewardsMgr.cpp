@@ -8,6 +8,7 @@
 
 #ifdef PLATFORM_PC
 #include "iGameplay.h"
+#include "iReplay.h"
 #endif
 
 #include <ctype.h>
@@ -369,6 +370,14 @@ U32 zRewardsMgr::GetUpgradeRangeUpper() const
 void zRewardsMgr::IncManlinessPoints(U32 points, bool set)
 {
     U32 currentRange;
+
+#ifdef PLATFORM_PC
+    // Shinies in a replay of a finished task give no points (iReplay.h).
+    if (!set && !iReplayGiveManliness(points))
+    {
+        return;
+    }
+#endif
 
     if (set)
     {
