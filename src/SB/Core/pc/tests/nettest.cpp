@@ -2541,8 +2541,10 @@ static void test_join()
                    event_patched(x, Role::Host, 14, 35) && event_patched(x, Role::Host, 14, 50) &&
                    !event_patched(x, Role::Host, 14, 1) && !event_patched(x, Role::Host, 14, 4) &&
                    !event_patched(x, Role::Host, 14, 51) && !event_patched(x, Role::Host, 14, 63) &&
-                   !event_patched(x, Role::Host, 14, 0x40) && !event_patched(x, Role::Host, 14, 0xFF),
-               "extras: the springboard percent 0 or 5 to 50, nothing above it");
+                   event_patched(x, Role::Host, 14, 0x40) && event_patched(x, Role::Host, 14, 0x40 | 50) &&
+                   !event_patched(x, Role::Host, 14, 0x40 | 4) && !event_patched(x, Role::Host, 14, 0x80) &&
+                   !event_patched(x, Role::Host, 14, 0xFF),
+               "extras: the springboard percent 0 or 5 to 50, the air bash (bit 30), nothing above it");
         EXPECT(event_patched(x, Role::Host, 27, 1) && !event_patched(x, Role::Host, 27, 3) &&
                    !event_patched(x, Role::Host, 30, 1),
                "extras: a points multiplier above 2 refused");
@@ -2593,7 +2595,7 @@ static void test_join()
         EXPECT(cheats_port_valid(kCheatsPortBits & ~kCheatsSpringMask) &&
                    cheats_port_valid((kCheatsPortBits & ~kCheatsSpringMask) | (50u << kCheatsSpringShift)) &&
                    !cheats_port_valid(kCheatsPortBits) && !cheats_port_valid(1u << 8) &&
-                   cheats_port_valid(1u << 23) && !cheats_port_valid(1u << 30) &&
+                   cheats_port_valid(1u << 23) && cheats_port_valid(1u << 30) &&
                    !cheats_port_valid(1u << 31) &&
                    !cheats_port_valid(3u << kCheatsSpringShift),
                "the cheats' port word check");

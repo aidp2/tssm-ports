@@ -29,6 +29,8 @@
 //     on/off setting that is off, written off, answered off, on once set, saved.
 //   - Patrick's smash cancel (iPlayerMoves.h): game.patrick_smash_cancel the same
 //     way, and in co-op the host's (bit 23 of the record's port word).
+//   - SpongeBob's bash in midair (iPlayerMoves.h): game.spongebob_air_bash the
+//     same way, and in co-op the host's (bit 30 of the record's port word).
 //   - the enemy options (iEnemyTweaks.h): gameplay.popper_sneak and
 //     gameplay.spinner_dizzy in the table as on/off settings that are off,
 //     written off, each on by itself and saved; gameplay.spinner_dizzy_seconds
@@ -401,6 +403,34 @@ static void TestSmashCancel(const char* scratch)
     CHECK(iConfigSave());
     CHECK(ReadFile(path, text, sizeof(text)));
     CHECK(strstr(text, "patrick_smash_cancel = off") != NULL);
+}
+
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestAirBash(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+
+    const iConfigSetting* row = iConfigTableFind("game.spongebob_air_bash");
+    CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+          row->comment != NULL);
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "spongebob_air_bash = off") != NULL);
+
+    // Off by default: the bash only from the ground, as the original.
+    CHECK(!iPlayerMovesAirBash());
+    iConfigSet("game.spongebob_air_bash", "on");
+    CHECK(iPlayerMovesAirBash());
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "spongebob_air_bash = on") != NULL);
+
+    iConfigSet("game.spongebob_air_bash", "off");
+    CHECK(!iPlayerMovesAirBash());
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, "spongebob_air_bash = off") != NULL);
 }
 
 // After TestConfig: the config layer is loaded, over the scratch folder's file.
@@ -981,7 +1011,7 @@ static void TestGameplayCoop()
 {
     static const char* kBools[] = { "gameplay.manliness_max", "gameplay.slide_drive_health",
                                     "game.patrick_air_spin", "game.bash_momentum",
-                                    "game.patrick_smash_cancel" };
+                                    "game.patrick_smash_cancel", "game.spongebob_air_bash" };
     for (size_t i = 0; i < sizeof(kBools) / sizeof(kBools[0]); i++)
     {
         iConfigSet(kBools[i], "off");
@@ -992,7 +1022,8 @@ static void TestGameplayCoop()
     // The bits sit above the Developer tab's and below nothing else, and the check allows them.
     const U32 gp = ICHEATS_SHARED_GP_MANLINESS_MAX | ICHEATS_SHARED_GP_SLIDE_DRIVE_HEALTH |
                    ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R |
-                   ICHEATS_SHARED_GP_BASH_MOMENTUM | ICHEATS_SHARED_GP_SMASH_CANCEL;
+                   ICHEATS_SHARED_GP_BASH_MOMENTUM | ICHEATS_SHARED_GP_SMASH_CANCEL |
+                   ICHEATS_SHARED_GP_AIR_BASH;
     CHECK((gp & (ICHEATS_SHARED_DEV_ALWAYS_PORTAL | ICHEATS_SHARED_DEV_CHARACTER_SWITCH |
                  ((1u << ICHEATS_PORT_WORD_CHEATS) - 1u) | ICHEATS_SHARED_GP_SPRINGBOARD_MASK)) == 0);
     CHECK((ICHEATS_SHARED_PORT_BITS & gp) == gp);
@@ -1000,12 +1031,13 @@ static void TestGameplayCoop()
           iCheatsSharedPortValid(5u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
           !iCheatsSharedPortValid(4u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
           !iCheatsSharedPortValid(51u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT) &&
-          !iCheatsSharedPortValid(1u << 30) && !iCheatsSharedPortValid(1u << 8));
+          iCheatsSharedPortValid(1u << 30) && !iCheatsSharedPortValid(1u << 31) &&
+          !iCheatsSharedPortValid(1u << 8));
 
     // Not in co-op: config.ini's, nothing on.
     CHECK(!iCheatsFollowing() && iGameplaySharedBits() == 0);
     CHECK(!iPlayerMovesAirSpin() && !iPlayerMovesFlopOnR() && iPlayerMovesSpringboardScale() == 1.0f);
-    CHECK(!iPlayerMovesBashMomentum() && !iPlayerMovesSmashCancel());
+    CHECK(!iPlayerMovesBashMomentum() && !iPlayerMovesSmashCancel() && !iPlayerMovesAirBash());
 
     // A host: its own, as the game reads them (a hand-typed 3 is 5).
     iConfigSet("gameplay.manliness_max", "on");
@@ -1025,6 +1057,11 @@ static void TestGameplayCoop()
     CHECK(iGameplaySharedBits() == (ICHEATS_SHARED_GP_MANLINESS_MAX | ICHEATS_SHARED_GP_AIR_SPIN |
                                     ICHEATS_SHARED_GP_FLOP_ON_R | ICHEATS_SHARED_GP_BASH_MOMENTUM |
                                     ICHEATS_SHARED_GP_SMASH_CANCEL |
+                                    (35u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)));
+    iConfigSet("game.spongebob_air_bash", "on");
+    CHECK(iGameplaySharedBits() == (ICHEATS_SHARED_GP_MANLINESS_MAX | ICHEATS_SHARED_GP_AIR_SPIN |
+                                    ICHEATS_SHARED_GP_FLOP_ON_R | ICHEATS_SHARED_GP_BASH_MOMENTUM |
+                                    ICHEATS_SHARED_GP_SMASH_CANCEL | ICHEATS_SHARED_GP_AIR_BASH |
                                     (35u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)));
 
     // Over the wire and back.
@@ -1047,12 +1084,13 @@ static void TestGameplayCoop()
     CHECK(!iGameplayInForce(iGAMEPLAY_MANLINESS_MAX) &&
           iGameplayInForce(iGAMEPLAY_SLIDE_DRIVE_HEALTH) && !iPlayerMovesAirSpin() &&
           !iPlayerMovesFlopOnR() && !iPlayerMovesBashMomentum() && !iPlayerMovesSmashCancel() &&
-          iGameplaySpringboardPercent() == 20 &&
+          !iPlayerMovesAirBash() && iGameplaySpringboardPercent() == 20 &&
           iPlayerMovesSpringboardScale() == 1.0f + 0.01f * 20.0f);
     // Its own settings are untouched.
     CHECK(iGameplayOwnOn(iGAMEPLAY_MANLINESS_MAX) && iGameplayOwnOn(iGAMEPLAY_AIR_SPIN) &&
           iGameplayOwnOn(iGAMEPLAY_FLOP_ON_R) && iGameplayOwnOn(iGAMEPLAY_BASH_MOMENTUM) &&
-          iGameplayOwnOn(iGAMEPLAY_SMASH_CANCEL) && iGameplayOwnSpringboardPercent() == 35);
+          iGameplayOwnOn(iGAMEPLAY_SMASH_CANCEL) && iGameplayOwnOn(iGAMEPLAY_AIR_BASH) &&
+          iGameplayOwnSpringboardPercent() == 35);
 
     // The host's bash momentum: the joiner's own off follows it.
     iConfigSet("game.bash_momentum", "off");
@@ -1076,6 +1114,26 @@ static void TestGameplayCoop()
           !iPlayerMovesBashMomentum());
     iConfigSet("game.patrick_smash_cancel", "on");
 
+    // The host's air bash (bit 30, 0x40 in the wire's byte 7, beside the springboard's percent
+    // of 0): the joiner's own off follows it.
+    iConfigSet("game.spongebob_air_bash", "off");
+    host.port = ICHEATS_SHARED_GP_AIR_BASH;
+    iCheatsSharedPack(&host, wire);
+    CHECK(wire[6] == 0 && wire[7] == 0x40 && iCheatsSharedUnpack(wire, sizeof(wire), &got) &&
+          got.port == ICHEATS_SHARED_GP_AIR_BASH && iCheatsSharedPortValid(got.port));
+    iCheatsSharedSet(&got);
+    CHECK(iPlayerMovesAirBash() && !iGameplayOwnOn(iGAMEPLAY_AIR_BASH) &&
+          !iPlayerMovesBashMomentum() && !iPlayerMovesSmashCancel() &&
+          iGameplaySpringboardPercent() == 0);
+    // With the springboard's percent beside it in the same byte.
+    host.port = ICHEATS_SHARED_GP_AIR_BASH | (50u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT);
+    iCheatsSharedPack(&host, wire);
+    CHECK(wire[7] == (0x40 | 50) && iCheatsSharedUnpack(wire, sizeof(wire), &got) &&
+          got.port == host.port && iCheatsSharedPortValid(got.port));
+    iCheatsSharedSet(&got);
+    CHECK(iPlayerMovesAirBash() && iGameplaySpringboardPercent() == 50);
+    iConfigSet("game.spongebob_air_bash", "on");
+
     // The host's spin with the flop on R: the joiner's flop is on R, its own button aside.
     host.port = ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R;
     iConfigSet("game.patrick_flop_button", "attack");
@@ -1091,7 +1149,7 @@ static void TestGameplayCoop()
     CHECK(!iCheatsFollowing() && iGameplayInForce(iGAMEPLAY_MANLINESS_MAX) &&
           !iGameplayInForce(iGAMEPLAY_SLIDE_DRIVE_HEALTH) && iPlayerMovesAirSpin() &&
           !iPlayerMovesFlopOnR() && iPlayerMovesBashMomentum() && iPlayerMovesSmashCancel() &&
-          iGameplaySpringboardPercent() == 35);
+          iPlayerMovesAirBash() && iGameplaySpringboardPercent() == 35);
 
     for (size_t i = 0; i < sizeof(kBools) / sizeof(kBools[0]); i++)
     {
@@ -1355,6 +1413,7 @@ int main(int argc, char** argv)
     TestFlopButton(argv[1]);
     TestBashMomentum(argv[1]);
     TestSmashCancel(argv[1]);
+    TestAirBash(argv[1]);
     TestDrawDistance(argv[1]);
     TestEnemyTweaks(argv[1]);
     TestChallenges(argv[1]);

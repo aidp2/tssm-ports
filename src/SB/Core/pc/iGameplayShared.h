@@ -26,6 +26,8 @@ enum iGameplayShared
     iGAMEPLAY_BASH_MOMENTUM,
     // game.patrick_smash_cancel (iPlayerMoves.h).
     iGAMEPLAY_SMASH_CANCEL,
+    // game.spongebob_air_bash (iPlayerMoves.h).
+    iGAMEPLAY_AIR_BASH,
     iGAMEPLAY_SHARED_COUNT
 };
 

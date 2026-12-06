@@ -455,6 +455,8 @@ static const F32 kPCSpringboardWindow = 0.2f;
 // game's again. sPcSmashCancelSpin: the one Star Spin the cancel gives him, until he spins.
 static S32 sPcSmashCancelled;
 static S32 sPcSmashCancelSpin;
+// PLATFORM_PC: "Bash in midair" (PcAirBashCheck): a bash started since he last landed.
+static S32 sPcAirBashUsed;
 
 static bool PcSmashCancelHolds()
 {
@@ -2548,6 +2550,7 @@ static U32 BubbleBashCB(xAnimTransition*, xAnimSingle*, void*)
     bbash_end_tmr = 0.25f;
 #ifdef PLATFORM_PC
     PcBashMomentumStart(); // "Keep momentum into bash"
+    sPcAirBashUsed = 1;    // "Bash in midair": every bash lifts him; none more until he lands
 #endif
     globals.player.JumpState = 2;
     bbash_hit = 0;
@@ -2558,6 +2561,54 @@ static U32 BubbleBashCB(xAnimTransition*, xAnimSingle*, void*)
 
     return 0;
 }
+
+#ifdef PLATFORM_PC
+// PLATFORM_PC: Enhancements > Gameplay changes > "Bash in midair" (iPlayerMoves.h). The original
+// starts the bash only from the ground states (zEntPlayerAnimationTables.h's STANDARD_STATES:
+// on the ground, or off a ledge before the fall takes over). With the option on, SpongeBob's
+// jump, double jump, fall and bounce states start it too, through the original's own checks
+// (the button, the power-up and its upgrade, control, the teleport box) and BubbleBashCB: the
+// same hit, animation, sounds, rise and fall, from where he is. One bash until he lands: any
+// bash sets sPcAirBashUsed (a ground or ledge bash lifts him too), zEntPlayerJumpLand and a
+// springboard's launch clear it. Not on the frame he lands (jump state 0): the landing has the press, then the ground
+// bash. The double jump is left as it was, as a ledge bash leaves it: one not yet used can
+// follow the bash. The jump's hold and its lighter gravity end first, as when jump is let go,
+// so the bash rises and falls as one off a ledge does; a springboard's late boost ends too.
+// An aimed springboard throws him by vel x/z, which BubbleBashCB leaves (the original bash
+// never starts with any): with bash momentum off that throw ends too, so he stops as any bash
+// stops him; on, he keeps it as he keeps a run. A straight-up springboard still gives the
+// double jump back once the bash slows him below its vel y test (zEntPlayerJumpUpdate), as
+// the bounce would have later in the same airtime.
+static U32 PcAirBashCheck()
+{
+    return !sPcAirBashUsed && globals.player.JumpState != 0 &&
+           gCurrentPlayer == eCurrentPlayerSpongeBob && iPlayerMovesAirBash();
+}
+
+static U32 PcAirBashCheckPunch(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return PcAirBashCheck() && BubbleBashCheckPunch(tran, anim, object);
+}
+
+static U32 PcAirBashCheckGauntlet(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return PcAirBashCheck() && BubbleBashCheckGauntlet(tran, anim, object);
+}
+
+static U32 PcAirBashCB(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    globals.player.Jump_HoldTimer = 0.0f;
+    globals.player.Jump_ChangeTimer = 0.0f;
+    globals.player.Jump_CurrGravity = globals.player.g.Gravity;
+    sPCSpringboardLate = NULL;
+    if (!iPlayerMovesBashMomentum())
+    {
+        xglobals->___player_ent_dont_use_directly->frame->vel.x = 0.0f;
+        xglobals->___player_ent_dont_use_directly->frame->vel.z = 0.0f;
+    }
+    return BubbleBashCB(tran, anim, object);
+}
+#endif
 
 static U32 BBashStrikeCheck(xAnimTransition*, xAnimSingle*, void*)
 {
@@ -11718,6 +11769,7 @@ static void zEntPlayerJumpLand(xEnt* ent)
         zEntPlayerControlOn(CONTROL_OWNER_SPRINGBOARD);
 #ifdef PLATFORM_PC
         sPcSmashCancelled = 0;
+        sPcAirBashUsed = 0;
 #endif
 
         if (gCurrentPlayer == eCurrentPlayerSpongePat)
@@ -13612,6 +13664,9 @@ do_bounce:
         sPCSpringboardLatePeak = pcBoostedPeak;
         sPCSpringboardLateTime = 0.0f;
     }
+    // "Bash in midair" (PcAirBashCheck): a springboard is a landing. At some frame rates its
+    // launch comes on the frame he touches it, before zEntPlayerJumpLand would clear this.
+    sPcAirBashUsed = 0;
 #endif
     zEntPlayerFX::MotionBlur::Blurring = false;
     zEntPlayerFX::MotionBlur::EntToTrack = NULL;
@@ -13785,6 +13840,7 @@ void zEntPlayerReset(xEnt* ent)
     globals.player.LastJumpState = 0;
 #ifdef PLATFORM_PC
     sPcSmashCancelled = 0;
+    sPcAirBashUsed = 0;
 #endif
     globals.player.IdleMinorTimer = 0.0f;
     globals.player.IdleMajorTimer = 0.0f;
