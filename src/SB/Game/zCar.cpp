@@ -26,6 +26,7 @@
 
 #ifdef PLATFORM_PC
 #include "iGameplay.h"
+#include "iCheats.h"
 #endif
 
 #ifdef PLATFORM_PC
@@ -70,6 +71,65 @@ static eDamage PcCarDamageFor(U32 hp)
 U32 zCarPcHealth(eDamage damageLevel)
 {
     return sPcCarMax != 0 ? sPcCarHp : (U32)(eDamage3 - damageLevel);
+}
+
+void zCarPcReconcileHealth(zCar* car)
+{
+    const U32 target = iGameplaySlideDriveHealth() ? iGameplaySlideDriveMaxHealth() : 0;
+    if (car == NULL || car->pEnt == NULL || target == sPcCarMax)
+    {
+        return;
+    }
+    const U32 hp = zCarPcHealth(car->damageLevel);
+    if (hp == 0)
+    {
+        return; // wrecked: its own full health follows
+    }
+    // 0 (the setting off) is the original three hit points, one damage model each.
+    const U32 oldMax = sPcCarMax != 0 ? sPcCarMax : (U32)eDamage3;
+    const U32 newMax = target != 0 ? target : (U32)eDamage3;
+    const U32 lost = oldMax > hp ? oldMax - hp : 0;
+    const U32 newHp = newMax - (lost < newMax ? lost : newMax - 1);
+    sPcCarMax = target;
+    sPcCarHp = target != 0 ? newHp : 0;
+    car->ModelSwap(target != 0 ? PcCarDamageFor(newHp) : (eDamage)(eDamage3 - newHp), false);
+    iGameplaySyncSlideDriveHealth();
+    globals.player.spongepat.Health = newHp;
+    printf("tssm: car: hit points %u of %u, now %u of %u (the driving health changed)\n", (unsigned)hp,
+           (unsigned)oldMax, (unsigned)newHp, (unsigned)newMax);
+    fflush(stdout);
+}
+
+void zCarPcTestSetHealth(zCar* car, U32 hp)
+{
+    if (car == NULL || car->pEnt == NULL)
+    {
+        return;
+    }
+    const U32 most = sPcCarMax != 0 ? sPcCarMax : (U32)eDamage3;
+    hp = hp < 1 ? 1 : (hp > most ? most : hp);
+    if (sPcCarMax != 0)
+    {
+        sPcCarHp = hp;
+        car->ModelSwap(PcCarDamageFor(hp), false);
+    }
+    else
+    {
+        car->ModelSwap((eDamage)(eDamage3 - hp), false);
+    }
+}
+
+// One hit point left, then the game's own hit (eEventHit): the last hit's spin and wreck, and
+// zEntPlayerCarUpdateHealth's fade and lost chance, as for any wreck. A car already spinning from
+// a hit takes none (as the game's own hits).
+void zCarPcWreck(zCar* car)
+{
+    if (car == NULL || car->pEnt == NULL || car->damageLevel == eDamage3)
+    {
+        return;
+    }
+    zCarPcTestSetHealth(car, 1);
+    car->HandleEvent(NULL, NULL, eEventHit, NULL, NULL, 0);
 }
 
 void zCarPcSyncFullHealth()
@@ -464,7 +524,12 @@ void zCar::AddNitros(S32 nitros)
 
 U8 zCar::CanPickupNitros() const
 {
+#ifdef PLATFORM_PC
+    // cheats.nitro_limit (iCheats.h): the setting, or MAX_NITROS when off.
+    return numNitros < iCheatsNitroLimit(MAX_NITROS);
+#else
     return numNitros < MAX_NITROS;
+#endif
 }
 
 U32* zCar::GetVarNitros() const
@@ -475,11 +540,20 @@ U32* zCar::GetVarNitros() const
 // No GC symbol: inlined into CarUpdate, the out-of-line copy dead-stripped
 void zCar::StartBoost()
 {
+#ifdef PLATFORM_PC
+    // cheats.always_boost (iCheats.h): no nitro needed.
+    if (boostTimeRemaining > 0.0f || (numNitros <= 0 && !iCheatsInForce(iCHEAT_ALWAYS_BOOST)))
+#else
     if (boostTimeRemaining > 0.0f || numNitros <= 0)
+#endif
     {
         return;
     }
 
+#ifdef PLATFORM_PC
+    // cheats.infinite_nitros and cheats.always_boost: none used.
+    if (!iCheatsInForce(iCHEAT_INFINITE_NITROS) && !iCheatsInForce(iCHEAT_ALWAYS_BOOST))
+#endif
     numNitros--;
     if (nitroUsedCounter != NULL && nitroUsedCounter->count == 0)
     {
@@ -603,8 +677,19 @@ void zCar::CarUpdate(F32 dt, F32 steer, bool accelOn, bool brakeOn, bool boostOn
     if (boostTimeRemaining > 0.0f)
     {
         boostAccelFactor = (29.0f - speed) / 29.0f;
+#ifdef PLATFORM_PC
+        // cheats.nitro_far (iCheats.h): full strength at every speed.
+        if (iCheatsInForce(iCHEAT_NITRO_FAR))
+        {
+            boostAccelFactor = 1.0f;
+        }
+#endif
         accelerationFactor = 2.0f * CLAMP(boostAccelFactor, 0.0f, 1.0f);
 
+#ifdef PLATFORM_PC
+        // cheats.always_boost: the boost never runs out (damage level 3 still ends it).
+        if (!iCheatsInForce(iCHEAT_ALWAYS_BOOST))
+#endif
         boostTimeRemaining -= dt;
         boostTimeRemaining = MAX(0.0f, boostTimeRemaining);
         if (damageLevel == eDamage3)

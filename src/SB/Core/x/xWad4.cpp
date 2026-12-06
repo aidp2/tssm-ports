@@ -43,3 +43,7 @@
 #include "xRumbleManager.cpp"
 #include "xsavegame.cpp"
 #include "xScene.cpp"
+
+#ifdef PLATFORM_PC
+#include "gecko/roots_xWad4.inc"
+#endif

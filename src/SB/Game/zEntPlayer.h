@@ -462,6 +462,17 @@ xAnimTable* zSpongePat_AnimTable();
 void zEntPlayerExit(xEnt*);
 void zEntPlayerPreReset();
 void zEntPlayerHealthResetAll();
+#ifdef PLATFORM_PC
+// zGameLoop, after co-op's frame: while co-op is on (and a moment after), the sliding and
+// driving health follows the host's "Full health on sliding and driving levels" and health
+// upgrades as they are taken or given back, the damage already taken kept. Nothing when
+// co-op is off.
+void zEntPlayerPcCoopHealthFrame();
+// Enhancements > Player options (iPlayerOpts.h): globals.player.g.PowerUp[slot] as the
+// moves use it, 1 for a bought upgrade (2) that is turned off. The save's value is never
+// changed.
+U8 zEntPlayer_PcPowerUp(S32 slot);
+#endif
 void zEntPlayerReset(xEnt* ent);
 void zEntPlayer_LoadSounds();
 void zEntPlayer_UnloadSounds();
@@ -482,6 +493,12 @@ S32 zEntPlayer_IsSneaking();
 
 void zEntPlayerPopOffOnAtomic(xModelInstance* model, F32 rate);
 void zEntPlayer_setBoulderMode(U32 mode);
+#ifdef PLATFORM_PC
+void zEntPlayerPcToggleSpongeBall(xEntAsset* asset, U32 size);
+bool zEntPlayerPcCheatSpongeBallActive();
+bool zEntPlayerPcSpongeBallRolling();
+void zEntPlayerPcSpongeBallSceneExit();
+#endif
 void zEntPlayer_GiveHealth(S32);
 void zEntPlayer_GiveSpatula(S32);
 void zEntPlayer_GivePatsSocksCurrentLevel(S32 quantity);

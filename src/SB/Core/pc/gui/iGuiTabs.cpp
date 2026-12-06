@@ -1,8 +1,8 @@
 // The list of tabs the overlay and the launcher both show, and the About tab:
 // versions, the renderer and folders in use, and the third-party notices.
-// (The Settings, Controls, Saves, Mods and Cheats tabs are gui/iGuiSettings.cpp,
-// gui/iGuiControls.cpp, gui/iGuiSaves.cpp, gui/iGuiMods.cpp and
-// gui/iGuiCheats.cpp.)
+// (The Settings, Enhancements and Developer tabs are gui/iGuiSettings.cpp; Controls,
+// Saves, Mods, Cheats and Codes are gui/iGuiControls.cpp, gui/iGuiSaves.cpp,
+// gui/iGuiMods.cpp, gui/iGuiCheats.cpp and gui/iGuiCodes.cpp.)
 
 #include "imgui.h"
 
@@ -17,6 +17,7 @@
 #include "iPadHost.h"
 #include "iScreen.h"
 #include "iWindow.h"
+#include "xTimestamp.h"
 
 #ifdef TSSM_HAVE_FFMPEG
 extern "C" {
@@ -74,24 +75,61 @@ namespace
 
 #ifndef __3DS__
     // The 3DS has no Game files tab; its About tab has its own notes on the three releases.
+    // Which files to use and how they differ (docs/GAME-FILES.md has the figures).
     void GameFilesTab()
     {
+        ImGui::TextWrapped("Xbox files are recommended for the best experience. They loaded fastest "
+                           "in every timing test so far, have the sharpest textures, movies and "
+                           "sound, and are the only files with every Xbox extra. The game, its "
+                           "controls and your saves are the same with all three.");
+
+        ImGui::SeparatorText("Loading");
+        ImGui::TextWrapped("Xbox files are read as they are. GameCube files are converted as each "
+                           "level loads, and PlayStation 2 files partly so. On a PC with the files on "
+                           "an SSD that adds about a twentieth of a second, which you will not "
+                           "notice; from a hard disk, reading the bigger Xbox files may take about "
+                           "as long. Android and the Switch convert the same way; their load times "
+                           "have not been measured.");
+
         ImGui::SeparatorText("Xbox");
-        ImGui::TextWrapped("These files contain the Xbox button pictures, trigger wording and movies. "
-                           "Levels with Xbox water data can use Xbox water. The Extras settings also "
-                           "let you choose the GameCube look.");
+        ImGui::TextWrapped("Every Xbox extra: the Xbox water in Google-Eyes and Smelly Knick Knacks "
+                           "and Dennis Strikes Back, the Sonic Wave Guitar swirl (both need shaders, "
+                           "and the swirl is unavailable on Android or the Switch), both moving fish "
+                           "crowds and all the spotlights and disco lights. The sharpest textures, "
+                           "640x480 movies, the clearest sound effects and stereo music. The most "
+                           "tested files. The Enhancements tab can still give any extra the "
+                           "GameCube look.");
 
         ImGui::SeparatorText("GameCube");
-        ImGui::TextWrapped("These files use GameCube button pictures and memory card messages. "
-                           "Movies are 512 pixels wide and cutscenes play the GameCube audio tracks. "
-                           "Levels use GameCube water because these files lack the Xbox water data.");
+        ImGui::TextWrapped("21% of the textures are smaller than the Xbox's. No Xbox or PS2 water "
+                           "(these files have no water data) and no guitar swirl; Sandwich Driving "
+                           "101's crowd stands still and Bubble Blowing Baby Hunt has no disco "
+                           "lights. Movies are 512x480. Cutscenes play the GameCube's own audio "
+                           "tracks, 22,050 Hz mono and often a second or two longer. Sound effects "
+                           "are 32,000 Hz mono; music is stereo. The GameCube's memory card "
+                           "messages, title screen and credits, and two promo trailers the Xbox "
+                           "disc lacks.");
 
         ImGui::SeparatorText("PlayStation 2");
-        ImGui::TextWrapped("These files use DualShock button pictures and PS2 memory card messages. "
-                           "Distant objects switch to simpler models closer to the camera. Music is mono.");
+        ImGui::TextWrapped("13% of the textures are smaller than the Xbox's, and distant objects "
+                           "switch to simpler models at about half the Xbox distance. No Xbox water "
+                           "(these files lack its extra textures): pick the PS2 water, or Dennis "
+                           "Strikes Back's sea is a flat lavender-grey surface. No guitar swirl. "
+                           "Both fish crowds and all the spotlights and disco lights are in these "
+                           "files (not all of them seen in play yet). Movies "
+                           "are 512x448 with thin black bands. Music is mono and sound effects are "
+                           "11,025 to 22,050 Hz. PS2 memory card messages, and two promo trailers "
+                           "the Xbox disc lacks.");
         ImGui::Spacing();
         ImGui::TextWrapped("As on the PS2, a centred sound is about 3 dB quieter than the same "
                            "sound panned fully to one side. Sounds in the world also fade as you move away.");
+
+        ImGui::SeparatorText("All three");
+        ImGui::TextWrapped("The glow and 60 fps in the six 30 fps levels come from the program, so "
+                           "they work with all three (only Mindy's talk window in Bubble Blowing "
+                           "Baby Hunt glows with Xbox files alone). By default every controller "
+                           "shows its own button pictures whatever the files, and the save screen "
+                           "text can use any disc's wording.");
     }
 #endif
 
@@ -130,9 +168,19 @@ namespace
         { "controls", "Controls", ControlsTab, NULL },
         { "saves", "Saves", SavesTab, SavesNotBeforeGame },
         { "mods", "Mods", ModsTab, NULL },
+#ifndef TSSM_NO_COOP
+        // Co-op draws its own short form before the game runs (iGuiCoop.cpp):
+        // its switches work there, hosting and joining say why they wait.
+        { "coop", "Co-op", iGui::DrawCoop, NULL },
+#endif
         // Works before the game too: the port's cheats are settings, and the game's
         // own are listed there and greyed (gui/iGuiCheats.cpp).
         { "cheats", "Cheats", iGui::DrawCheats, NULL },
+        // Works before the game too: the list's ticks are settings, and the player's
+        // own codes are a file (gui/iGuiCodes.cpp).
+        { "codes", "Codes", iGui::DrawCodes, NULL },
+        // The developers' own switches, settings like any other (gui/iGuiSettings.cpp).
+        { "developer", "Developer", iGui::DrawDeveloper, NULL },
 #ifndef __3DS__
         { "files", "Game files", GameFilesTab, NULL },
 #endif
@@ -324,6 +372,13 @@ void iGui::DrawAbout()
         ImGui::TextWrapped("%s", kFileNotes[i]);
     }
 #endif
+    // xTimestamp.cpp's `timestamp`, the game's own text. The screen that showed it
+    // (xDebugTimestampScreen) is an empty stub in the GameCube release.
+    ImGui::SeparatorText("Original build stamp");
+    ImGui::TextDisabled("Left in the GameCube release's program, as written there:");
+    ImGui::Indent();
+    ImGui::TextUnformatted(timestamp);
+    ImGui::Unindent();
 
     ImGui::SeparatorText("Licenses");
     ImGui::TextWrapped("The port's own code is released under CC0 1.0 (public domain). It is "

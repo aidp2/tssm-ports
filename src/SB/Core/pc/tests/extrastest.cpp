@@ -96,6 +96,7 @@ static S32 sLock = -1;
 static char sAsked[8][32];
 static int sAskedCount;
 static const char* sGameCubeHip; // a scene HIP that is GameCube's
+static const char* sPs2Hip; // a scene HIP that is the PS2's
 static const char* sMissingHip; // a name with no file there
 static const char* sBootId; // boot.HIP's PLAT id, or NULL (cannot be read)
 static int sBootReads;
@@ -113,6 +114,10 @@ iGCPlatform iFilePackagePlatformOf(const char* name)
     if (sGameCubeHip != NULL && strcmp(name, sGameCubeHip) == 0)
     {
         return IGCPLAT_GAMECUBE;
+    }
+    if (sPs2Hip != NULL && strcmp(name, sPs2Hip) == 0)
+    {
+        return IGCPLAT_PS2;
     }
     return IGCPLAT_XBOX;
 }
@@ -900,6 +905,120 @@ static void TestConfig(const char* scratch)
     CHECK(iExtrasInForce(iEXTRAS_FRAME_LOCK) == iEXTRAS_XBOX);
 }
 
+// A co-op session's choices (iExtrasSessionSet): the host's stand in for
+// config.ini's for the three that change what a level does or when, never for
+// the glow or the water, and config.ini is not written.
+static void TestSession()
+{
+    for (S32 k = 0; k < iEXTRAS_FEATURE_COUNT; k++)
+    {
+        iConfigSet(iExtrasKey((iExtrasFeature)k), "xbox");
+    }
+    CHECK(iExtrasSessionFeature(iEXTRAS_FRAME_LOCK) && iExtrasSessionFeature(iEXTRAS_SPOTLIGHTS) &&
+          iExtrasSessionFeature(iEXTRAS_CROWDS));
+    CHECK(!iExtrasSessionFeature(iEXTRAS_GLOW) && !iExtrasSessionFeature(iEXTRAS_WATER));
+
+    for (S32 k = 0; k < iEXTRAS_FEATURE_COUNT; k++)
+    {
+        iExtrasSessionSet((iExtrasFeature)k, iEXTRAS_GAMECUBE);
+    }
+    for (S32 k = 0; k < iEXTRAS_FEATURE_COUNT; k++)
+    {
+        const iExtrasFeature f = (iExtrasFeature)k;
+        const bool taken = iExtrasSessionFeature(f);
+        CHECK(iExtrasSessionHas(f) == taken);
+        CHECK(iExtrasSetting(f) == (taken ? iEXTRAS_GAMECUBE : iEXTRAS_XBOX));
+        CHECK(iExtrasOwnSetting(f) == iEXTRAS_XBOX);
+        CHECK(strcmp(iConfigGetString(iExtrasKey(f), ""), "xbox") == 0);
+    }
+
+    // The frame lock follows at once (iExtrasApply); a level loads with the
+    // session's spotlights and crowds, and its own glow and water.
+    const U32 serial = iExtrasSceneSerial();
+    iExtrasSceneEnter('BB01');
+    CHECK(iExtrasSceneSerial() == serial + 1);
+    iExtrasSetRetraceCount(2);
+    CHECK(sLock == 2);
+    CHECK(iExtrasInForce(iEXTRAS_CROWDS) == iEXTRAS_GAMECUBE);
+    CHECK(iExtrasInForce(iEXTRAS_SPOTLIGHTS) == iEXTRAS_GAMECUBE);
+    CHECK(iExtrasAtLevelLoad(iEXTRAS_CROWDS) == iEXTRAS_GAMECUBE);
+    CHECK(iExtrasAtLevelLoad(iEXTRAS_WATER) == iEXTRAS_XBOX);
+    iExtrasSessionSet(iEXTRAS_FRAME_LOCK, iEXTRAS_XBOX);
+    iExtrasApply();
+    CHECK(sLock == 0);
+
+    // Given back: the player's own again, the frame lock at once.
+    iExtrasSessionSet(iEXTRAS_FRAME_LOCK, iEXTRAS_GAMECUBE);
+    iExtrasApply();
+    CHECK(sLock == 2);
+    iExtrasSessionClear();
+    iExtrasApply();
+    CHECK(sLock == 0);
+    for (S32 k = 0; k < iEXTRAS_FEATURE_COUNT; k++)
+    {
+        CHECK(!iExtrasSessionHas((iExtrasFeature)k));
+        CHECK(iExtrasSetting((iExtrasFeature)k) == iEXTRAS_XBOX);
+    }
+    // The level keeps what it loaded with until the next one.
+    CHECK(iExtrasInForce(iEXTRAS_CROWDS) == iEXTRAS_GAMECUBE);
+    iExtrasSceneEnter('BB01');
+    CHECK(iExtrasInForce(iEXTRAS_CROWDS) == iEXTRAS_XBOX);
+
+    // The levels whose objects differ between the two versions.
+    CHECK(iExtrasSceneDiffers(iEXTRAS_CROWDS, 'BB01') && iExtrasSceneDiffers(iEXTRAS_CROWDS, 'BB02'));
+    CHECK(!iExtrasSceneDiffers(iEXTRAS_CROWDS, 'TT01') && !iExtrasSceneDiffers(iEXTRAS_CROWDS, 0));
+    CHECK(iExtrasSceneDiffers(iEXTRAS_SPOTLIGHTS, 'BB02') && iExtrasSceneDiffers(iEXTRAS_SPOTLIGHTS, 'B401') &&
+          iExtrasSceneDiffers(iEXTRAS_SPOTLIGHTS, 'TT01'));
+    CHECK(!iExtrasSceneDiffers(iEXTRAS_SPOTLIGHTS, 'BB01') && !iExtrasSceneDiffers(iEXTRAS_SPOTLIGHTS, 'SC02'));
+    CHECK(!iExtrasSceneDiffers(iEXTRAS_FRAME_LOCK, 'BB01') && !iExtrasSceneDiffers(iEXTRAS_WATER, 'SC02') &&
+          !iExtrasSceneDiffers(iEXTRAS_GLOW, 'BB02'));
+}
+
+static void TestPs2Sea()
+{
+    iConfigSet("extras.water", "xbox");
+    sPs2Hip = "B3/B301.HIP";
+    iExtrasSceneEnter('B301');
+    CHECK(iExtrasLevelFiles() == iEXTRAS_FILES_XBOX);
+    CHECK(iExtrasWaterPs2AtLevelLoad());
+    CHECK(!iExtrasWaterPs2());
+    CHECK(iExtrasGlowStrength('B301') == 0.13f);
+
+    iConfigSet("extras.water", "gamecube");
+    CHECK(iExtrasWaterPs2AtLevelLoad());
+    CHECK(iExtrasNeedsLevelLoad(iEXTRAS_WATER));
+    iExtrasSceneEnter('B301');
+    CHECK(!iExtrasWaterPs2AtLevelLoad());
+    CHECK(iExtrasGlowStrength('B301') == 0.45f);
+
+    // A flat mod package can also supply the PS2 level.
+    iConfigSet("extras.water", "xbox");
+    sMissingHip = "B3/B301.HIP";
+    sPs2Hip = "B301.HIP";
+    iExtrasSceneEnter('B301');
+    CHECK(iExtrasWaterPs2AtLevelLoad());
+    sMissingHip = NULL;
+
+    sPs2Hip = "SC/SC02.HIP";
+    iExtrasSceneEnter('SC02');
+    CHECK(!iExtrasWaterPs2AtLevelLoad());
+    iExtrasSceneEnter('B301');
+    CHECK(!iExtrasWaterPs2AtLevelLoad());
+    CHECK(iExtrasGlowStrength('B301') == 0.45f);
+    sPs2Hip = NULL;
+
+    sGameCubeHip = "B3/B301.HIP";
+    iExtrasSceneEnter('B301');
+    CHECK(!iExtrasWaterPs2AtLevelLoad());
+    sGameCubeHip = NULL;
+
+    iConfigSet("extras.water", "ps2");
+    iExtrasSceneEnter('B301');
+    CHECK(iExtrasWaterPs2AtLevelLoad());
+    iExtrasSceneEnter('SC02');
+    CHECK(iExtrasWaterPs2AtLevelLoad());
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -918,6 +1037,8 @@ int main(int argc, char** argv)
     TestTables();
     TestGameCubeFiles();
     TestConfig(argv[1]);
+    TestSession();
+    TestPs2Sea();
 
     if (sFailures != 0)
     {

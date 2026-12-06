@@ -13,8 +13,10 @@
 #include "zMain.h"
 
 #ifdef PLATFORM_PC
+#include "iCoop.h"
 #include "iExtras.h"
 #include "iTime.h"
+#include "iCheats.h"
 #endif
 
 #include <math.h>
@@ -131,7 +133,12 @@ U8 zEntPlayerCarUpdate(xEnt* ent, xScene* sc, F32 dt)
             {
                 brake = true;
             }
+#ifdef PLATFORM_PC
+            // cheats.always_boost (iCheats.h): as if the nitro button were held.
+            if ((globals.pad0->on & XPAD_BUTTON_R1) || iCheatsInForce(iCHEAT_ALWAYS_BOOST))
+#else
             if (globals.pad0->on & XPAD_BUTTON_R1)
+#endif
             {
                 boost = true;
             }
@@ -258,6 +265,14 @@ void zEntPlayerCarUpdateHealth(xEnt* ent, F32 dt)
 
         if (globals.player.DamageTimer <= 0.0f)
         {
+#ifdef PLATFORM_PC
+            // Online co-op (docs/MULTIPLAYER.md 6.4): a guest's wrecked Patty Wagon
+            // comes back beside the host as an on-foot defeat does, instead of a
+            // lost chance and a level reset; the respawn's player reset puts the
+            // car back together where it puts it (zCar::Reset). FALSE at once when
+            // co-op is off.
+            if (!iCoopGuestRespawn())
+#endif
             zGameStateSwitch(eGameState_LoseChance);
             globals.player.s->Health = globals.player.s->MaxHealth;
             playerCar.SetFullHealth();

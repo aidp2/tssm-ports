@@ -6,21 +6,21 @@ namespace Barrel
 {
     namespace Config
     {
-        static const NMECfgTBarrel cfg_tb_v1 = {
+        static GECKO_TABLE NMECfgTBarrel cfg_tb_v1 = {
             { 1 },
             { 40.0f, 42.0f, 37.0f, 38.0f },
             { DEG2RAD(90), DEG2RAD(180) },
             { HAZ_TYP_TURBALL_V1, 5.0f, 100.0f },
             { 1.75f, 5 },
         };
-        static const NMECfgTBarrel cfg_tb_v2 = {
+        static GECKO_TABLE NMECfgTBarrel cfg_tb_v2 = {
             { 1 },
             { 44.0f, 46.0f, 42.0f, 44.0f },
             { DEG2RAD(180), DEG2RAD(360) },
             { HAZ_TYP_TURBALL_V2, 10.0f, 100.0f },
             { 1.0f, 7 },
         };
-        static const NMECfgTBarrel cfg_tb_v3 = {
+        static GECKO_TABLE NMECfgTBarrel cfg_tb_v3 = {
             { 1 },
             { 40.0f, 45.0f, 40.0f, 43.0f },
             { DEG2RAD(360), DEG2RAD(360) },

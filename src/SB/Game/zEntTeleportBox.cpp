@@ -13,6 +13,9 @@
 #include "xSnd.h"
 #include "xString.h"
 #include "iScrFX.h"
+#ifdef PLATFORM_PC
+#include "iCheats.h"
+#endif
 
 #define STATUS_OPEN 0
 #define STATUS_CLOSED 1
@@ -648,6 +651,13 @@ inline U32 zEntTeleportBox_isOpen(_zEntTeleportBox* ent)
 
 S32 zEntTeleportBox_playerIn()
 {
+#ifdef PLATFORM_PC
+    // cheats.teleport_box (iCheats.h): always "in a box".
+    if (iCheatsInForce(iCHEAT_TELEPORT_BOX))
+    {
+        return 1;
+    }
+#endif
     return sPlayerIn;
 }
 

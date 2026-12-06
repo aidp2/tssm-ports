@@ -33,8 +33,15 @@
 #include "xMath.h"
 #include "xDynAsset.h"
 
+#ifdef PLATFORM_PC
+#include "iReplay.h"
+#endif
+
 #include <stdio.h>
 #include <string.h>
+#ifdef PLATFORM_PC
+#include "iChallenges.h"
+#endif
 
 static S32 g_zdsp_init;
 static st_ZDISPATCH_DEPOT g_zdsp_depot = { 0 };
@@ -630,6 +637,14 @@ void ZDSP_elcb_event(xBase* from, xBase* xb, U32 toEvent, const F32* toParam, xB
         }
         else
         {
+#ifdef PLATFORM_PC
+            // rings.checkpoints: the ring challenge's checkpoint is kept over its restart.
+            if (iRingsSkipStoreCheckPoint(from, pointerAsset->loc,
+                                          (PI / 180.0f) * pointerAsset->yaw))
+            {
+                break;
+            }
+#endif
             zSceneStoreCheckPoint(pointerAsset->loc, (PI / 180.0f) * pointerAsset->yaw, 0);
             zSceneDiskSpin(1.0f);
         }
@@ -717,6 +732,10 @@ void ZDSP_elcb_event(xBase* from, xBase* xb, U32 toEvent, const F32* toParam, xB
                                   (worlds[currentWorld].tasks[currentTask].id[2] << 8) |
                                   worlds[currentWorld].tasks[currentTask].id[3];
         }
+#ifdef PLATFORM_PC
+        iReplayOnWarpGo(currentWorld, currentTask, portalAsset.sceneID,
+                        worlds[currentWorld].tasks[0].id);
+#endif
         zMusicKill();
         zPortalInit(&portal, &portalAsset);
         zSceneSwitch(&portal, 1);

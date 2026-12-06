@@ -78,7 +78,7 @@
 // The surface is drawn at the Xbox's place in the scene, from those targets
 // and the bump frame of the moment (iXboxWaterDraw.h, rw/xboxwater.cpp). When
 // the Xbox water cannot run in a scene -- the setting, GameCube or incomplete
-// files, Direct3D 9's fixed path, Vulkan, shaders or targets that could not be
+// files, Direct3D 9's fixed path, shaders or targets that could not be
 // made, body objects that cannot be used -- the scene gets the GameCube look
 // (iWaterBody.h) and one line says why.
 //

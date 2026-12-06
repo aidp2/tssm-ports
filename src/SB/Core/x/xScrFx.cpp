@@ -11,6 +11,7 @@
 #include "xCam.h"
 
 #ifdef PLATFORM_PC
+#include "iDevExtras.h"
 #include "iFloatByte.h"
 #include "iScreen.h"
 // PLATFORM_PC: the glare's alpha runs far past the S32 range when glareDirLen is near 0;
@@ -276,6 +277,11 @@ void xScrFxRender(RwCamera* cam)
     xScreenFade::render_all();
     xScrFxFadeRender();
     oob_state::fx_render();
+
+#ifdef PLATFORM_PC
+    // PC: the developers' switch, from config.ini's developer.safe_area (iDevExtras.h).
+    g_debugRenderSafeArea = iDevExtraOn(iDEVEXTRA_SAFE_AREA);
+#endif
 
     if (g_debugRenderSafeArea)
     {

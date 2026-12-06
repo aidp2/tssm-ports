@@ -492,6 +492,11 @@ void xModelRenderSingle(xModelInstance* modelInst)
         modelInst->Mat->at.z *= modelInst->Scale.z;
     }
 
+#ifdef PLATFORM_PC
+    // The sky keeps the console's far plane, the cull included (iDrawDist.h).
+    const S32 skyClip = iCameraSkyClipBegin(modelInst->Object);
+#endif
+
     if (!xModelCullSingle(modelInst))
     {
         xLightKit_Enable(modelInst->LightKit, xglobals->currWorld);
@@ -533,6 +538,13 @@ void xModelRenderSingle(xModelInstance* modelInst)
             iModelRender(modelInst->Data, modelInst->Mat);
         }
     }
+
+#ifdef PLATFORM_PC
+    if (skyClip)
+    {
+        iCameraSkyClipEnd();
+    }
+#endif
 
     if (reset)
     {

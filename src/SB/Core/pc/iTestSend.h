@@ -13,6 +13,15 @@
 //                  end of SC02, DE02 or GG02 (BB01: 700): the level's story
 //                  movie, then the next level. Logged ("tssm: test: ...").
 //
+//   TSSM_TEST_PRESS=<frame>:<name>:<mask>[:force][,...]
+//                  at that frame, the game's own press of the button with
+//                  that name with the attack bits <mask> (hex, zEntButton.h's
+//                  buttonActFlags: 0x8 the SpongeBowl, 0x40 a throw), as the
+//                  player's attack presses it (zEntButton_Press: co-op's
+//                  press claim included). With "force", only a co-op guest's
+//                  claim of that press is sent to the host, whatever this
+//                  game's own button is doing (docs/MULTIPLAYER.md 15.5).
+//
 // Compiled with the game units, because it calls game code. Nothing happens
 // unless the variable is set.
 void iTestSendFrame(S32 frame);

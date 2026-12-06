@@ -8,6 +8,11 @@
 
 #include <string.h>
 
+#ifdef PLATFORM_PC
+#include "iDrawDist.h"
+#include "zEntSimpleObj.h"
+#endif
+
 // 'LODT' asset header: the row count, then that many zLODTable rows. The name is ours (data is
 // void* in the PS2 and Ratatouille DWARF); the layout is the one the asm reads. Rows are reached
 // with '+ 1' so that they stay at offset 4 where pointers are 8 bytes.
@@ -22,6 +27,75 @@ static U32 sManagerIndex;
 static U32 sManagerCount;
 static F32 sLODFadeDistance = 4.0f;
 static zLODManager sManagerList[2048];
+
+#ifdef PLATFORM_PC
+// PC: video.draw_distance (iDrawDist.h) scales the render-side distances below; the table keeps
+// the console's, because zScene.cpp makes its noRenderDist the update cull distance too.
+struct zLODManagerPC
+{
+    xEnt* ent;
+    F32 fadeEnd;
+    // The draw distance scale squared, or 1 for an entity whose game code reads flag 0x400
+    // or the sky.
+    F32 scale2;
+};
+static zLODManagerPC sManagerPC[2048];
+static F32 sAppliedScale = 1.0f;
+
+// NPCs (enemies, friends, bosses) and pickups act on flag 0x400 in their update, messages and
+// antennae, and an NPC stops thinking where it stops drawing: they keep the console's distances.
+// So does a simple object that animates: zEntSimpleObj_Update advances its bones (its collision,
+// with moreFlags 0x20) only without the flag, and a destructible can take an animation later.
+// The sky keeps them too (iDrawDistIsSky).
+static bool zLOD_KeepsDistance(const xEnt* ent)
+{
+    if (ent->baseType == eBaseTypeNPC || ent->baseType == eBaseTypePickup ||
+        iDrawDistIsSky(ent->id))
+    {
+        return true;
+    }
+    if (ent->baseType == eBaseTypeStatic || ent->baseType == eBaseTypeTrackPhysics)
+    {
+        const zEntSimpleObj* sobj = (const zEntSimpleObj*)ent;
+        return (!(sobj->sflags & 0x200) && sobj->anim != NULL) || sobj->destructible != NULL;
+    }
+    return false;
+}
+
+// The 4-unit fade band is scaled too, so a far fade is not a pop.
+static void zLOD_SetFade(xModelInstance* model, F32 fadeEnd, F32 scale)
+{
+    for (; model != NULL; model = model->Next)
+    {
+        model->FadeEnd = fadeEnd * scale;
+        model->FadeStart = (fadeEnd - sLODFadeDistance) * scale;
+    }
+}
+
+static void zLOD_ApplyScale(F32 scale)
+{
+    for (U32 i = 0; i < sManagerCount; i++)
+    {
+        zLODManagerPC& pc = sManagerPC[i];
+        const F32 s = zLOD_KeepsDistance(pc.ent) ? 1.0f : scale;
+        pc.scale2 = s * s;
+        zLOD_SetFade(sManagerList[i].model, pc.fadeEnd, s);
+
+        zDestructible* destructible = zDestructibleGetFromEntity(pc.ent);
+        if (destructible != NULL)
+        {
+            // As zDestructibleAsset_CopyLODDistances: each state's own model only.
+            for (U32 state = 0; state < destructible->asset->nstates; state++)
+            {
+                xModelInstance* model = destructible->dstates[state].model;
+                model->FadeEnd = pc.fadeEnd * s;
+                model->FadeStart = (pc.fadeEnd - sLODFadeDistance) * s;
+            }
+        }
+    }
+    sAppliedScale = scale;
+}
+#endif
 
 static void AddToLODList(xEnt* ent)
 {
@@ -71,6 +145,12 @@ static void AddToLODList(xEnt* ent)
                     zDestructibleAsset_CopyLODDistances(ent, destructible);
                 }
 
+#ifdef PLATFORM_PC
+                sManagerPC[sManagerCount].ent = ent;
+                sManagerPC[sManagerCount].fadeEnd = model->FadeEnd;
+                sManagerPC[sManagerCount].scale2 = 1.0f;
+#endif
+
                 sManagerCount++;
             }
         }
@@ -111,6 +191,10 @@ void zLOD_Setup(F32 fadeDistance)
     sLODTableCount = 0;
     sLODTableList = NULL;
     sManagerCount = 0;
+#ifdef PLATFORM_PC
+    // The console's values are set below; zLOD_Update scales them on its first call.
+    sAppliedScale = 1.0f;
+#endif
 
     count = xSTAssetCountByType('LODT');
     if (count == 0)
@@ -202,6 +286,14 @@ void zLOD_Update(U32 percent_update)
         return;
     }
 
+#ifdef PLATFORM_PC
+    const F32 drawScale = iDrawDistScale();
+    if (drawScale != sAppliedScale)
+    {
+        zLOD_ApplyScale(drawScale);
+    }
+#endif
+
     numUpdates = (sManagerCount * percent_update) / 100;
     if (numUpdates == 0)
     {
@@ -248,6 +340,11 @@ void zLOD_Update(U32 percent_update)
                         (campos->z - model->Mat->pos.z) * (campos->z - model->Mat->pos.z)) /
                        distscale;
         }
+
+#ifdef PLATFORM_PC
+        // Compared at the console's distances, nearer by the draw distance scale.
+        camdist2 /= sManagerPC[sManagerIndex].scale2;
+#endif
 
         if (camdist2 >= sManagerList[sManagerIndex].adjustNoRenderDist)
         {

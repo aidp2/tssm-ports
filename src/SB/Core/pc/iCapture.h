@@ -54,4 +54,11 @@ S32 iCaptureFrameCount();
 void iCaptureScriptRestart();
 void iCaptureScriptOverride(S32 on, U32 buttons);
 
+// Writes the next frame presented as `name` (a plain file name) in
+// TSSM_CAPTURE_DIR. Only while the capture hook runs (any variable above is
+// set); FALSE otherwise. For tests that pick their moments as they go, like
+// tools/coop_test.py's captures at the same moment on both copies
+// (TSSM_COOP_SYNC_CAPTURE, iCoopWorld.cpp).
+bool iCaptureRequest(const char* name);
+
 #endif

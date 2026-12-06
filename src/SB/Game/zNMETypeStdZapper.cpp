@@ -6,7 +6,7 @@ namespace Zapper
 {
     namespace Config
     {
-        static const NMECfgZapper cfg_zapper_v1 = {
+        static GECKO_TABLE NMECfgZapper cfg_zapper_v1 = {
             { 6 },
             { 0.75f, 8.0f, 10.0f, 15.0f, 17.0f },
             { 4.0f, 3.0f, DEG2RAD(720) },

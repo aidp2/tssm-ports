@@ -70,6 +70,7 @@ const iPadBindButton kPadBindButtons[] = {
     { "camera_down", 0, "", "k", NULL, IPAD_AXIS_CAMERA_DOWN },
     { "camera_left", 0, "", "j", NULL, IPAD_AXIS_CAMERA_LEFT },
     { "camera_right", 0, "", "l", NULL, IPAD_AXIS_CAMERA_RIGHT },
+    { "right_stick", IPAD_BUTTON_RIGHT_STICK, "rs", "v", "SpongeBall swap (cheat)", IPAD_AXIS_NONE },
 };
 
 const S32 kPadBindButtonCount = (S32)(sizeof(kPadBindButtons) / sizeof(kPadBindButtons[0]));

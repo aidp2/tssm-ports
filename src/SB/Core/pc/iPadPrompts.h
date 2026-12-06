@@ -132,6 +132,14 @@ U32 iPadPromptsTextureBits(const char* name);
 // and the input test.
 const char* iPadPromptsLabelFor(const char* set, const char* row);
 
+// A button's name in text, as the player's glyphs show it: `row` (a kPadBindButtons
+// name, "a", "white", "back") by what it is bound to, in the set being drawn
+// ("Square" with PlayStation glyphs for the Xbox's X, "Q" for a key, "Z+L" for a
+// chord); with input.button_icons = off, in the disc's own pad's names. NULL when it
+// cannot be named (unbound, or no such row): the caller keeps its own name. For the
+// Cheats tab (iCheatsButtonText).
+const char* iPadPromptsButtonText(const char* row);
+
 // Whose pictures the loaded font.HIP has: the GameCube release's (true) or the
 // Xbox's. Found from the font's own package when its pictures load; set here by
 // the input test. On the GameCube font the gamecube set is the one that keeps

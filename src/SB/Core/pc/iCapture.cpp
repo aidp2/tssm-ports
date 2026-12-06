@@ -4,6 +4,7 @@
 #include "iD0Stats.h"
 
 #include "iAudioSDLTest.h"
+#include "iChallenges.h"
 #include "iFrameGrab.h"
 #include "iHost.h"
 #include "iSpike.h"
@@ -62,6 +63,10 @@ namespace
     // iCaptureScriptOverride: buttons held instead of the script's, or -1.
     S64 sOverride = -1;
     S32 sCaptured;
+    // iCaptureRequest: a file name for the next frame presented.
+    char sRequest[96];
+    bool sRequested;
+    bool sHooked;
     iTime sFirstFrameAt;
     char sDir[512];
 
@@ -327,9 +332,23 @@ namespace
         rw::c3d::stereoCaptureLeft(Wanted(sFrame + 1));
 #endif
 
+        if (sRequested)
+        {
+            sRequested = false;
+            char path[640];
+            snprintf(path, sizeof(path), "%s%s", sDir, sRequest);
+            if (iFrameGrabWrite(path, 0))
+            {
+                sCaptured++;
+                printf("tssm: capture: frame %d -> %s (requested)\n", (int)sFrame, path);
+            }
+            fflush(stdout);
+        }
+
         iTestEventsFrame(sFrame);
         iD0RwLightLogFrame(sFrame);
         iTestSendFrame(sFrame);
+        iChallengesTestFrame(sFrame);
         iAudioSDLTestFrame(sFrame);
 #ifdef RW_C3D
         rw::c3d::testFrame((int)sFrame);
@@ -390,6 +409,7 @@ void iCaptureInit()
     const char* testCrash = getenv("TSSM_TEST_CRASH");
     const char* testCamLog = getenv("TSSM_TEST_CAMLOG");
     const char* testSend = getenv("TSSM_TEST_SEND");
+    const char* testPress = getenv("TSSM_TEST_PRESS");
     const char* testMouse = getenv("TSSM_TEST_MOUSE");
     const char* testUILog = getenv("TSSM_TEST_UILOG");
     const char* testKeys = getenv("TSSM_TEST_KEYS");
@@ -402,6 +422,7 @@ void iCaptureInit()
                        (testCrash != NULL && atoi(testCrash) > 1) ||
                        (testCamLog != NULL && atoi(testCamLog) > 0) ||
                        (testSend != NULL && testSend[0] != '\0') ||
+                       (testPress != NULL && testPress[0] != '\0') ||
                        (testMouse != NULL && testMouse[0] != '\0') ||
                        (testUILog != NULL && atoi(testUILog) > 0) ||
                        (testKeys != NULL && testKeys[0] != '\0') || iAudioSDLTestOn() ||
@@ -421,6 +442,7 @@ void iCaptureInit()
     }
 
     iSnapshotSetFrameHook(OnFrame);
+    sHooked = true;
 
     printf("tssm: capture: %d frame range(s) into %s; exit after %s; %s\n", (int)sRangeCount,
            sDir[0] != '\0' ? sDir : "the working directory",
@@ -443,4 +465,18 @@ void iCaptureScriptRestart()
 void iCaptureScriptOverride(S32 on, U32 buttons)
 {
     sOverride = on ? (S64)buttons : -1;
+}
+
+bool iCaptureRequest(const char* name)
+{
+    // A plain file name of the caller's own making, written into
+    // TSSM_CAPTURE_DIR; only while the capture hook runs (a test run).
+    if (!sHooked || name == NULL || strlen(name) >= sizeof(sRequest) || strchr(name, '/') != NULL ||
+        strchr(name, '\\') != NULL || strstr(name, "..") != NULL)
+    {
+        return false;
+    }
+    snprintf(sRequest, sizeof(sRequest), "%s", name);
+    sRequested = true;
+    return true;
 }
