@@ -591,11 +591,18 @@ struct zNMEGoalSpinBattle : zNMEGoalCommon
     S8 cnt_bubemit;
     S8 unused[3];
     xFXRibbon* ribbon;
+#ifdef PLATFORM_PC
+    // gameplay.spinner_dizzy: seconds spun without a break (zNMETypeStdSpinner.cpp).
+    F32 tmr_spunPC;
+#endif
 
     zNMEGoalSpinBattle()
     {
         SetFlags(0x6);
         flg_npcgauto |= 0x6;
+#ifdef PLATFORM_PC
+        tmr_spunPC = 0.0f;
+#endif
     }
 
     S32 Enter(F32 dt, void* updCtxt);

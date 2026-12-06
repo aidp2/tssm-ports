@@ -4,19 +4,19 @@ namespace Flinger
 {
     namespace Config
     {
-        static const NMECfgFlinger cfg_flinger_v1 = {
+        static GECKO_TABLE NMECfgFlinger cfg_flinger_v1 = {
             { 3 },
             { 5.5f, 20.0f, 25.0f, 35.0f, 40.0f },
             { 4.0f, 7.0f, 6.0f },
             { HAZ_TYP_FLING_V1, 8.0f, 5.0f, 0.5f, { 0.0f, -0.2f, 0.05f } },
         };
-        static const NMECfgFlinger cfg_flinger_v2 = {
+        static GECKO_TABLE NMECfgFlinger cfg_flinger_v2 = {
             { 4 },
             { 5.5f, 20.0f, 25.0f, 35.0f, 40.0f },
             { 3.0f, 8.0f, 8.0f },
             { HAZ_TYP_FLING_V2, 8.0f, 5.0f, 0.5f, { 0.0f, -0.2f, 0.05f } },
         };
-        static const NMECfgFlinger cfg_flinger_v3 = {
+        static GECKO_TABLE NMECfgFlinger cfg_flinger_v3 = {
             { 6 },
             { 5.5f, 20.0f, 25.0f, 35.0f, 40.0f },
             { 2.0f, 9.0f, 9.0f },

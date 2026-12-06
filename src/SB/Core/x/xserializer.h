@@ -73,4 +73,9 @@ void xSerialWipeMainBuffer();
 S32 xSerialShutdown();
 S32 xSerial_svgame_register(st_XSAVEGAME_DATA* sgctxt, en_SAVEGAME_MODE mode);
 
+#ifdef PLATFORM_PC
+// A client's block in the main buffer and its size in bytes (iReplay.cpp).
+S32* xSerialClientBlock(U32 idtag, S32* bytes);
+#endif
+
 #endif

@@ -1,4 +1,6 @@
 #include "iCamera.h"
+#include "iDrawDist.h"
+#include "xBase.h"
 #include "iMemMgr.h"
 #include "iSystem.h"
 #include "iScreen.h"
@@ -10,6 +12,54 @@ static RwCamera* sMainGameCamera;
 
 F32 sCameraNearClip = 0.1f;
 F32 sCameraFarClip = 400.0f;
+
+// The far plane the game set for the main camera while the draw distance has it farther out,
+// else 0.
+static F32 sGameFarClip = 0.0f;
+
+// The draw distance's far plane while iCameraSkyClipBegin has the game's in its place.
+static F32 sSkyClipFar = 0.0f;
+
+S32 iCameraPastGameFarClip(const xSphere* sphere)
+{
+    // Another camera (Neptune's scope view) keeps the game's far plane, so its own cull is the
+    // console's.
+    if (sGameFarClip == 0.0f || sMainGameCamera == NULL ||
+        RwCameraGetCurrentCamera() != sMainGameCamera)
+    {
+        return FALSE;
+    }
+
+    // The far plane is the camera's at axis, as librw builds it (to within rounding).
+    const RwMatrix* ltm = RwFrameGetLTM(RwCameraGetFrame(sMainGameCamera));
+    const F32 depth = ltm->at.x * (sphere->center.x - ltm->pos.x) +
+                      ltm->at.y * (sphere->center.y - ltm->pos.y) +
+                      ltm->at.z * (sphere->center.z - ltm->pos.z);
+    return depth - sGameFarClip > sphere->r;
+}
+
+S32 iCameraSkyClipBegin(const void* owner)
+{
+    if (sGameFarClip == 0.0f || owner == NULL || RwCameraGetCurrentCamera() != sMainGameCamera ||
+        !iDrawDistIsSky(((const xBase*)owner)->id))
+    {
+        return FALSE;
+    }
+
+    // As xSkyDome_Render changes it: the projection is set when the camera begins.
+    sSkyClipFar = RwCameraGetFarClipPlane(sMainGameCamera);
+    RwCameraEndUpdate(sMainGameCamera);
+    RwCameraSetFarClipPlane(sMainGameCamera, sGameFarClip);
+    RwCameraBeginUpdateWrapper(sMainGameCamera);
+    return TRUE;
+}
+
+void iCameraSkyClipEnd()
+{
+    RwCameraEndUpdate(sMainGameCamera);
+    RwCameraSetFarClipPlane(sMainGameCamera, sSkyClipFar);
+    RwCameraBeginUpdateWrapper(sMainGameCamera);
+}
 
 // RenderWare world plugin data attached to every camera (baworobj.c, rpWorldCameraExt).
 struct RpWorldCameraExt
@@ -384,16 +434,33 @@ void iCameraSetFogRenderStates()
     {
         RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
 
-        RwCameraSetFarClipPlane(pCamera, sCameraFarClip);
+        // PC: video.draw_distance moves the main camera's far plane out with the distances it
+        // scales (iDrawDist.h). With fog the plane is where the fog ends, and stays there.
+        F32 farClip = sCameraFarClip;
+        if (pCamera == sMainGameCamera)
+        {
+            farClip = iDrawDistFarClip(sCameraFarClip);
+            sGameFarClip = farClip != sCameraFarClip ? sCameraFarClip : 0.0f;
+        }
+        RwCameraSetFarClipPlane(pCamera, farClip);
     }
     else if (pFogParams->start >= pFogParams->stop)
     {
         RwRenderStateSet(rwRENDERSTATEFOGENABLE, (void*)FALSE);
 
         RwCameraSetFarClipPlane(pCamera, pFogParams->stop);
+        if (pCamera == sMainGameCamera)
+        {
+            sGameFarClip = 0.0f;
+        }
     }
     else
     {
+        if (pCamera == sMainGameCamera)
+        {
+            sGameFarClip = 0.0f;
+        }
+
         bite_me = (pFogParams->fogcolor.alpha << 24) | (pFogParams->fogcolor.red << 16) |
                   (pFogParams->fogcolor.green << 8) | pFogParams->fogcolor.blue;
 

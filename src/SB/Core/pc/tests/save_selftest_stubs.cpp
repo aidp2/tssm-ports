@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "iReplay.h"
 #include "iSaveThumb.h"
 
 U32 gActiveHeap;
@@ -30,6 +31,12 @@ void iMemPopTemp(void* memory)
 U32 xrand_GenRandInt32()
 {
     return (U32)rand();
+}
+
+// No replay of a finished task (iReplay.h): every client is written as it is.
+const char* iReplaySaveData(U32, const char* data, S32)
+{
+    return data;
 }
 
 // No frame to take a still of: saves get none, as with xbox.snapshot off.

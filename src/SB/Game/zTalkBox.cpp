@@ -25,7 +25,9 @@
 #include <types.h>
 
 #ifdef PLATFORM_PC
+#include "iCheats.h"
 #include "iPlayerMoves.h"
+#include <stdio.h>
 #endif
 
 namespace
@@ -953,7 +955,18 @@ namespace
 
     static U8 trigger_trap(const xtextbox::jot& j)
     {
+#ifdef PLATFORM_PC
+        // cheats.talk_control (iCheats.h): a trap tag partway through a text takes no
+        // control either (the owner's answer 9; the community code leaves it).
+        if (j.context && iCheatsInForce(iCHEAT_TALK_CONTROL))
+        {
+            printf("tssm: cheats: talk_control: a trap tag in the text took no control\n");
+            fflush(stdout);
+        }
+        if (j.context && !iCheatsInForce(iCHEAT_TALK_CONTROL))
+#else
         if (j.context)
+#endif
         {
             zEntPlayerControlOff(CONTROL_OWNER_TALK_BOX);
         }
@@ -1817,7 +1830,13 @@ void ztalkbox::start_talk(const char* s, callback* cb, zNPC::base* npc)
     shared.allow_quit = asset->allow_quit != 0;
     shared.quitting = false;
 
+#ifdef PLATFORM_PC
+    // cheats.talk_control (iCheats.h): the talk box takes no control (nor does a trap tag
+    // in its text, trigger_trap).
+    if (asset->trap && !iCheatsInForce(iCHEAT_TALK_CONTROL))
+#else
     if (asset->trap)
+#endif
     {
         zEntPlayerControlOff(CONTROL_OWNER_TALK_BOX);
     }

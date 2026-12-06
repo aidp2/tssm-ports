@@ -1,6 +1,10 @@
 #include "xserializer.h"
 #include "xDebug.h"
 
+#ifdef PLATFORM_PC
+#include "iReplay.h"
+#endif
+
 // PC port: a little-endian host writes multi-byte values into the bit stream in the console's
 // (big-endian) byte order, so saves stay interchangeable. The GameCube build is unchanged.
 #if defined(PLATFORM_PC) &&                                                                        \
@@ -361,6 +365,20 @@ void xSerialWipeMainBuffer()
     memset(g_xserdata.bitbuf, 0, g_xserdata.buf_bytcnt);
 }
 
+#ifdef PLATFORM_PC
+S32* xSerialClientBlock(U32 idtag, S32* bytes)
+{
+    if (g_xserdata.bitbuf == NULL)
+    {
+        *bytes = 0;
+        return NULL;
+    }
+    st_SERIAL_CLIENTINFO* clt = XSER_get_client(idtag);
+    *bytes = clt->actsize;
+    return clt->membuf;
+}
+#endif
+
 static void xSER_init_buffers(S32 count, st_SERIAL_PERCID_SIZE* sizeinfo)
 {
     st_XSERIAL_DATA_PRIV* xsd = &g_xserdata;
@@ -540,7 +558,14 @@ static S32 xSER_xsgclt_svproc_clt(void* cltdata, st_XSAVEGAME_DATA* xsg,
 {
     st_SERIAL_CLIENTINFO* clt = XSER_get_client(((st_SERIAL_CLIENTINFO*)cltdata)->idtag);
 
+#ifdef PLATFORM_PC
+    // A replayed level's slot keeps the level as the player left it (iReplay.h).
+    xSGWriteData(xsg, wctxt,
+                 (char*)iReplaySaveData(clt->idtag, (const char*)clt->membuf, clt->actsize),
+                 clt->actsize);
+#else
     xSGWriteData(xsg, wctxt, (char*)clt->membuf, clt->actsize);
+#endif
 
     return 1;
 }

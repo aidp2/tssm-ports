@@ -34,6 +34,17 @@ enum eDamage
 U32 zCarPcHealth(eDamage damageLevel);
 // Redoes the car's hit points at full health after a save's health upgrades load (zSceneLoad).
 void zCarPcSyncFullHealth();
+struct zCar;
+// Online co-op: the car's hit points follow a change of "Full health on sliding and driving
+// levels" or of the health upgrades in the middle of a level (the host's, taken or given
+// back), the hit points already lost kept (never a refill, never a wreck). Nothing when the
+// count is already the one they give, or the car is wrecked.
+void zCarPcReconcileHealth(zCar* car);
+// Tests (TSSM_TEST_HEALTH): the car's hit points set to `hp` (1 to its most), its damage model
+// with them.
+void zCarPcTestSetHealth(zCar* car, U32 hp);
+// cheats.quick_death in the Patty Wagon (iCheats.h): wrecked at once, as by its last hit.
+void zCarPcWreck(zCar* car);
 #endif
 
 enum zDrivingSurf

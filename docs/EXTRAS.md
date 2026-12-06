@@ -528,6 +528,13 @@ whole seconds against the 60 fps drive):
   the start opens the warp menu instead; every scripted try left the car standing. It needs a
   drive by hand.
 
+## In co-op
+
+A guest's game runs `frame_lock`, `spotlights` and `crowds` the host's way while it is joined, so
+both games run the same level; `glow` and `water` stay each player's own. The guest's config.ini is
+not written, and its own settings are back when the session ends (`iExtrasSessionSet`,
+`iCoopExtras.cpp`; `docs/MULTIPLAYER.md` 16).
+
 ## Tests
 
 - `tssm_extrastest <scratch folder>` (`src/SB/Core/pc/tests/extrastest.cpp`): the decisions for
@@ -579,7 +586,7 @@ The Xbox water (`iXboxWater.h`, `docs/RENDERING.md`, "Water") was built with its
 - `iExtrasResolve` gives the water the GameCube version on the 3DS, on Direct3D 9's fixed path
   and with GameCube files. `xWaterScenePrepare` reads the level's decision
   (`iExtrasAtLevelLoad`, `iExtrasInForce`) right after `iExtrasSceneEnter`, and then makes its own
-  checks: the 17 bump frames in `plat.HIP`, a renderer with the water shaders (not Vulkan), the
+  checks: the 17 bump frames in `plat.HIP`, a renderer with the water shaders, the
   shaders and targets made, a water body that can be used. A bad `extras.water` is logged and
   replaced by the default in `iExtrasSetting`, as for every key.
 - Where those checks fail in a level with water bodies, `iXboxWaterActive()` is false and the
@@ -607,7 +614,7 @@ Xbox files; with the PS2 files, which lack its bump frames, the GameCube water).
   `plat.HIP` has no bump frames, and where the Xbox water falls back to the GameCube water).
 - The GameCube files have no water body: the GameCube water, with "This level's files are
   GameCube files: they have no PS2 water." in the overlay and `[asked for ps2: ...]` in the
-  level's line. Direct3D 9's fixed path and Vulkan: the GameCube water, as for `xbox`.
+  level's line. Direct3D 9's fixed path uses the GameCube water, as for `xbox`.
 - Logs: `tssm: ps2 water: on in B301, 64-unit tiles`, a line per body (tiles, quadtree, visible
   or hidden), `tssm: water: Xbox water in B301: 1 body; ...` (the bodies, targets and fallback
   are the Xbox water's), and `water ps2` in the level's extras line. The overlay's status:
@@ -676,7 +683,6 @@ from `xScrFxRender`.
 | Direct3D 9's fixed path (no pixel shader) | "Direct3D 9's fixed path has no pixel shader for the swirl: none is drawn." |
 | The 3DS | "Not on the 3DS yet." |
 | Android and the Switch (the pass is built for their OpenGL and has never been run there) | "Not on Android or the Switch yet." |
-| Vulkan (no SPIR-V build of the shader: that needs a `dxc.exe` with SPIR-V output, `rw/shaders/make_shaders.cmd`) | "The Vulkan renderer has no shader for the swirl yet: none is drawn." |
 | Xbox files whose `plat.HIP` has no map after all (a mod's) | "The game's files have no swirl map (BXCruiseBubbleDistort in plat.HIP): none is drawn." |
 | The shader or the frame's copy failed (said once in the log) | "The swirl could not be drawn (the log says why): none is drawn." |
 
@@ -717,9 +723,9 @@ executable.
 | `glow` | xbox | xbox | xbox | gamecube, row hidden |
 | `spotlights` | xbox | xbox; no light volumes with `TSSM_GPU_MSRTT` (no stencil buffer; off by default), said once in the log | xbox | gamecube, row hidden |
 | `crowds` | xbox | xbox | xbox | gamecube, row hidden |
-| `water` | xbox (D3D9's shader path, D3D11, OpenGL 3; Vulkan and D3D9's fixed path use the GameCube water); `ps2` the same | xbox; `ps2` not run there yet | xbox; `ps2` not run there yet | gamecube, row hidden |
+| `water` | xbox and `ps2` on D3D9's shader path, D3D11, OpenGL 3 and Vulkan. D3D9's fixed path uses the GameCube water. | xbox; `ps2` not run there yet | xbox; `ps2` not run there yet | gamecube, row hidden |
 | `frame_lock` | xbox | xbox | xbox | gamecube, row hidden (the 3DS's cap is 30) |
-| `guitar_distortion` | xbox (D3D9's shader path, D3D11, OpenGL 3; Vulkan and D3D9's fixed path draw none) | not yet: built for GLES 3, never run there, so none is drawn ("Other platform branches") | not yet, as Android | gamecube, row hidden |
+| `guitar_distortion` | xbox on D3D9's shader path, D3D11, OpenGL 3 and Vulkan | not yet: built for GLES 3, never run there, so none is drawn ("Other platform branches") | not yet, as Android | gamecube, row hidden |
 
 Android and the Switch get the PC's rows and defaults, the guitar's included: its key defaults to
 `xbox` there too, and `iExtrasResolve` answers `gamecube` ("Not on Android or the Switch yet.")

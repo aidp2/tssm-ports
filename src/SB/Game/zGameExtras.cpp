@@ -1,5 +1,8 @@
 #include "zGameExtras.h"
 #include "zMenuSB.h"
+#ifdef PLATFORM_PC
+#include "iCheats.h"
+#endif
 
 static void EGG_update_TEST(F32 dt, EGGItem* egg);
 static void EGG_init_TEST(EGGItem* egg);
@@ -464,6 +467,18 @@ inline void GEC_CheatFlagToggle(S32 bit)
 
 void zGameCheatsUpdate(F32 dt)
 {
+#ifdef PLATFORM_PC
+    if (iCheatsFollowing())
+    {
+        if (sCheatInputCount)
+        {
+            sCheatInputCount = 0;
+            sCheatTimer = -1.0f;
+            memset(sCheatPressed, 0, sizeof(sCheatPressed));
+        }
+        return;
+    }
+#endif
     if (gGameMode != eGameMode_Pause)
     {
         return;

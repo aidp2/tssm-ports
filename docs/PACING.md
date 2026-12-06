@@ -20,8 +20,8 @@ the port's per-frame host work hangs off that, because the loop itself is retail
 4. the flip (`showRaster`), waiting for the display only when `video.vsync` is on;
 5. the pacer's sleep to the cap's deadline (`iWindowPaceFrame`).
 
-Two pumps a frame. A movie's pass has its present's, and the skip button's read once a skip is
-allowed. Before, the keyboard read pumped as well.
+Two pumps a frame. A movie's pass has its present's, and, for a movie that can be skipped, the
+controller read that looks for the skip (`xPadUpdate`, as the console's movie loop does). Before, the keyboard read pumped as well.
 
 One pump a frame, at the controllers' read, was tried and dropped. It saved about 3 us a frame,
 the outside stalls below lasted as long either way, and the present, which every port shares,

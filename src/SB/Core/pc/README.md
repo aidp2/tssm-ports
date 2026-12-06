@@ -57,7 +57,7 @@ By hand:
 | `TSSM_LIBRW_PATCHES` | ON | apply the port's librw fixes (`tools/librw/*.patch`) to `third_party/librw`; needs git. `docs/RENDERING.md` |
 | `TSSM_SOURCE_CHECK` | ON | stop the build when a git checkout is only partly updated: submodules left at another commit, a git command cut off (`tools/check_source.cmake`, "Updating your build" below) |
 | `TSSM_PC_TITLE` | `The SpongeBob SquarePants Movie Video Game` | the program's name: the launcher's and the game's window titles, the launcher's heading, the settings window's title and About tab, message boxes, the first line of `config.ini`, and the name in `tssm.exe`'s version information (Explorer's Properties, Task Manager). No double quotes, backslashes or `%` |
-| `TSSM_PC_VERSION` | `0.9.6` | the version in `tssm.exe`'s version information: up to four numbers |
+| `TSSM_PC_VERSION` | `0.9.8` | the version in `tssm.exe`'s version information: up to four numbers |
 | `TSSM_VERSION_LINE` | empty | the About tab's version line; empty: the branch and the build's commit |
 | `TSSM_ICON_DIR` | empty | a folder made by `tools/make_icons.ps1`: the icon of `tssm.exe` and of its windows (`docs/ICON.md`); empty: the port's sponge block, `dist/pc` |
 
@@ -235,8 +235,8 @@ icon and, like every build, none of the game's files (players bring their
 own, as above). They are ordinary Release builds of this branch with clang++ on
 the MSVC ABI (as `build-release.bat`), set up like this:
 
-- `TSSM_PC_TITLE=TSSM Dehydrated`, `TSSM_PC_VERSION=0.9.6` and
-  `TSSM_VERSION_LINE=0.9.6`: the name and version in every place the options
+- `TSSM_PC_TITLE=TSSM Dehydrated`, `TSSM_PC_VERSION=0.9.8` and
+  `TSSM_VERSION_LINE=0.9.8`: the name and version in every place the options
   table above lists;
 - the default icon, a dried sponge and sea star. The executable uses
   `dist/pc/default_icon.ico` and SDL uses `dist/pc/default_icon-64.png`;
@@ -267,7 +267,7 @@ extracted into the work folder:
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ ^
           -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DTSSM_BUILD_TESTS=OFF ^
           -DCMAKE_PREFIX_PATH=%R%/ffmpeg-x64 ^
-          "-DTSSM_PC_TITLE=TSSM Dehydrated" -DTSSM_PC_VERSION=0.9.6 -DTSSM_VERSION_LINE=0.9.6 ^
+          "-DTSSM_PC_TITLE=TSSM Dehydrated" -DTSSM_PC_VERSION=0.9.8 -DTSSM_VERSION_LINE=0.9.8 ^
           -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=%R%/bin-x64
     cmake --build %R%\build-x64 --target tssm
 
@@ -395,7 +395,7 @@ a memory card file.
 
 The settings table is `iConfigTable.cpp` (`[assets] path, mod, mods,
 mods_folder`, `[game] boot,
-intro_movies, save_folder, xbox_xbe, xbox_keys, ps2_icon, psv_keys, save_text` (the save screens' words, `iSaveText.h`,
+intro_movies, skip_all_movies, skip_startup, save_folder, xbox_xbe, xbox_keys, ps2_icon, psv_keys, save_text` (the save screens' words, `iSaveText.h`,
 `docs/GUI.md`), `[video] mode, aspect, width, height, ui and ui_margin (the HUD in the 4:3 area or at the screen's
 edges, and always at the edges of a screen taller than 4:3, `docs/WIDESCREEN.md`), framerate,
 vsync, msaa, fov, backend, pipeline, hdr_glow, screen_warp`, `[extras] glow, spotlights, crowds,
@@ -498,7 +498,7 @@ levels are code only and follow the setting with either
   have it, SC02's tanks and B301's sea: refraction, reflections and moving
   ripples, from two extra pictures drawn each frame for each water area (four
   in SC02), sized with the render size (1536x1152 at 1920x1080); or the
-  GameCube release's water. On Direct3D 9's fixed path or on Vulkan the
+  GameCube release's water. On Direct3D 9's fixed path the
   GameCube water is used, and the log says why (`docs/RENDERING.md`, "Water").
   An older `config.ini`'s `[video] water` is read as this.
 - `frame_lock`: the six levels the GameCube holds at 30 frames a second run at
@@ -508,7 +508,7 @@ levels are code only and follow the setting with either
   is steered, as on the Xbox, or does not, as on the GameCube and the
   PlayStation 2. It needs the Xbox files (the swirl's map is in their
   `plat.HIP`) and a pixel shader: with GameCube or PS2 files, on Direct3D 9's
-  fixed path or on Vulkan no swirl is drawn, and the overlay's row says why.
+  fixed path no swirl is drawn, and the overlay's row says why.
 
 ## Cheats
 
@@ -527,6 +527,34 @@ overlays, with a load order in `mods/mods.ini`. `docs/MODDING.md` has the
 details, `tools/modkit.py` lists and extracts what a package holds, and
 `tssm_modtest` checks the system against your assets.
 
+## Online co-op
+
+Two players, each with their own copy of the game and its files, can play in the
+same level over the internet or a home network: one hosts (the overlay's
+**Co-op** tab, `[coop] mode = host` or `tssm --host[=port]`), the other joins by
+the host's numeric address and join code (`tssm --join=203.0.113.7:2171`). The
+host forwards UDP port 2171 on their router. Only game state travels, never
+game files. `docs/MULTIPLAYER.md` is the design and the guide; `config.ini`'s
+`[coop]` section and `TSSM_COOP`, `TSSM_COOP_PORT`, `TSSM_COOP_ADDR`,
+`TSSM_COOP_NAME`, `TSSM_COOP_PASSWORD`, `TSSM_COOP_BIND=loopback`,
+`TSSM_COOP_FOLLOW=0|1`, `TSSM_COOP_RECONNECT=0|1`, `TSSM_COOP_LOG=<n>`,
+`TSSM_COOP_NETSIM=<delay_ms,jitter_ms,loss_pct>` and
+`TSSM_COOP_SYNC_CAPTURE=<every_ms>:<count>` set it up from outside (the last
+three for tests). In the same level the host's enemies, moving platforms,
+breakable objects and pickups are the guest's too, the guest's hits count on
+the host, the host leads the way from level to level (both start each level
+together) and its cutscenes play on both. Each player picks their character
+(LB or Z in play, or the Co-op tab) and costume (`[coop] character`,
+`costume_spongebob`, `costume_patrick`). A guest whose connection drops joins
+again by itself for a minute (`[coop] reconnect`), and both see the
+connection's quality on screen (`[coop] quality`). `docs/HOSTING.txt` and
+`docs/JOINING.txt` are the two players' guides (plain text, for the release).
+With none of them, co-op is off and nothing of it runs.
+`tssm_nettest` tests the network code on its own and `tools/coop_test.py` runs
+two copies on one PC through 127.0.0.1 (`--scene BB02|DE01|TT01|PT01`,
+`--variant netsim|wrong-password|wrong-version|wrong-files|no-answer|kick|blackout|
+follow|levels|look|...`, `--guest-exe` for the 32-bit build).
+
 ## Unattended runs
 
 For unattended runs (`iCapture.h`): `TSSM_CAPTURE_FRAMES=<n,a-b,a-b/step>`
@@ -535,7 +563,26 @@ writes those presented frames as `frame_NNNNN.png` into `TSSM_CAPTURE_DIR`, and
 `TSSM_INPUT=<frame:button[+button][/frames],...>` plays port 0 from a script
 (e.g. `400:start,1000:a`; real controllers are ignored while it is set);
 `TSSM_TEST_WARP=<frame:type,...>` emits screen warps at the player,
-`TSSM_TEST_PLACE=<frame:x:y:z[:yaw],...>` puts the player down at a spot and
+`TSSM_TEST_PLACE=<frame:x:y:z[:yaw],...>` puts the player down at a spot
+(`TSSM_TEST_PLACE_CAMERA=reset` brings the camera along),
+`TSSM_TEST_SCENE=<frame>:<SCEN>` goes to another level,
+`TSSM_TEST_KILL=<frame>:<radius>` defeats the nearest enemy,
+`TSSM_TEST_FACE=<first>-<last>/<every>:<id>:<dist>` keeps putting the player a
+step from an entity, facing it, and `TSSM_TEST_HEALTH=<frame>:<n>` sets the
+player's health (co-op's fight tests),
+`TSSM_TEST_STALL=<frame>:<seconds>` stops the game thread for a while (as a
+held window does; co-op's stall tests),
+`TSSM_TEST_BLACKOUT=<frame>:<seconds>` cuts co-op's connection for a while and
+`TSSM_TEST_COOP_KICK=<frame>` kicks the guest (co-op's drop and kick tests;
+`TSSM_TEST_COOP_BUILD_SALT` and `TSSM_TEST_COOP_ASSET_SALT` make a copy's
+version or game files differ),
+`TSSM_TEST_EVENT=<frame>:<id>:teleport|cutscene|run` sends a level's object
+(a portal, a cutscene, a fly-through) its own event (co-op's level change and
+cutscene tests; a teleport, like `TSSM_TEST_SCENE`, waits until the game is in
+plain play, with no pause or task screen open, as a portal can only be walked
+into then), `TSSM_TEST_COSTUMES=all` offers co-op every costume and
+`TSSM_TEST_COOP_LOOK=<character>,<sb>,<pat>` starts with those co-op choices,
+and
 `TSSM_TEST_CAMLOG=<n>` logs the camera every n frames (with `TSSM_TEST_LOOKLOG=1` also its
 angles and whether the mouse steers it), `TSSM_TEST_MOUSE=<frame:move:dx:dy[/frames],frame:at:x:y,frame:click,frame:esc,...>`
 plays a mouse of the test's own (mouse look, and the pointer in the game's menus), `TSSM_TEST_KEYS=<frame:key[+key][/frames],...>`
@@ -579,7 +626,8 @@ averages (16x16 pixels) against a tolerance per kind of frame; the x64 frames ar
 also compared with the x86 ones. It checks that each run exited by itself at the
 last frame and, on x64, that the asset widening ran with nothing left over, then
 runs every unit test of both widths (`save_selftest`, `tssm_input_test`,
-`tssm_modtest`, `tssm_sndtest` on boot.HIP and mnuc.HIP, `tssm_widentest`) and
+`tssm_modtest`, `tssm_sndtest` on boot.HIP and mnuc.HIP, `tssm_widentest`,
+`tssm_nettest`) and
 prints a pass/fail table; `report.html` in the run folder shows each frame
 beside its reference. Two short level runs per width (about 25 seconds for
 both) cover what that path never shows. Each boots its level directly through

@@ -1,3 +1,6 @@
+#ifdef PLATFORM_PC
+#include "iGecko.h"
+#endif
 #include "zMain.h"
 
 #include <string.h>
@@ -54,6 +57,7 @@
 
 #ifdef PLATFORM_PC
 #include "iBoot.h"
+#include "iCoop.h"
 #include "iConfig.h"
 #endif
 
@@ -200,6 +204,7 @@ int main(S32 argc, char** argv)
     xTRCInit();
     zMainReadINI(ini);
 #ifdef PLATFORM_PC
+    iGeckoStartupPass();
     // PLATFORM_PC: config.ini's [game] boot (iBoot.h), set by iSystemInit before this point.
     // SB.INI's BOOT and ShowMenuOnBoot have been read; a boot= that is set wins over them, and
     // means the same as BOOT=<scene> with ShowMenuOnBoot=0. "soak" is SB.INI's BOOT=Soak.
@@ -746,6 +751,13 @@ static void zMainLoop()
         }
 
         zGameInit(gameSceneID);
+#ifdef PLATFORM_PC
+        // Online co-op (docs/MULTIPLAYER.md 15.6): the menu's way into a level.
+        // After Join level the host's progress goes into the save buffer, and a
+        // level the host is in loads from its level block. Returns at once when
+        // co-op is off.
+        iCoopGameStart(gameSceneID);
+#endif
         zGameSetup();
         iProfileClear(gameSceneID);
         zGameLoop();
@@ -1364,3 +1376,7 @@ void zMainShowProgressBar(S32 percentage)
         percentageDone += 10;
     }
 }
+
+#ifdef PLATFORM_PC
+#include "gecko/roots_zMain.inc"
+#endif
