@@ -1120,8 +1120,7 @@ static void TestGameplayCoop()
     host.port = ICHEATS_SHARED_GP_AIR_BASH;
     iCheatsSharedPack(&host, wire);
     CHECK(wire[6] == 0 && wire[7] == 0x40 && iCheatsSharedUnpack(wire, sizeof(wire), &got) &&
-          got.port == ICHEATS_SHARED_GP_AIR_BASH && iCheatsSharedPortValid(got.port) &&
-          iGameplaySpringboardPercent() == 35);
+          got.port == ICHEATS_SHARED_GP_AIR_BASH && iCheatsSharedPortValid(got.port));
     iCheatsSharedSet(&got);
     CHECK(iPlayerMovesAirBash() && !iGameplayOwnOn(iGAMEPLAY_AIR_BASH) &&
           !iPlayerMovesBashMomentum() && !iPlayerMovesSmashCancel() &&

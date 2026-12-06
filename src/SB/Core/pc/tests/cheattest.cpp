@@ -457,12 +457,17 @@ static void TestShared()
     CHECK(iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c) && c.challenges == 0x7Cu);
     wire[24] = 0x44;
     memset(&c, 0x55, sizeof(c));
-    // A port no host may send: a springboard percent of 3, or a bit outside the shared ones.
+    // A port no host may send: a springboard percent of 3, or a bit outside the shared ones
+    // (bit 31; bit 30 is the air bash's).
     wire[7] = 3;
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
-    wire[7] = 0x40;
+    wire[7] = 0x80;
     CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
     CHECK(c.port == 0x55555555u);
+    // The air bash's bit is one a host may send.
+    wire[7] = 0x40;
+    CHECK(iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c) &&
+          (c.port & ICHEATS_SHARED_GP_AIR_BASH) != 0u);
 
     // A joiner: its own settings say fly, the host says no damage and extras.
     iConfigSet("cheats.fly", "on");
