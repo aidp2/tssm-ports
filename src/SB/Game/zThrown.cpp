@@ -17,6 +17,9 @@
 #include "zNMECommon.h"
 #include "zNPCTypes.h"
 #include "zScene.h"
+#ifdef PLATFORM_PC
+#include "iCheats.h"
+#endif
 
 static void zThrownCollide_StoneTiki(zThrownStruct* thrown, xEntCollis* collis, F32* bounce,
                                      F32* friction);
@@ -36,6 +39,22 @@ extern xEnt* gReticleTarget[2];
 
 static zThrownStruct zThrownList[32];
 static U32 zThrownCount;
+#ifdef PLATFORM_PC
+// TSSM_TEST_CHEATLOG (iCheatsGame.cpp): the lowest running fruit timer, or -1.
+F32 zThrown_PcLowestKillTimer()
+{
+    F32 low = -1.0f;
+    for (U32 i = 0; i < zThrownCount && i < 32; i++)
+    {
+        const F32 t = zThrownList[i].killTimer;
+        if (t > 0.0f && (low < 0.0f || t < low))
+        {
+            low = t;
+        }
+    }
+    return low;
+}
+#endif
 static U32 sThrowButtonMask;
 static F32 sSNDLandTimer;
 static LaunchStats l_normal = { 10.0f, 15.0f, 0.2f };
@@ -370,7 +389,15 @@ static void zFruit_Update(xEnt* ent, xScene* sc, F32 dt)
         xEntBeginUpdate(ent, sc, dt);
         xEntEndUpdate(ent, sc, dt);
 
+#ifdef PLATFORM_PC
+        // cheats.fruit_no_decay (iCheats.h): the fruit's clock stands still. The game's own
+        // kills (zThrown_KillFruit, a hit on an enemy) set it to 1e-6 to break the fruit
+        // at once, and still do.
+        if (thrown->killTimer &&
+            (!iCheatsInForce(iCHEAT_FRUIT_NO_DECAY) || thrown->killTimer <= 1e-6f))
+#else
         if (thrown->killTimer)
+#endif
         {
             thrown->killTimer -= dt;
             if (thrown->killTimer <= 0.0f)
@@ -900,7 +927,13 @@ static void zThrown_Update(xEnt* ent, xScene* sc, F32 dt)
     stackDelta.z += ent->model->Mat->pos.z;
     Recurse_TranslateStack(ent, &stackDelta);
 
+#ifdef PLATFORM_PC
+    // cheats.fruit_no_decay (iCheats.h), as in zFruit_Update.
+    if (thrown->killTimer &&
+        (!iCheatsInForce(iCHEAT_FRUIT_NO_DECAY) || thrown->killTimer <= 1e-6f))
+#else
     if (thrown->killTimer)
+#endif
     {
         thrown->killTimer -= dt;
         if (thrown->killTimer < 0.0f)

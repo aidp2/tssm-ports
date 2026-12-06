@@ -44,6 +44,13 @@ namespace
             snprintf(out, size, "D-pad %s", name);
             return;
         }
+        // The Xbox's white and black buttons are the bumpers on every pad since, named
+        // as the rows beside them (LT, RT) are.
+        if (strcmp(name, "white") == 0 || strcmp(name, "black") == 0)
+        {
+            snprintf(out, size, "%s", name[0] == 'w' ? "LB" : "RB");
+            return;
+        }
 
         snprintf(out, size, "%s", name);
         const size_t n = strlen(out);

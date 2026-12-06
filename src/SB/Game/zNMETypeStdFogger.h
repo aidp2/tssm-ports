@@ -86,4 +86,17 @@ struct zNMEFogger : zNMEStandard
     }
 };
 
+#ifdef PLATFORM_PC
+// Online co-op (docs/MULTIPLAYER.md 13.1), the guest: a fogger copy the host
+// owns posed in its breath attack's loop (`anim`), and its breath shown
+// there without harm.
+bool zNMEFogger_PcBreathAnim(xEnt* ent, U32 anim);
+void zNMEFogger_PcBreathShown(xEnt* ent);
+// Enhancements > Player options' Fogger size (iGameplayShared.h): a fogger's model drawn
+// at its size times the multiplier in force. Nothing at 1x or for another enemy. Called by
+// Process, and by co-op for a guest's copy of the host's fogger (whose Process is not run;
+// `guestCopy` also puts one it scaled back at 1x).
+void zNMEFogger_PcApplySize(xEnt* ent, bool guestCopy);
+#endif
+
 #endif

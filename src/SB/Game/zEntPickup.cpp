@@ -34,9 +34,14 @@
 #include "xserializer.h"
 #include "xString.h"
 #include "xstransvc.h"
+#ifdef PLATFORM_PC
+#include "iCoop.h"
+#endif
 
 #ifdef PLATFORM_PC
+#include "iDrawDist.h"
 #include "iGameplay.h"
+#include "iReplay.h"
 #endif
 
 struct zEntPickup_cbData
@@ -552,6 +557,15 @@ void zEntPickupEventCB(xBase*, xBase* to, U32 toEvent, const F32* toParam, xBase
     case eEventPickup:
         if (toParam && (p->state & 0x1))
         {
+#ifdef PLATFORM_PC
+            // Online co-op (docs/MULTIPLAYER.md 13): on the guest, a token or
+            // chest its own script gives is asked of the host. FALSE at once
+            // when co-op is off.
+            if (iCoopPickupGiven((xBase*)p))
+            {
+                break;
+            }
+#endif
             zEntPickup_DoPickup(p, toParam[0] ? true : false);
         }
         break;
@@ -662,6 +676,15 @@ static S32 CheckPickupAgainstPlayer(xEnt* cbent, void* cbdata)
 
             if (distsqr <= SQR(chkdist) && (ent->pickupFlags & 0x2))
             {
+#ifdef PLATFORM_PC
+                // Online co-op (6.5): on the guest, a pickup the host owns is
+                // asked of the host; it is taken only when the host says so.
+                // FALSE at once when co-op is off.
+                if (iCoopPickupTouch((xBase*)ent))
+                {
+                    return 1;
+                }
+#endif
                 if (ent->p->pickupType == 0)
                 {
                     switch (ent->p->pickupIndex)
@@ -791,6 +814,16 @@ static S32 CheckPickupAgainstPlayer(xEnt* cbent, void* cbdata)
     return 1;
 }
 
+#ifdef PLATFORM_PC
+void zEntPickup_PcTakeTouched(zEntPickup* ent)
+{
+    // The touch's way differs from a script's give only here: the token's
+    // eEventPickup is sent two seconds into the reward.
+    zEntPickup_DoPickup(ent, false);
+    sGoofyGooberEventSent = 0;
+}
+#endif
+
 // The PS2 DWARF lists no locals here; the list/ribhelp/pos pointers give retail's single
 // address computations.
 void zEntPickup_DoPickup(zEntPickup* ent, bool instant)
@@ -848,6 +881,16 @@ void zEntPickup_DoPickup(zEntPickup* ent, bool instant)
 
 void zEntPickup_GivePickup(zEntPickup* ent)
 {
+#ifdef PLATFORM_PC
+    // Online co-op (docs/MULTIPLAYER.md 13.3): on a guest, a pickup the host
+    // gave that was still flying to the player when the session's progress
+    // went back to the player's own gives nothing (the host's save counted
+    // it). FALSE at once when co-op is off.
+    if (iCoopPickupNoAward((xBase*)ent))
+    {
+        return;
+    }
+#endif
     switch (ent->p->pickupType)
     {
     case 1:
@@ -934,7 +977,15 @@ void zEntPickup_GivePickup(zEntPickup* ent)
             }
             break;
         case 2:
+#ifdef PLATFORM_PC
+            // A replay gives a token only for a task finished for the first time (iReplay.h).
+            if (iReplayGiveToken())
+            {
+                globals.player.InvGoofyGoober++;
+            }
+#else
             globals.player.InvGoofyGoober++;
+#endif
 
             switch (gCurrentPlayer)
             {
@@ -987,10 +1038,22 @@ void zEntPickup_GivePickup(zEntPickup* ent)
             }
             break;
         case 4:
+#ifdef PLATFORM_PC
+            // A chest found in a replay stays in the level as the player left it, to be
+            // counted there (iReplay.h).
+            if (iReplayGiveChest())
+            {
+                globals.player.InvTreasureChest[zSceneGetLevelIndex()]++;
+                globals.player.InvTreasureChestCurrentLevel =
+                    globals.player.InvTreasureChest[zSceneGetLevelIndex()];
+                zUICustomExtrasManager::GivePlayerTreasureChest(1);
+            }
+#else
             globals.player.InvTreasureChest[zSceneGetLevelIndex()]++;
             globals.player.InvTreasureChestCurrentLevel =
                 globals.player.InvTreasureChest[zSceneGetLevelIndex()];
             zUICustomExtrasManager::GivePlayerTreasureChest(1);
+#endif
 
             switch (gCurrentPlayer)
             {
@@ -1504,6 +1567,77 @@ void zEntPickup_Drop(zEntPickup* ent)
     ent->timer = 1.2f;
 }
 
+#ifdef PLATFORM_PC
+// PC: video.draw_distance (iDrawDist.h). The pickups past the console's range and inside the
+// scaled one, drawn after the loop below has drawn the others as the console does, so they take
+// only the auras it left. No shadow: the console draws one only well inside its range.
+static void zEntPickup_RenderFar(zEntPickup* plist, U32 pcount)
+{
+    const F32 scale = iDrawDistScale();
+    if (scale == 1.0f)
+    {
+        return;
+    }
+
+    const xVec3* campos = &globals.cam->mat.pos;
+    for (U32 i = 0; i < pcount; i++, plist++)
+    {
+        // A pickup with a LODT row keeps the console's distance (zLOD.cpp): no glow without it.
+        if (!xEntIsVisible(plist) || plist->p->pickupIndex == 2 || (plist->model->Flags & 0x400))
+        {
+            continue;
+        }
+
+        // The console's test first, as zEntPickup_RenderList writes it: those it drew are done.
+        RwMatrix* mat = plist->model->Mat;
+        const F32 dist2 = SQR(mat->pos.x - campos->x) + SQR(mat->pos.z - campos->z);
+        if (campos->y <= 70.0f + mat->pos.y && campos->y >= mat->pos.y - 70.0f &&
+            dist2 < PickupRenderMaxDistanceSqr)
+        {
+            continue;
+        }
+        if (campos->y > 70.0f * scale + mat->pos.y || campos->y < mat->pos.y - 70.0f * scale ||
+            dist2 >= PickupRenderMaxDistanceSqr * scale * scale)
+        {
+            continue;
+        }
+
+        zPickupAuraInfo* aura =
+            &(plist->p->pickupType == 0 ? zPickupAuraTable :
+                                          zManlinessAuraTable)[plist->p->pickupIndex];
+        xSphere bound = *iModelWorldBoundSphere(plist->model->Data, mat, NULL);
+        const F32 auraRadius = 0.375f * aura->size;
+        bound.r = plist->fx_scale * ((bound.r > auraRadius) ? bound.r : auraRadius);
+        if (xModelSphereCull(&bound))
+        {
+            continue;
+        }
+
+        xFXAuraAdd(&bound.center, &aura->color, aura->size * plist->fx_scale, false);
+
+        if (!plist->anim && plist->reward_timer <= 0.0f)
+        {
+            *(xMat3x3*)mat = *(xMat3x3*)&sPickupOrientation;
+        }
+
+        xModelInstance* minst = plist->model;
+        if (plist->p->pickupType == 0 && plist->p->pickupIndex == 3)
+        {
+            const bool full = globals.player.s->Health == globals.player.s->MaxHealth;
+            minst->Alpha = full ? 0.51f : 1.0f;
+            minst->Pipe.Flags = (minst->Pipe.Flags & ~0x30000) | (full ? 0x10000 : 0);
+        }
+
+        for (; minst != NULL; minst = minst->Next)
+        {
+            minst->Scale.x = minst->Scale.y = minst->Scale.z =
+                (plist->fx_scale != 1.0f) ? plist->fx_scale : 0.0f;
+            xModelBucket_Add(minst);
+        }
+    }
+}
+#endif
+
 // mat, aura and inYRange are not in the PS2 DWARF, but retail keeps Mat and the aura entry in
 // saved registers and materializes the y-range test as a bool.
 void zEntPickup_RenderList(zEntPickup* plist, U32 pcount)
@@ -1674,6 +1808,10 @@ void zEntPickup_RenderList(zEntPickup* plist, U32 pcount)
             }
         }
     }
+
+#ifdef PLATFORM_PC
+    zEntPickup_RenderFar(plist - pcount, pcount);
+#endif
 
     xLightKit_Enable(NULL, globals.currWorld);
 }

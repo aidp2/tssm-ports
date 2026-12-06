@@ -51,12 +51,12 @@ enum iExtrasFiles
 // The renderer, as far as a feature cares.
 enum iExtrasRenderer
 {
-    iEXTRAS_RENDERER_SHADERS, // D3D9's shader path, D3D11, OpenGL 3
+    iEXTRAS_RENDERER_SHADERS, // D3D9's shader path, D3D11, desktop GL3, Vulkan with effect shaders
     iEXTRAS_RENDERER_FIXED,   // D3D9's fixed-function path
     iEXTRAS_RENDERER_3DS,     // citro3d
     // Shaders as well, and SHADERS to every feature that does not name them:
     iEXTRAS_RENDERER_DEVICE_GL, // Android's GLES 3 and the Switch's OpenGL
-    iEXTRAS_RENDERER_VULKAN
+    iEXTRAS_RENDERER_VULKAN // Vulkan without the port's effect shaders
 };
 
 // "extras.crowds", and the feature's name for the log ("crowds").
@@ -74,9 +74,37 @@ iExtrasLook iExtrasSetting(iExtrasFeature feature);
 
 // Whether config.ini's water value is ps2: the PS2 water (iPs2Water.h). The
 // extras decision treats it as xbox (the PS2 water runs on the Xbox water's
-// bodies, targets and fallbacks); xWaterScenePrepare reads this as the level
-// loads.
+// bodies, targets and fallbacks).
 bool iExtrasWaterPs2();
+
+// The level's water request, including the PS2 sea for B301's PS2 package
+// when the Xbox option is selected. The water renderer checks support separately.
+bool iExtrasWaterPs2AtLevelLoad();
+
+// --- a co-op session's choices ----------------------------------------------------------
+//
+// The frame lock, the spotlights and the crowds change what a level does or
+// when (iExtrasSessionFeature); the glow and the water are only drawn. While
+// this game is joined to a co-op host, the host's choices for the first three
+// stand in for config.ini's, so both games run the same level (iCoopExtras.cpp
+// sets them from the host's EV_EXTRAS and clears them when the session ends).
+// iExtrasSetting answers with the host's choice then, so every decision above
+// takes it the way it takes a changed setting: the frame lock at the next
+// iExtrasApply, the other two when a level loads. config.ini is not written.
+bool iExtrasSessionFeature(iExtrasFeature feature);
+void iExtrasSessionSet(iExtrasFeature feature, iExtrasLook look);
+// Every feature back to config.ini's.
+void iExtrasSessionClear();
+// TRUE while a session's choice stands in for the setting.
+bool iExtrasSessionHas(iExtrasFeature feature);
+// config.ini's own answer, whatever a session says: what a host sends.
+iExtrasLook iExtrasOwnSetting(iExtrasFeature feature);
+// Counts iExtrasSceneEnter's calls: a level loaded since, when it has changed.
+U32 iExtrasSceneSerial();
+// TRUE for a level whose objects differ between the two versions of a feature
+// that is decided when the level loads: the crowds' BB01 and BB02, the
+// spotlights' BB02, B401 and TT01 (iExtrasSpotlightKeptOff's).
+bool iExtrasSceneDiffers(iExtrasFeature feature, U32 sceneID);
 
 // config.ini's value when it is neither xbox nor gamecube, for the overlay's
 // note on the row; NULL when it is one of them or not set.

@@ -1495,3 +1495,7 @@ void xBinaryCamera::update(F32 dt)
 
     render_debug();
 }
+
+#ifdef PLATFORM_PC
+#include "gecko/roots_xCamera.inc"
+#endif

@@ -6,6 +6,7 @@
 #include "iFile.h"
 #include "iHost.h"
 #include "iPadBind.h"
+#include "iPadControls.h"
 #include "iPadHost.h"
 #include "iPadKeyboard.h"
 #include "iPadSettings.h"
@@ -1065,6 +1066,76 @@ const char* iPadPromptsLabelFor(const char* set, const char* row)
         return g.label;
     }
     return NULL;
+}
+
+const char* iPadPromptsButtonText(const char* row)
+{
+    static char buf[32];
+    if (row == NULL)
+    {
+        return NULL;
+    }
+    // Icons off: the disc's own pictures show, so its own pad's names.
+    const char* set = sActiveSet != NULL ? sActiveSet : NativeSet();
+
+    if (iHostStrCaseCmp(set, "keyboard") == 0)
+    {
+        S32 count;
+        const iPadBindToken* tokens = iPadKeyTokens(&count);
+        const iPadBind* b = RowBind(iPadKeyboardBinds(), row);
+        S16 id = b != NULL ? iPadBindSoleInput(*b) : -1;
+        if (b != NULL && id < 0 && b->alts > 0)
+        {
+            id = b->id[0][0];
+        }
+        const char* name = id >= 0 ? iPadBindTokenName(id, tokens, count) : NULL;
+        if (name == NULL)
+        {
+            return NULL;
+        }
+        snprintf(buf, sizeof(buf), "%s", iPadControlsInputLabel(IPAD_BIND_KEYBOARD, name));
+        return buf;
+    }
+
+    const iPadBind* b = RowBind(iPadHostPadBinds(), row);
+    if (b == NULL)
+    {
+        return NULL;
+    }
+    const S16 input = iPadBindSoleInput(*b);
+    if (input >= 0)
+    {
+        const char* label = iPadInputLabel(input, set);
+        // A button this set's pad does not have ("-" or "?"): the caller's own name.
+        if (label == NULL || strcmp(label, "-") == 0 || strcmp(label, "?") == 0)
+        {
+            return NULL;
+        }
+        snprintf(buf, sizeof(buf), "%s", label);
+        return buf;
+    }
+    if (b->alts <= 0)
+    {
+        return NULL;
+    }
+    // A chord, as the GameCube's Z+L.
+    S32 used = 0;
+    buf[0] = '\0';
+    for (S32 i = 0; i < b->length[0]; i++)
+    {
+        if (b->negate[0][i])
+        {
+            continue;
+        }
+        const S32 w = snprintf(buf + used, sizeof(buf) - (size_t)used, "%s%s", used ? "+" : "",
+                               iPadInputLabel(b->id[0][i], set));
+        if (w < 0 || used + w >= (S32)sizeof(buf))
+        {
+            break;
+        }
+        used += w;
+    }
+    return used > 0 ? buf : NULL;
 }
 
 U32 iPadPromptsTextureBits(const char* name)

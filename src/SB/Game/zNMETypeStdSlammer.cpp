@@ -5,21 +5,21 @@ namespace Slammer
 {
     namespace Config
     {
-        static const NMECfgSlammer cfg_slammer_v1 = {
+        static GECKO_TABLE NMECfgSlammer cfg_slammer_v1 = {
             { 2 },
             { 5.5f, 4.0f, DEG2RAD(90) },
             { 4.0f, 2.5f, 0.5f },
             { 2.0f, 1.0f, 0 },
             { 3.5f, 5.5f, 4.0f, DEG2RAD(90), 4.0f, 0.35f, 2.5f },
         };
-        static const NMECfgSlammer cfg_slammer_v2 = {
+        static GECKO_TABLE NMECfgSlammer cfg_slammer_v2 = {
             { 2 },
             { 6.5f, 5.0f, DEG2RAD(180) },
             { 4.5f, 2.5f, 0.67f },
             { 2.0f, 1.0f, 1 },
             { 3.5f, 6.5f, 5.0f, DEG2RAD(180), 5.0f, 0.65f, 2.5f },
         };
-        static const NMECfgSlammer cfg_slammer_v3 = {
+        static GECKO_TABLE NMECfgSlammer cfg_slammer_v3 = {
             { 3 },
             { 8.5f, 16.0f, DEG2RAD(360) },
             { 5.0f, 2.5f, 0.86f },

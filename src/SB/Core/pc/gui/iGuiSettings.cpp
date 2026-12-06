@@ -19,15 +19,25 @@
 
 #include "gui/iGuiInternal.h"
 
+#include "iChallengeConfig.h"
+#include "iCheats.h"
 #include "iConfig.h"
+#include "iDevExtras.h"
+#include "iDrawDist.h"
+#include "iEnemyTweaks.h"
 #include "iExtras.h"
+#include "iGameplayShared.h"
+#include "iGhost.h"
 #include "iHDRGlow.h"
 #include "iHost.h"
+#include "iPadPrompts.h"
+#include "iPlayerOpts.h"
 #include "iSaveText.h"
 #include "iScreen.h"
 #include "iScreenWarp.h"
 #include "iWindow.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -878,7 +888,16 @@ namespace
         {
             ImGui::TextColored(ImVec4(0.98f, 0.82f, 0.31f, 1.0f),
                                "Unknown setting \"%s\". Using %s.",
-                               bad, iExtrasSetting(feature) == iEXTRAS_XBOX ? "Xbox" : "GameCube");
+                               bad, iExtrasOwnSetting(feature) == iEXTRAS_XBOX ? "Xbox" : "GameCube");
+        }
+
+        // Co-op: a guest's game runs these the host's way (iCoopExtras.cpp).
+        if (iExtrasSessionHas(feature))
+        {
+            ImGui::TextColored(ImVec4(0.98f, 0.82f, 0.31f, 1.0f),
+                               "Co-op: the host's choice (%s) is used while you are joined, so both "
+                               "games run the same. Yours is back when the session ends.",
+                               iExtrasSetting(feature) == iEXTRAS_XBOX ? "Xbox" : "GameCube");
         }
 
         char why[256];
@@ -988,7 +1007,7 @@ void iGui::SettingsExtras()
              "size makes them). PS2: the PS2 release's water in the same places, a rolling wave "
              "surface with reflections and refraction. GameCube: the GameCube release's water. "
              "The Xbox water needs the Xbox files, the PS2 water the Xbox or PS2 files; both need "
-             "shaders: Direct3D 9's fixed path and Vulkan use the GameCube water.");
+             "shaders. Direct3D 9's fixed path uses the GameCube water.");
         ExtrasStatusNote(iEXTRAS_WATER);
     }
 
@@ -1022,11 +1041,38 @@ void iGui::SettingsExtras()
     ImGui::EndTable();
 }
 
+namespace
+{
+    // A Gameplay changes switch (iGameplayShared.h). While a co-op host is followed it
+    // shows the host's and is greyed; this game's own setting waits.
+    void GameplaySwitch(const char* id, const char* key, iGameplayShared which, bool following)
+    {
+        if (following)
+        {
+            bool on = iGameplayInForce(which);
+            ImGui::BeginDisabled();
+            ImGui::Checkbox(id, &on);
+            ImGui::EndDisabled();
+            return;
+        }
+        BoolSetting(id, key, false);
+    }
+} // namespace
+
 // Settings that change how the game plays ([gameplay], iGameplay.h), each off
 // by default.
 void iGui::SettingsGameplayChanges()
 {
     ImGui::SeparatorText("Gameplay changes");
+    // In co-op the host decides all but the Manliness sound, which is only heard.
+    const bool following = iCheatsFollowing();
+    if (following)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.82f, 0.31f, 1.0f));
+        ImGui::TextWrapped("Co-op: the host's gameplay changes are in force in this game. Your "
+                           "own settings are back when the session ends.");
+        ImGui::PopStyleColor();
+    }
     if (!BeginRows("gameplay"))
     {
         return;
@@ -1035,17 +1081,19 @@ void iGui::SettingsGameplayChanges()
     // Two settings, either alone (iGameplay.h): the cap, and the counter's sound.
 #if defined(__3DS__)
     Row("Manliness cap");
-    BoolSetting("Raise to max##manlinessmax", "gameplay.manliness_max", false);
+    GameplaySwitch("Raise to max##manlinessmax", "gameplay.manliness_max",
+                   iGAMEPLAY_MANLINESS_MAX, following);
 #else
     Row("Manliness Points");
-    BoolSetting("Raise Manliness Point cap to max##manlinessmax", "gameplay.manliness_max",
-                false);
+    GameplaySwitch("Raise Manliness Point cap to max##manlinessmax", "gameplay.manliness_max",
+                   iGAMEPLAY_MANLINESS_MAX, following);
 #endif
     HelpMarker("Raises the Manliness Points cap from 99,999 to 4,294,967,295, the most the "
                "game's counter can hold. Past 99,999, new points show at once instead of "
                "counting up. This changes the save's point count: a save keeps the bigger "
                "number. With this off it goes back down to 99,999: when the save loads, or, if "
-               "you turn it off while playing, at the next point you get.");
+               "you turn it off while playing, at the next point you get. In co-op the host "
+               "decides.");
 
     Row("Manliness sound");
 #if defined(__3DS__)
@@ -1059,32 +1107,35 @@ void iGui::SettingsGameplayChanges()
 
     Row("Slide/drive health");
 #ifdef __3DS__
-    BoolSetting("Full health##slidedrivehealth", "gameplay.slide_drive_health", false);
+    GameplaySwitch("Full health##slidedrivehealth", "gameplay.slide_drive_health",
+                   iGAMEPLAY_SLIDE_DRIVE_HEALTH, following);
 #else
-    BoolSetting("Full health on sliding and driving levels##slidedrivehealth",
-                "gameplay.slide_drive_health", false);
+    GameplaySwitch("Full health on sliding and driving levels##slidedrivehealth",
+                   "gameplay.slide_drive_health", iGAMEPLAY_SLIDE_DRIVE_HEALTH, following);
 #endif
     HelpMarker("On the sliding levels and in the Patty Wagon you have as much health as "
                "SpongeBob or Patrick, whichever has more (3 to 6, with health upgrades), instead "
                "of 3. The Patty Wagon then takes that many hits before it is wrecked. It applies "
-               "when a level starts or restarts, or a save loads.");
+               "when a level starts or restarts, or a save loads. In co-op the host decides.");
 
     // iPlayerMoves.h. Both are read as they are used, so they apply at once.
 #ifdef __3DS__
     Row("Patrick air spin");
-    BoolSetting("On##airspin", "game.patrick_air_spin", false);
+    GameplaySwitch("On##airspin", "game.patrick_air_spin", iGAMEPLAY_AIR_SPIN, following);
 #else
     Row("Patrick's spin");
-    BoolSetting("Patrick spins in midair##airspin", "game.patrick_air_spin", false);
+    GameplaySwitch("Patrick spins in midair##airspin", "game.patrick_air_spin", iGAMEPLAY_AIR_SPIN,
+                   following);
 #endif
     HelpMarker("Patrick can do his spin attack in the air. With the belly flop on the attack "
                "button (below), it spins the first time in a jump and belly flops the next "
                "time, during the spin or after it. Off: in the air it belly flops, as in the "
-               "original.");
+               "original. In co-op the host decides.");
 
     // Which button belly flops while the spin is on; greyed out while it is off. The game's R
     // is named as each platform's default layout shows it.
-    const bool airSpin = iConfigGetBool("game.patrick_air_spin", FALSE) != 0;
+    const bool airSpin = following ? iGameplayInForce(iGAMEPLAY_AIR_SPIN)
+                                   : iConfigGetBool("game.patrick_air_spin", FALSE) != 0;
 #if defined(__3DS__)
 #define FLOP_R "ZR"
 #define FLOP_R_WHERE "the game's R"
@@ -1111,8 +1162,21 @@ void iGui::SettingsGameplayChanges()
                                            { "r", "RT (the mod kit's R)" } };
     Row("Belly flop button");
 #endif
-    ImGui::BeginDisabled(!airSpin);
-    ChoiceCombo("##flopbutton", "game.patrick_flop_button", kFlopButtons, 2, "attack");
+    ImGui::BeginDisabled(!airSpin || following);
+    if (following)
+    {
+        // The host's, shown only.
+        ControlWidth();
+        if (ImGui::BeginCombo("##flopbutton",
+                              kFlopButtons[iGameplayInForce(iGAMEPLAY_FLOP_ON_R) ? 1 : 0].label))
+        {
+            ImGui::EndCombo();
+        }
+    }
+    else
+    {
+        ChoiceCombo("##flopbutton", "game.patrick_flop_button", kFlopButtons, 2, "attack");
+    }
     ImGui::EndDisabled();
     HelpMarker("With Patrick's spin on: the button that belly flops in the air. Attack: the "
                "attack button, the press after the spin. " FLOP_R ", as in the mod kit ("
@@ -1120,14 +1184,30 @@ void iGui::SettingsGameplayChanges()
                "attack button spins again each time a spin ends, as SpongeBob's does. Where "
                FLOP_R " talks to Mindy or answers a prompt (a gate, portal or warp), it does "
                "that instead. With the spin off, the attack button belly flops, as in the "
-               "original.");
+               "original. In co-op the host decides.");
 #undef FLOP_R
 #undef FLOP_R_WHERE
 
+    // iPlayerMoves.h. Read at each jump press during a smash, so it applies at once.
+    Row("Patrick's smash");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    GameplaySwitch("Cancel with jump##smashcancel", "game.patrick_smash_cancel",
+                   iGAMEPLAY_SMASH_CANCEL, following);
+#else
+    GameplaySwitch("Cancel Patrick's smash with jump##smashcancel", "game.patrick_smash_cancel",
+                   iGAMEPLAY_SMASH_CANCEL, following);
+#endif
+    HelpMarker("Press jump during Patrick's smash (his belly flop from the air), before it "
+               "lands, to stop it: he falls on with air control. The press is not a jump. On "
+               "the way down he can still double jump if he had not before the smash, and "
+               "Star Spin once; no second smash until he lands. Off: the original smash, "
+               "which always lands. In co-op the host decides.");
+
     // In steps of 5%: 0 is off. A hand-typed value shows as iPlayerMoves.h reads it (1 to 4
-    // as 5, above 50 as 50, others exactly); the slider sits on the nearest step up.
-    const int boost = iConfigGetInt("game.springboard_boost", 0);
-    const int percent = boost <= 0 ? 0 : (boost < 5 ? 5 : (boost > 50 ? 50 : boost));
+    // as 5, above 50 as 50, others exactly); the slider sits on the nearest step up. A co-op
+    // joiner's shows the host's, greyed.
+    const int percent =
+        following ? iGameplaySpringboardPercent() : iGameplayOwnSpringboardPercent();
     int steps = (percent + 4) / 5;
     char format[32];
     if (steps == 0)
@@ -1144,19 +1224,568 @@ void iGui::SettingsGameplayChanges()
     Row("Springboard bounce");
 #endif
     ControlWidth();
+    ImGui::BeginDisabled(following);
     if (ImGui::SliderInt("##springboost", &steps, 0, 10, format,
-                         ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput))
+                         ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput) &&
+        !following)
     {
         iGui::CommitInt("game.springboard_boost", 5 * steps, false);
     }
-    if (ImGui::IsItemDeactivatedAfterEdit())
+    if (ImGui::IsItemDeactivatedAfterEdit() && !following)
     {
         iGui::CommitInt("game.springboard_boost", 5 * steps, true);
     }
+    ImGui::EndDisabled();
     HelpMarker("Press or hold jump when you hit a springboard, or at any time after that until "
                "you can jump again, and for at least a fifth of a second, to bounce this much "
                "higher. Only springboards that send you straight up; the ones that throw you "
-               "toward a ledge keep their aim. Off: the original height.");
+               "toward a ledge keep their aim. Off: the original height. In co-op the host "
+               "decides.");
+
+    // iPlayerMoves.h. Read as each bash starts.
+    Row("Bash");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    GameplaySwitch("Keep momentum##bashmomentum", "game.bash_momentum", iGAMEPLAY_BASH_MOMENTUM,
+                   following);
+#else
+    GameplaySwitch("Keep momentum into bash##bashmomentum", "game.bash_momentum",
+                   iGAMEPLAY_BASH_MOMENTUM, following);
+#endif
+    HelpMarker("A bash keeps your running speed while it rises. Off: the original bash, "
+               "which stops you dead. In co-op the host decides.");
+
+    // iPlayerMoves.h. Read at each bash press in the air, so it applies at once.
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    Row("Air bash");
+    GameplaySwitch("In midair##airbash", "game.spongebob_air_bash", iGAMEPLAY_AIR_BASH, following);
+#else
+    Row("SpongeBob's bash");
+    GameplaySwitch("Bash in midair##airbash", "game.spongebob_air_bash", iGAMEPLAY_AIR_BASH,
+                   following);
+#endif
+    HelpMarker("SpongeBob can bash in the air too: after a jump, a double jump, a fall or a "
+               "springboard. It is the same bash, from where he is, once until he lands; a "
+               "double jump he has not used yet still works after it. A springboard's "
+               "sideways throw stops with the bash, unless the bash keeps momentum. Off: the "
+               "bash only from the ground, as in the original. In co-op the host decides.");
+
+    // iEnemyTweaks.h. Read as the enemies use them, so they apply at once. In co-op the
+    // host's game runs the enemies, so a joiner's own settings do nothing until the session
+    // ends: its rows say so instead.
+    Row("Poppers");
+    if (following)
+    {
+        ImGui::TextDisabled("Host decides");
+    }
+    else
+    {
+#ifdef __3DS__
+        BoolSetting("Sneak past##poppersneak", "gameplay.popper_sneak", false);
+#else
+        BoolSetting("Don't notice sneaking from behind##poppersneak", "gameplay.popper_sneak",
+                    false);
+#endif
+    }
+    HelpMarker("A Popper that hasn't noticed you yet doesn't notice SpongeBob sneaking up behind "
+               "it (tiptoeing or walking slowly, while the sneak sound plays). From the front, "
+               "or running, it notices you as in the original. In co-op the host's game runs "
+               "the enemies, so the host decides.");
+
+    Row("Spinners");
+    if (following)
+    {
+        ImGui::TextDisabled("Host decides");
+    }
+    else
+    {
+        BoolSetting("Get dizzy##spinnerdizzy", "gameplay.spinner_dizzy", false);
+    }
+    HelpMarker("A Spinner that spins for the seconds below without a break gets dizzy, with "
+               "stars over its head, as when Patrick stuns it, and spins again once it "
+               "recovers. Off: it spins for as long as you stay near it, as in the original. "
+               "In co-op the host's game runs the enemies, so the host decides.");
+
+    // Only while ticked. A number box: + and - work with a controller or touch, typing
+    // needs a keyboard. Shown as the game reads it (iEnemySpinnerDizzySeconds).
+    if (iEnemySpinnerDizzy() && !following)
+    {
+#ifdef __3DS__
+        Row("Seconds");
+#else
+        Row("Seconds spinning");
+#endif
+        float seconds = iEnemySpinnerDizzySeconds();
+        ControlWidth();
+        bool changed = ImGui::InputFloat("##spinnerdizzysecs", &seconds, 1.0f, 5.0f, "%.1f");
+        if (changed)
+        {
+            seconds = seconds < kEnemySpinnerDizzyMin ? kEnemySpinnerDizzyMin : seconds;
+            seconds = seconds > kEnemySpinnerDizzyMax ? kEnemySpinnerDizzyMax : seconds;
+            seconds = floorf(seconds * 10.0f + 0.5f) / 10.0f;
+            iGui::CommitFloat("gameplay.spinner_dizzy_seconds", seconds, false);
+        }
+        // Saved once a held + or - is let go, or when a typed value is applied.
+        if ((changed && !ImGui::IsItemActive()) || ImGui::IsItemDeactivatedAfterEdit())
+        {
+            iGui::SaveNow();
+        }
+        HelpMarker("How long a Spinner spins, from the moment it starts, before it gets "
+                   "dizzy: 1 to 60 seconds, tenths count. 10 by default.");
+    }
+
+    // TSSM_GUI_SCROLL_TO=spinners: the tab kept scrolled to here, for a capture (docs/GUI.md).
+    static int sScrollToSpinners = -1;
+    if (sScrollToSpinners < 0)
+    {
+        const char* to = getenv("TSSM_GUI_SCROLL_TO");
+        sScrollToSpinners = to != NULL && strcmp(to, "spinners") == 0;
+    }
+    if (sScrollToSpinners)
+    {
+        ImGui::SetScrollHereY(0.5f);
+    }
+
+    ImGui::EndTable();
+}
+
+// Enhancements > Player options (iPlayerOpts.h): Proboscis-2's suggestions, each off by
+// default. In co-op the host decides the Fogger size, the dash and the upgrades turned off
+// (iGameplayShared.h's word); the two buttons are each player's own.
+void iGui::SettingsPlayerOptions()
+{
+    ImGui::SeparatorText("Player options");
+    const bool following = iCheatsFollowing();
+    const U32 inForce = iGameplayOpts();
+    if (following)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.82f, 0.31f, 1.0f));
+        ImGui::TextWrapped("Co-op: the host's Fogger size, dash and upgrades are in force in this "
+                           "game. Your own settings are back when the session ends.");
+        ImGui::PopStyleColor();
+    }
+    if (!BeginRows("playeropts"))
+    {
+        return;
+    }
+
+    // In steps of 5%, 0.25x to 4x; 1x is off. A hand-typed value shows as it is read.
+    {
+        const U32 hostPercent =
+            (inForce & IGAMEPLAY_OPTS_FOGGER_MASK) >> IGAMEPLAY_OPTS_FOGGER_SHIFT;
+        const int percent = following ? (hostPercent == 0 ? 100 : (int)hostPercent)
+                                      : (int)iGameplayOwnFoggerPercent();
+        int steps = (percent + 2) / 5;
+        char format[32];
+        if (steps == 20)
+        {
+            snprintf(format, sizeof(format), "1x (original)");
+        }
+        else
+        {
+            snprintf(format, sizeof(format), "%d.%02dx", steps * 5 / 100, steps * 5 % 100);
+        }
+        Row("Fogger size");
+        ControlWidth();
+        ImGui::BeginDisabled(following);
+        if (ImGui::SliderInt("##foggersize", &steps, 5, 80, format,
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput) &&
+            !following)
+        {
+            iGui::CommitFloat("gameplay.fogger_size", 0.05f * (float)steps, false);
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit() && !following)
+        {
+            iGui::CommitFloat("gameplay.fogger_size", 0.05f * (float)steps, true);
+        }
+        ImGui::EndDisabled();
+        HelpMarker("Foggers are drawn this many times their size, from a quarter to four "
+                   "times; 1x is the original. Only how they look changes: where they reach, see "
+                   "and hit you is the same. With the Tiny Foggers cheat on, its small size is "
+                   "the one scaled. In co-op the host decides.");
+    }
+
+    // Hold to dash, and its button (each player's own).
+    {
+        Row("Hold to dash");
+        bool dash = following ? (inForce & IGAMEPLAY_OPTS_DASH) != 0
+                              : iConfigGetBool("gameplay.hold_dash", FALSE) != 0;
+        ImGui::BeginDisabled(following);
+#if defined(__3DS__)
+        if (ImGui::Checkbox("On##holddash", &dash) && !following)
+#else
+        if (ImGui::Checkbox("Run twice as fast while a button is held##holddash", &dash) &&
+            !following)
+#endif
+        {
+            iGui::Commit("gameplay.hold_dash", dash ? "on" : "off");
+        }
+        ImGui::EndDisabled();
+        HelpMarker("While the dash button (below) is held, SpongeBob and Patrick run twice as "
+                   "fast: the mod kit's Speed Shoes. A short tap of the button still does what it "
+                   "did, so Back still opens the upgrade window. In menus, cutscenes and the "
+                   "pause screen the button works as before. In co-op the host decides whether "
+                   "it is on; each player picks their own button.");
+
+        // Named as the player's button pictures name them (LB, L1, L, a key), as the Cheats
+        // tab does; the Xbox's white and black are the bumpers on today's pads.
+        char dashNames[3][32];
+        iCheatsButtonText("{back}", dashNames[0], sizeof(dashNames[0]), iPadPromptsButtonText);
+        iCheatsButtonText("{white}", dashNames[1], sizeof(dashNames[1]), iPadPromptsButtonText);
+        iCheatsButtonText("{black}", dashNames[2], sizeof(dashNames[2]), iPadPromptsButtonText);
+        const Choice kDashButtons[] = { { "back", dashNames[0] },
+                                        { "lb", dashNames[1] },
+                                        { "rb", dashNames[2] } };
+        Row("Dash button");
+        // White is offered only while the Cheats tab's character switch is not on it (its tap).
+        const bool lbOffered = iPlayerOptsDashLbOffered();
+        ImGui::BeginDisabled(!dash);
+        {
+            const char* current = iConfigGetString("gameplay.dash_button", "back");
+            S32 selected = 0;
+            for (S32 i = 0; i < 3; i++)
+            {
+                if (SDL_strcasecmp(current, kDashButtons[i].value) == 0)
+                {
+                    selected = i;
+                }
+            }
+            ControlWidth();
+            if (ImGui::BeginCombo("##dashbutton", kDashButtons[selected].label))
+            {
+                for (S32 i = 0; i < 3; i++)
+                {
+                    ImGui::BeginDisabled(i == 1 && !lbOffered);
+                    if (ImGui::Selectable(kDashButtons[i].label, i == selected) && i != selected)
+                    {
+                        iGui::Commit("gameplay.dash_button", kDashButtons[i].value);
+                    }
+                    ImGui::EndDisabled();
+                }
+                ImGui::EndCombo();
+            }
+        }
+        ImGui::EndDisabled();
+        char dashHelp[640];
+        iCheatsButtonText(
+            lbOffered ?
+                "The button held to dash. {back}, as in the mod kit (the GameCube's Z), is the "
+                "default: a tap of it still opens the upgrade window. {white} and {black} pass "
+                "through to the game while you dash, so what goes with them still works (the fly "
+                "cheat's {white}+{black}, the character switch's {white} tap). While the Cheats "
+                "tab's character switch is on {white}, {white} is not offered." :
+                "The button held to dash. {back}, as in the mod kit (the GameCube's Z), is the "
+                "default: a tap of it still opens the upgrade window. {white} is not offered "
+                "while the Cheats tab's character switch uses it (a dash on it does nothing "
+                "then). {white} and {black} pass through to the game while you dash.",
+            dashHelp, sizeof(dashHelp), iPadPromptsButtonText);
+        HelpMarker(dashHelp);
+    }
+
+    // The moves whose bought upgrade is turned off. The save keeps what was bought.
+    {
+        static const char* const kMoves[IGAMEPLAY_UPGRADE_MOVES] = {
+            "Karate Spin", "Bash",       "SpongeBowl", "Sonic Wave",
+            "Star Spin",   "Cartwheel",  "Smash",      "Throw",
+        };
+        for (S32 i = 0; i < IGAMEPLAY_UPGRADE_MOVES; i++)
+        {
+            Row(kMoves[i]);
+            char id[48];
+            bool off = following ? (inForce & (1u << i)) != 0
+                                 : iConfigGetBool(iGameplayUpgradeKey(i), FALSE) != 0;
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+            snprintf(id, sizeof(id), "Upgrade off##upgradeoff%d", (int)i);
+#else
+            snprintf(id, sizeof(id), "Turn its upgrade off##upgradeoff%d", (int)i);
+#endif
+            ImGui::BeginDisabled(following);
+            if (ImGui::Checkbox(id, &off) && !following)
+            {
+                iGui::Commit(iGameplayUpgradeKey(i), off ? "on" : "off");
+            }
+            ImGui::EndDisabled();
+            const S32 level = iPlayerOptsBoughtLevel(i);
+            if (level >= 0)
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled(level >= 2 ? "(upgrade bought)" :
+                                    level == 1 ? "(not upgraded)" :
+                                                 "(not learned)");
+            }
+            if (i == 0)
+            {
+                HelpMarker("A ticked move plays as it did before its upgrade was bought, as long "
+                           "as it stays ticked. The save keeps the upgrade and your points: only "
+                           "this setting changes. Health upgrades are not here. The SpongeBowl "
+                           "changes once no bowl is rolling. In co-op the host decides.");
+            }
+        }
+    }
+
+    // The game's own upgrade window, from the overlay.
+    {
+        Row("Upgrades window");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        BoolSetting("Button##upgradesbutton", "upgrades.menu_button", false);
+#else
+        BoolSetting("Upgrades button beside Resume##upgradesbutton", "upgrades.menu_button", false);
+#endif
+        HelpMarker("Adds an Upgrades button beside Resume at the bottom of this window. It "
+                   "closes this window and opens the game's own upgrade window, as Back does in "
+                   "play, so buying works exactly as there. It works while you are playing a "
+                   "level, not paused.");
+    }
+
+    ImGui::EndTable();
+}
+
+namespace
+{
+    // A Challenges switch (iChallengeConfig.h). While a co-op host is followed it shows
+    // the host's (`inForce`) and is greyed; this game's own setting waits.
+    void ChallengeSwitch(const char* id, const char* key, bool inForce, bool following)
+    {
+        if (following)
+        {
+            bool on = inForce;
+            ImGui::BeginDisabled();
+            ImGui::Checkbox(id, &on);
+            ImGui::EndDisabled();
+            return;
+        }
+        BoolSetting(id, key, false);
+    }
+} // namespace
+
+// Options for Mindy's challenges and the ring challenges ([rings], [time],
+// iChallengeConfig.h), each off by default.
+void iGui::SettingsChallenges()
+{
+    ImGui::SeparatorText("Challenges");
+    // In co-op the host decides them all (iChallengeConfig.h).
+    const bool following = iCheatsFollowing();
+    if (following)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.82f, 0.31f, 1.0f));
+        ImGui::TextWrapped("Co-op: the host's challenge options are in force in this game. Your "
+                           "own settings are back when the session ends.");
+        ImGui::PopStyleColor();
+    }
+    if (!BeginRows("challenges"))
+    {
+        return;
+    }
+
+    // The 3DS, the Switch and Android get the short labels (small or far screens).
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+#define CHALLENGE_LABEL(longText, shortText) shortText
+#else
+#define CHALLENGE_LABEL(longText, shortText) longText
+#endif
+
+    // A slider from 1, the original, to the most rings the game can draw
+    // (ICHALLENGE_MAX_NEXT_RINGS). Saved when it is let go.
+    Row(CHALLENGE_LABEL("Rings shown at once", "Rings shown"));
+    {
+        // A co-op joiner's shows the host's, greyed.
+        int rings = following ? iChallengeNextRings() : iChallengeOwnNextRings();
+        char format[32];
+        if (rings <= 1)
+        {
+            snprintf(format, sizeof(format), CHALLENGE_LABEL("1 (original)", "1 (orig.)"));
+        }
+        else
+        {
+            snprintf(format, sizeof(format), "%%d");
+        }
+        ControlWidth();
+        ImGui::BeginDisabled(following);
+        if (ImGui::SliderInt("##nextrings", &rings, 1, ICHALLENGE_MAX_NEXT_RINGS, format,
+                             ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoInput) &&
+            !following)
+        {
+            iGui::CommitInt("rings.next_rings", rings, false);
+        }
+        if (ImGui::IsItemDeactivatedAfterEdit() && !following)
+        {
+            iGui::CommitInt("rings.next_rings", rings, true);
+        }
+        ImGui::EndDisabled();
+    }
+    HelpMarker("How many rings of a ring challenge you see at once: the one to go through, "
+               "bright, and the next ones, each a little darker. 1 is the original; 5 is the "
+               "most the game can draw. It applies when a ring challenge starts. In co-op the "
+               "host decides.");
+
+    Row(CHALLENGE_LABEL("Ring checkpoints", "Checkpoints"));
+    ChallengeSwitch(CHALLENGE_LABEL("Restart ring challenges at checkpoints##ringcp", "On##ringcp"),
+                    "rings.checkpoints", iChallengeRingCheckpoints(), following);
+    HelpMarker("Mindy's ring challenges in the Patty Wagon and sliding levels start again from "
+               "the last checkpoint you passed, at the ring you had reached there, instead of "
+               "from the start. The time keeps counting, so a restart never shortens it. In the "
+               "sliding levels the checkpoints are the flags the level's other challenges use. "
+               "The Patty Wagon levels have no checkpoints of their own, so there they are the "
+               "six lap points around the course. The first ring after a restart gets extra "
+               "time for starting from a standstill: 2 seconds more with the Patty Wagon, 4 "
+               "seconds more sliding. The Sonic Wave Guitar's ring challenges have none: the "
+               "wave always starts from SpongeBob. In co-op the host decides.");
+
+    Row("No time limit");
+    ChallengeSwitch(CHALLENGE_LABEL("Rings never run out##ringnolimit", "Rings##ringnolimit"),
+                    "rings.no_time_limit", iChallengeNoTimeLimit(), following);
+    HelpMarker("Rings never flash red or run out, and the Sonic Wave Guitar's wave keeps going "
+               "during its ring challenge, so a ring challenge can't be lost on time. A clock "
+               "shows how long you take, and your best time in each level shows at the finish. "
+               "With ring checkpoints on, the time before a restart counts too. Best times are "
+               "kept in a file beside your save slot, not in the save (in co-op, the host's). "
+               "In co-op the host decides.");
+
+    Row(CHALLENGE_LABEL("Time challenges", "Time"));
+    ChallengeSwitch(CHALLENGE_LABEL("Show the Time and Macho Time times##timeboth",
+                                    "Both times##timeboth"),
+                    "time.show_both", iChallengeShowBoth(), following);
+    HelpMarker("Mindy's Time Challenge also shows the Macho Time Challenge's time below its own "
+               "timer, and the Macho Time Challenge the Time Challenge's. In co-op the host "
+               "decides.");
+
+    Row(CHALLENGE_LABEL("Both tokens", "Tokens"));
+    ChallengeSwitch(CHALLENGE_LABEL("Both tokens from one run##timetokens", "One run##timetokens"),
+                    "time.both_tokens", iChallengeBothTokens(), following);
+    HelpMarker("Finishing the Time Challenge within the Macho Time Challenge's time wins both, "
+               "in the Patty Wagon and the sliding levels. Macho Time's token is held until "
+               "you have done the Ring Challenge, because Mindy gives the challenges in that "
+               "order: when Macho Time would come up, she hands it over. The win is kept in a "
+               "file beside your save slot until then. In co-op the host decides, and the "
+               "host's game gives the token.");
+#undef CHALLENGE_LABEL
+
+    ImGui::EndTable();
+}
+
+namespace
+{
+    // A switch of the Developer tab. While a co-op host is followed, one the host
+    // decides shows the host's and is greyed; this game's own setting waits.
+    void DevSwitch(const char* id, iDevExtra extra, bool following)
+    {
+        if (following && iDevExtraHostDecides(extra))
+        {
+            bool on = iDevExtraInForce(extra);
+            ImGui::BeginDisabled();
+            ImGui::Checkbox(id, &on);
+            ImGui::EndDisabled();
+            return;
+        }
+        BoolSetting(id, iDevExtraKey(extra), false);
+    }
+} // namespace
+
+// The Developer tab: the developers' own switches, left in the game and off in every
+// release (iDevExtras.h). Each is held every frame of play, so it applies at once.
+void iGui::DrawDeveloper()
+{
+    const bool following = iCheatsFollowing();
+    if (following)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.98f, 0.82f, 0.31f, 1.0f));
+        ImGui::TextWrapped("Co-op: the host's Super Sonic Wave Guitar, Always Portal and "
+                           "Character switch are in force in this game. Your own settings are "
+                           "back when the session ends.");
+        ImGui::PopStyleColor();
+        ImGui::Spacing();
+    }
+
+    ImGui::SeparatorText("Developer extras");
+    if (!BeginRows("developer"))
+    {
+        return;
+    }
+
+    Row("Sonic Wave Guitar");
+#ifdef __3DS__
+    DevSwitch("Super##superguitar", iDEVEXTRA_SUPER_GUITAR, following);
+#else
+    DevSwitch("Super Sonic Wave Guitar##superguitar", iDEVEXTRA_SUPER_GUITAR, following);
+#endif
+    HelpMarker("The stronger Sonic Wave Guitar the developers left in the game: the wave flies "
+               "faster and turns more sharply, hits a wider area, and has a different look, "
+               "bubble trail and a bigger blast. Its settings and both its textures are already "
+               "in the game's files, but no button code ever switched it on. Not part of a "
+               "save. Applies the next time you play the guitar. In co-op the host decides.");
+
+    Row("Always Portal");
+#ifdef __3DS__
+    DevSwitch("On##alwaysportal", iDEVEXTRA_ALWAYS_PORTAL, following);
+#else
+    DevSwitch("Task warp always allowed##alwaysportal", iDEVEXTRA_ALWAYS_PORTAL, following);
+#endif
+    HelpMarker("The developers' \"Always Portal\" switch: the pause menu's task warp always "
+               "works, even where the level would normally refuse it. That warp is the only "
+               "thing in the game that reads it. Warping out of a place the level did not "
+               "expect can leave a task unfinished: save first. Not part of a save. In co-op "
+               "the host decides.");
+
+    Row("Character switch");
+#ifdef __3DS__
+    DevSwitch("D-pad##charswitch", iDEVEXTRA_CHARACTER_SWITCH, following);
+#else
+    DevSwitch("Switch characters with the D-pad##charswitch", iDEVEXTRA_CHARACTER_SWITCH,
+              following);
+#endif
+    HelpMarker("The developers' character switch: D-pad up plays SpongeBob, left Patrick, right "
+               "SpongePat and down the Patty Wagon, in a level that has that character (not "
+               "while carrying something). While it is on, the D-pad no longer walks. Warning: "
+               "this may break a level. The original team never tried every character in "
+               "every level, so a task may not start or finish, or you can get stuck: save "
+               "first. Not part of a save. In co-op the host decides.");
+
+    Row("TV safe area");
+#ifdef __3DS__
+    DevSwitch("Frame##safearea", iDEVEXTRA_SAFE_AREA, following);
+#else
+    DevSwitch("Show the safe-area frame##safearea", iDEVEXTRA_SAFE_AREA, following);
+#endif
+    HelpMarker("The developers' thin red frame around the part of the picture an old TV could "
+               "cut off (85% of the screen), for checking that the HUD stays inside it. Each "
+               "co-op player keeps their own.");
+
+    ImGui::EndTable();
+    Note("Switches the original developers left in the game. Off, the game plays as the "
+         "original.");
+}
+
+// Replaying finished tasks ([replay], iReplay.h). Read when a task is chosen, so a change
+// applies to the next one.
+void iGui::SettingsReplay()
+{
+    ImGui::SeparatorText("Replay");
+    if (!BeginRows("replay"))
+    {
+        return;
+    }
+
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    Row("Replay tasks");
+#else
+    Row("Replay finished tasks");
+#endif
+    // A co-op joiner starts no replay of its own (iReplay.h): the host decides.
+    if (iCheatsFollowing())
+    {
+        ImGui::TextDisabled("Host decides");
+    }
+    else
+    {
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        BoolSetting("On##replaytasks", "replay.tasks", false);
+#else
+        BoolSetting("Start a finished task fresh##replaytasks", "replay.tasks", false);
+#endif
+    }
+    HelpMarker("Pick a task you already have the token for in the pause menu's task select "
+               "to play it again from its start (Mindy's challenges, bosses, side levels). "
+               "Afterwards the level is as you left it, and only new progress and better "
+               "times are kept. In co-op the host decides.");
 
     ImGui::EndTable();
 }
@@ -1312,6 +1941,13 @@ void iGui::SettingsInterface()
 
     const char* path = iConfigPath();
     ImGui::Spacing();
+    if (iConfigReadOnly())
+    {
+        ImGui::TextWrapped(
+            "Local co-op, Player 2: this game reads Player 1's settings file and never writes it. "
+            "Your name, character, costumes, name tag, camera, stick feel and rumble are kept for "
+            "next time; any other change lasts until this game closes.");
+    }
     ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("Settings file: %s", path != NULL ? path : "none (defaults only)");
     if (path != NULL)
@@ -1385,12 +2021,12 @@ void iGui::DrawEnhancements()
         BoolSetting("Skip the copyright screen and logo movies", "game.skip_startup", false);
         RestartTag("game.skip_startup");
 #endif
-        // The setting says "play" and the box says "skip", so that both boxes here
-        // are clear by default. Skipping all the startup screens skips these too.
-        const bool all = iConfigGetBool("game.skip_startup", FALSE) != 0;
-        bool skip = all || iConfigGetBool("game.intro_movies", TRUE) == 0;
+        // The setting says "play" and the box says "skip", so it is clear by default.
+        const bool skipLogos = iConfigGetBool("game.skip_startup", FALSE) != 0 ||
+                               iConfigGetBool("game.skip_all_movies", FALSE) != 0;
+        bool skip = skipLogos || iConfigGetBool("game.intro_movies", TRUE) == 0;
         Row("Logo movies");
-        ImGui::BeginDisabled(all);
+        ImGui::BeginDisabled(skipLogos);
 #ifdef __3DS__
         if (ImGui::Checkbox("Skip##intro", &skip))
 #else
@@ -1401,6 +2037,50 @@ void iGui::DrawEnhancements()
         }
         RestartTag("game.intro_movies");
         ImGui::EndDisabled();
+
+        Row("Movies");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        BoolSetting("Skip all##movies", "game.skip_all_movies", false);
+#else
+        BoolSetting("Skip all movies", "game.skip_all_movies", false);
+#endif
+        HelpMarker("Skips story movies and all other videos, including the startup logos.");
+        ImGui::EndTable();
+    }
+    // Read where the distances are used (iDrawDist.h), so a change shows at once.
+    ImGui::SeparatorText("View");
+    if (BeginRows("view"))
+    {
+        Choice levels[iDRAWDIST_COUNT];
+        const S32 count = iDrawDistMaxLevel() + 1;
+        for (S32 i = 0; i < count; i++)
+        {
+            levels[i].value = iDrawDistName((iDrawDistLevel)i);
+            levels[i].label = iDrawDistLabel((iDrawDistLevel)i);
+        }
+        Row("Draw distance");
+        ChoiceCombo("##drawdist", "video.draw_distance", levels, count, "original");
+        HelpMarker("How far away things stay in the picture. The game stops drawing scenery and "
+                   "objects at a set distance, and that is where they disappear or pop in. 1.5x "
+                   "to 4x draw them that much farther; Far draws everything up to where the view "
+                   "or the level's fog ends. Fog stays as the level has it. Only the picture "
+                   "changes: enemies, characters and the pickups the game acts on keep their own "
+                   "distance, and the game works as before. Changes at once.");
+        bool ok = true;
+        const iDrawDistLevel set =
+            iDrawDistParse(iConfigGetString("video.draw_distance", "original"), &ok);
+        if (ok && set > iDrawDistMaxLevel())
+        {
+            Note("%s is used here: the farthest this console draws.",
+                 iDrawDistLabel(iDrawDistMaxLevel()));
+        }
+        if (!ok)
+        {
+            ImGui::TextColored(ImVec4(0.98f, 0.82f, 0.31f, 1.0f),
+                               "config.ini has \"%s\" here, which is not one of these: Original "
+                               "is used.",
+                               iConfigGetString("video.draw_distance", "original"));
+        }
         ImGui::EndTable();
     }
     ImGui::SeparatorText("HUD");
@@ -1501,6 +2181,100 @@ void iGui::DrawEnhancements()
         ImGui::EndTable();
     }
 
+    // The time trial ghost (iGhost.h). Read as a challenge starts, so a change counts from
+    // the next start (turning it off hides a ghost at once).
+    ImGui::SeparatorText("Time trials");
+    if (BeginRows("timetrials"))
+    {
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        Row("Ghost");
+        BoolSetting("Race my best##ghost", "ghost.time_trial", false);
+#else
+        Row("Time trial ghost");
+        BoolSetting("Race against my best run##ghost", "ghost.time_trial", false);
+#endif
+        HelpMarker("In Mindy's races, a see-through copy of your best run to race against.");
+
+#ifdef IGHOST_COOP
+        // Only a build with co-op (iGhost.h): not the 3DS, not TSSM_COOP=OFF.
+        static const Choice kCoopGhost[] = { { "fastest", "Fastest player" },
+                                             { "mine", "My own" } };
+        Row("Co-op ghost");
+        bool hostMine = false;
+        bool hostKnown = false;
+        if (iGhostCoopHostChoice(&hostMine, &hostKnown))
+        {
+            // A guest: the host's choice is the session's from the moment it
+            // joins (until the host's has come, "The host's"); this game's own
+            // waits, and is editable again once it leaves.
+            ImGui::BeginDisabled();
+            ControlWidth();
+            if (ImGui::BeginCombo("##ghostcoophost",
+                                  hostKnown ? kCoopGhost[hostMine ? 1 : 0].label : "The host's"))
+            {
+                ImGui::EndCombo();
+            }
+            ImGui::EndDisabled();
+        }
+        else
+        {
+            ChoiceCombo("##ghostcoop", "ghost.coop", kCoopGhost, 2, "fastest");
+        }
+        HelpMarker("Whose ghost both players race in co-op. The host decides.");
+#endif
+
+        // How many the save in use has, looked up once a second; deleting asks twice.
+        static double sCountAt = -10.0;
+        static S32 sCount = -1;
+        static double sConfirmUntil = 0.0;
+        const double now = ImGui::GetTime();
+        if (InLauncher())
+        {
+            sCount = -1;
+        }
+        else if (now - sCountAt > 1.0)
+        {
+            sCountAt = now;
+            sCount = iGhostSavedCount();
+        }
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+        Row("Saved");
+#else
+        Row("Saved ghosts");
+#endif
+        if (sCount < 0)
+        {
+            ImGui::TextDisabled(InLauncher() ? "Shown in the game" : "No save in use yet");
+        }
+        else if (now < sConfirmUntil)
+        {
+            if (ImGui::Button("Yes, delete##ghostclearyes"))
+            {
+                iGhostClearSaved();
+                sConfirmUntil = 0.0;
+                sCountAt = -10.0;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Keep##ghostclearno"))
+            {
+                sConfirmUntil = 0.0;
+            }
+        }
+        else
+        {
+            ImGui::BeginDisabled(sCount == 0);
+            char label[64];
+            snprintf(label, sizeof(label), "Delete %d##ghostclear", (int)sCount);
+            if (ImGui::Button(label))
+            {
+                sConfirmUntil = now + 5.0;
+            }
+            ImGui::EndDisabled();
+        }
+        HelpMarker("Deletes the ghosts saved beside the save you are playing.");
+        ImGui::EndTable();
+    }
+
     // The bosses' own cameras (iTweaks.h): a box ticked keeps the player's
     // camera in that fight.
     ImGui::SeparatorText("Camera");
@@ -1547,6 +2321,25 @@ void iGui::DrawEnhancements()
     SettingsExtras();
     ImGui::Spacing();
     SettingsGameplayChanges();
+    ImGui::Spacing();
+    SettingsPlayerOptions();
+    ImGui::Spacing();
+    SettingsChallenges();
+    ImGui::Spacing();
+    SettingsReplay();
+
+    // TSSM_GUI_ENHANCEMENTS_SCROLL=<0..1>: as TSSM_GUI_SAVES_SCROLL, for a capture of the
+    // rows below the first screenful (docs/GUI.md, debug switches).
+    static float sDebugScroll = -1.0f;
+    if (sDebugScroll < 0.0f)
+    {
+        const char* scroll = getenv("TSSM_GUI_ENHANCEMENTS_SCROLL");
+        sDebugScroll = (scroll != NULL && scroll[0] != '\0') ? (float)atof(scroll) : 0.0f;
+    }
+    if (sDebugScroll > 0.0f)
+    {
+        ImGui::SetScrollY(ImGui::GetScrollMaxY() * (sDebugScroll > 1.0f ? 1.0f : sDebugScroll));
+    }
 }
 
 void iGui::DrawSettings()

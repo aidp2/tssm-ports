@@ -4,6 +4,10 @@
 #include "xstransvc.h"
 #include "zScene.h"
 
+#ifdef PLATFORM_PC
+#include "iCoop.h"
+#endif
+
 void zEntEvent(char* to, U32 toEvent)
 {
     U32 id = xStrHash(to);
@@ -46,6 +50,14 @@ void zEntEvent(U32 toID, U32 toEvent, F32 toParam0, F32 toParam1, F32 toParam2, 
 void zEntEvent(xBase* from, U32 fromEvent, xBase* to, U32 toEvent, const F32* toParam,
                xBase* toParamWidget, U32 toParamWidgetID, ForceEvent forceEvent)
 {
+#ifdef PLATFORM_PC
+    // Online co-op (docs/MULTIPLAYER.md 15.5): on the host, an event a
+    // guest's button press started runs in the partner's scope, where one
+    // meant for this game's own player, camera or screen is not handled (2).
+    // One flag test otherwise; the flag is never set while co-op is off.
+    S32 coopScope = gCoopEventScope ? iCoopScopeEnter(from, to, toEvent) : 0;
+#endif
+
     if (toEvent == eEventDisable)
     {
         xBaseDisable(to);
@@ -55,7 +67,11 @@ void zEntEvent(xBase* from, U32 fromEvent, xBase* to, U32 toEvent, const F32* to
         xBaseEnable(to);
     }
 
+#ifdef PLATFORM_PC
+    if (coopScope != 2 && to->eventFunc && (xBaseIsEnabled(to) || forceEvent == FE_YES))
+#else
     if (to->eventFunc && (xBaseIsEnabled(to) || forceEvent == FE_YES))
+#endif
     {
         to->eventFunc(from, to, toEvent, toParam, toParamWidget, toParamWidgetID);
 
@@ -105,4 +121,11 @@ void zEntEvent(xBase* from, U32 fromEvent, xBase* to, U32 toEvent, const F32* to
             }
         }
     }
+
+#ifdef PLATFORM_PC
+    if (coopScope != 0)
+    {
+        iCoopScopeLeave(to, toEvent);
+    }
+#endif
 }

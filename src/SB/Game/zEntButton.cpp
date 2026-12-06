@@ -18,6 +18,10 @@
 #include "xstransvc.h"
 #include "xUpdateCull.h"
 
+#ifdef PLATFORM_PC
+#include "iCoop.h"
+#endif
+
 static F32 sRedMultiplier = 1.0f;
 static F32 sGreenMultiplier = 1.0f;
 static F32 sBlueMultiplier = 1.0f;
@@ -339,6 +343,12 @@ void zEntButton_Press(_zEntButton* ent, U32 mask)
 {
     if (ent->basset->buttonActFlags & mask && ent->state == 0)
     {
+#ifdef PLATFORM_PC
+        // Online co-op (docs/MULTIPLAYER.md 15.5): a guest's press is asked
+        // of the host too, whose own button then runs its links there. The
+        // press goes on here as ever. Returns at once when co-op is off.
+        iCoopButtonPress(ent, mask);
+#endif
         zEntEvent(ent, eEventPress);
         xSndMgrPlay(xSndMgrGetSoundGroup(xStrHash("Button_press")), 0,
                     (xVec3*)&ent->model->Mat->pos, NULL, NULL, NULL, NULL);

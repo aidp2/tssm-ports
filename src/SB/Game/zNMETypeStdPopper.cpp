@@ -2,13 +2,26 @@
 #include "xAntenna.h"
 #include "zScene.h"
 
+#ifdef PLATFORM_PC
+#include "iEnemyTweaks.h"
+#include "zEntPlayer.h"
+// A build with co-op (iCoop.h): PopSneakUnseen asks whether the player entity is standing in
+// for the guest.
+#if defined(__has_include)
+#if __has_include("iCoop.h")
+#include "iCoop.h"
+#define POPPER_SNEAK_COOP 1
+#endif
+#endif
+#endif
+
 extern _tagGameVidMode gVidMode;
 
 namespace Popper
 {
     namespace Config
     {
-        static const NMECfgPopper cfg_popper_v1 = {
+        static GECKO_TABLE NMECfgPopper cfg_popper_v1 = {
             { 5 },
             { 5.5f, 20.0f, 25.0f, 35.0f, 40.0f },
             { HAZ_TYP_POPPER_V1, 7.5f, 3 },
@@ -19,7 +32,7 @@ namespace Popper
             { 5.2f },
             { 20.0f },
         };
-        static const NMECfgPopper cfg_popper_v2 = {
+        static GECKO_TABLE NMECfgPopper cfg_popper_v2 = {
             { 6 },
             { 5.5f, 20.0f, 25.0f, 35.0f, 40.0f },
             { HAZ_TYP_POPPER_V2, 10.0f, 5 },
@@ -30,7 +43,7 @@ namespace Popper
             { 3.2f },
             { 25.0f },
         };
-        static const NMECfgPopper cfg_popper_v3 = {
+        static GECKO_TABLE NMECfgPopper cfg_popper_v3 = {
             { 8 },
             { 5.5f, 20.0f, 25.0f, 35.0f, 40.0f },
             { HAZ_TYP_POPPER_V3, 12.5f, 7 },
@@ -932,6 +945,50 @@ static inline U32 PopAutoAnim(zNMEGoalCommon* goal, zNMECommon* npc, en_npcgspot
     return anid;
 }
 
+#ifdef PLATFORM_PC
+// gameplay.popper_sneak: SpongeBob sneaking behind a Popper is not noticed. Only here, where a
+// Popper notices the player; once it has, it turns to face the player as before.
+static bool PopSneakUnseen(const zNMEPopper* npc)
+{
+    if (!iEnemyPopperSneak())
+    {
+        return false;
+    }
+    // A notice the level forces (eEventNPCDetectAlways, or the spawn data) stays forced. Not
+    // overrideAttack: levels set it to always when the player comes near (PT01's Poppers do),
+    // which would leave the option nothing to do.
+    if (npc->runtimeData.overrideDetect == ALLOW_ALWAYS)
+    {
+        return false;
+    }
+#ifdef POPPER_SNEAK_COOP
+    // Standing in for the guest, the player entity keeps the host's animation and character,
+    // so the guest's sneak cannot be told from it: noticed as in the original.
+    if (iCoopStandInActive())
+    {
+        return false;
+    }
+#endif
+
+    xEnt* plyr = xglobals->___player_ent_dont_use_directly;
+    if (plyr == NULL || plyr->model == NULL || plyr->model->Anim == NULL ||
+        plyr->model->Anim->Single == NULL || plyr->model->Anim->Single->State == NULL)
+    {
+        return false;
+    }
+    if (!iEnemySneakAnim(plyr->model->Anim->Single->State->UserFlags,
+                         gCurrentPlayer == eCurrentPlayerSpongeBob))
+    {
+        return false;
+    }
+
+    const xVec3* pos_plyr = xEntGetPos(plyr);
+    const xMat4x3* mat = (xMat4x3*)npc->model->Mat;
+    return iEnemyIsBehind(pos_plyr->x - mat->pos.x, pos_plyr->z - mat->pos.z, mat->at.x,
+                          mat->at.z);
+}
+#endif
+
 S32 zNMEGoalPopNormal::Process(en_trantype* trantype, F32 dt, void* ctxt)
 {
     zNMEPopper* npc = (zNMEPopper*)psyche->clt_owner;
@@ -942,6 +999,12 @@ S32 zNMEGoalPopNormal::Process(en_trantype* trantype, F32 dt, void* ctxt)
     {
         iseeplyr =
             npc->VisionTarget(xglobals->___player_ent_dont_use_directly, NME_DEFCON_NORMAL, 0);
+#ifdef PLATFORM_PC
+        if (iseeplyr <= VIS_I_SEEE_YOUUU && PopSneakUnseen(npc))
+        {
+            iseeplyr = VIS_NOBODY_AROUND;
+        }
+#endif
         if (iseeplyr <= VIS_I_SEEE_YOUUU)
         {
             *trantype = GOAL_TRAN_SET;

@@ -51,6 +51,9 @@
 #include "zMenuSB.h"
 #include "xLightKit.h"
 #include "xTRC.h"
+#ifdef PLATFORM_PC
+#include "iCoop.h"
+#endif
 #include "xModelBucket.h"
 #include "zPlayerBase.h"
 #include "zTalkBox.h"
@@ -66,10 +69,13 @@
 #include <string.h>
 
 #ifdef PLATFORM_PC
+#include "iCheats.h"
 #include "iDecalFilter.h"
 #include "iTweaks.h"
 #include "iPlayerMoves.h"
 #include "iGameplay.h"
+#include "iPlayerOpts.h"
+#include "iReplay.h"
 #endif
 
 struct zNMEHazard;
@@ -442,6 +448,20 @@ static F32 sPCSpringboardLateDirY;
 static F32 sPCSpringboardLatePeak;
 static F32 sPCSpringboardLateTime;
 static const F32 kPCSpringboardWindow = 0.2f;
+// PLATFORM_PC: "Cancel Patrick's smash with jump" (PatrickSmashCancelCheck): a smash was
+// cancelled since he last landed or the game last started a jump other than his double jump (a
+// springboard, a bounce): until then he cannot smash again. It holds only while the setting is
+// on: turned off before he lands (the pause menu, the co-op host), the fall is the original
+// game's again. sPcSmashCancelSpin: the one Star Spin the cancel gives him, until he spins.
+static S32 sPcSmashCancelled;
+static S32 sPcSmashCancelSpin;
+// PLATFORM_PC: "Bash in midair" (PcAirBashCheck): a bash started since he last landed.
+static S32 sPcAirBashUsed;
+
+static bool PcSmashCancelHolds()
+{
+    return sPcSmashCancelled && iPlayerMovesSmashCancel();
+}
 #endif
 U8 gInitShadow;
 static F32 curVelmag;
@@ -490,6 +510,12 @@ xEntBoulder* boulderVehicle;
 static F32 bvTimeToIdle;
 WAD_STATIC S32 boulderRollShouldEnd;
 WAD_STATIC S32 boulderRollShouldStart;
+#ifdef PLATFORM_PC
+static xEntBoulder* sCheatBoulder;
+static bool sCheatBallStarting;
+static bool sCheatBallActive;
+static bool sCheatBallEnding;
+#endif
 static zParEmitter* sEmitSpinBubbles;
 static zParEmitter* sEmitSundae;
 static zParEmitter* sEmitStankBreath;
@@ -581,6 +607,14 @@ static U8 spongebobCostumeAtomicOrder[11][11] = {
     { 3, 4, 7, 8, 0, 5, 6, 1, 2, 9, 10 }, { 3, 4, 7, 8, 1, 2, 0, 5, 6, 9, 10 },
     { 3, 4, 7, 8, 0, 1, 2, 5, 6, 9, 10 },
 };
+#ifdef PLATFORM_PC
+// Online co-op (iCoopLook.cpp): which part each place in a SpongeBob costume's
+// model chain is, to show a partner's parts on another costume's chain.
+const U8* zEntPlayer_PcSpongeBobAtomicOrder(S32 costumeIndex)
+{
+    return costumeIndex >= 0 && costumeIndex < 11 ? spongebobCostumeAtomicOrder[costumeIndex] : NULL;
+}
+#endif
 char* sDirDecalBlendLabels[11] = {
     "BLENDZERO",      "BLENDONE",          "BLENDSRCCOLOR",    "BLENDINVSRCCOLOR",
     "BLENDSRCALPHA",  "BLENDINVSRCALPHA",  "BLENDDESTALPHA",   "BLENDINVDESTALPHA",
@@ -592,7 +626,7 @@ static const U32 sDirDecalBlendValues[11] = {
     rwBLENDDESTCOLOR, rwBLENDINVDESTCOLOR, rwBLENDSRCALPHASAT,
 };
 
-static const struct
+static GECKO_TABLE struct
 {
     U32 level;
     U32 total;
@@ -745,6 +779,7 @@ inline void zEntPlayerJumpStart(xEnt* ent, zJumpParam* jump)
 {
 #ifdef PLATFORM_PC
     sPCSpringboardLate = NULL;
+    sPcSmashCancelled = 0;
 #endif
     globals.player.Jump_CurrGravity = globals.player.s->JumpGravity;
     globals.player.Jump_HoldTimer = jump->TimeHold;
@@ -1095,6 +1130,102 @@ static inline void PlayerArrive(xEnt* ent, xBase* base)
         a = a + 2 * PI;                                                                            \
     }
 
+#ifdef PLATFORM_PC
+// PLATFORM_PC: the run's top speed scale while a speed button is held: Enhancements > Player
+// options' hold to dash (iPlayerOpts.h), the kit's Speed Shoes (twice the top speed). The
+// owner's answer 6 made it the one "hold to run faster" feature: the Cheats tab's
+// player_speed has no hold choice.
+static F32 PcRunScale()
+{
+    return iPlayerOptsDashScale();
+}
+#endif
+
+#ifdef PLATFORM_PC
+// PLATFORM_PC: Enhancements > Gameplay changes > "Keep momentum into bash" (iPlayerMoves.h).
+// The bash (BbashStart01/02, anim flags 0xe) starts only from the ground states: on the
+// ground, or off a ledge before the fall (FallCheck) takes over; never from a jump. The
+// original then stops him dead: PlayerAbsControl's 0xe case moves him only as he falls back
+// below bbash_start_ht + 3, the stick's share rising to all of it 1.5 units lower. With the
+// option on every bash keeps the speed he was moving at in place of that missing share: all
+// of it while he rises, then less as the stick's share grows, none once the stick has it all.
+// Every bash alike, so a single frame of ground contact (a bump, a step down, a slope) does
+// not decide it. A speed, so the same path at any frame rate. Only in the bash's rise: a hit
+// (BbashStrike01), the end of the animation (Fall01) or a landing hands him to the original
+// controls. vel.y and the height are untouched.
+static xVec3 sPcBashCarry; // units a second; y unused
+static S32 sPcBashCarryOn;
+// The ledge climb moves him by its animation, and its last frame (LedgeFinishCB) hands him to
+// Idle01, from which he can bash at once: that movement is the climb's, not a run, so it is
+// not kept. sPcBashLedgeDone: LedgeFinishCB ran since the speed was last measured;
+// sPcBashLedgeVel: the last measured speed (tslide_lastrealvel) was a climb's.
+static S32 sPcBashLedgeDone;
+static S32 sPcBashLedgeVel;
+
+static void PcBashMomentumStart()
+{
+    sPcBashCarryOn = 0;
+    if (sPcBashLedgeVel || sPcBashLedgeDone || !iPlayerMovesBashMomentum())
+    {
+        return;
+    }
+
+    // Last frame's real speed (zEntPlayer_Update), less vel's share, which goes on by itself;
+    // no more than his top running speed, so a push out of a wall is not taken for speed.
+    xEnt* ent = xglobals->___player_ent_dont_use_directly;
+    F32 vx = tslide_lastrealvel.x - ent->frame->vel.x;
+    F32 vz = tslide_lastrealvel.z - ent->frame->vel.z;
+    F32 speed = xsqrt(vx * vx + vz * vz);
+    F32 top = globals.player.s->MoveSpeed[2] * PcRunScale() * globals.player.SpeedMult;
+    if (!(speed > 0.01f) || !(top > 0.0f))
+    {
+        return;
+    }
+    if (speed > top)
+    {
+        vx *= top / speed;
+        vz *= top / speed;
+    }
+    sPcBashCarry.x = vx;
+    sPcBashCarry.y = 0.0f;
+    sPcBashCarry.z = vz;
+    sPcBashCarryOn = 1;
+}
+
+// The share of the kept speed this step: 1 minus the stick's share (the original's dampen);
+// 0 outside the bash's rise, once he has landed, or while the game holds his controls.
+static F32 PcBashMomentumShare(xEnt* ent)
+{
+    if (!sPcBashCarryOn)
+    {
+        return 0.0f;
+    }
+    const char* name = ent->model->Anim->Single->State->Name;
+    if (globals.player.JumpState == 0 || globals.player.JumpState == 1 ||
+        globals.player.ControlOff ||
+        (strcmp(name, "BbashStart01") != 0 && strcmp(name, "BbashStart02") != 0))
+    {
+        sPcBashCarryOn = 0;
+        return 0.0f;
+    }
+
+    F32 dampen = 0.0f;
+    if (ent->frame->vel.y < 0.0f && ent->model->Mat->pos.y < 3.0f + bbash_start_ht)
+    {
+        dampen = 2.0f * ((3.0f + bbash_start_ht - ent->model->Mat->pos.y) / 3.0f);
+        if (dampen < 0.0f)
+        {
+            dampen = 0.0f;
+        }
+        if (dampen > 1.0f)
+        {
+            dampen = 1.0f;
+        }
+    }
+    return 1.0f - dampen;
+}
+#endif
+
 static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
 {
     U32 animUserFlag;
@@ -1113,6 +1244,9 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
     dir_dp = 0.0f;
     scalemag = 1.0f;
     turnfactor = 7.0f;
+#ifdef PLATFORM_PC
+    F32 pcBashShare = 0.0f; // "Keep momentum into bash" (PcBashMomentumShare)
+#endif
 
     if (sPlayerUpdateIndex == 0)
     {
@@ -1378,7 +1512,14 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
                     else
                     {
                         globals.player.Speed = 2;
+#ifdef PLATFORM_PC
+                        // Enhancements > Player options' hold to dash: the run's top speed
+                        // times PcRunScale while held (1 otherwise).
+                        const F32 pcRun = globals.player.s->MoveSpeed[2] * PcRunScale();
+                        maxVelmag = pcRun * m;
+#else
                         maxVelmag = globals.player.s->MoveSpeed[2] * m;
+#endif
 
                         scalemag =
                             (mag - globals.player.s->MoveSpeed[4]) /
@@ -1388,9 +1529,14 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
                             scalemag = 1.0f;
                         }
 
+#ifdef PLATFORM_PC
+                        scalemag = scalemag * (pcRun * m - globals.player.s->MoveSpeed[1] * m) +
+                                   globals.player.s->MoveSpeed[1] * m;
+#else
                         scalemag = scalemag * (globals.player.s->MoveSpeed[2] * m -
                                                globals.player.s->MoveSpeed[1] * m) +
                                    globals.player.s->MoveSpeed[1] * m;
+#endif
                     }
                 }
             }
@@ -1719,6 +1865,18 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
                     goto finish;
                 }
                 case 0x8 | 0x4 | 0x2:
+#ifdef PLATFORM_PC
+                    // "Keep momentum into bash": with the stick let go or pulled back the
+                    // original moves him not at all; the kept speed still does.
+                    pcBashShare = PcBashMomentumShare(ent);
+                    if (pcBashShare > 0.0f && dir_dp <= 0.0f && !globals.player.cheat_mode)
+                    {
+                        ent->frame->dpos.x = sPcBashCarry.x * (pcBashShare * dt);
+                        ent->frame->dpos.z = sPcBashCarry.z * (pcBashShare * dt);
+                        ent->frame->mode |= 0x2;
+                        break;
+                    }
+#endif
                     if (dir_dp <= 0.0f && !globals.player.cheat_mode)
                     {
                         break;
@@ -1833,6 +1991,15 @@ static void PlayerAbsControl(xEnt* ent, F32 x, F32 z, F32 dt)
                         ent->frame->dpos.x = mag * isin(angle);
                         ent->frame->dpos.z = mag * icos(angle);
                         ent->frame->mode |= 0x2;
+
+#ifdef PLATFORM_PC
+                        // "Keep momentum into bash": the kept speed beside the stick's share.
+                        if (pcBashShare > 0.0f)
+                        {
+                            ent->frame->dpos.x += sPcBashCarry.x * (pcBashShare * dt);
+                            ent->frame->dpos.z += sPcBashCarry.z * (pcBashShare * dt);
+                        }
+#endif
 
                         xVec3 dposBeforeAnim = ent->frame->dpos;
 
@@ -1983,6 +2150,57 @@ static void HealthReset()
 #endif
     globals.player.s->Health = globals.player.s->MaxHealth;
 }
+
+#ifdef PLATFORM_PC
+void zEntPlayerPcCoopHealthFrame()
+{
+#ifdef TSSM_NO_COOP
+    // A build without co-op (iCoopNull.cpp): nothing changes these in a level.
+}
+#else
+    // Co-op changes a guest's setting and upgrades in the middle of a level (joining, the
+    // host's progress, leaving); the game itself only sets this health where it resets it.
+    // Two seconds past a guest's session too, for what is given back as it ends. Never the
+    // host's: its own changes take effect at its next full health, as solo.
+    static iTime sWatchUntil = 0;
+    static iCoopStatus sStatus; // 1 KB, not on the stack every frame
+    const iTime now = iTimeGet();
+    iCoopGetStatus(&sStatus);
+    if (sStatus.role == ICOOP_ROLE_JOIN)
+    {
+        sWatchUntil = now + 2 * ITIME_TICKS_PER_SECOND;
+    }
+    else if (sWatchUntil == 0 || now > sWatchUntil)
+    {
+        sWatchUntil = 0;
+        return;
+    }
+    if (gCurrentPlayer == eCurrentPlayerCar)
+    {
+        zCarPcReconcileHealth(zEntPlayerCarGetCar());
+        return;
+    }
+    if (gCurrentPlayer != eCurrentPlayerSpongePat)
+    {
+        return;
+    }
+    zPlayerSettings& s = globals.player.spongepat;
+    const U32 newMax = iGameplaySlideDriveMaxHealth();
+    if (s.MaxHealth == newMax || s.Health == 0)
+    {
+        return;
+    }
+    // The hit points already lost are kept: neither a refill nor a defeat.
+    const U32 lost = s.MaxHealth > s.Health ? s.MaxHealth - s.Health : 0;
+    printf("tssm: slide: health %u of %u, now %u of %u (the sliding health changed)\n",
+           (unsigned)s.Health, (unsigned)s.MaxHealth, (unsigned)(newMax - (lost < newMax ? lost : newMax - 1)),
+           (unsigned)newMax);
+    fflush(stdout);
+    s.MaxHealth = newMax;
+    s.Health = newMax - (lost < newMax ? lost : newMax - 1);
+}
+#endif // TSSM_NO_COOP
+#endif
 
 void zEntPlayerHealthResetAll()
 {
@@ -2330,6 +2548,10 @@ static U32 BubbleBashCB(xAnimTransition*, xAnimSingle*, void*)
         xglobals->___player_ent_dont_use_directly->frame->mat.pos.y + sPlayerCollAdjust;
     bbash_tmr = -globals.player.g.BBashDelay;
     bbash_end_tmr = 0.25f;
+#ifdef PLATFORM_PC
+    PcBashMomentumStart(); // "Keep momentum into bash"
+    sPcAirBashUsed = 1;    // "Bash in midair": every bash lifts him; none more until he lands
+#endif
     globals.player.JumpState = 2;
     bbash_hit = 0;
 
@@ -2339,6 +2561,54 @@ static U32 BubbleBashCB(xAnimTransition*, xAnimSingle*, void*)
 
     return 0;
 }
+
+#ifdef PLATFORM_PC
+// PLATFORM_PC: Enhancements > Gameplay changes > "Bash in midair" (iPlayerMoves.h). The original
+// starts the bash only from the ground states (zEntPlayerAnimationTables.h's STANDARD_STATES:
+// on the ground, or off a ledge before the fall takes over). With the option on, SpongeBob's
+// jump, double jump, fall and bounce states start it too, through the original's own checks
+// (the button, the power-up and its upgrade, control, the teleport box) and BubbleBashCB: the
+// same hit, animation, sounds, rise and fall, from where he is. One bash until he lands: any
+// bash sets sPcAirBashUsed (a ground or ledge bash lifts him too), zEntPlayerJumpLand and a
+// springboard's launch clear it. Not on the frame he lands (jump state 0): the landing has the press, then the ground
+// bash. The double jump is left as it was, as a ledge bash leaves it: one not yet used can
+// follow the bash. The jump's hold and its lighter gravity end first, as when jump is let go,
+// so the bash rises and falls as one off a ledge does; a springboard's late boost ends too.
+// An aimed springboard throws him by vel x/z, which BubbleBashCB leaves (the original bash
+// never starts with any): with bash momentum off that throw ends too, so he stops as any bash
+// stops him; on, he keeps it as he keeps a run. A straight-up springboard still gives the
+// double jump back once the bash slows him below its vel y test (zEntPlayerJumpUpdate), as
+// the bounce would have later in the same airtime.
+static U32 PcAirBashCheck()
+{
+    return !sPcAirBashUsed && globals.player.JumpState != 0 &&
+           gCurrentPlayer == eCurrentPlayerSpongeBob && iPlayerMovesAirBash();
+}
+
+static U32 PcAirBashCheckPunch(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return PcAirBashCheck() && BubbleBashCheckPunch(tran, anim, object);
+}
+
+static U32 PcAirBashCheckGauntlet(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    return PcAirBashCheck() && BubbleBashCheckGauntlet(tran, anim, object);
+}
+
+static U32 PcAirBashCB(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    globals.player.Jump_HoldTimer = 0.0f;
+    globals.player.Jump_ChangeTimer = 0.0f;
+    globals.player.Jump_CurrGravity = globals.player.g.Gravity;
+    sPCSpringboardLate = NULL;
+    if (!iPlayerMovesBashMomentum())
+    {
+        xglobals->___player_ent_dont_use_directly->frame->vel.x = 0.0f;
+        xglobals->___player_ent_dont_use_directly->frame->vel.z = 0.0f;
+    }
+    return BubbleBashCB(tran, anim, object);
+}
+#endif
 
 static U32 BBashStrikeCheck(xAnimTransition*, xAnimSingle*, void*)
 {
@@ -2454,12 +2724,21 @@ static U32 BbowlCheck(xAnimTransition*, xAnimSingle*, void*)
         return false;
     }
 
+#ifdef PLATFORM_PC
+    // cheats.cruise_boost (iCheats.h): a new bowl mid-bowl and mid-guitar (WA-37).
+    if (gBowlButton && !iCheatsInForce(iCHEAT_CRUISE_BOOST))
+#else
     if (gBowlButton)
+#endif
     {
         return false;
     }
 
+#ifdef PLATFORM_PC
+    if (cruise_bubble::active() && !iCheatsInForce(iCHEAT_CRUISE_BOOST))
+#else
     if (cruise_bubble::active())
+#endif
     {
         return false;
     }
@@ -2469,11 +2748,23 @@ static U32 BbowlCheck(xAnimTransition*, xAnimSingle*, void*)
         return false;
     }
 
+#ifdef PLATFORM_PC
+    if (zEntPlayer_PcPowerUp(PLYR_ATAK_SB_BOWL - 1) == 1)
+#else
     if (globals.player.g.PowerUp[PLYR_ATAK_SB_BOWL - 1] == 1)
+#endif
     {
         if (!xEntIsVisible(zEntPlayerGetBBowl()) || sStartBubbleBowlLeftGround)
         {
+#ifdef PLATFORM_PC
+            // cheats.cruise_boost: a fresh press, so a held button bowls once.
+            doBowl = !globals.player.ControlOff &&
+                     ((iCheatsInForce(iCHEAT_CRUISE_BOOST) ? globals.pad0->pressed :
+                                                             globals.pad0->on) &
+                      XPAD_MOVE(XPAD_BUTTON_O));
+#else
             doBowl = !globals.player.ControlOff && (globals.pad0->on & XPAD_MOVE(XPAD_BUTTON_O));
+#endif
         }
         else
         {
@@ -2483,11 +2774,23 @@ static U32 BbowlCheck(xAnimTransition*, xAnimSingle*, void*)
 
         return doBowl;
     }
+#ifdef PLATFORM_PC
+    else if (zEntPlayer_PcPowerUp(PLYR_ATAK_SB_BOWL - 1) > 1)
+#else
     else if (globals.player.g.PowerUp[PLYR_ATAK_SB_BOWL - 1] > 1)
+#endif
     {
         if (!xEntIsVisible(zEntPlayerGetBBowl()) && !gBowlButton)
         {
+#ifdef PLATFORM_PC
+            // cheats.cruise_boost: a fresh press, as above.
+            return !globals.player.ControlOff &&
+                   ((iCheatsInForce(iCHEAT_CRUISE_BOOST) ? globals.pad0->pressed :
+                                                           globals.pad0->on) &
+                    XPAD_MOVE(XPAD_BUTTON_O));
+#else
             return !globals.player.ControlOff && (globals.pad0->on & XPAD_MOVE(XPAD_BUTTON_O));
+#endif
         }
     }
 
@@ -2501,7 +2804,11 @@ static U32 BbowlCB(xAnimTransition*, xAnimSingle*, void*)
     zEntPlayer_SNDPlay(ePlayerSnd_BowlWindup, true);
     zEntPlayer_SNDStop(ePlayerSnd_SlipLoop);
 
+#ifdef PLATFORM_PC
+    if (zEntPlayer_PcPowerUp(PLYR_ATAK_SB_BOWL - 1) == 1)
+#else
     if (globals.player.g.PowerUp[PLYR_ATAK_SB_BOWL - 1] == 1)
+#endif
     {
         zEntPlayer_SNDPlayStream(ePlayerStreamSnd_SBBowl);
     }
@@ -2514,7 +2821,12 @@ static U32 BbowlCB(xAnimTransition*, xAnimSingle*, void*)
     F32 x = (frame->mat.pos.x - frame->oldmat.pos.x) / last_update_dt;
     F32 z = (frame->mat.pos.z - frame->oldmat.pos.z) / last_update_dt;
     // not in the PS2 DWARF; BfBB's DWARF lists speed2 here
+#ifdef PLATFORM_PC
+    // cheats.cruise_boost: the new bowl keeps the whole speed, so chained bowls add up.
+    F32 speed2 = (iCheatsInForce(iCHEAT_CRUISE_BOOST) ? 1.0f : 0.2f) * (x * x + z * z);
+#else
     F32 speed2 = 0.2f * (x * x + z * z);
+#endif
 
     if (speed2 < globals.player.g.BubbleBowlMinSpeed * globals.player.g.BubbleBowlMinSpeed)
     {
@@ -3033,7 +3345,15 @@ static U32 DblJumpCB(xAnimTransition*, xAnimSingle*, void*)
         return 0;
     }
 
+#ifdef PLATFORM_PC
+    // "Cancel Patrick's smash with jump": the double jump after a cancel goes on with the same
+    // jump, so the cancel still holds the next smash back until he lands.
+    const S32 smashCancelled = sPcSmashCancelled;
+#endif
     zEntPlayerJumpStart(xglobals->___player_ent_dont_use_directly, &globals.player.s->Double);
+#ifdef PLATFORM_PC
+    sPcSmashCancelled = smashCancelled;
+#endif
     globals.player.Jump_CanDouble = 0;
     startDouble = xglobals->___player_ent_dont_use_directly->frame->mat.pos.y;
     globals.player.IsDJumping = 1;
@@ -3237,7 +3557,11 @@ static U32 BoulderRollCB(xAnimTransition*, xAnimSingle*, void*)
               (xVec3*)&xglobals->___player_ent_dont_use_directly->model->Mat->up);
 
     xParEmitterCustomSettings info;
+#ifdef PLATFORM_PC
+    if (gPTankDisable && (!sCheatBallStarting || sEmitSpinBubbles != NULL))
+#else
     if (gPTankDisable)
+#endif
     {
         info.custom_flags = 0x35e;
         xVec3Copy(&info.pos, (xVec3*)&boulderVehicle->model->Mat->pos);
@@ -3276,6 +3600,15 @@ static U32 BoulderRollCB(xAnimTransition*, xAnimSingle*, void*)
     xEntBoulder_RealBUpdate(boulderVehicle, &boulderVehicle->frame->mat.pos);
     boulderVehicle->model->LightKit = xglobals->___player_ent_dont_use_directly->model->LightKit;
 
+#ifdef PLATFORM_PC
+    if (sCheatBallStarting)
+    {
+        sCheatBallStarting = false;
+        sCheatBallActive = true;
+        BoulderRollWindupCB(NULL, NULL, NULL);
+    }
+#endif
+
     return 0;
 }
 
@@ -3294,7 +3627,11 @@ static U32 BoulderRollDoneCB()
     zEntPlayer_SNDPlay(ePlayerSnd_BoulderEnd, true);
 
     xParEmitterCustomSettings info;
+#ifdef PLATFORM_PC
+    if (gPTankDisable && (!(sCheatBallActive || sCheatBallEnding) || sEmitSpinBubbles != NULL))
+#else
     if (gPTankDisable)
+#endif
     {
         info.custom_flags = 0x35e;
         xVec3Copy(&info.pos, (xVec3*)&boulderVehicle->model->Mat->pos);
@@ -3331,6 +3668,45 @@ static U32 BoulderRollDoneCB()
     xglobals->___player_ent_dont_use_directly->render = (xEntRenderCallback)zPlayerRender;
     xEntBoulder_Kill(boulderVehicle);
     boulderRollShouldStart = 0;
+
+#ifdef PLATFORM_PC
+    if (sCheatBallActive || sCheatBallEnding)
+    {
+        xEnt* player = xglobals->___player_ent_dont_use_directly;
+        xVec3 feet = boulderVehicle->bound.sph.center;
+        feet.y -= boulderVehicle->bound.sph.r;
+        *(xVec3*)&player->model->Mat->pos = feet;
+        player->frame->mat.pos = player->frame->oldmat.pos = feet;
+        // A native ball level advances this animation on the hidden player.
+        // Leaving it active on foot can force the player to keep moving.
+        xAnimPlay* play = player->model->Anim;
+        if (play != NULL && play->Single->State != NULL &&
+            strncmp(play->Single->State->Name, "BoulderRoll", 11) == 0)
+        {
+            xAnimState* idle = xAnimTableGetState(play->Table, "Idle01");
+            if (idle != NULL)
+            {
+                xAnimPlaySetState(play->Single, idle, 0.0f);
+            }
+        }
+        // The next normal update refreshes the on-foot model and frame here,
+        // just as the game's celebration does when it takes the player out of the ball.
+        lastgCurrentPlayer = eCurrentPlayerCount;
+        gSpongeBall = boulderRollShouldEnd = 0;
+        sCheatBallActive = sCheatBallEnding = false;
+        if (sMountObject != NULL && sMountObject->baseType == eBaseTypePlatform)
+        {
+            zPlatform_Dismount((zPlatform*)sMountObject);
+            sMountObject = NULL;
+        }
+    }
+    if (boulderVehicle == sCheatBoulder)
+    {
+        xGridRemove(&boulderVehicle->gridb);
+        xShadowManager_Remove(boulderVehicle);
+        boulderVehicle = NULL;
+    }
+#endif
 
     zEntEvent(xglobals->___player_ent_dont_use_directly, eEventSpongeballOff);
     idle_tmr = 0.0f;
@@ -3380,6 +3756,14 @@ static U32 TrackFallCB(xAnimTransition*, xAnimSingle*, void*)
 
 static U32 TrackPrefallJumpCheck(xAnimTransition*, xAnimSingle*, void*)
 {
+#ifdef PLATFORM_PC
+    // "Cancel Patrick's smash with jump": the fall after a cancel is Fall01, but the smash's
+    // own rule stands (no jump before he lands), so not the jump off a slide track either.
+    if (PcSmashCancelHolds())
+    {
+        return false;
+    }
+#endif
     return globals.player.CanJump && !globals.player.ControlOff &&
            globals.pad0->pressed & XPAD_BUTTON_X && tslide_inair_tmr != 0.0f &&
            tslide_inair_tmr < 0.5f;
@@ -3415,6 +3799,9 @@ static U32 LedgeFinishCB(xAnimTransition*, xAnimSingle*, void*)
     idle_tmr = 0.0f;
     globals.player.JumpState = 1;
     globals.player.JumpTimer = 0.0f;
+#ifdef PLATFORM_PC
+    sPcBashLedgeDone = 1; // "Keep momentum into bash": the climb's movement is not kept
+#endif
     return 0;
 }
 
@@ -3504,6 +3891,14 @@ static U32 PatrickStunCheckButtslam(xAnimTransition*, xAnimSingle*, void*)
         return false;
     }
 
+#ifdef PLATFORM_PC
+    // "Cancel Patrick's smash with jump": no second smash before he lands.
+    if (PcSmashCancelHolds())
+    {
+        return false;
+    }
+#endif
+
     if (globals.player.cheat_mode)
     {
         return false;
@@ -3522,6 +3917,13 @@ static U32 PatrickStunCheckHeadbutt(xAnimTransition*, xAnimSingle*, void*)
     {
         return false;
     }
+
+#ifdef PLATFORM_PC
+    if (PcSmashCancelHolds())
+    {
+        return false;
+    }
+#endif
 
     if (globals.player.cheat_mode)
     {
@@ -3544,22 +3946,35 @@ static U32 PatrickStunCheckHeadbutt(xAnimTransition*, xAnimSingle*, void*)
 // With the belly flop on R (PatrickFlopPressed) the attack spins again once a spin has ended
 // (these transitions leave the jump and fall states, not the spin), as SpongeBob's does; the
 // first still stalls alone.
+// "Cancel Patrick's smash with jump" uses these transitions too, with this setting on or off:
+// after a cancel, one spin on the way down (sPcSmashCancelSpin), stalling only if it is his
+// first attack since he left the ground, as above. The spin cannot smash before he lands
+// (PatrickStunCheckButtslam/Headbutt refuse while the cancel holds).
+static U32 PatrickAirSpinAllowed()
+{
+    return ((sPlayerAttackInAir == 0 || iPlayerMovesFlopOnR()) && iPlayerMovesAirSpin()) ||
+           (sPcSmashCancelSpin && PcSmashCancelHolds());
+}
+
 static U32 PatrickAirSpinCheckMelee1(xAnimTransition* tran, xAnimSingle* anim, void* object)
 {
-    return (sPlayerAttackInAir == 0 || iPlayerMovesFlopOnR()) &&
-           PatrickAttackCheckMelee1(tran, anim, object) && iPlayerMovesAirSpin();
+    return PatrickAirSpinAllowed() && PatrickAttackCheckMelee1(tran, anim, object);
 }
 
 static U32 PatrickAirSpinCheckMelee2(xAnimTransition* tran, xAnimSingle* anim, void* object)
 {
-    return (sPlayerAttackInAir == 0 || iPlayerMovesFlopOnR()) &&
-           PatrickAttackCheckMelee2(tran, anim, object) && iPlayerMovesAirSpin();
+    return PatrickAirSpinAllowed() && PatrickAttackCheckMelee2(tran, anim, object);
 }
 
 // In the air: past the half second of walking off a ledge (FallCheck).
+static U32 PatrickInAir()
+{
+    return globals.player.JumpState != 0 && globals.player.JumpState != 1;
+}
+
 static U32 PatrickAirSpinAirborne()
 {
-    return globals.player.JumpState != 0 && globals.player.JumpState != 1 && iPlayerMovesAirSpin();
+    return PatrickInAir() && iPlayerMovesAirSpin();
 }
 
 static U32 PatrickAirSpinCheckButtslam(xAnimTransition* tran, xAnimSingle* anim, void* object)
@@ -3573,10 +3988,44 @@ static U32 PatrickAirSpinCheckHeadbutt(xAnimTransition* tran, xAnimSingle* anim,
 }
 
 // A spin that ends in the air falls, as SpongeBob's does, rather than holding its last
-// frame until he lands.
+// frame until he lands: the midair spin's, or the one after a smash cancel.
 static U32 PatrickAirSpinFallCheck(xAnimTransition*, xAnimSingle*, void*)
 {
-    return PatrickAirSpinAirborne();
+    return PatrickInAir() && (iPlayerMovesAirSpin() || PcSmashCancelHolds());
+}
+#endif
+
+#ifdef PLATFORM_PC
+// PLATFORM_PC: Enhancements > Gameplay changes > "Cancel Patrick's smash with jump"
+// (iPlayerMoves.h). The smash (the belly flop from the air, plain or upgraded) is StunJump/02,
+// its wind-up, then StunFall/02 until LandCheck lands it (StunLand/02). Jump pressed in either,
+// while he is in the air, hands him to Fall01 (zPatrick_AnimTable), the fall of a jump, with
+// its air control. Not on the frame he lands (JumpState 0): the landing has the press then.
+// The smash falls by the jump's own gravity (zEntPlayerJumpUpdate), so the fall goes on as it
+// was, speed and all. The press is not a jump, so he gets no height from it; his double jump
+// is as it was before the smash (Fall01's DblJumpCheck takes a later press): his if he had not
+// used it, gone if he had. On the way down the attack spins once (PatrickAirSpinAllowed).
+// sPcSmashCancelled holds the next smash back until he lands or a springboard or bounce starts
+// a new jump (zEntPlayerJumpStart; the double jump keeps it, DblJumpCB). Only the animation
+// state changes, at the frame's press, so it is the same at any frame rate.
+static U32 PatrickSmashCancelCheck(xAnimTransition*, xAnimSingle*, void*)
+{
+    return !globals.player.ControlOff && !globals.player.cheat_mode &&
+           globals.player.JumpState != 0 && (globals.pad0->pressed & XPAD_BUTTON_X) &&
+           iPlayerMovesSmashCancel();
+}
+
+static U32 PatrickSmashCancelCB(xAnimTransition*, xAnimSingle*, void*)
+{
+    sPcSmashCancelled = 1;
+    sPcSmashCancelSpin = 1;
+    // The press is not a jump: not the springboard bounce's late boost either (later this
+    // frame, zEntPlayerJumpUpdate), which would start a new jump and allow a second smash.
+    sPCSpringboardLate = NULL;
+    // The smash's blur trail ends with it, as at its landing (zEntPlayer_StreakFX).
+    zEntPlayerFX::MotionBlur::Blurring = false;
+    zEntPlayerFX::MotionBlur::EntToTrack = NULL;
+    return 0;
 }
 #endif
 
@@ -3588,6 +4037,9 @@ static U32 PatrickMeleeCB(xAnimTransition*, xAnimSingle* anim, void*)
 
     zEntPlayer_SNDPlay(ePlayerSnd_BellyMelee, true);
     sPlayerAttackInAir++;
+#ifdef PLATFORM_PC
+    sPcSmashCancelSpin = 0;
+#endif
 
     zEntPlayer_SNDStop(ePlayerSnd_CartwheelLoop);
     zEntPlayer_SNDStop(ePlayerSnd_Cartwheel2Loop);
@@ -4209,7 +4661,11 @@ static U32 StunRadiusCB(xAnimTransition*, xAnimSingle*, void*)
 
     zEntPlayer_SNDPlayStream(ePlayerStreamSnd_PatBellyFlop);
 
+#ifdef PLATFORM_PC
+    S32 upgraded = zEntPlayer_PcPowerUp(PLYR_ATAK_PAT_FLOP - 1) > 1;
+#else
     S32 upgraded = globals.player.g.PowerUp[PLYR_ATAK_PAT_FLOP - 1] > 1;
+#endif
     if (tslide_lastrealvel.y > -1.0f)
     {
         if (stun_rumble[upgraded][0])
@@ -5035,6 +5491,21 @@ void zEntPlayer_SpongeBobInit(xEnt* ent, xEntAsset* asset, S32 costumeIndex)
         sbInfo = xSTFindAsset(0xCEC39425, &sbMINFSize);
         gCurrentCostume = COSTUME_SB_D;
     }
+#ifdef PLATFORM_PC
+    // Online co-op (docs/MULTIPLAYER.md 7.5): with the partner's outfit
+    // loaded too, this player's own (the list above takes the first it finds).
+    // NULL at once when co-op is off.
+    {
+        U32 pcSize;
+        void* pcInfo = iCoopLocalModelInfo(0, &pcSize);
+        if (pcInfo != NULL)
+        {
+            sbInfo = pcInfo;
+            sbMINFSize = pcSize;
+            gCurrentCostume = (ePlayerEnum)costumeIndex;
+        }
+    }
+#endif
 
     if (sbInfo)
     {
@@ -5179,6 +5650,18 @@ void zEntPlayer_PatrickInit(xEnt* ent, xEntAsset* asset, S32)
     {
         info = xSTFindAsset(0x68E977BF, &bufsize);
     }
+#ifdef PLATFORM_PC
+    // Online co-op (7.5): as in zEntPlayer_SpongeBobInit.
+    {
+        U32 pcSize;
+        void* pcInfo = iCoopLocalModelInfo(1, &pcSize);
+        if (pcInfo != NULL)
+        {
+            info = pcInfo;
+            bufsize = pcSize;
+        }
+    }
+#endif
 
     if (info)
     {
@@ -5612,6 +6095,16 @@ static void BoulderVEventCB(xBase*, xBase*, U32, const F32*, xBase*, U32)
 
 static void zEntPlayer_BoulderVehicleRender(zEnt*)
 {
+#ifdef PLATFORM_PC
+    if (sCheatBoulder != NULL && boulderVehicle == sCheatBoulder)
+    {
+        // This model was loaded after the level built its render buckets.
+        const S32 bucket = xModelBucketEnabled;
+        xModelBucketEnabled = 0;
+        boulderVehicle->render(boulderVehicle);
+        xModelBucketEnabled = bucket;
+    }
+#endif
     xShadow_ListAdd(boulderVehicle);
 }
 
@@ -6497,7 +6990,11 @@ void zEntPlayerBowlTargetUpdate(F32 dt)
         curr = next;
     }
 
+#ifdef PLATFORM_PC
+    if (zEntPlayer_PcPowerUp(2) > 1 && zEntPlayerGetBBowl())
+#else
     if (globals.player.g.PowerUp[2] > 1 && zEntPlayerGetBBowl())
+#endif
     {
         zEntPlayerFX::SuperMachoBowlLightning::Update(dt);
     }
@@ -6542,7 +7039,11 @@ void zEntPlayerExplodeHammerThrow(xVec3* pos)
 
 void zEntPlayerExplodeBowl()
 {
+#ifdef PLATFORM_PC
+    if (zEntPlayerGetBBowl() && zEntPlayer_PcPowerUp(2) > 1 && sBowlBlastRadius == 0.0f)
+#else
     if (zEntPlayerGetBBowl() && globals.player.g.PowerUp[2] > 1 && sBowlBlastRadius == 0.0f)
+#endif
     {
         sBowlBlastRadius = zEntPlayerGetBBowl()->bound.sph.r;
         zEntPlayerFX::SuperMachoBowlExplosion::Explode(zEntPlayerGetBBowl()->frame->mat.pos);
@@ -6904,8 +7405,16 @@ void zEntPlayer_Update(xEnt* ent, xScene* sc, F32 dt)
 
         if (!sShouldBubbleBowl)
         {
+#ifdef PLATFORM_PC
+            // cheats.bowl_aim (iCheats.h): the wind-up lasts while the button is held; the
+            // timer still grows, so the power does too (held to the delay below).
+            if (globals.player.ControlOff || !(globals.pad0->on & XPAD_MOVE(XPAD_BUTTON_O)) ||
+                (sBubbleBowlTimer > globals.player.g.BubbleBowlTimeDelay &&
+                 !iCheatsInForce(iCHEAT_BOWL_AIM)))
+#else
             if (globals.player.ControlOff || !(globals.pad0->on & XPAD_MOVE(XPAD_BUTTON_O)) ||
                 sBubbleBowlTimer > globals.player.g.BubbleBowlTimeDelay)
+#endif
             {
                 if (sBubbleBowlTimer > globals.player.g.BubbleBowlTimeDelay)
                 {
@@ -7100,7 +7609,11 @@ void zEntPlayer_Update(xEnt* ent, xScene* sc, F32 dt)
             sRingDelay -= s;
         }
 
+#ifdef PLATFORM_PC
+        if (zEntPlayer_PcPowerUp(6) > 1)
+#else
         if (globals.player.g.PowerUp[6] > 1)
+#endif
         {
             if ((strcmp(astate->Name, "StunLand") == 0 ||
                  strcmp(astate->Name, "StunLand02") == 0) &&
@@ -7127,7 +7640,11 @@ void zEntPlayer_Update(xEnt* ent, xScene* sc, F32 dt)
                 zFX_SpawnBubbleSlam(&pos, 24, 0.15f, 12.0f, 2.0f);
             }
         }
+#ifdef PLATFORM_PC
+        else if (zEntPlayer_PcPowerUp(6) == 1)
+#else
         else if (globals.player.g.PowerUp[6] == 1)
+#endif
         {
             if ((strcmp(astate->Name, "StunLand") == 0 ||
                  strcmp(astate->Name, "StunLand02") == 0) &&
@@ -7445,6 +7962,12 @@ patrick_done:
 
         if (globals.player.DamageTimer <= 0.0f)
         {
+#ifdef PLATFORM_PC
+            // Online co-op (6.4): a guest in the host's level comes back
+            // beside the host in a bubble instead of losing a life (nothing
+            // is reset). FALSE at once when co-op is off.
+            if (!iCoopGuestRespawn())
+#endif
             zGameStateSwitch(2);
             HealthReset();
         }
@@ -7899,7 +8422,12 @@ patrick_done:
 
     xVec3Sub(&update_motion, &ent->frame->mat.pos, &ent->frame->oldmat.pos);
 
+#ifdef PLATFORM_PC
+    // cheats.no_hans (iCheats.h), either choice: no Hans past the world's edge.
+    if (!globals.player.cheat_mode && iCheatsValue(iCHEAT_NO_HANS) == 0)
+#else
     if (!globals.player.cheat_mode)
+#endif
     {
         xCollis bbc;
         bbc.flags = 0;
@@ -9030,7 +9558,11 @@ catchtunnel_done:
             strcmp(playerAnim->State->Name, "Carry_HammerStart") == 0 ||
             strcmp(playerAnim->State->Name, "Carry_HammerSpin") == 0)
         {
+#ifdef PLATFORM_PC
+            if (zEntPlayer_PcPowerUp(7) > 1)
+#else
             if (globals.player.g.PowerUp[7] > 1)
+#endif
             {
                 if (!globals.player.ControlOff && (globals.pad0->released & XPAD_BUTTON_R1))
                 {
@@ -9076,8 +9608,13 @@ catchtunnel_done:
                 sThrowChargeTime = 2.2f;
             }
 
+#ifdef PLATFORM_PC
+            if (!hammer_first && zEntPlayer_PcPowerUp(7) > 1 &&
+                (!hammer_button || 2.2f == sThrowChargeTime))
+#else
             if (!hammer_first && globals.player.g.PowerUp[7] > 1 &&
                 (!hammer_button || 2.2f == sThrowChargeTime))
+#endif
             {
                 hammer_throw = 1;
                 zEntPlayerFX::HammerThrow::SetDust(false);
@@ -9382,6 +9919,12 @@ catchtunnel_done:
         tslide_lastrealvel.x = (ent->model->Mat->pos.x - ent->frame->oldmat.pos.x) / dt;
         tslide_lastrealvel.y = (ent->model->Mat->pos.y - ent->frame->oldmat.pos.y) / dt;
         tslide_lastrealvel.z = (ent->model->Mat->pos.z - ent->frame->oldmat.pos.z) / dt;
+#ifdef PLATFORM_PC
+        // "Keep momentum into bash" (PcBashMomentumStart): whether this speed is a climb's.
+        sPcBashLedgeVel = sPcBashLedgeDone ||
+                          strcmp(ent->model->Anim->Single->State->Name, "LedgeGrab01") == 0;
+        sPcBashLedgeDone = 0;
+#endif
     }
 
     if (g_doPlayerUpdateAgainDueToPlayerSwitch)
@@ -10471,17 +11014,36 @@ void zEntPlayer_Move(xEnt* ent, xScene* sc, F32 dt, xEntFrame* frame)
         sPlayerAttackInAir = 0;
     }
 
+#ifdef PLATFORM_PC
+    // cheats.spin_stall (iCheats.h): every spin in a jump stalls, not only the first. The
+    // counter itself still counts (Patrick's air spin reads it).
+    if ((sPlayerAttackInAir <= 1 || iCheatsValue(iCHEAT_SPIN_STALL) != 0) && !surfSlickRatio &&
+        !globals.player.ControlOff &&
+        (globals.player.IsBubbleSpinning ||
+         strcmp(ent->model->Anim->Single->State->Name, "Melee01") == 0 ||
+         strcmp(ent->model->Anim->Single->State->Name, "Melee02") == 0 ||
+         strcmp(ent->model->Anim->Single->State->Name, "JumpMelee01") == 0))
+#else
     if (sPlayerAttackInAir <= 1 && !surfSlickRatio && !globals.player.ControlOff &&
         (globals.player.IsBubbleSpinning ||
          strcmp(ent->model->Anim->Single->State->Name, "Melee01") == 0 ||
          strcmp(ent->model->Anim->Single->State->Name, "Melee02") == 0 ||
          strcmp(ent->model->Anim->Single->State->Name, "JumpMelee01") == 0))
+#endif
     {
         zPlayerGlobals& p = globals.player;
         const xVec3 damp = { p.sb.spin_damp_xz, p.sb.spin_damp_y, p.sb.spin_damp_xz };
 
         dampen_velocity(ent->frame->vel, damp, dt);
         dampen_velocity(ent->frame->dpos, damp, dt);
+#ifdef PLATFORM_PC
+        // "floaty": the stall stops the fall.
+        if (iCheatsValue(iCHEAT_SPIN_STALL) == 2)
+        {
+            ent->frame->vel.y = 0.0f;
+            ent->frame->dpos.y = 0.0f;
+        }
+#endif
     }
 }
 
@@ -10498,6 +11060,82 @@ void zEntPlayer_setBoulderMode(U32 mode)
         boulderRollShouldEnd = 1;
     }
 }
+
+#ifdef PLATFORM_PC
+bool zEntPlayerPcSpongeBallRolling()
+{
+    return boulderVehicle != NULL && xglobals->___player_ent_dont_use_directly != NULL &&
+           xglobals->___player_ent_dont_use_directly->update == zEntPlayer_BoulderVehicleUpdate;
+}
+
+bool zEntPlayerPcCheatSpongeBallActive()
+{
+    return sCheatBallActive && zEntPlayerPcSpongeBallRolling();
+}
+
+void zEntPlayerPcToggleSpongeBall(xEntAsset* asset, U32 size)
+{
+    if (zEntPlayerPcSpongeBallRolling())
+    {
+        sCheatBallEnding = true;
+        zEntPlayer_setBoulderMode(0);
+        return;
+    }
+    if (boulderRollShouldStart || sMountObject != NULL)
+    {
+        return;
+    }
+
+    if (boulderVehicle == NULL)
+    {
+        if (sCheatBoulder == NULL)
+        {
+            struct BoulderAsset
+            {
+                xEntAsset ent;
+                xEntBoulderAsset boulder;
+            };
+            if (asset == NULL || size < sizeof(BoulderAsset) ||
+                xSTFindAsset(asset->modelInfoID, NULL) == NULL)
+            {
+                return;
+            }
+
+            // Give xEntBoulder its own writable asset. The template belongs
+            // to PLY4 and can contain references to a different level.
+            BoulderAsset* copy = (BoulderAsset*)xMemAllocSize(sizeof(BoulderAsset));
+            memcpy(copy, asset, sizeof(*copy));
+            copy->ent.linkCount = 0;
+            copy->ent.surfaceID = 0;
+            copy->ent.pos = *xEntGetPos(xglobals->___player_ent_dont_use_directly);
+
+            sCheatBoulder = (xEntBoulder*)xMemAllocSize(sizeof(xEntBoulder));
+            memset(sCheatBoulder, 0, sizeof(*sCheatBoulder));
+            const S32 oldStaticAlloc = xModelInstStaticAlloc;
+            xModelInstStaticAlloc = 1;
+            xEntBoulder_Init(sCheatBoulder, &copy->ent);
+            xModelInstStaticAlloc = oldStaticAlloc;
+            xEntBoulder_Setup(sCheatBoulder);
+            sCheatBoulder->eventFunc = BoulderVEventCB;
+        }
+        boulderVehicle = sCheatBoulder;
+    }
+
+    sCheatBallStarting = true;
+    zEntPlayer_setBoulderMode(1);
+}
+
+void zEntPlayerPcSpongeBallSceneExit()
+{
+    if (sCheatBoulder != NULL && boulderVehicle == sCheatBoulder)
+    {
+        xEntBoulder_Kill(boulderVehicle);
+        boulderVehicle = NULL;
+    }
+    sCheatBoulder = NULL;
+    sCheatBallStarting = sCheatBallActive = sCheatBallEnding = false;
+}
+#endif
 
 // No GC symbol: inlined into zEntPlayerEventCB, the out-of-line copy dead-stripped.
 void zEntPlayer_DamageKnockIntoAir(F32 height)
@@ -10516,6 +11154,14 @@ void zEntPlayer_DamageKnockIntoAir(F32 height)
 
 S32 zEntPlayer_Damage(xBase* src, U32 damage, const xVec3* knockback)
 {
+#ifdef PLATFORM_PC
+    // Online co-op (6.2): during a stand-in the hit is the guest's; it goes
+    // to the guest's game with its knockback. 0 at once when co-op is off.
+    if (iCoopStandInActive())
+    {
+        return iCoopStandInHit(src, damage, knockback != NULL ? 2 : 0, (const F32*)knockback, 0);
+    }
+#endif
     if (!zEntPlayer_Damage(src, damage))
     {
         return 0;
@@ -10538,6 +11184,15 @@ S32 zEntPlayer_DamageNPCKnockBack(xBase* src, U32 damage, xVec3* npcPos, ePlayer
     F32 dx;
     F32 dz;
     F32 mag;
+
+#ifdef PLATFORM_PC
+    // Online co-op (6.2): during a stand-in the hit is the guest's; it goes
+    // to the guest's game, which knocks its own player back from npcPos.
+    if (iCoopStandInActive())
+    {
+        return iCoopStandInHit(src, damage, npcPos != NULL ? 1 : 0, (const F32*)npcPos, (S32)type);
+    }
+#endif
 
     if (gCurrentPlayer == eCurrentPlayerCar)
     {
@@ -10604,6 +11259,16 @@ S32 zEntPlayer_DamageNPCKnockBack(xBase* src, U32 damage, xVec3* npcPos, ePlayer
 
 S32 zEntPlayer_Damage(xBase* src, U32 damage)
 {
+#ifdef PLATFORM_PC
+    // Online co-op (docs/MULTIPLAYER.md 5.4, 6.2): during a stand-in the hit
+    // is the guest's, not this player's: it goes to the guest's game (the
+    // knockback variants hand theirs over before they get here). 0 at once
+    // when co-op is off.
+    if (iCoopStandInActive())
+    {
+        return iCoopStandInHit(src, damage, 0, NULL, 0);
+    }
+#endif
     zEntPlayerFX::HammerThrow::SetDust(false);
     zEntPlayerFX::HammerThrow::SetBlur(false);
     zEntPlayerFX::MotionBlur::Blurring = false;
@@ -10657,6 +11322,16 @@ S32 zEntPlayer_Damage(xBase* src, U32 damage)
     if (globals.player.g.TakeDamage)
     {
         globals.player.s->Health -= damage;
+
+#ifdef PLATFORM_PC
+        // Other levels can hurt the player through paths besides the ball's
+        // own boulder collision. Restore SpongeBob before damage cutscenes
+        // or a death take control away from the ball update.
+        if (damage != 0 && zEntPlayerPcCheatSpongeBallActive())
+        {
+            BoulderRollDoneCB();
+        }
+#endif
 
         if (globals.player.s->Health && gCurrentPlayer == eCurrentPlayerSpongePat)
         {
@@ -10747,8 +11422,51 @@ en_plyrpup zEntPlayer_PowerupLevel(en_plyratak forThisAttack)
         return ePowerupLevelDisabled;
     }
 
+#ifdef PLATFORM_PC
+    // Online co-op (6.1): while the host applies a guest's hit, the guest's
+    // power-up level (its claim's). FALSE at once when co-op is off.
+    {
+        S32 level;
+        if (iCoopClaimPowerup(&level))
+        {
+            return (en_plyrpup)level;
+        }
+    }
+#endif
+
+#ifdef PLATFORM_PC
+    return (en_plyrpup)zEntPlayer_PcPowerUp(forThisAttack - 1);
+#else
     return (en_plyrpup)globals.player.g.PowerUp[forThisAttack - 1];
+#endif
 }
+
+#ifdef PLATFORM_PC
+// Enhancements > Player options: the moves whose bought upgrade is turned off play at level
+// 1. The switches are taken once a frame, but not while a SpongeBowl is out: the plain and
+// the upgraded bowl are two things (zEntPlayerGetBBowl), so one rolling keeps its own.
+U8 zEntPlayer_PcPowerUp(S32 slot)
+{
+    static U32 sFrame = 0xFFFFFFFF;
+    static U32 sOff;
+    if (sFrame != gFrameCount)
+    {
+        sFrame = gFrameCount;
+        xEntBoulder* plain = globals.player.bubblebowl[0];
+        xEntBoulder* macho = globals.player.bubblebowl[1];
+        if (!(plain != NULL && xEntIsVisible(plain)) && !(macho != NULL && xEntIsVisible(macho)))
+        {
+            sOff = iGameplayUpgradesOff();
+        }
+    }
+    U8 level = globals.player.g.PowerUp[slot];
+    if (level > 1 && slot >= 0 && slot < IGAMEPLAY_UPGRADE_MOVES && (sOff & (1u << slot)))
+    {
+        return 1;
+    }
+    return level;
+}
+#endif
 
 // Placeholder for dead-stripped code (name and body unknown) that interned these anim-state names
 // in retail's string pool here; their later users share the pooled copies.
@@ -11049,6 +11767,10 @@ static void zEntPlayerJumpLand(xEnt* ent)
         globals.player.JumpState = 0;
         globals.player.SlideNotGroundedSinceSlide = 0;
         zEntPlayerControlOn(CONTROL_OWNER_SPRINGBOARD);
+#ifdef PLATFORM_PC
+        sPcSmashCancelled = 0;
+        sPcAirBashUsed = 0;
+#endif
 
         if (gCurrentPlayer == eCurrentPlayerSpongePat)
         {
@@ -11325,7 +12047,13 @@ static void zEntPlayerJumpUpdate(xEnt* ent, xScene* sc, F32 dt)
         }
         else
         {
+#ifdef PLATFORM_PC
+            // cheats.super_jump (iCheats.h): while LT+A are held, a jump's gravity is 1.0.
+            ent->frame->vel.y -=
+                (iCheatsSuperJumpHeld() ? 1.0f : globals.player.Jump_CurrGravity) * dt;
+#else
             ent->frame->vel.y -= globals.player.Jump_CurrGravity * dt;
+#endif
         }
     }
 
@@ -12059,6 +12787,13 @@ static void zEntPlayerFloorUpdate(xEnt* p, xScene* sc, F32 dt)
     {
         surfFriction = zSurfaceGetFriction(fsurf);
         surfSlickness = zSurfaceGetSlickness(fsurf);
+#ifdef PLATFORM_PC
+        // cheats.slippery (iCheats.h): 0 is the slickest ratio (1.0) below.
+        if (iCheatsInForce(iCHEAT_SLIPPERY))
+        {
+            surfSlickness = 0;
+        }
+#endif
         surfDamping = zSurfaceGetDamping(fsurf, minVelmag);
         surfSlipTimer = 0.00001f;
     }
@@ -12929,6 +13664,9 @@ do_bounce:
         sPCSpringboardLatePeak = pcBoostedPeak;
         sPCSpringboardLateTime = 0.0f;
     }
+    // "Bash in midair" (PcAirBashCheck): a springboard is a landing. At some frame rates its
+    // launch comes on the frame he touches it, before zEntPlayerJumpLand would clear this.
+    sPcAirBashUsed = 0;
 #endif
     zEntPlayerFX::MotionBlur::Blurring = false;
     zEntPlayerFX::MotionBlur::EntToTrack = NULL;
@@ -13027,6 +13765,18 @@ void zEntPlayerReset(xEnt* ent)
 {
     S32 i;
 
+#ifdef PLATFORM_PC
+    if (sCheatBoulder != NULL && boulderVehicle == sCheatBoulder)
+    {
+        xEntBoulder_Kill(boulderVehicle);
+        xGridRemove(&boulderVehicle->gridb);
+        xShadowManager_Remove(boulderVehicle);
+        boulderVehicle = NULL;
+        gSpongeBall = boulderRollShouldStart = boulderRollShouldEnd = 0;
+    }
+    sCheatBallStarting = sCheatBallActive = sCheatBallEnding = false;
+#endif
+
     gInitShadow = 0;
 
     xVec3Init(&globals.player.PredictCurrDir, 0.0f, 1.0f, 0.0f);
@@ -13088,6 +13838,10 @@ void zEntPlayerReset(xEnt* ent)
     globals.player.Stepping = 0;
     globals.player.JumpState = 0;
     globals.player.LastJumpState = 0;
+#ifdef PLATFORM_PC
+    sPcSmashCancelled = 0;
+    sPcAirBashUsed = 0;
+#endif
     globals.player.IdleMinorTimer = 0.0f;
     globals.player.IdleMajorTimer = 0.0f;
     globals.player.IdleSitTimer = 0.0f;
@@ -14324,6 +15078,17 @@ void zEntPlayerEventCB(xBase* from, xBase* to, U32 toEvent, const F32* toParam,
     xVec3 currVel;
     eSNDCurrentPlayer oldPlayer;
 
+#ifdef PLATFORM_PC
+    // Online co-op (5.4, 6.2): an event an enemy sends during a stand-in is
+    // meant for the guest: a hit goes to the guest's game, anything else is
+    // dropped; this player ignores it.
+    if (iCoopStandInActive())
+    {
+        iCoopStandInEvent(from, toEvent, toParam);
+        return;
+    }
+#endif
+
     if (cruise_bubble::event_handler(from, toEvent, toParam, toParamWidget))
     {
         return;
@@ -14380,6 +15145,16 @@ void zEntPlayerEventCB(xBase* from, xBase* to, U32 toEvent, const F32* toParam,
     case eEventGivePowerUp:
         iParam = (S32)toParam[0];
 
+#ifdef PLATFORM_PC
+        // Online co-op (docs/MULTIPLAYER.md 13): the guest's moves are the
+        // host's save's; a move given here is asked of the host. FALSE at
+        // once when co-op is off.
+        if (iCoopProgressClaim(1, iParam))
+        {
+            break;
+        }
+#endif
+
         if (!globals.player.g.PowerUp[iParam])
         {
             globals.player.g.PowerUp[iParam] = 1;
@@ -14389,6 +15164,14 @@ void zEntPlayerEventCB(xBase* from, xBase* to, U32 toEvent, const F32* toParam,
         break;
     case eEventUpgradePowerUp:
         iParam = (S32)toParam[0];
+
+#ifdef PLATFORM_PC
+        // Online co-op (13): as eEventGivePowerUp.
+        if (iCoopProgressClaim(2, iParam))
+        {
+            break;
+        }
+#endif
 
         if (iParam < 8)
         {
@@ -14438,17 +15221,42 @@ void zEntPlayerEventCB(xBase* from, xBase* to, U32 toEvent, const F32* toParam,
         }
         break;
     case eEventGiveCurrLevelSocks:
+#ifdef PLATFORM_PC
+        // As a chest picked up: nothing in a replay of a finished task (iReplay.h).
+        if (!iReplayGiveChest())
+        {
+            break;
+        }
+#endif
         zEntPlayer_GivePatsSocksCurrentLevel((S32)toParam[0]);
         break;
     case eEventGiveCurrLevelPickup:
+#ifdef PLATFORM_PC
+        if (!iReplayGiveChest())
+        {
+            break;
+        }
+#endif
         zEntPlayer_GiveLevelPickupCurrentLevel((S32)toParam[0]);
         break;
     case eEventSetCurrLevelSocks:
+#ifdef PLATFORM_PC
+        if (!iReplayGiveChest())
+        {
+            break;
+        }
+#endif
         p = globals.player.InvTreasureChest[zSceneGetLevelIndex()];
         globals.player.InvTreasureChestTotal += (U32)toParam[0] - p;
         globals.player.InvTreasureChest[zSceneGetLevelIndex()] = (U32)toParam[0];
         break;
     case eEventSetCurrLevelPickup:
+#ifdef PLATFORM_PC
+        if (!iReplayGiveChest())
+        {
+            break;
+        }
+#endif
         globals.player.InvLevelPickups[zSceneGetLevelIndex()] = (U32)toParam[0];
         break;
     case eEventKill:
@@ -16150,7 +16958,11 @@ static const char* __deadstripped_zEntPlayer()
 // address the bubblebowl array with lwzx as retail does; the out-of-line code is the same.
 xEntBoulder* zEntPlayerGetBBowl()
 {
+#ifdef PLATFORM_PC
+    return globals.player.bubblebowl[zEntPlayer_PcPowerUp(2) >= 2 ? 1 : 0];
+#else
     return globals.player.bubblebowl[globals.player.g.PowerUp[2] >= 2 ? 1 : 0];
+#endif
 }
 
 S32 zEntPlayerIsInSlidingMode()

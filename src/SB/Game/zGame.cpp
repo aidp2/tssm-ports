@@ -51,6 +51,10 @@
 
 #ifdef PLATFORM_PC
 #include "iCheats.h"
+#include "iGecko.h"
+#include "iDevExtras.h"
+#include "iReplay.h"
+#include "iGhost.h"
 #include "iTweaks.h"
 #include "iWindow.h"
 #include "iXboxWater.h"
@@ -58,6 +62,10 @@
 #endif
 
 #include <dolphin/os.h>
+
+#ifdef PLATFORM_PC
+#include "iCoop.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -344,7 +352,13 @@ void zGameSetup()
 
     zEnvStartingCamera(gCurEnv);
     xScrFxReset();
+#ifdef PLATFORM_PC
+    iReplayBeforeSceneLoad(globals.sceneCur->sceneID);
+#endif
     zSceneLoad(globals.sceneCur);
+#ifdef PLATFORM_PC
+    iReplayAfterSceneLoad();
+#endif
 
     if (globals.ForceAllCinematics)
     {
@@ -572,8 +586,12 @@ void zGameLoop()
 
         zGameExtras_SceneUpdate(sTimeElapsed);
 #ifdef PLATFORM_PC
-        // PC: the Cheats tab's requests and the port's own cheats (iCheats.h).
+        // PC: the Cheats tab's requests and the port's own cheats (iCheats.h), and the
+        // developers' own switches from the Enhancements tab (iDevExtras.h). The codes
+        // run last, so a code wins a field they share (gecko-engine-design.md 4.3).
         iCheatsGameFrame();
+        iDevExtrasGameFrame();
+        iGeckoGameTick(gRealTimeElapsed);
 #endif
         iFileAsyncService();
         iDrawBegin();
@@ -584,9 +602,30 @@ void zGameLoop()
 
         if (!isPaused)
         {
+#ifdef PLATFORM_PC
+            iCheatsSpongeBallFrame();
+            // cheats.player_speed "double" (iCheats.h): the player's update runs on twice
+            // the time.
+            xglobals->___player_ent_dont_use_directly->update(
+                xglobals->___player_ent_dont_use_directly, globals.sceneCur,
+                sTimeElapsed * iCheatsPlayerTimeScale());
+#else
             xglobals->___player_ent_dont_use_directly->update(
                 xglobals->___player_ent_dont_use_directly, globals.sceneCur, sTimeElapsed);
+#endif
+#ifdef PLATFORM_PC
+            // The time trial ghost (iGhost.h): the challenge's clock and the player's run.
+            iGhostFrame(sTimeElapsed);
+#endif
         }
+
+#ifdef PLATFORM_PC
+        // Online co-op (docs/MULTIPLAYER.md): this player's state out, the
+        // partner's placed. Returns at once when co-op is off.
+        iCoopFrame(sTimeElapsed, isPaused);
+        // The sliding and driving health as co-op's setting and upgrades change it.
+        zEntPlayerPcCoopHealthFrame();
+#endif
 
         xAntennaUpdate(sTimeElapsed);
 
@@ -882,6 +921,12 @@ static void zGameUpdateMode()
         zGameExit();
         xTextureManager::Get().FreeMemory();
         zGameInit(nextSceneID);
+#ifdef PLATFORM_PC
+        // Online co-op (docs/MULTIPLAYER.md 7.2): when the other player's
+        // game goes to this level too, both start it together. Returns at
+        // once when co-op is off.
+        iCoopLevelStartBarrier(nextSceneID);
+#endif
         zGameSetup();
         globals.sceneCur->enableDrawing = TRUE;
         if (globals.cmgr != NULL)
@@ -895,6 +940,10 @@ static void zGameUpdateMode()
     }
     else if (gGameState == eGameState_LoseChance)
     {
+#ifdef PLATFORM_PC
+        printf("tssm: a lost chance: the level is reset\n");
+        fflush(stdout);
+#endif
         zSceneReset();
         zGameStateSwitch(eGameState_Play);
     }
