@@ -373,8 +373,9 @@ body or for those left out beside the Xbox water:
 In Enhancements, choose PS2 in the water row (`[extras] water = ps2`) to use its wave,
 reflection and refraction effects. The change applies when the next level
 loads. This works with Xbox and PlayStation 2 files on Direct3D 11,
-Direct3D 9 in shader mode, and OpenGL 3. The GameCube files and unsupported
-renderers use the GameCube water.
+Direct3D 9 in shader mode, and OpenGL 3. With PS2 files, B301 also uses the
+PS2 sea under the default Xbox water setting. The GameCube files and
+unsupported renderers use the GameCube water.
 
 The PS2 release draws the same water bodies (SC02's two tanks, B301's sea) with a surface of its
 own (`iPs2Water.h`, `iPs2WaterGrid.h`); the bodies, their lists of models, the two targets and the

@@ -39,7 +39,7 @@ namespace
 
     U32 sSceneID;
     bool sHaveScene;
-    iExtrasFiles sSceneFiles;
+    iGCPlatform sScenePlatform;
 
     // boot.HIP's release, the answer before the first level: asked once.
     iExtrasFiles sBootFiles;
@@ -98,7 +98,7 @@ namespace
     // ("BB/BB02.HIP", else "BB02.HIP"), so a mod's copy answers when a mod
     // replaces it. A package with no PLAT is the Xbox's, as iFile.cpp reads it.
     // Asked once a level, in iExtrasSceneEnter.
-    iExtrasFiles PackageFiles(U32 sceneID)
+    iGCPlatform PackagePlatform(U32 sceneID)
     {
         char name[5];
         SceneName(sceneID, name);
@@ -111,7 +111,7 @@ namespace
             snprintf(path, sizeof(path), "%s.HIP", name);
             platform = iFilePackagePlatformOf(path);
         }
-        return platform == IGCPLAT_GAMECUBE ? iEXTRAS_FILES_GAMECUBE : iEXTRAS_FILES_XBOX;
+        return platform;
     }
 
     // Whose files the game's own are, boot.HIP's (iFileAssetPlatform): the
@@ -133,7 +133,11 @@ namespace
     // Whose files the current level is, or before the first level, the game's.
     iExtrasFiles SceneFiles()
     {
-        return sHaveScene ? sSceneFiles : BootFiles();
+        if (!sHaveScene)
+        {
+            return BootFiles();
+        }
+        return sScenePlatform == IGCPLAT_GAMECUBE ? iEXTRAS_FILES_GAMECUBE : iEXTRAS_FILES_XBOX;
     }
 
     // The files a feature is decided from: the level's, except for the guitar's
@@ -426,6 +430,14 @@ bool iExtrasWaterPs2()
     return iHostStrCaseCmp(iConfigGetString(iExtrasKey(iEXTRAS_WATER), "xbox"), "ps2") == 0;
 }
 
+bool iExtrasWaterPs2AtLevelLoad()
+{
+    // The PS2 B301 package has a PS2 sea body. Its plat.HIP has no Xbox bump maps.
+    return sPs2WaterAtLoad ||
+           (sSceneID == 'B301' && sScenePlatform == IGCPLAT_PS2 &&
+            sAtLoad[iEXTRAS_WATER] == iEXTRAS_XBOX);
+}
+
 const char* iExtrasBadValue(iExtrasFeature feature)
 {
     const char* value = iConfigGetString(iExtrasKey(feature), "xbox");
@@ -577,7 +589,7 @@ void iExtrasSceneEnter(U32 sceneID)
     sHaveScene = true;
     sSceneSerial++;
     sCrowdsHeld = 0;
-    sSceneFiles = PackageFiles(sceneID);
+    sScenePlatform = PackagePlatform(sceneID);
     for (S32 i = 0; i < iEXTRAS_FEATURE_COUNT; i++)
     {
         sLateWhy[i] = NULL;
@@ -607,20 +619,10 @@ void iExtrasSceneReady(U32 sceneID, U32 minVSyncCnt)
 
     char line[768];
     size_t n = 0;
-    // PS2 files are the Xbox layout, and the extras take them as such; the
-    // line names them as what they are.
-    char path[16];
-    snprintf(path, sizeof(path), "%c%c/%s.HIP", name[0], name[1], name);
-    iGCPlatform platform = iFilePackagePlatformOf(path);
-    if (platform == IGCPLAT_NONE)
-    {
-        snprintf(path, sizeof(path), "%s.HIP", name);
-        platform = iFilePackagePlatformOf(path);
-    }
     Append(line, sizeof(line), &n, "tssm: extras: %s (%s files):", name,
-           sSceneFiles == iEXTRAS_FILES_GAMECUBE ? "GameCube" :
-           platform == IGCPLAT_PS2               ? "PS2" :
-                                                   "Xbox");
+           sScenePlatform == IGCPLAT_GAMECUBE ? "GameCube" :
+           sScenePlatform == IGCPLAT_PS2      ? "PS2" :
+                                               "Xbox");
 
     bool first = true;
     for (S32 i = 0; i < iEXTRAS_FEATURE_COUNT; i++)
@@ -635,7 +637,7 @@ void iExtrasSceneReady(U32 sceneID, U32 minVSyncCnt)
         const char* late = LevelFellBack((iExtrasFeature)i);
         // The water's ps2 is the Xbox water's bodies with the PS2 surface;
         // its status says which one the level got.
-        const bool ps2 = i == iEXTRAS_WATER && iExtrasWaterPs2();
+        const bool ps2 = i == iEXTRAS_WATER && iExtrasWaterPs2AtLevelLoad();
         const char* status = ps2 ? iXboxWaterStatus() : NULL;
         const bool ps2On = ps2 && late == NULL && status != NULL &&
                            strncmp(status, "Now: PS2 water", 14) == 0;

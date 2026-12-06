@@ -96,6 +96,7 @@ static S32 sLock = -1;
 static char sAsked[8][32];
 static int sAskedCount;
 static const char* sGameCubeHip; // a scene HIP that is GameCube's
+static const char* sPs2Hip; // a scene HIP that is the PS2's
 static const char* sMissingHip; // a name with no file there
 static const char* sBootId; // boot.HIP's PLAT id, or NULL (cannot be read)
 static int sBootReads;
@@ -113,6 +114,10 @@ iGCPlatform iFilePackagePlatformOf(const char* name)
     if (sGameCubeHip != NULL && strcmp(name, sGameCubeHip) == 0)
     {
         return IGCPLAT_GAMECUBE;
+    }
+    if (sPs2Hip != NULL && strcmp(name, sPs2Hip) == 0)
+    {
+        return IGCPLAT_PS2;
     }
     return IGCPLAT_XBOX;
 }
@@ -969,6 +974,48 @@ static void TestSession()
           !iExtrasSceneDiffers(iEXTRAS_GLOW, 'BB02'));
 }
 
+static void TestPs2Sea()
+{
+    iConfigSet("extras.water", "xbox");
+    sPs2Hip = "B3/B301.HIP";
+    iExtrasSceneEnter('B301');
+    CHECK(iExtrasLevelFiles() == iEXTRAS_FILES_XBOX);
+    CHECK(iExtrasWaterPs2AtLevelLoad());
+    CHECK(!iExtrasWaterPs2());
+
+    iConfigSet("extras.water", "gamecube");
+    CHECK(iExtrasWaterPs2AtLevelLoad());
+    CHECK(iExtrasNeedsLevelLoad(iEXTRAS_WATER));
+    iExtrasSceneEnter('B301');
+    CHECK(!iExtrasWaterPs2AtLevelLoad());
+
+    // A flat mod package can also supply the PS2 level.
+    iConfigSet("extras.water", "xbox");
+    sMissingHip = "B3/B301.HIP";
+    sPs2Hip = "B301.HIP";
+    iExtrasSceneEnter('B301');
+    CHECK(iExtrasWaterPs2AtLevelLoad());
+    sMissingHip = NULL;
+
+    sPs2Hip = "SC/SC02.HIP";
+    iExtrasSceneEnter('SC02');
+    CHECK(!iExtrasWaterPs2AtLevelLoad());
+    iExtrasSceneEnter('B301');
+    CHECK(!iExtrasWaterPs2AtLevelLoad());
+    sPs2Hip = NULL;
+
+    sGameCubeHip = "B3/B301.HIP";
+    iExtrasSceneEnter('B301');
+    CHECK(!iExtrasWaterPs2AtLevelLoad());
+    sGameCubeHip = NULL;
+
+    iConfigSet("extras.water", "ps2");
+    iExtrasSceneEnter('B301');
+    CHECK(iExtrasWaterPs2AtLevelLoad());
+    iExtrasSceneEnter('SC02');
+    CHECK(iExtrasWaterPs2AtLevelLoad());
+}
+
 int main(int argc, char** argv)
 {
     if (argc < 2)
@@ -988,6 +1035,7 @@ int main(int argc, char** argv)
     TestGameCubeFiles();
     TestConfig(argv[1]);
     TestSession();
+    TestPs2Sea();
 
     if (sFailures != 0)
     {
