@@ -14,11 +14,11 @@ JOINING.txt instead.
 
 WHAT YOU NEED
 -------------
-1. The co-op version of the game on both devices (on a phone, co-op is its
-   own app; on a Switch it is part of tssm.nro), and the same co-op version: the bottom of the
-   Co-op tab says "Co-op version:" and eight letters and digits, and they
-   must be the same. When a new release comes, every device updates to it
-   (the PC zip, the phone's co-op app and the Switch's tssm.nro): an
+1. The same release of the game on both devices (on a phone or a Switch
+   too, co-op is part of the normal app), and the same co-op version: the
+   bottom of the Co-op tab says "Co-op version:" and eight letters and
+   digits, and they must be the same. When a new release comes, every device
+   updates to it (the PC zip, the phone's app and the Switch's .nro): an
    older one and a newer one never play together.
 2. Each player's own game files, the same release and region, and the same
    mods turned on (or none).
@@ -163,13 +163,9 @@ Joining still needs the code: being in the list lets nobody in.
 
 ON A PHONE (ANDROID)
 --------------------
-The co-op app is "TSSM co-op", a second app beside SpongeBob Movie Port. It
-plays on that app's saves, settings and game files, so it needs
-SpongeBob Movie Port 0.9, build 14 or newer, from the same place as the
-co-op app (both must be built with the same key).
+Co-op is part of the normal app (TSSM Dehydrated 0.9.9 or newer), on its
+own saves, settings and game files. There is no second app to install.
 
-- Only one of the two can be open at a time: they share the saves. Quit one
-  from its menu (or swipe it away in Recent apps) before you open the other.
 - The overlay opens with three fingers on the screen at once (on a
   controller: hold Back and press Start). Then the Co-op tab, as above.
 - Hosting on the home network needs Wi-Fi. On mobile data the tab says so
@@ -178,9 +174,9 @@ co-op app (both must be built with the same key).
 
 ON A SWITCH
 -----------
-Co-op is part of the game's own program, tssm.nro (0.9.9 and later), in
-/switch/tssm on the SD card, with the saves, settings and game files it
-always used. Only one copy of the game can be open at a time.
+Co-op is part of the normal program (the release's .nro, 0.9.9 or newer).
+It uses its usual folder, /switch/tssm (saves, settings and game files).
+There is no second program to install.
 
 - The overlay opens when you hold - and press +. Then the Co-op tab, as
   above. The code pad works with the stick, the d-pad and touch.

@@ -44,11 +44,9 @@ GitHub's branch menu, or clone it with `git clone --branch <name>`.
 |---|---|
 | `pc` | Windows (64-bit and 32-bit; Direct3D 9, Direct3D 11, OpenGL). The main port: every other branch is built on it. |
 | `android` | Android phones and tablets: the PC port as an app, with touch controls and an import screen for the game files. |
-| `switch` (this one) | Nintendo Switch homebrew (custom firmware): `tssm.nro`. |
+| `switch` (this one) | Nintendo Switch homebrew (custom firmware): `tssm.nro`, with co-op from 0.9.9. |
 | `3ds` | New 3DS homebrew (custom firmware): `tssm.3dsx` and `tssm.cia`. **Still in progress**: it runs, but has been played on a console only a little. |
-| `coop` | Windows with two-player co-op: online, on the home network, or two copies on one PC. Built on `pc`. |
-| `coop-android` | The co-op app for Android, a second app beside the normal one. Built on `android`. |
-| `coop-switch` | The co-op Switch program, `tssm-coop.nro`. Built on `switch`. |
+| `coop`, `coop-android`, `coop-switch` | The older, separate co-op builds (a second app on Android, `tssm-coop.nro` on the Switch). Since 0.9.9 co-op is part of the normal Windows, Linux, macOS, Android and Switch builds; these branches are kept as they were. The New 3DS has no co-op. |
 
 Every branch builds from source; you bring your own game files.
 
