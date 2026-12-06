@@ -1253,6 +1253,20 @@ void iGui::SettingsGameplayChanges()
     HelpMarker("A bash keeps your running speed while it rises. Off: the original bash, "
                "which stops you dead. In co-op the host decides.");
 
+    // iPlayerMoves.h. Read at each bash press in the air, so it applies at once.
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    Row("Air bash");
+    GameplaySwitch("In midair##airbash", "game.spongebob_air_bash", iGAMEPLAY_AIR_BASH, following);
+#else
+    Row("SpongeBob's bash");
+    GameplaySwitch("Bash in midair##airbash", "game.spongebob_air_bash", iGAMEPLAY_AIR_BASH,
+                   following);
+#endif
+    HelpMarker("SpongeBob can bash in the air too: after a jump, a double jump, a fall or a "
+               "springboard. It is the same bash, from where he is, once until he lands; a "
+               "double jump he has not used yet still works after it. Off: the bash only "
+               "from the ground, as in the original. In co-op the host decides.");
+
     // iEnemyTweaks.h. Read as the enemies use them, so they apply at once. In co-op the
     // host's game runs the enemies, so a joiner's own settings do nothing until the session
     // ends: its rows say so instead.

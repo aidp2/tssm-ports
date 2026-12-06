@@ -146,6 +146,13 @@ const iConfigSetting kConfigSettings[] = {
       "; stopping dead; the stick takes over as he falls back, as in the original. The\n"
       "; height is the original's. Off: the original bash. In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    { "game", "spongebob_air_bash", "off",
+      "SpongeBob can bash in the air too (after a jump, a double jump, a fall or a\n"
+      "; springboard): the same bash, from where he is, once until he lands. Any\n"
+      "; bash counts, so none follows a bash before the landing; a double jump not\n"
+      "; yet used still can. Off: the bash only from the ground, as in the original.\n"
+      "; In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "game", "patrick_smash_cancel", "off",
       "Jump during Patrick's smash (his belly flop from the air), before it lands,\n"
       "; stops it: he falls on with air control. The press is not a jump. On the way\n"

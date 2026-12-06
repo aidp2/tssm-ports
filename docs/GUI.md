@@ -268,7 +268,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       So a running bash carries him on the way he ran, over a gap too, and the stick still
       steers the landing as in the original. Every bash is alike: on the ground, or off a
       ledge in the half second before the fall takes over (the game lets the bash start only
-      from those, never from a jump). A standing bash has no speed to keep; the movement of
+      from those, never from a jump, unless **Bash in midair** below is on). A standing bash has no speed to keep; the movement of
       a ledge climb that has just ended is not kept. It ends with the bash's rise: a hit on
       something above (the strike), the end of the animation (the fall) or a landing hand him
       to the original controls, which have no momentum of their own; nothing carries into
@@ -276,6 +276,23 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       the same at any frame rate. Read as each bash starts. In co-op the host's setting is
       the one in force for both games (`iGameplayShared.h`; it rides in the shared cheats
       record's port word, bit 22, from co-op protocol 14).
+    - **SpongeBob's bash: Bash in midair** (`[game] spongebob_air_bash`; on the 3DS, Switch and
+      Android **Air bash: In midair**): the bash button starts SpongeBob's bash in the air too:
+      after a jump, a double jump, a fall (off a ledge, once the fall has taken over) or a
+      springboard or bounce (`zEntPlayer.cpp`, `PcAirBashCheck`). The original starts it only
+      from the ground states (on the ground, or off a ledge in the half second before the fall
+      takes over); in the air the button does nothing. It is the original bash from where he
+      is: the same checks (the move bought, its upgrade or **Bash** in Player options, control,
+      the teleport box), the same hit, animation, sounds, hover, rise of about 4.5 units and
+      fall. Before it starts, the jump's hold and its lighter gravity end, as when jump is let
+      go, so it rises and falls as a bash off a ledge does. Once until he lands: any bash
+      counts, the ground's and the ledge's too, since each lifts him, so no bash follows a bash
+      before the landing. His double jump is left as it was, as a bash off a ledge leaves it:
+      one he has not used can follow the bash, one he has stays spent. Not on the frame he
+      lands: the landing has the press, then the ground bash. With **Keep momentum into bash**
+      on, an air bash keeps his speed as any bash does. Patrick has no bash: unchanged. Applies
+      at once. In co-op the host's setting is the one in force for both games (the shared
+      cheats record's port word, bit 30, from co-op protocol 14).
     - **Poppers: Don't notice sneaking from behind** (`[gameplay] popper_sneak`; on the 3DS
       **Sneak past**): a Popper that has not noticed you yet does not notice SpongeBob while he
       sneaks behind it. Sneaking is the game's own: the slow walk (a slight push of the stick, the
@@ -615,6 +632,7 @@ saves then, so they are changed there.
 | `[game] patrick_flop_button` | `attack` | **Belly flop button** in Enhancements > Gameplay changes, with the spin on: `attack` (after the spin) or `r` (RT, the mod kit's R, belly flops; the attack button then spins again each time a spin ends). |
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you when jump is pressed or held from hitting it until you can jump again (at least a fifth of a second). `0` is off. |
 | `[game] bash_momentum` | `off` | **Bash: Keep momentum into bash** in Enhancements > Gameplay changes: `on` and SpongeBob's bash keeps his speed while it rises, instead of stopping dead. In co-op the host decides. |
+| `[game] spongebob_air_bash` | `off` | **SpongeBob's bash: Bash in midair** in Enhancements > Gameplay changes: `on` and the bash starts in the air too (after a jump, a double jump, a fall or a springboard), the same bash, once until he lands; his double jump, if unused, still follows it. In co-op the host decides. |
 | `[game] patrick_smash_cancel` | `off` | **Patrick's smash: Cancel Patrick's smash with jump** in Enhancements > Gameplay changes: `on` and jump during Patrick's smash, before it lands, stops it; he falls on with air control, with no jump from the press, his double jump if he had not used it before the smash, one Star Spin on the way down, and no second smash until he lands. In co-op the host decides. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[cheats]` 0.9.9: `infinite_health` ... `teleport_box`, `no_hans`, `player_speed` (`off`, `double`), `spin_stall`, `nitro_limit`, `character_switch` | `off` (`nitro_limit` `0`) | **More port cheats** in the Cheats tab, under seven folding headings, one row and a (?) note each (`docs/CHEATS.md`); `quick_death_button` (`lrz`) and `character_switch_button` (`lb`) choose their buttons, the D-pad only while `[input] dpad_move_off` is on |

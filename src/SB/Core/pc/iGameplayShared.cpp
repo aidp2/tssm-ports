@@ -22,6 +22,8 @@ namespace
             return "game.bash_momentum";
         case iGAMEPLAY_SMASH_CANCEL:
             return "game.patrick_smash_cancel";
+        case iGAMEPLAY_AIR_BASH:
+            return "game.spongebob_air_bash";
         default:
             return NULL;
         }
@@ -43,6 +45,8 @@ namespace
             return ICHEATS_SHARED_GP_BASH_MOMENTUM;
         case iGAMEPLAY_SMASH_CANCEL:
             return ICHEATS_SHARED_GP_SMASH_CANCEL;
+        case iGAMEPLAY_AIR_BASH:
+            return ICHEATS_SHARED_GP_AIR_BASH;
         default:
             return 0;
         }

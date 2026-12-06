@@ -4167,7 +4167,8 @@ PRESS_VARIANTS = ("press", "press-pressed", "press-refused")
 # each copy's own challenge options and the record's challenges word each gives
 # (ICHEATS_SHARED_CH_*: rings shown less one in bits 0-2, checkpoints 3, no time limit 4,
 # show both 5, both tokens 6), and different replay and enemy settings (the host's decide).
-# Protocol 14: the host's bash momentum and smash cancel (bits 22, 23); the guest's are off. And
+# Protocol 14: the host's bash momentum, smash cancel and air bash (bits 22, 23, 30); the guest's
+# are off. And
 # Enhancements >
 # Player options' word (EV_EXTRAS's bits, iGameplayShared.h's IGAMEPLAY_OPTS_*): the host's
 # Fogger size 2x, the dash and the Karate Spin's upgrade off; the guest's 0.5x and the
@@ -4175,7 +4176,7 @@ PRESS_VARIANTS = ("press", "press-pressed", "press-refused")
 SETTINGS_HOST = ("[developer]\nalways_portal = on\n[gameplay]\nmanliness_max = on\nslide_drive_health = on\n"
                  "popper_sneak = on\nfogger_size = 2\nhold_dash = on\n[upgrades]\nkarate_spin_off = on\n"
                  "[game]\npatrick_air_spin = on\npatrick_flop_button = r\nspringboard_boost = 35\nbash_momentum = on\n"
-                 "patrick_smash_cancel = on\n[rings]\nnext_rings = 3\nno_time_limit = on\n[time]\nboth_tokens = on\n"
+                 "patrick_smash_cancel = on\nspongebob_air_bash = on\n[rings]\nnext_rings = 3\nno_time_limit = on\n[time]\nboth_tokens = on\n"
                  "[replay]\ntasks = off\n[ghost]\ncoop = mine\n")
 # The record's version 3 (protocol 14, 0.9.9's port cheats): the host's infinite health, upgrade
 # points, No Hans at the world's edge, floaty spins and 20 nitros; the guest's own goo, infinite spins,
@@ -4185,7 +4186,7 @@ SETTINGS_HOST += ("[cheats]\ninfinite_health = on\nupgrade_points = on\nno_hans 
 SETTINGS_HOST_SWITCHES = 0x11
 SETTINGS_HOST_VALUES = 1 | (2 << 4) | (20 << 8)
 SETTINGS_HOST_PORT = ((1 << 16) | (1 << 18) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22) | (1 << 23) |
-                      (35 << 24))
+                      (35 << 24) | (1 << 30))
 SETTINGS_HOST_CHALLENGES = 2 | (1 << 4) | (1 << 6)
 SETTINGS_GUEST = ("[developer]\ncharacter_switch = on\n[gameplay]\nspinner_dizzy = on\n"
                   "spinner_dizzy_seconds = 4\nfogger_size = 0.5\n[upgrades]\nspongebowl_off = on\n"

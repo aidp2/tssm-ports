@@ -1,7 +1,7 @@
 #ifndef IPLAYERMOVES_H
 #define IPLAYERMOVES_H
 
-// Five of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
+// Six of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
 // them. All are off by default, and off the game plays as the original.
 //
 //   game.patrick_air_spin     Patrick's spin attack in the air.
@@ -24,8 +24,11 @@
 //                             smash; the attack spins once on the way down, with
 //                             patrick_air_spin on or off; no second smash until he
 //                             lands (zEntPlayer.cpp, PatrickSmashCancelCheck).
+//   game.spongebob_air_bash   SpongeBob's bash in the air (after a jump, a double
+//                             jump, a fall, a bounce): one bash until he lands
+//                             (zEntPlayer.cpp, PcAirBashCheck).
 //
-// In co-op the host's five are in force for a joiner (iGameplayShared.h).
+// In co-op the host's six are in force for a joiner (iGameplayShared.h).
 
 #include "iConfig.h"
 #include "iGameplayShared.h"
@@ -79,6 +82,12 @@ inline S32 iPlayerMovesBashMomentum()
 inline S32 iPlayerMovesSmashCancel()
 {
     return iGameplayInForce(iGAMEPLAY_SMASH_CANCEL) ? TRUE : FALSE;
+}
+
+// Read at each bash press in the air: a change applies at once.
+inline S32 iPlayerMovesAirBash()
+{
+    return iGameplayInForce(iGAMEPLAY_AIR_BASH) ? TRUE : FALSE;
 }
 
 #endif

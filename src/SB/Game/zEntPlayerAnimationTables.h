@@ -1200,6 +1200,20 @@ xAnimTable* zEntPlayer_AnimTable()
     xAnimTableNewTransition(table, "BbashStrike01", "Fall01", NULL, NULL, 0x10, 0, 0.0f, 0.0f, 1, 0,
                             0.15f, NULL);
 
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: the bash in midair (zEntPlayer.cpp's PcAirBashCheck), from the air states the
+    // double jump and the karate spin start from; the checks fail while the setting is off,
+    // which leaves the original table.
+    xAnimTableNewTransition(
+        table,
+        "JumpStart01 JumpLift01 JumpApex01 BounceStart01 BounceLift01 BounceApex01 DJumpStart01 DJumpLift01 Fall01",
+        "BbashStart01", PcAirBashCheckPunch, PcAirBashCB, 0, 0, 0.0f, 0.0f, 10, 0, 0.1f, NULL);
+    xAnimTableNewTransition(
+        table,
+        "JumpStart01 JumpLift01 JumpApex01 BounceStart01 BounceLift01 BounceApex01 DJumpStart01 DJumpLift01 Fall01",
+        "BbashStart02", PcAirBashCheckGauntlet, PcAirBashCB, 0, 0, 0.0f, 0.0f, 10, 0, 0.1f, NULL);
+#endif
+
     xAnimTableNewTransition(table, "BbounceStart01", "BbounceAttack01", NULL, BBounceAttackCB, 0x10,
                             0, 0.0f, 0.0f, 1, 0, 0.1f, NULL);
     xAnimTableNewTransition(table, "BbounceAttack01", "BbounceStrike01", BBounceStrikeCheck,
