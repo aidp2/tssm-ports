@@ -294,6 +294,11 @@ Dolphin's `codehandler.s`. Its other conditional details are the handler's too:
 
 - The 32-bit conditionals (`20`-`26`, `30`-`36`) read the word at the address
   rounded down to a multiple of 4, the 16-bit ones at a multiple of 2.
+- One difference stays: for a code that uses `ba`, the handler keeps only `ba`'s
+  top seven bits (`ba & FE000000`), for conditionals and writes alike; this engine
+  uses the whole of `ba`. The two agree while `ba`'s low bits are zero, as `E0`
+  and `E2` and the start of each run leave it; a `42` line that loads another
+  value gives a different address here than in Dolphin.
 - `E2T000VV` ends `VV` ifs (the low five bits), then with `T` = 1 inverts the if
   that is now innermost, unless the one around it is skipping. So the usual else
   is `E2100000`; `E2100001` ends the innermost if and then inverts the level
@@ -305,7 +310,17 @@ Dolphin's `codehandler.s`. Its other conditional details are the handler's too:
   a code starts with the registers and the open ifs the code before it left.
   End a code with `E0000000 80008000` to start the next one clean. Each code is
   still checked on its own when it is turned on. Action Replay codes have no
-  registers and are unaffected. Assembly lines (`C0`, `C2`, `F2`, `F4`, `F6`) are
+  registers and are unaffected. Where the engine cannot do what Dolphin does:
+  - A code refused when it is turned on is left out of the list, so it does not
+    change the registers for the codes after it (in Dolphin it would).
+  - A code refused partway while it runs (a line it cannot do with the
+    registers it was given) stops there and its writes are dropped; the next
+    code then starts clean, as at the start of a run (Dolphin would have run
+    the rest of it).
+  - `F0000000` ends only its own code here; in Dolphin it ends the whole list
+    for that run. The next code starts with what the `F0` code left.
+
+Assembly lines (`C0`, `C2`, `F2`, `F4`, `F6`) are
 refused together with their instruction or search lines. The supported Gecko set
 covers direct writes and fills, byte runs, serial writes, memory conditionals,
 basic base/pointer operations, and terminators. Encrypted Action Replay,

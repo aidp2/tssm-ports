@@ -518,6 +518,18 @@ void checkHandlerSemantics(Memory& memory)
     expect(read(memory, Points, 4) == 6, "and lets it run when true");
     iGeckoSetActive(nullptr, 0);
 
+    // A code refused partway at run time (po carried in from the code before puts its write
+    // outside the game's known fields) is dropped, and the next code starts clean, po and all.
+    mPad[0] = saved;
+    write(memory, Points, 0);
+    write(memory, Goober, 0);
+    activateList({ "4A000000 80200000", "144AF834 00000009", "144AF83C 00000003" },
+                 IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 0 && read(memory, Goober, 4) == 3,
+           "after a code refused at run time the next code starts with fresh registers");
+    iGeckoSetActive(nullptr, 0);
+
     mPad[0] = saved;
     write(memory, Goober, oldGoober);
     write(memory, Points, old);

@@ -453,7 +453,9 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
         if (checking || outer)
         {
             // _conditional32 and _conditional16: (ba/po) plus the address, endif bit and all,
-            // aligned to the width read.
+            // aligned to the width read. The handler keeps only ba's top seven bits
+            // (_readcodes: rlwinm r12,r6,0,0,6), for these as for writes; the engine uses the
+            // whole of ba, the same while its low bits are zero (as an E0 or E2 sets it).
             Address target;
             if (!offset(type & 0x10 ? pointer : base, arg, target, effect))
                 return refused(effect);
@@ -741,6 +743,11 @@ void executeCodes(State& state, bool log)
         const iGeckoCheckResult result = runner.run(code);
         if (runnable(result.status))
             record(state, code, runner);
+        else if (code.format == IGECKO_FORMAT_GECKO)
+            // It stopped at a refused line and its writes were dropped: the next code starts
+            // clean rather than with the registers and open ifs of a code half run (Dolphin
+            // would have run the rest of it, which this engine cannot).
+            gecko = Registers();
         if (log)
         {
             for (size_t i = 0; i < runner.verdicts.size(); ++i)
