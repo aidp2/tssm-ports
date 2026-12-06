@@ -32,7 +32,7 @@
 #include "iPerf.h"
 #include "iTime.h"
 #include "xPad.h"
-#ifdef __ANDROID__
+#if defined(__ANDROID__) && !defined(TSSM_NO_COOP)
 #include "iNetSock.h"
 #endif
 
@@ -77,14 +77,14 @@ static bool SDLCALL WatchBackground(void*, SDL_Event* e)
     if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND)
     {
         iTimeSuspend();
-#ifdef __ANDROID__
+#if defined(__ANDROID__) && !defined(TSSM_NO_COOP)
         iNet::net_note_away(true);
 #endif
     }
     else if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND)
     {
         iTimeResume();
-#ifdef __ANDROID__
+#if defined(__ANDROID__) && !defined(TSSM_NO_COOP)
         iNet::net_note_away(false);
 #endif
     }

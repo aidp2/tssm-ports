@@ -102,10 +102,17 @@ namespace
 
         ImGui::Spacing();
         ImGui::TextUnformatted("Button codes");
+#ifdef __ANDROID__
+        iGui::Note("%s", Named("On the pause screen, hold {lt} and {rt} (L and R on the touch "
+                               "controls) and press the eight buttons ({x} and {y}). That works as "
+                               "it always has; a tap here does the same thing without the buttons. "
+                               "A code that cannot be undone asks once more first."));
+#else
         iGui::Note("%s", Named("On the pause screen, hold {lt} and {rt} and press the eight "
                                "buttons ({x} and {y}). That works as it always has; a click here "
                                "does the same thing without the buttons. A code that cannot be "
                                "undone asks once more first."));
+#endif
 
         for (S32 i = 0; i < iCheatCodeCount(); i++)
         {
