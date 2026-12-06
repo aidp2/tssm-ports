@@ -946,6 +946,7 @@ static bool StartD3D9Engine()
     {
         printf("tssm: Direct3D 9 could not initialize its device%s\n",
                simulateFailure ? " (simulated startup failure)" : "");
+        printf("tssm:   (a display that is asleep or switched off does this)\n");
         fflush(stdout);
         return false;
     }
@@ -991,8 +992,8 @@ RwBool RwEngineStart(void)
         // its real size can be read or borderless applied. See iWindow.h.
         iWindowDeferredCreated();
 
-        // Engine::start DISCARDS what the device said, exactly as it does for D3D9
-        // below -- so a startSDL3 that failed to create a window or a GL context
+        // Engine::start DISCARDS what the device said (its DEVICEINIT call; the D3D9
+        // path checks that itself in StartD3D9Engine above) -- so a startSDL3 that failed to create a window or a GL context
         // still reports success and everything afterwards draws into nothing. The
         // slot librw writes the window into is the port's own, so checking it needs
         // no access to librw's internals.
