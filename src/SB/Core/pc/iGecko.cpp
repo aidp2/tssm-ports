@@ -299,11 +299,22 @@ struct Verdict
     std::string text;
 };
 
+// The Gecko handler's registers. codehandler.s sets them once a run of the whole code list
+// (_start: ba and po 0x80000000, r8 0) and the codes are one list, so a code starts with what
+// the code before it left, until an E0 or E2 changes them.
+struct Registers
+{
+    Address base = { Mem1 };
+    Address pointer = { Mem1 };
+    // r8: bit 0 set while lines are skipped; each open if pushes one bit (_conditional).
+    U32 status = 0;
+};
+
 class Runner
 {
 public:
-    Runner(Memory& memory, bool check, bool log = false)
-        : transaction(memory, check), checking(check), logging(log) {}
+    Runner(Memory& memory, bool check, bool log = false, Registers* shared = nullptr)
+        : transaction(memory, check), checking(check), logging(log), regs(shared ? *shared : own) {}
 
     iGeckoCheckResult run(const Code& code);
     void commit(std::vector<Image>& restores) { transaction.commit(restores); }
@@ -314,21 +325,16 @@ public:
 private:
     Verdict ar(const Line& line, U32& skip, bool& skipBlock, bool& end, Effect& effect);
     Verdict gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effect& effect);
-    bool execute() const { return conditions.empty() || conditions.back().enabled(); }
-
-    struct Condition
-    {
-        bool outer;
-        bool test;
-        bool enabled() const { return outer && test; }
-    };
+    bool execute() const { return !(regs.status & 1); }
 
     Transaction transaction;
     bool checking;
     bool logging;
-    Address base = { Mem1 };
-    Address pointer = { Mem1 };
-    std::vector<Condition> conditions;
+    Registers own;
+    Registers& regs;
+    Address& base = regs.base;
+    Address& pointer = regs.pointer;
+    U32 opened = 0; // ifs this code opened and has not ended, for the line report only
 };
 
 Verdict runs(const Effect& effect)
@@ -428,21 +434,31 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
     const U32 value = line.value;
     if (type >= 0x20 && type <= 0x3E)
     {
+        // codehandler.s _conditional: the endif bit ends one if first (r8 >> 1); the new if
+        // starts with the status around it (r8 << 1 keeping bit 0) and is tested only when
+        // that is true.
         if (arg & 1)
         {
-            if (!conditions.empty())
-                conditions.pop_back();
+            regs.status >>= 1;
+            if (opened)
+                --opened;
         }
         const bool outer = execute();
+        regs.status = (regs.status << 1) | (regs.status & 1);
+        ++opened;
         const U32 test = (type & 6) >> 1;
         const U32 width = type & 8 ? 2 : 4;
         U32 bits = 0;
         bool result = false;
         if (checking || outer)
         {
+            // _conditional32 and _conditional16: (ba/po) plus the address, endif bit and all,
+            // aligned to the width read.
             Address target;
-            if (!offset(type & 0x10 ? pointer : base, arg & ~1U, target, effect) ||
-                !transaction.read(target, width, bits, effect))
+            if (!offset(type & 0x10 ? pointer : base, arg, target, effect))
+                return refused(effect);
+            target.value &= ~(width - 1);
+            if (!transaction.read(target, width, bits, effect))
                 return refused(effect);
             // codehandler.s _conditional16_2: (data & ~MMMM) against the raw YYYY.
             const U32 mask = width == 2 ? (~value >> 16) & 0xFFFF : UINT32_MAX;
@@ -451,13 +467,15 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
             result = test == 0 ? bits == expected : test == 1 ? bits != expected :
                      test == 2 ? bits > expected : bits < expected;
         }
-        conditions.push_back({ outer, result });
+        if (outer && !result)
+            regs.status |= 1;
         return runs(effect);
     }
 
     if (type == 0xE0)
     {
-        conditions.clear();
+        regs.status = 0;
+        opened = 0;
         // codehandler.s _terminator falls through to _load_baseaddress: a zero half
         // keeps its register, as for E2.
         if (value >> 16)
@@ -468,23 +486,27 @@ Verdict Runner::gecko(const std::vector<Line>& lines, size_t& i, bool& end, Effe
     }
     if (type == 0xE2)
     {
+        // codehandler.s _terminator: end VV ifs (r8 >> VV, VV the low five bits), then with
+        // the else bit invert the if now current, unless the one around it skips (bit 1).
+        // So E2100000 is the else of the innermost if; E2100001 ends it and inverts the
+        // level outside it (the whole list, when that if was the only one).
         const bool elseBranch = (line.address & 0x00100000) != 0;
-        const U32 count = line.address & 0xFF;
-        const size_t pops = elseBranch && count ? count - 1 : count;
-        if (pops > conditions.size())
-            return { IGECKO_LINE_SYNTAX, "endif has no matching condition" };
-        conditions.resize(conditions.size() - pops);
-        if (elseBranch)
-        {
-            if (conditions.empty())
-                return { IGECKO_LINE_SYNTAX, "else has no matching condition" };
-            conditions.back().test = !conditions.back().test;
-        }
+        const U32 count = line.address & 0x1F;
+        const bool unmatched = count > opened || (elseBranch && count == opened);
+        regs.status >>= count;
+        opened -= std::min(count, opened);
+        if (elseBranch && !(regs.status & 2))
+            regs.status ^= 1;
         if (value >> 16)
             base = { value & 0xFFFF0000 };
         if (value & 0xFFFF)
             pointer = { (value & 0xFFFF) << 16 };
-        return { IGECKO_LINE_RUNS, elseBranch ? "else" : "endif" };
+        std::string text = elseBranch ? "else" : "endif";
+        if (unmatched)
+            text += elseBranch ? " (outside this code's ifs: as in Dolphin, it inverts the level "
+                                 "around them)" :
+                                 " (more ifs than this code opened: as in Dolphin, it ends them)";
+        return { IGECKO_LINE_RUNS, text };
     }
     if (type == 0xF0)
     {
@@ -710,9 +732,12 @@ void record(State& state, const Code& code, Runner& runner)
 
 void executeCodes(State& state, bool log)
 {
+    // One run of the handler over the list: the Gecko codes share its registers. Action Replay
+    // codes are Dolphin's other engine and have none.
+    Registers gecko;
     for (const Code& code : state.codes)
     {
-        Runner runner(state.memory, false, log);
+        Runner runner(state.memory, false, log, code.format == IGECKO_FORMAT_GECKO ? &gecko : nullptr);
         const iGeckoCheckResult result = runner.run(code);
         if (runnable(result.status))
             record(state, code, runner);

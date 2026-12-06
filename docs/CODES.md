@@ -290,7 +290,22 @@ the damage table. The pickup-scale and chest-table end markers are protected.
 Gecko direct halfword and word writes use aligned targets in this engine.
 The 16-bit conditionals (`28`-`2E`) compare the masked value with the code's
 unmasked value, and `E0` leaves a register whose half is zero unchanged, as in
-Dolphin's `codehandler.s`. Assembly lines (`C0`, `C2`, `F2`, `F4`, `F6`) are
+Dolphin's `codehandler.s`. Its other conditional details are the handler's too:
+
+- The 32-bit conditionals (`20`-`26`, `30`-`36`) read the word at the address
+  rounded down to a multiple of 4, the 16-bit ones at a multiple of 2.
+- `E2T000VV` ends `VV` ifs (the low five bits), then with `T` = 1 inverts the if
+  that is now innermost, unless the one around it is skipping. So the usual else
+  is `E2100000`; `E2100001` ends the innermost if and then inverts the level
+  outside it (with one if open, everything after it is skipped until an `E0` or
+  another `E2`). The line report notes an `E2` that ends or inverts ifs its own
+  code did not open.
+- The active Gecko codes are one list, as Dolphin installs them: each run (each
+  59.94 Hz tick) starts with `ba` and `po` at `80000000` and nothing skipped, and
+  a code starts with the registers and the open ifs the code before it left.
+  End a code with `E0000000 80008000` to start the next one clean. Each code is
+  still checked on its own when it is turned on. Action Replay codes have no
+  registers and are unaffected. Assembly lines (`C0`, `C2`, `F2`, `F4`, `F6`) are
 refused together with their instruction or search lines. The supported Gecko set
 covers direct writes and fills, byte runs, serial writes, memory conditionals,
 basic base/pointer operations, and terminators. Encrypted Action Replay,

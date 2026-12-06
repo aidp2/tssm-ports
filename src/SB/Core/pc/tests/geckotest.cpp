@@ -209,9 +209,11 @@ void checkConditions(Memory& memory)
     iGeckoSetActive(nullptr, 0);
     expect(read(memory, Points, 4) == old + 2, "live state stays changed");
 
+    // E2100000, not E2100001: codehandler.s _terminator ends VV ifs before it inverts, so the
+    // else of the only open if ends none (E2100001 is checked in checkHandlerSemantics).
     activate("283A9760 00000800\n"
              "044AF834 00000001\n"
-             "E2100001 00000000\n"
+             "E2100000 00000000\n"
              "044AF834 00000002\n"
              "E0000000 80008000\n"
              "F0000000 00000000\n", IGECKO_FORMAT_GECKO);
@@ -431,6 +433,93 @@ void checkHandlerSemantics(Memory& memory)
     tickOnce();
     expect(read(memory, Points, 4) == 7, "write uses the kept ba");
     iGeckoSetActive(nullptr, 0);
+
+    constexpr U32 Goober = 0x804AF83C;
+    const U32 oldGoober = read(memory, Goober, 4);
+    const _tagxPad saved = mPad[0];
+
+    // E2100001 after the only if ends it, then inverts the list's own level: nothing runs
+    // until the E0, in either branch.
+    const char* outer = "283A9760 00000800\n044AF834 00000001\nE2100001 00000000\n"
+                        "044AF834 00000002\nE0000000 80008000\n044AF83C 00000003";
+    write(memory, Points, 0);
+    write(memory, Goober, 0);
+    mPad[0].on = 0;
+    activate(outer, IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 0 && read(memory, Goober, 4) == 3,
+           "E2100001 with the if false: neither branch runs, the E0 ends the skip");
+    mPad[0].on = 0x40000;
+    tickOnce();
+    expect(read(memory, Points, 4) == 1 && read(memory, Goober, 4) == 3,
+           "E2100001 with the if true: the then branch runs, the line after it does not");
+    mPad[0].on = 0;
+    iGeckoSetActive(nullptr, 0);
+
+    // Nested: the else of the inner if (E2100000) is skipped while the outer if is false.
+    const char* nested = "283A9760 00000800\n284AF83E 00000000\n044AF834 00000004\n"
+                         "E2100000 00000000\n044AF834 00000005\nE0000000 80008000";
+    write(memory, Points, 0);
+    write(memory, Goober, 0);
+    activate(nested, IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 0, "an else inside a false if stays skipped");
+    mPad[0].on = 0x40000;
+    tickOnce();
+    expect(read(memory, Points, 4) == 4, "nested if true: its then branch");
+    write(memory, Goober, 1);
+    tickOnce();
+    expect(read(memory, Points, 4) == 5, "nested if false: its else branch");
+    mPad[0].on = 0;
+    iGeckoSetActive(nullptr, 0);
+
+    // A 32-bit conditional reads the word at (ba + address) aligned to 4 (_conditional32):
+    // 204AF836 compares InvManlinessPoints at 0x804AF834.
+    const char* aligned = "204AF836 00000007\n044AF83C 00000004\nE0000000 80008000";
+    expect(iGeckoCheck(aligned, IGECKO_FORMAT_GECKO, nullptr, 0).status == IGECKO_CODE_RUNS,
+           "32-bit conditional at an unaligned address checks");
+    write(memory, Points, 7);
+    write(memory, Goober, 0);
+    activate(aligned, IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Goober, 4) == 4, "32-bit conditional reads the aligned word: equal");
+    write(memory, Points, 8);
+    write(memory, Goober, 0);
+    tickOnce();
+    expect(read(memory, Goober, 4) == 0, "32-bit conditional reads the aligned word: not equal");
+    iGeckoSetActive(nullptr, 0);
+
+    // The codes are one list for the handler: po and the skip status a code leaves are the next
+    // code's (ba/po are set once a run, _start). Each code still checks alone.
+    write(memory, Points, 0);
+    write(memory, Goober, 0);
+    // 4A100000: po += 8. Run again, po starts at 0x80000000 again, so it is 0x80000008 each time.
+    activateList({ "4A100000 00000008", "144AF834 0000000D" }, IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 0 && read(memory, Goober, 4) == 13,
+           "po set by one code is the next code's");
+    write(memory, Goober, 0);
+    tickOnce();
+    expect(read(memory, Goober, 4) == 13 && read(memory, 0x804AF844, 4) != 13,
+           "each run starts po again at 0x80000000");
+    iGeckoSetActive(nullptr, 0);
+    write(memory, Goober, 0);
+    activateList({ "4A000000 80000008\nE0000000 80008000", "144AF834 0000000D" }, IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 13 && read(memory, Goober, 4) == 0,
+           "a code's E0 sets po back for the next code");
+    iGeckoSetActive(nullptr, 0);
+    write(memory, Points, 0);
+    activateList({ "283A9760 00000800", "044AF834 00000006" }, IGECKO_FORMAT_GECKO);
+    tickOnce();
+    expect(read(memory, Points, 4) == 0, "an if a code leaves open skips the next code");
+    mPad[0].on = 0x40000;
+    tickOnce();
+    expect(read(memory, Points, 4) == 6, "and lets it run when true");
+    iGeckoSetActive(nullptr, 0);
+
+    mPad[0] = saved;
+    write(memory, Goober, oldGoober);
     write(memory, Points, old);
 }
 
