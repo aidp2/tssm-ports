@@ -287,7 +287,9 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       fall. Before it starts, the jump's hold and its lighter gravity end, as when jump is let
       go, so it rises and falls as a bash off a ledge does. Once until he lands: any bash
       counts, the ground's and the ledge's too, since each lifts him, so no bash follows a bash
-      before the landing. His double jump is left as it was, as a bash off a ledge leaves it:
+      before the landing (landing on a springboard counts, at any frame rate, though its
+      launch can come on the frame he touches it). His double jump is left as it was, as a bash
+      off a ledge leaves it:
       one he has not used can follow the bash, one he has stays spent. Not on the frame he
       lands: the landing has the press, then the ground bash. A straight-up springboard gives
       the double jump back near the top of its bounce; a bash in that bounce slows him enough

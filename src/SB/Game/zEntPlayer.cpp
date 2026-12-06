@@ -2569,8 +2569,8 @@ static U32 BubbleBashCB(xAnimTransition*, xAnimSingle*, void*)
 // jump, double jump, fall and bounce states start it too, through the original's own checks
 // (the button, the power-up and its upgrade, control, the teleport box) and BubbleBashCB: the
 // same hit, animation, sounds, rise and fall, from where he is. One bash until he lands: any
-// bash sets sPcAirBashUsed (a ground or ledge bash lifts him too), zEntPlayerJumpLand clears
-// it. Not on the frame he lands (jump state 0): the landing has the press, then the ground
+// bash sets sPcAirBashUsed (a ground or ledge bash lifts him too), zEntPlayerJumpLand and a
+// springboard's launch clear it. Not on the frame he lands (jump state 0): the landing has the press, then the ground
 // bash. The double jump is left as it was, as a ledge bash leaves it: one not yet used can
 // follow the bash. The jump's hold and its lighter gravity end first, as when jump is let go,
 // so the bash rises and falls as one off a ledge does; a springboard's late boost ends too.
@@ -13664,6 +13664,9 @@ do_bounce:
         sPCSpringboardLatePeak = pcBoostedPeak;
         sPCSpringboardLateTime = 0.0f;
     }
+    // "Bash in midair" (PcAirBashCheck): a springboard is a landing. At some frame rates its
+    // launch comes on the frame he touches it, before zEntPlayerJumpLand would clear this.
+    sPcAirBashUsed = 0;
 #endif
     zEntPlayerFX::MotionBlur::Blurring = false;
     zEntPlayerFX::MotionBlur::EntToTrack = NULL;
