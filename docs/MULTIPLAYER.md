@@ -2540,7 +2540,8 @@ both of the APK's ABIs at API 24. The Android app (branch `port/android`)
 still declares no network permission: co-op on the phone needs
 `<uses-permission android:name="android.permission.INTERNET" />` in its
 manifest, a Co-op tab for touch, and its sockets handled while the app is in
-the background. That is a separate co-op app, beside the normal one (14).
+the background. That was a separate co-op app, beside the normal one (14);
+since 0.9.9 co-op is in the normal app (14.4).
 
 ### 8.10 Security review of M2-M5
 
@@ -3633,7 +3634,8 @@ address stays as it is. Co-op stays two players, and a separate co-op build on
 every platform (a PC zip, a co-op app beside the normal one on the phone, a
 co-op `.nro` on the Switch), using the normal game's save and game-files
 folders. The work is on branch `port/lan`, in steps; this section grows with
-it.
+it. (Since 0.9.9 the released builds have co-op in the normal app and
+`.nro` instead; see 14.4.)
 
 ### 14.1 One co-op version on every device
 
@@ -4175,10 +4177,17 @@ No firewall prompt.
 
 ### 14.4 The phone and the Switch
 
-Both are co-op builds of their own beside the normal game, on the normal
-game's folders (8 of the plan, the user's decisions). The players' side is in
-`docs/LAN.txt`; the details in `docs/ANDROID.md` ("The co-op app") and
-`docs/SWITCH.md` ("Co-op on the home network").
+Since 0.9.9 the released app and `.nro` have co-op themselves: one download,
+the normal package id, name, icon and updater. On the phone the Wi-Fi locks,
+the network kind and the tab wording moved into the normal app, and the
+save sharing below is no longer needed (the provider stays, for a co-op test
+app installed earlier). The players' side is in `docs/LAN.txt`; the phone's
+details in `docs/ANDROID.md` ("Co-op"). The rest of this section describes
+the separate co-op builds used for testing before 0.9.9.
+
+Both were co-op builds of their own beside the normal game, on the normal
+game's folders (8 of the plan, the user's decisions); the Switch's details
+are in `docs/SWITCH.md` ("Co-op on the home network").
 
 **The phone** (`port/coop.android`): the app `io.github.tssmport.game.coop`,
 "TSSM co-op", installed beside the normal app `io.github.tssmport.game` and
