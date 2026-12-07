@@ -90,7 +90,10 @@ looks once more. A code entry you opened keeps working meanwhile.
 Once joined, you play as JOINING.txt describes under "While you play": your
 game takes you to the host's level, every level you go to starts as the host
 has it, what the host changes there changes on your game too, and a button
-you press is pressed on the host's game too.
+you press is pressed on the host's game too. The host leads talks with
+Mindy and movies: your text moves on with the host's, and only the host can
+skip. If your camera or player gets stuck, "Rejoin" (next to "Leave" in the
+Co-op tab) leaves and joins the same host again in one step.
 
 You can join from the title screen with no save at all: once connected, the
 Co-op tab shows "Join <host> in <level>" under "Partner". Press it (tap it on

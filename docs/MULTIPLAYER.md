@@ -5555,6 +5555,23 @@ off: the guest's log shows the host's word while joined and its own after the ki
 
 ## 21. The owner's test of 2026-12-06: music, rejoining, shared talks and movies
 
+The owner's test (phone as guest, Switch as host) listed 13 problems. Where each change is described:
+
+- Join code and keyboards: "Host on this network" makes an 8-symbol code (`K7QX-M2PD`, short to
+  type; the host's guess limits keep it safe); the code pad and a new name pad are QWERTY, in straight
+  columns so a d-pad moves straight down (14.3).
+- The guest's crash buying an upgrade: its film waited for nothing and read the film table at level
+  0 - 1; it now plays once the host's progress brings the new level (13.3).
+- Boxes and buttons hung under balloons, and rocks on boulders, sat apart from their carriers on
+  the guest: culled groups, the pause's last frame and a lost scale (5.5).
+- The guest's bash did not flip flip platforms: its hit now goes to the host (15.12, protocol 15).
+- A guest on a challenge pad froze: its press is dropped, and a refused portal gives control back
+  (7.2).
+- Talks, story movies, music after a defeat and Rejoin: 21.1 to 21.4 (protocol 16); review fixes
+  in 21.5.
+- Not reproduced, no change: the host's camera stuck after hitting a target, and crates stopping
+  the host's slide (the owner was asked which target and which slide).
+
 ### 21.1 The guest's music after a defeat
 
 A defeat turns the music down to a tenth at once (`zEntPlayerFX::SFX::PlayFailure`, called while the
