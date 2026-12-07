@@ -59,7 +59,11 @@ namespace
     const S32 kBoltReserve = 40;             // bolts left free for the game's own: one ball's 32, and more
     const F32 kExplodeTime = 1.0f;           // the explosion's sphere and spread bolts (TimeLeftForExplosion)
     const S32 kHist = 16;
-    const S32 kPlayed = 64;
+    // The partner's pop numbers played (or let go) that are remembered: as many as its states kept
+    // here can hold, so a number still in one is still known when that state is looked at again.
+    const S32 kPlayed = kHist * (S32)iNet::kMaxBowlBalls;
+    const S32 kPopsPerFrame = 8;        // the partner's pops played in one frame at most (the rest wait)
+    const S32 kPopLinesPerSecond = 16;  // its pops logged a second at most (the rest counted)
 
     xEnt* Player()
     {
@@ -260,11 +264,21 @@ namespace
     // --- in --------------------------------------------------------------------------------------
 
     iCoopBowlsSample sHist[kHist];
+    bool sHistPopsDone[kHist]; // each of sHist's pops played or let go: that state is not looked at again
     S32 sHistCount;
     U32 sSeen;
     U16 sPlayed[kPlayed]; // the partner's pops played (or let go), the newest kPlayed
     S32 sPlayedCount;
     S32 sPlayedNext;
+    // The partner's pops this session, for the log: played, let go unplayed, played but not logged,
+    // the most played in one frame (and those last logged).
+    U32 sPopsPlayed;
+    U32 sPopsLetGo;
+    U32 sPopsNotLogged;
+    S32 sPopsMostInFrame;
+    U32 sPopsLogged[3];
+    U64 sPopLogSecond;
+    S32 sPopLogLines;
 
     bool Played(U16 serial)
     {
@@ -703,8 +717,22 @@ namespace
                 spread = true;
             }
         }
+        // At most kPopLinesPerSecond lines a second (a partner could send far more pops).
+        const U64 nowNs = iCoopNowNs();
+        const U64 second = nowNs / (1000 * kNsPerMs);
+        if (second != sPopLogSecond)
+        {
+            sPopLogSecond = second;
+            sPopLogLines = 0;
+        }
+        if (sPopLogLines >= kPopLinesPerSecond)
+        {
+            sPopsNotLogged++;
+            return;
+        }
+        sPopLogLines++;
         printf("tssm: coop: the partner's SpongeBowl ball %u popped at %.3f %.3f %.3f ms %llu%s%s (%u ms late)\n",
-               (unsigned)e.serial, pos.x, pos.y, pos.z, (unsigned long long)(iCoopNowNs() / kNsPerMs),
+               (unsigned)e.serial, pos.x, pos.y, pos.z, (unsigned long long)(nowNs / kNsPerMs),
                upgraded ? " (upgraded: its explosion)" : "", spread ? " (its lightning spreads)" : "",
                (unsigned)(late / kNsPerMs));
     }
@@ -722,11 +750,18 @@ namespace
     {
         for (S32 i = 0; i < sHistCount; i++)
         {
+            if (sHistPopsDone[i])
+            {
+                continue;
+            }
+            sHistPopsDone[i] = true;
             for (S32 k = 0; k < (S32)sHist[i].b.count; k++)
             {
-                if (sHist[i].b.b[k].flags & iNet::BB_POPPED)
+                const iNet::BowlBall& e = sHist[i].b.b[k];
+                if ((e.flags & iNet::BB_POPPED) && !Played(e.serial))
                 {
-                    MarkPlayed(sHist[i].b.b[k].serial);
+                    MarkPlayed(e.serial);
+                    sPopsLetGo++;
                 }
             }
         }
@@ -879,8 +914,10 @@ void iCoopBowlFrame(U64 now, F32 dt, bool show, bool stalled, bool logFrame)
             if (sHistCount == kHist)
             {
                 memmove(sHist, sHist + 1, sizeof(iCoopBowlsSample) * (kHist - 1));
+                memmove(sHistPopsDone, sHistPopsDone + 1, sizeof(bool) * (kHist - 1));
                 sHistCount--;
             }
+            sHistPopsDone[sHistCount] = false;
             sHist[sHistCount++] = fresh[i];
         }
     }
@@ -917,10 +954,19 @@ void iCoopBowlFrame(U64 now, F32 dt, bool show, bool stalled, bool logFrame)
         }
     }
 
-    // Its pops up to that moment, each once.
+    // Its pops up to that moment, each once. A state is looked at until each of its pops is played
+    // or let go (sHistPopsDone), and at most kPopsPerFrame are played a frame: the rest wait for the
+    // next frames, oldest first, so a partner sending many pops costs a few a frame.
+    S32 plays = 0;
     for (S32 i = 0; i <= a; i++)
     {
+        if (sHistPopsDone[i])
+        {
+            continue;
+        }
         const iNet::Bowls& b = sHist[i].b;
+        const U64 late = iCoopAge(now, sHist[i].at);
+        bool done = true;
         for (S32 k = 0; k < (S32)b.count; k++)
         {
             const iNet::BowlBall& e = b.b[k];
@@ -928,14 +974,29 @@ void iCoopBowlFrame(U64 now, F32 dt, bool show, bool stalled, bool logFrame)
             {
                 continue;
             }
-            MarkPlayed(e.serial);
-            U64 late = iCoopAge(now, sHist[i].at);
-            if (b.scene == scene && late < kPopLate)
+            if (b.scene != scene || late >= kPopLate)
             {
-                PlayPop(e, late);
+                MarkPlayed(e.serial);
+                sPopsLetGo++;
+                continue;
             }
+            if (plays >= kPopsPerFrame)
+            {
+                done = false;
+                break;
+            }
+            MarkPlayed(e.serial);
+            PlayPop(e, late);
+            plays++;
+            sPopsPlayed++;
+        }
+        sHistPopsDone[i] = done;
+        if (!done)
+        {
+            break;
         }
     }
+    sPopsMostInFrame = plays > sPopsMostInFrame ? plays : sPopsMostInFrame;
 
     HideAll();
     bool lightning = false;
@@ -1032,6 +1093,15 @@ void iCoopBowlFrame(U64 now, F32 dt, bool show, bool stalled, bool logFrame)
             printf("tssm: coop: partner balls drawn ms %llu: %d%s\n", (unsigned long long)(now / kNsPerMs),
                    (int)drawn, line);
         }
+        if (sPopsPlayed != sPopsLogged[0] || sPopsLetGo != sPopsLogged[1] || sPopsNotLogged != sPopsLogged[2])
+        {
+            sPopsLogged[0] = sPopsPlayed;
+            sPopsLogged[1] = sPopsLetGo;
+            sPopsLogged[2] = sPopsNotLogged;
+            printf("tssm: coop: the partner's SpongeBowl pops: %u played, %u let go, %u not logged, at most %d in "
+                   "a frame\n",
+                   (unsigned)sPopsPlayed, (unsigned)sPopsLetGo, (unsigned)sPopsNotLogged, (int)sPopsMostInFrame);
+        }
     }
 }
 
@@ -1088,6 +1158,9 @@ void iCoopBowlReset()
     sSeen = 0;
     sPlayedCount = 0;
     sPlayedNext = 0;
+    sPopsPlayed = sPopsLetGo = sPopsNotLogged = 0;
+    sPopsMostInFrame = 0;
+    sPopsLogged[0] = sPopsLogged[1] = sPopsLogged[2] = 0;
     sPopCount = 0;
     sPopCursorSet = false; // this player's pops from before the session are not the partner's to see
     sZapLogged = -1;

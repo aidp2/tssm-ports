@@ -5824,6 +5824,15 @@ one (an unknown type is a protocol error); the two refuse each other at the hand
   explosion's second (a copy of the game's `ExplosionSphere`, drawn as his own). A pop that comes
   more than 1.5 s late is not played. No rumble: the partner's ball does not shake this player's
   controller.
+- **Pops are bounded.** A state's pops are looked at until each is played or let go, then that
+  state is not looked at again (`sHistPopsDone`, one flag a kept state); the numbers played are
+  remembered 512 deep (16 kept states of 32 balls); at most 8 are played a frame (the rest wait for
+  the next frames, oldest first) and at most 16 logged a second (a `pops:` line counts those played,
+  let go and not logged). An honest sender has at most 16 pops in a message and resends the same
+  ones for half a second, so this never holds one back; a modified partner that fills every
+  `BOWLS` with new popped numbers costs at most 8 pops a frame. Before the review of v099-bowlcoop
+  the receiver walked every kept state's pops each frame against the newest 64 numbers, so with
+  more than 64 new ones every pop played again on every frame (hundreds a frame).
 - **Lightning.** The lightning ball (the newest upgraded one, as on the thrower's screen; 21's
   answer: only the newest upgraded ball shows it) gets the game's 16 bolts about it, a new random
   spread every half second, and one bolt to each zap, with the game's own looks
@@ -5880,3 +5889,8 @@ presses set balls off (`TSSM_TEST_BOWLLOG`'s new `setoff`), and the plain rows t
   host's view of the guest's balls the same way, and `bowl-many` the one source of truth (22.1);
   the `zap` fight (BB02, the guest's upgraded ball at enemies) that the host draws the guest's
   lightning and a bolt to each of its zaps.
+- `tools/coop_test.py --fight bowl-flood` (TT01): from its frame 1300 to 2300 the guest fills every
+  `BOWLS` it sends with 16 made-up popped balls, each a new number (`TSSM_TEST_COOP_BOWL_FLOOD`;
+  over a thousand in all). The host plays each at most once (none replayed), logs at most 16 a
+  second, and its `pops:` count line shows at most 8 played a frame and no more played and let go
+  than were sent. It failed before 22.3's bounds (every pop replayed each frame).
