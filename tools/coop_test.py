@@ -870,6 +870,91 @@ def teleports(host):
 CARRIED = re.compile(r"tssm: coop: carried ([0-9a-f]+) on ([0-9a-f]+) mode (\d+) frame (\d+) off (\S+) (\S+) (\S+)"
                      r"(?: culled (\d))?")
 
+# Protocol 17 (docs/MULTIPLAYER.md 21.6): how a player's model is posed, as its
+# own game draws it ("self", at that game's frame) and as the other game draws
+# it ("drawn", from the state of that frame): the root's up vector, the bones'
+# summed up vector in the model's space (the body's lean, the wheels) and the
+# root animation's two blend weights.
+POSE = re.compile(r"tssm: coop: pose (self|drawn) frame (\d+) f (\S+) model (\d+) up (\S+) (\S+) (\S+) "
+                  r"bones (\S+) (\S+) (\S+) lean (\S+) (\S+) anim ([0-9a-f]+) blend (\d)")
+CAR_MODEL = 25  # zConfig.h's CAR_NORMAL: the Patty Wagon
+# What the partner's car on one screen may differ from its own player's at the
+# same frame: the drawn one is between two states 1-3 frames apart (the
+# interpolation), the owner's bones are its last drawn pose, and the lean goes
+# in 64ths. Fixed runs: up <= 1.0 deg, the body <= 7.2 deg (a car settling on
+# its springs), the lean <= 0.05; before the fix the body was 21 deg off at
+# rest (up to 54 in a turn), the lean 1.0 and the up as far as the slope.
+POSE_UP_DEG = 3.0
+POSE_BONES_DEG = 10.0
+POSE_LEAN = 0.1
+POSE_SLOPE_DEG = 4.0  # the owner's car this far off upright: on a slope (or in the air)
+# A test's TSSM_TEST_PLACE moves a car at once, and the frames right after are
+# not compared: its lean jumps there (the game's bun lags behind the move) and
+# the drawn car is between the states before and after the jump.
+POSE_PLACED_FRAMES = 20
+TEST_PLACED = re.compile(r"tssm: test: frame (\d+): player moved from")
+
+
+def angle_deg(a, b):
+    la, lb = math.hypot(*a), math.hypot(*b)
+    if la < 1e-6 or lb < 1e-6:
+        return 180.0
+    c = sum(x * y for x, y in zip(a, b)) / (la * lb)
+    return math.degrees(math.acos(max(-1.0, min(1.0, c))))
+
+
+def pose_pairs(drawer, owner, model=CAR_MODEL):
+    """Each pose `drawer` drew of the partner's model `model` beside `owner`'s
+    own at the same frame: (frame, root angle, bones angle, lean difference,
+    the owner's tilt from upright, the owner's lean, same animation). The
+    body and the lean compare only where the owner's car plays the drawn
+    animation and is not in a transition's blend (`same`): the puppet takes a
+    new animation at once, without the blend (2.3, since M1)."""
+    own = {}
+    placed = [int(x) for x in TEST_PLACED.findall(owner)]
+    for m in POSE.finditer(owner):
+        f = int(m.group(2))
+        if (m.group(1) == "self" and int(m.group(4)) == model and
+                not any(0 <= f - p < POSE_PLACED_FRAMES for p in placed)):
+            own[f] = m
+    out = []
+    for m in POSE.finditer(drawer):
+        if m.group(1) != "drawn" or int(m.group(4)) != model or int(m.group(2)) not in own:
+            continue
+        o = own[int(m.group(2))]
+        up_d, up_o = [float(m.group(i)) for i in (5, 6, 7)], [float(o.group(i)) for i in (5, 6, 7)]
+        b_d, b_o = [float(m.group(i)) for i in (8, 9, 10)], [float(o.group(i)) for i in (8, 9, 10)]
+        lean = max(abs(float(m.group(i)) - float(o.group(i))) for i in (11, 12))
+        same = m.group(13) == o.group(13) and o.group(14) == "0"
+        out.append((int(m.group(2)), angle_deg(up_d, up_o), angle_deg(b_d, b_o), lean,
+                    angle_deg(up_o, (0.0, 1.0, 0.0)), float(o.group(11)), same))
+    return out
+
+
+def pose_checks(row, host, guest, slope=True):
+    """Owner's test 2026-12-07: the partner's Patty Wagon is drawn on each
+    screen as its own player sees it (not leaned fully over), on flat ground
+    and on a slope."""
+    for drawer, owner, who in ((host, guest, "the guest's car on the host's screen"),
+                               (guest, host, "the host's car on the guest's screen")):
+        pairs = pose_pairs(drawer, owner)
+        same = [p for p in pairs if p[6]]
+        flat = [p for p in pairs if p[4] <= 1.0]
+        tilted = [p for p in pairs if p[4] >= POSE_SLOPE_DEG]
+        leaning = [p for p in same if abs(p[5] - 1.0) >= 0.25]  # into a turn (1.0: upright)
+        worst = lambda ps, k: max(ps, key=lambda p: p[k], default=None)
+        wu, wb, wl = worst(pairs, 1), worst(same, 2), worst(same, 3)
+        ok = (len(pairs) >= 20 and len(same) >= 20 and len(flat) >= 5 and
+              ((len(tilted) >= 5 and len(leaning) >= 1) or not slope) and
+              wu[1] <= POSE_UP_DEG and wb[2] <= POSE_BONES_DEG and wl[3] <= POSE_LEAN)
+        row("%s is posed as its own player has it (up <= %.0f deg, body <= %.0f deg, lean <= %.2f)%s" % (
+                who, POSE_UP_DEG, POSE_BONES_DEG, POSE_LEAN, ", flat and on a slope" if slope else ""), ok,
+            "%d frames compared (%d flat, %d tilted %.0f+ deg, the most %.1f deg; %d in one animation, %d of them "
+            "leaning); worst up %.1f deg (frame %s), body %.1f deg (frame %s), lean %.3f (frame %s)" % (
+                len(pairs), len(flat), len(tilted), POSE_SLOPE_DEG, max((p[4] for p in pairs), default=0.0),
+                len(same), len(leaning), wu[1] if wu else -1, wu[0] if wu else "-", wb[2] if wb else -1,
+                wb[0] if wb else "-", wl[3] if wl else -1, wl[0] if wl else "-"))
+
 
 def carried(host, guest):
     """Each game's own things on a shared carrier (a balloon's box and button,
@@ -2657,6 +2742,7 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
         row("the host applied them: the crates the car hit broke", bool(car_applied) and len(hidden) >= 2,
             "%d applied (%d defeated); crates 162-166 hidden on the host at the end: %s; refusals: %s" % (
                 len(car_applied), sum(1 for a in car_applied if a[-1]), hidden, why))
+        pose_checks(row, host, guest)
     elif fight == "arena":
         pooled = [c for c in claims if int(c[0]) <= 33]
         row("the guest's hits on the arena's spawned enemies were sent and applied", bool(pooled) and bool(applied),
@@ -4397,15 +4483,20 @@ FIGHT_SETUPS = {
         "netsim": "40,10,1",
     },
     # BB01: the guest's wagon faces the pile of crates (things 162-166) and
-    # drives into it.
+    # drives into it. Then (protocol 17, the owner's test of 2026-12-07: the
+    # partner's car leaned fully over) each drives on, turning left and right
+    # (the guest with a boost), and at 1620 both are put on the 7-degree slope
+    # west of there, parked: pose_checks compares each screen's partner car
+    # with its own player's, on flat ground, into turns and on the slope.
     "drive": {
         "scene": "BB01",
-        "exit": 1600,
+        "exit": 2000,
         "one_char": "SpongeBob",  # the Patty Wagon, SpongeBob's character
         "scripted_movers": True,
-        "guest_script_more": ",1200:a/120",
-        "guest_place": "1150:-0.5:13.5:308.4:180",
-        "host_place": "1150:2.0:13.5:318.0:180",
+        "guest_script_more": ",1200:a/120,1340:a/240,1350:left/60,1380:rt/20,1440:right/80",
+        "host_script_more": ",1400:a/200,1420:right/60,1500:left/60",
+        "guest_place": "1150:-0.5:13.5:308.4:180,1620:-49.6:10.6:285.6:298",
+        "host_place": "1150:2.0:13.5:318.0:180,1620:-59.1:9.7:286.3:269",
     },
     # AM01: the guest spins at the wave's first fogger (thing 10, brought
     # back by a spawner), taps LB at 1200; the host stays at the start, kept
