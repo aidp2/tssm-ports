@@ -209,8 +209,11 @@ namespace
         // the players' bit of its chkby is off until the host answers;
         // PASS_BROKEN: the host broke it, off until its shown world has it
         // broken. passAt: when that began; passFrom: where this player was at
-        // the hit; passAgainAt: no new pass before this (after a "whole").
+        // the hit; passAgainAt: no new pass before this (after a "whole");
+        // passSeq: the order passes began in (sPassSeq), so a "whole" answer
+        // that puts the player back also ends the passes begun after it.
         U8 pass;
+        U32 passSeq;
         U64 passAt;
         U64 passAgainAt;
         xVec3 passFrom;
@@ -332,6 +335,7 @@ namespace
     // --- the guest ------------------------------------------------------------------------------
 
     std::vector<GuestThing> sGuest;
+    U32 sPassSeq;       // the last pass begun (GuestThing::passSeq)
     bool sGuestSync;    // this frame: host-owned things are posed, not simulated
     S32 sGuestKnown;    // things with a state from the host
     S32 sGuestPosable;  // things in the table
@@ -3654,6 +3658,7 @@ void iCoopWorldPassStart(S32 id)
     if (g.pass == PASS_NONE)
     {
         g.passFrom = pl->frame->mat.pos;
+        g.passSeq = ++sPassSeq;
     }
     g.pass = PASS_WAIT;
     g.passAt = now;
@@ -3724,6 +3729,20 @@ void iCoopWorldPassAnswer(S32 id, bool broken)
     printf("tssm: coop: thing %d: the host keeps the crate whole (answer after %d ms); this player is put back where "
            "its slide hit it (%.2f away), stopped\n",
            (int)id, (int)waited, away);
+    // The crates its slide went into after this one, still waiting for their
+    // answers, are behind it now: their passes end here (solid again, and no
+    // new pass for kPassAgain, so their answers still on the way find none
+    // and are not taken for a later one), or their own "whole" answers would
+    // put it at their own places, past this crate or inside it.
+    for (size_t i = 0; i < sGuest.size(); i++)
+    {
+        GuestThing& o = sGuest[i];
+        if ((S32)i != id && o.pass == PASS_WAIT && (S32)(o.passSeq - g.passSeq) > 0)
+        {
+            o.passAgainAt = now + kPassAgain;
+            PassEnd((S32)i, "this player went back to a crate its slide met before it");
+        }
+    }
     fflush(stdout);
 }
 
