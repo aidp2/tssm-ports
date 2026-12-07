@@ -206,8 +206,9 @@ namespace
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         const ImGuiStyle& style = ImGui::GetStyle();
         const float height = grows ? vp->WorkSize.y * 0.85f : ImGui::GetWindowHeight();
+        // (and the rows' spacing, so the help line's last pixel fits too)
         const float room = height - ImGui::GetTextLineHeightWithSpacing() - 2.0f * style.WindowPadding.y -
-                           fieldHeight;
+                           2.0f * style.ItemSpacing.y - fieldHeight;
         const float tall = (float)l.rows + 1.6f;
         float high = full;
         if (high * tall > room)
