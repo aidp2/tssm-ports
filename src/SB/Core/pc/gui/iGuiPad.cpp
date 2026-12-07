@@ -69,6 +69,7 @@ namespace
     bool sSymbols;
     S32 sOpenFrame;              // the frame the pad opened in: a Start then is not its Done
     S32 sSettle;                 // frames left to bring the field and the pad into view
+    float sShrink;               // pixels the pad and its field were taller than the window: keys shorter
     float sTopContent = -1.0f;   // where the pad began in its window's content last frame
     ImGuiID sDoneId;             // Done was pressed for this field: its TextField says so
     S32 sDoneFrame;
@@ -208,7 +209,7 @@ namespace
         const float height = grows ? vp->WorkSize.y * 0.85f : ImGui::GetWindowHeight();
         // (and the rows' spacing, so the help line's last pixel fits too)
         const float room = height - ImGui::GetTextLineHeightWithSpacing() - 2.0f * style.WindowPadding.y -
-                           2.0f * style.ItemSpacing.y - fieldHeight;
+                           2.0f * style.ItemSpacing.y - fieldHeight - sShrink;
         const float tall = (float)l.rows + 1.6f;
         float high = full;
         if (high * tall > room)
@@ -227,7 +228,9 @@ namespace
         {
             high = wide;
         }
-        return ImVec2(wide, high);
+        // Whole pixels: ImGui places each row on one, and a fraction a row
+        // would add up to the last pixel of the pad under the window's edge.
+        return ImVec2(floorf(wide), floorf(high));
     }
 
     // --- tests: TSSM_GUI_PAD_TEST --------------------------------------------------
@@ -481,7 +484,8 @@ namespace
         sShift = (spec->flags & iGui::PAD_SHIFT_FIRST) != 0 && buf[0] == '\0';
         sSymbols = false;
         sOpenFrame = ImGui::GetFrameCount();
-        sSettle = 3;
+        sSettle = 5;
+        sShrink = 0.0f;
         sTopContent = -1.0f;
         printf("tssm: gui: pad: open for '%s' (%s)\n", label, sHow);
         fflush(stdout);
@@ -632,7 +636,7 @@ namespace
         sTopContent = top;
         const float padTop = ImGui::GetCursorScreenPos().y;
         const ImVec2 key = KeySize(l, fmaxf(padTop - sField.rect.Min.y, 0.0f));
-        const float gap = key.y * 0.14f;
+        const float gap = floorf(key.y * 0.14f);
 
         ImGui::PushID("tssmpad");
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
@@ -677,7 +681,7 @@ namespace
             longest = fmaxf(longest, ImGui::CalcTextSize(text).x + 2.0f * ImGui::GetStyle().FramePadding.x);
         }
         total = fmaxf(total, longest * (float)n + (float)(n - 1) * gap);
-        const ImVec2 size((total - (float)(n - 1) * gap) / (float)n, key.y * 0.9f);
+        const ImVec2 size((total - (float)(n - 1) * gap) / (float)n, floorf(key.y * 0.9f));
         bool pressed[8] = {};
         for (S32 i = 0; i < n; i++)
         {
@@ -731,6 +735,13 @@ namespace
         sViewTop = win->InnerClipRect.Min.y;
         sViewBottom = win->InnerClipRect.Max.y;
         sDrawnFrame = frame;
+        // Taller than the window with its field (a pixel's rounding, a tall
+        // field): the keys get shorter by as much in the next frame.
+        const float over = (sShownBottom - sFieldTop) - (sViewBottom - sViewTop);
+        if (over > 0.0f && sShrink < 400.0f)
+        {
+            sShrink += over + 1.0f;
+        }
         if (sSettle > 0)
         {
             sSettle--;

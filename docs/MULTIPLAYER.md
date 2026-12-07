@@ -5761,9 +5761,10 @@ system keyboard, which covers the lower half of a phone's screen and so the fiel
   its keys and its Join. It types at the end of the text and Delete takes the last character; the
   code box's pad has Enter. A controller: the d-pad moves, A types, B deletes (on an empty field
   closes the pad), Y is Shift (the system keyboard on the code pad), X the symbols' page, Start is
-  Done (Join). The pad never covers its field: it is drawn under the field's row and, for three
+  Done (Join). The pad never covers its field: it is drawn under the field's row and, for five
   frames after it opens, the window scrolls so the field and the whole pad are on screen; on a
-  short screen the keys get shorter (and keep their width). Sliders take no typed value with
+  short screen the keys get shorter (and keep their width), by as much as the pad and its field were
+  taller than the window the frame before. Sliders take no typed value with
   `PadFirst()` (a held A would open the system keyboard over them).
 - **The code pad and the system keyboard together** (the risk v099-coop2 noted): with `PadFirst()`
   the code entry always opens with its pad, and its field never takes the keyboard focus by
