@@ -5700,6 +5700,12 @@ wire change: still protocol 16.
 - Small: `gCoopGuestHits` is cleared when co-op stops (`iCoopWorldReset`), as `iCoop.h` promises;
   in `iFMV.cpp` the attract-movie comment is back above its own check; the `lan` variant compares
   the home-network answer's protocol with `kProtoVersion` in `iNetProto.h` instead of a fixed 9.
+- Found in the full test run after: 21.3's talk rule had gone into `SwitchWhyNot`, so an LB or tab
+  switch was refused for the whole of a talk that does not freeze the player (BB02's talk 3, which
+  now lasts as long as the host's): the `look` variant's second LB failed. Only the level's
+  automatic switch waits for a talk now; a talk that freezes the player still stops a switch asked
+  for (its ControlOff), as before 21.3. The `carried` check of 5.5 wanted 5 children even in a level
+  with 3 (BB01, AM01); it now wants every one the host logged there.
 
 Left as they are: after a respawn the guest's song comes back at full volume even where a level's
 script had set it lower (rare; an owner question), and a host's talk or movie start that reaches a
