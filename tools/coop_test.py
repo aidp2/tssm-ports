@@ -147,15 +147,16 @@ M3's fights (docs/MULTIPLAYER.md 6.7), each with its own placing and scripts:
                             balls' counters stay at 0 (it bowls none: what it
                             draws hits nothing).
   --fight bowl-see          protocol 18 (docs/MULTIPLAYER.md 22): TT01, both
-                            SpongeBob, both options on, both bowl down one lane:
+                            SpongeBob, both options on, both bowl down a lane:
                             each copy's balls as sent reach the other (every
                             logged BOWLS the same), the other draws as many as
                             rolled 100 ms before, each on its way (within 0.25
                             units of the sender's own path), several at once,
                             and plays each of its pops once where it popped.
-  --fight bowl-see-up       the same with the upgraded SpongeBowl, a press
-                            every 75 frames: the press sets the ball off as in
-                            the original (one ball at a time, set-offs on both),
+  --fight bowl-see-up       the same with the upgraded SpongeBowl, a bowl
+                            every 120 frames and a press 45 after each, which
+                            sets the ball off as in the original (one ball at
+                            a time, set-offs on both),
                             each pop is an explosion on the other screen too,
                             the newest ball's lightning is drawn there, and its
                             zaps when the thrower had some.
@@ -190,7 +191,9 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
   --variant breakables      TT01: the guest breaks barrels (breakables): the
                             host breaks them too.
   --variant zap             BB02: the guest's upgraded SpongeBowl: its
-                            lightning (attack 10) is applied.
+                            lightning (attack 10) is applied; the host draws
+                            the guest's balls, their lightning and zaps
+                            (protocol 18).
   --variant tokens          DE01, both with 3 tokens: a token only the guest's
                             game showed is counted for both; the count and the
                             moves are the host's on both; at Mindy (5 tokens)
@@ -2903,6 +2906,16 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
         row("the upgraded SpongeBowl's lightning (attack 10) was sent and applied", not notsent and bool(zaps),
             "%d lightning claims; %d applied; %d 'damage type 24 not sent'; refusals: %s" % (
                 sum(1 for c in claims if c[1] == "10"), len(zaps), len(notsent), why))
+        # Protocol 18 (docs/MULTIPLAYER.md 22): the host (Patrick) draws the guest's upgraded
+        # balls, their lightning and the zaps they pick, which hit nothing there (the claims do).
+        sent, _ = bowls_seen_one(row, guest, host, "the guest", "host", False)
+        bolts = re.findall(r"coop: the partner's SpongeBowl ball \d+ has its lightning \((\d+) bolts\)", host)
+        zapped = [b[3] for b in sent if b[3] > 0]
+        drawn = [int(z) for z in re.findall(r"coop: the partner's SpongeBowl ball \d+ zaps (\d+)", host)]
+        row("the host drew the guest's lightning, and its zaps (one bolt to each)",
+            any(0 < int(b) <= 16 for b in bolts) and bool(zapped) and any(z > 0 for z in drawn),
+            "lightning with %s bolts; %d sends with zaps (at most %d); drawn %s" % (
+                bolts[:4], len(zapped), max(zapped + [0]), drawn[:8]))
     elif fight == "tokens":
         took = re.findall(r"coop: the guest took pickup (\d+) .*?; counted here \(shiny objects \d+, tokens (\d+)\)",
                           host)
@@ -4589,10 +4602,12 @@ FIGHT_SETUPS = {
     # Protocol 18 (docs/MULTIPLAYER.md 22): each player sees the other's SpongeBowl balls. TT01, both
     # SpongeBob (TSSM_TEST_COOP_LOOK; a fresh save's own SpongeBowl from TSSM_TEST_POWERUP), the
     # host's "Instant bowling" and "Multiple bowling balls" on; both bowl as fast as the game takes
-    # it (B for 3 frames every 12) down the same lane (-z: the host from its place, the guest from
-    # its own 9 units ahead), each put back on its place every 400 frames (the spinning robot near
-    # them pushes; TSSM_TEST_FACE at it put a player over the void when the robot went for the
-    # other one), bowling from 150 frames after.
+    # it (B for 3 frames every 12), both from the host's place down the same lane (-z, by the
+    # spinning robot; each game's balls meet only its own world, the other player there being a
+    # puppet), each put back there every 400 frames (the robot pushes; TSSM_TEST_FACE at it put a
+    # player over the void when the robot went for the other one, and a ball from where the robot
+    # stands ends at once), bowling from 150 frames after. The guest waits by the robots first (from
+    # 1100 to 1300), so the host's moving things are among those it logs as received.
     "bowl-see": {
         "scene": "TT01",
         "exit": 2650,
@@ -4607,25 +4622,30 @@ FIGHT_SETUPS = {
                        "TSSM_TEST_BOWLLOG": "1300-2750", "TSSM_TEST_COOP_LOOK": "spongebob,0,0",
                        "CONFIG": "[game]\nspongebowl_instant = on\nspongebowl_multiple = on\n"},
         "host_place": ",".join("%d:12.0:12.8:61.0:180" % f for f in (1100, 1300, 1700, 2100)),
-        "guest_place": ",".join("%d:12.0:11.0:52.0:180" % f for f in (1100, 1300, 1700, 2100)),
+        "guest_place": "1100:12.0:11.0:52.0:180," + ",".join("%d:12.0:12.8:61.0:180" % f
+                                                             for f in (1300, 1700, 2100)),
     },
-    # The same with the upgraded SpongeBowl (the host's save's, level 2) and a press every 75
-    # frames, so a ball rolls a while (and may pick zaps) before the next press sets it off.
+    # The same with the upgraded SpongeBowl (the host's save's, level 2): a bowl every 120 frames
+    # and a second press 45 frames after each (past the game's 0.6 s between bowls, before the
+    # ball's end at the lane's wall, about 1 s), which sets the rolling ball off.
     "bowl-see-up": {
         "scene": "TT01",
         "exit": 2650,
         "both_spongebob": True,
         "host_script_more": ",1080:b/1," + ",".join(
-            "%d:b/3" % f for k in (1300, 1700, 2100) for f in range(k + 150, k + 390, 75)),
+            "%d:b/3" % (f + d) for k in (1300, 1700, 2100) for f in range(k + 150, k + 390, 120)
+            for d in (0, 45)),
         "guest_script_more": ",1080:b/1," + ",".join(
-            "%d:b/3" % f for k in (1300, 1700, 2100) for f in range(k + 150, k + 390, 75)),
+            "%d:b/3" % (f + d) for k in (1300, 1700, 2100) for f in range(k + 150, k + 390, 120)
+            for d in (0, 45)),
         "guest_extra": {"TSSM_TEST_POWERUP": "1200:2", "TSSM_TEST_HEALTH_KEEP": "3",
                         "TSSM_TEST_BOWLLOG": "1300-2550", "TSSM_TEST_COOP_LOOK": "spongebob,0,0"},
         "host_extra": {"TSSM_TEST_POWERUP": "1150:2", "TSSM_TEST_HEALTH_KEEP": "3",
                        "TSSM_TEST_BOWLLOG": "1300-2750", "TSSM_TEST_COOP_LOOK": "spongebob,0,0",
                        "CONFIG": "[game]\nspongebowl_instant = on\nspongebowl_multiple = on\n"},
         "host_place": ",".join("%d:12.0:12.8:61.0:180" % f for f in (1100, 1300, 1700, 2100)),
-        "guest_place": ",".join("%d:12.0:11.0:52.0:180" % f for f in (1100, 1300, 1700, 2100)),
+        "guest_place": "1100:12.0:11.0:52.0:180," + ",".join("%d:12.0:12.8:61.0:180" % f
+                                                             for f in (1300, 1700, 2100)),
     },
     # --- protocol 7's fixes ---------------------------------------------------------------
     # The host stays at DE01's start; the guest spins at a crate (thing 73) in

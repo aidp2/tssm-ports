@@ -5869,12 +5869,14 @@ presses set balls off (`TSSM_TEST_BOWLLOG`'s new `setoff`), and the plain rows t
   number twice or out of order, reserved flags, lightning on a plain or popped ball, two lightning
   balls, zaps without one, a place past the limit or not a number, a turn of zeros or -32768, a
   zap of -32768. [2e]: the build ID's known answers at protocol 18.
-- `tools/coop_test.py`: `--fight bowl-see` (TT01, both SpongeBob, both options on, both bowl down
-  one lane by the spinning robot, each put back on its place every 400 frames) and `--fight bowl-see-up` (the same upgraded): each copy's balls reach the other as
+- `tools/coop_test.py`: `--fight bowl-see` (TT01, both SpongeBob, both options on, both bowl from
+  one place down one lane, put back there every 400 frames) and `--fight bowl-see-up` (the same upgraded): each copy's balls reach the other as
   sent (every `bowls partner` line equal to the sender's `bowls self` line of that frame), the
   other draws as many as rolled 100 ms before (90% of its drawn frames, the rest at the edges of a
   ball's life) and each within 0.25 units of the sender's own way, several at once with the plain
   ball, and plays each pop once where it popped; upgraded: one ball at a time and set-offs on both
   (the button rule in co-op), each pop an explosion on the other screen, the lightning drawn
   there, and its zaps when the thrower had some. The `bowl` and `bowl-many` fights check the
-  host's view of the guest's balls the same way, and `bowl-many` the one source of truth (22.1).
+  host's view of the guest's balls the same way, and `bowl-many` the one source of truth (22.1);
+  the `zap` fight (BB02, the guest's upgraded ball at enemies) that the host draws the guest's
+  lightning and a bolt to each of its zaps.
