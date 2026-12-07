@@ -947,9 +947,13 @@ namespace
         {
             const xVec3& pp = *(const xVec3*)&player->model->Mat->pos;
             const xVec3& cp = globals.oldSkoolCamera.mat.pos;
-            printf("tssm: watch: frame %d player %.2f %.2f %.2f health %u control off %x camera %.2f %.2f %.2f\n",
+            // `view`: the camera the frame is drawn from (a camera marker's in a
+            // talk or a scripted show); `camera`: the game's own follow camera.
+            xVec3 vp = globals.cam != NULL ? globals.cam->mat.pos : cp;
+            printf("tssm: watch: frame %d player %.2f %.2f %.2f health %u control off %x camera %.2f %.2f %.2f "
+                   "view %.2f %.2f %.2f\n",
                    (int)frame, pp.x, pp.y, pp.z, (unsigned)globals.player.s->Health, (unsigned)globals.player.ControlOff,
-                   cp.x, cp.y, cp.z);
+                   cp.x, cp.y, cp.z, vp.x, vp.y, vp.z);
         }
         for (S32 i = 0; i < sWatchCount; i++)
         {
