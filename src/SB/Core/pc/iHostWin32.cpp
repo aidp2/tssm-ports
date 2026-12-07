@@ -985,17 +985,27 @@ bool iHostFromSystemCodePage(char* s, size_t size)
     return true;
 }
 
+// The wide calls, converted in the program's code page (CP_ACP: UTF-8 under
+// the manifest) like the *A calls: FindFirstFileA's name field is MAX_PATH
+// bytes, which a long name in UTF-8 (about 130 Cyrillic letters) overflows,
+// and the listing would stop there.
 struct iHostDir
 {
     HANDLE h;
-    WIN32_FIND_DATAA fd;
+    WIN32_FIND_DATAW fd;
     bool pending;
+    char name[kPathBytes];
 };
 
 iHostDir* iHostDirOpen(const char* path)
 {
     char pattern[1024];
     snprintf(pattern, sizeof(pattern), "%s/*", path);
+    wchar_t wpattern[1024];
+    if (MultiByteToWideChar(CP_ACP, 0, pattern, -1, wpattern, 1024) <= 0)
+    {
+        return NULL;
+    }
 
     iHostDir* d = (iHostDir*)malloc(sizeof(iHostDir));
     if (d == NULL)
@@ -1003,7 +1013,7 @@ iHostDir* iHostDirOpen(const char* path)
         return NULL;
     }
 
-    d->h = FindFirstFileA(pattern, &d->fd);
+    d->h = FindFirstFileW(wpattern, &d->fd);
     if (d->h == INVALID_HANDLE_VALUE)
     {
         free(d);
@@ -1027,19 +1037,25 @@ const char* iHostDirNext(iHostDir* d)
     {
         if (!d->pending)
         {
-            if (!FindNextFileA(d->h, &d->fd))
+            if (!FindNextFileW(d->h, &d->fd))
             {
                 return NULL;
             }
         }
         d->pending = false;
 
-        if (strcmp(d->fd.cFileName, ".") == 0 || strcmp(d->fd.cFileName, "..") == 0)
+        if (wcscmp(d->fd.cFileName, L".") == 0 || wcscmp(d->fd.cFileName, L"..") == 0)
         {
             continue;
         }
 
-        return d->fd.cFileName;
+        // Fails only on a name longer than Windows allows.
+        if (WideCharToMultiByte(CP_ACP, 0, d->fd.cFileName, -1, d->name, (int)sizeof(d->name),
+                                NULL, NULL) <= 0)
+        {
+            continue;
+        }
+        return d->name;
     }
 }
 
