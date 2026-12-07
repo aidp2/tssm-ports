@@ -2323,8 +2323,11 @@ def run(a, scene, variant):
             # Owner's test 2026-12-06: DE01's balloon boxes and buttons, DE02's
             # boulder dressing, apart from what carries them on the guest.
             n, worst3, where3 = carried(host, guest)
+            # At least 5 compared, or every one the host logged where a level
+            # has fewer (BB01's: 3).
+            want = min(5, len(set(m.group(1) for m in CARRIED.finditer(host))))
             row("each game's own things sit on the host's carriers as on the host (<= 0.1)",
-                n >= 5 and worst3 <= 0.1, "%d compared, worst %.3f %s" % (n, worst3, where3))
+                n >= max(1, want) and worst3 <= 0.1, "%d compared, worst %.3f %s" % (n, worst3, where3))
         if journey:
             journey_checks(row, host, guest, host_dir, guest_dir, stall_side, a.stall if stall_side else 0,
                            stall_frame if stall_side else 0)
