@@ -2949,6 +2949,7 @@ namespace
 
 void iCoopWorldReset()
 {
+    gCoopGuestHits = false; // never set while co-op is off (iCoop.h)
     iCoopHudReset();
     iCoopCombatReset();
     iCoopFlowReset();
