@@ -333,9 +333,9 @@ M5's join flow and dropped connections (docs/MULTIPLAYER.md 8.8):
                             the test can type it; its tab and the HUD's corner
                             code captured); the guest's tab searches by itself
                             when it opens, lists the host, and a virtual
-                            controller moves to the row, picks it with A and
-                            opens the code entry with Start (its pad opens by
-                            itself); it types a wrong code (the d-pad, A and B
+                            controller moves to the row and opens the code
+                            entry with A (its QWERTY pad opens by itself);
+                            it types a wrong code (the d-pad, A and B
                             for the first keys, the pad's test action for the
                             rest) and is refused, goes back, closes the
                             overlay (the search ends) and opens it (the tab
@@ -371,6 +371,11 @@ M5's join flow and dropped connections (docs/MULTIPLAYER.md 8.8):
                             network" lists it, unticking takes it off the list
                             again, and the guest joins by address; the host's
                             screen shows the join code only while visible.
+  --variant lan-pads        owner's test 2026-12-06 (items 1, 2): a virtual
+                            controller's A on "Your name" opens the QWERTY name
+                            pad and types the name's last letter (a small t);
+                            a tap on the Ready row opens the code entry and its
+                            QWERTY pad at once; the host's 8-symbol code joins.
   --variant lan-retry       the row picked by a tap, the code entry opened with
                             its field holding the keyboard and a wrong code
                             typed frames later: that code is the one refused;
@@ -597,7 +602,7 @@ SESSION_TIMEOUT_S = 10  # iNetSession.h's kSessionTimeout
 TAB_HOST, TAB_JOIN, TAB_AGAIN, TAB_OPTIONS = 300, 450, 750, 1500  # the tab variant's frames
 LAN_PORT_OFFSET = 100  # every run's discovery port (loopback only): the game port plus this, never 2172
 # The home network's short variants: no shared play to check, only the tab.
-LAN_SHORT = ("lan-version", "lan-files", "lan-full", "lan-none", "lan-hidden", "lan-retry")
+LAN_SHORT = ("lan-version", "lan-files", "lan-full", "lan-none", "lan-hidden", "lan-retry", "lan-pads")
 LAN_VARIANTS = ("lan",) + LAN_SHORT
 LAN_NAV = "down.down"  # the virtual controller's way from the tab's first stop to the list's row
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -606,9 +611,9 @@ CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 PHONE = None
 
 
-def join_code():
-    """A random join code of the game's own form (12 of the 32 symbols)."""
-    return "".join(CROCKFORD[b & 31] for b in os.urandom(12))
+def join_code(n=12):
+    """A random join code of the game's own form (n of the 32 symbols: 8 for "Host on this network")."""
+    return "".join(CROCKFORD[b & 31] for b in os.urandom(n))
 SNAP_SPEED = 35.0  # iCoopWorld.cpp kSnapSpeed: a faster move between two samples is not slid
 # The refusal variants: the guest's own environment, and what its log must say.
 REFUSALS = {
@@ -1621,15 +1626,17 @@ def run(a, scene, variant):
     lan_port = a.port + LAN_PORT_OFFSET
     third = None
     holder = None
-    lan_code = join_code()
+    # "Host on this network"'s code: 8 symbols since the owner's test of
+    # 2026-12-06 (item 1: a shorter code to type).
+    lan_code = join_code(8)
     if variant in LAN_VARIANTS:
         # The home network through the loopback test hooks only: the host's
         # answers on 127.0.0.1 at a test port, the guest asking 127.0.0.1.
         host_extra["TSSM_COOP_LAN_PORT"] = guest_extra["TSSM_COOP_LAN_PORT"] = str(lan_port)
         guest_extra["TSSM_COOP_LAN_TARGET"] = "127.0.0.1"
         host_extra["TSSM_TEST_COOP_CODE"] = lan_code
-        wrong = "01" + join_code()[2:]
-        tab_secrets = (password, lan_code, wrong, "%s-%s-%s" % (lan_code[:4], lan_code[4:8], lan_code[8:]))
+        wrong = "01" + join_code(8)[2:]
+        tab_secrets = (password, lan_code, wrong, "%s-%s" % (lan_code[:4], lan_code[4:]))
         if variant != "lan-full":
             host_extra["TSSM_COOP"] = guest_extra["TSSM_COOP"] = "off"
         if variant in LAN_SHORT:
@@ -1646,15 +1653,15 @@ def run(a, scene, variant):
         lan_host = "150:name=Host,open=on,hostlan;400:shot=lan_host;450:open=off"
         if variant == "lan":
             # The first join through the real widgets, by a controller: down
-            # to the row, A picks it, Start opens the code entry and its pad
-            # (by itself), then two keys (A on 0, right, A on 1, down, A on 9,
-            # B deletes it), ten more on the pad. The second through the test
+            # to the row, A opens the code entry and its pad at once, then two
+            # keys on the QWERTY pad (A on 1, right, A on 2, down, A on W, B
+            # deletes it), six more on the pad. The second through the test
             # actions, its search stopped (as when the minute ends) while the
             # code entry is open.
             host_extra["TSSM_TEST_COOP_TAB"] = lan_host + ";500:hudshot=lan_hud_code"
             guest_extra["TSSM_TEST_COOP_TAB"] = (
                 "150:name=LanGuest,open=on;420:listed,shot=lan_list;"
-                "430:vpad=%s.a.start.a.right.a.down.a.b;535:pad=%s,shot=lan_pad;560:joincode;"
+                "430:vpad=%s.a.a.right.a.down.a.b;535:pad=%s,shot=lan_pad;560:joincode;"
                 "590:shot=lan_refused;605:stop;615:open=off;650:open=on;"
                 "740:listed,pick=Host,joinpicked=pad;750:find=off;765:shot=lan_search_over;"
                 "770:pad=%s;780:vpad=start;880:open=off" % (LAN_NAV, wrong[2:], lan_code))
@@ -1696,6 +1703,17 @@ def run(a, scene, variant):
                 "150:name=LanGuest,open=on;420:listed,tap=Host;435:pick=Host;440:joinpicked;470:code=%s;"
                 "490:joincode;600:shot=lan_retry_refused,tryagain;606:padview;760:listed,padview,shot=lan_retry_pad;"
                 "780:code=%s;800:joincode;1000:open=off" % (wrong, lan_code))
+        elif variant == "lan-pads":
+            # Owner's test 2026-12-06, items 1 and 2: a controller's first
+            # press shows its cursor (on "Your name"), A opens the QWERTY
+            # name pad (its cursor on 1); down
+            # to Q, right four times to T, A types a small t, Start is done.
+            # A tap on the Ready row opens the code entry and its pad at once;
+            # the host's 8-symbol code on the pad joins.
+            host_extra["TSSM_TEST_COOP_TAB"] = lan_host
+            guest_extra["TSSM_TEST_COOP_TAB"] = (
+                "150:name=LanGues,open=on;300:vpad=down.a.down.right.right.right.right.a.start;372:shot=lan_pads_namepad;400:shot=lan_pads_name;"
+                "420:listed,tap=Host;445:padview,shot=lan_pads_code;460:pad=%s,joincode;600:open=off" % lan_code)
         elif variant == "lan-hidden":
             host_extra["TSSM_TEST_COOP_TAB"] = (
                 "150:name=Host,open=on,host;400:shot=lan_hidden_host;450:open=off;700:visible=on;1000:visible=off")
@@ -3177,17 +3195,19 @@ def lan_checks(row, host, guest, host_dir, guest_dir, port, lan_port, tab_secret
     found = re.findall(r"coop: lan: found a game: (.*)", guest)
     row("the guest's finder listed the host: its name, Windows, waiting, the game port, ready",
         "Host (Windows, waiting), game port %d: ready" % port in found, "; ".join(found[:3]))
-    vp = guest.find("coop tab (test): a virtual controller plugged in, 10 presses")
+    vp = guest.find("coop tab (test): a virtual controller plugged in, 9 presses")
     real = guest.find("coop tab: picked Host's game in the list", max(vp, 0))
     entry = guest.find("coop tab: the code entry for Host's game, with the code pad", max(real, 0))
-    row("a controller picked the row with A, and Start opened the code entry with its pad (no test shortcut)",
+    row("a controller's A on the row opened the code entry with its pad at once (no test shortcut)",
         0 <= vp < real < entry and entry < guest.find("coop tab (test): Join (list) pressed", max(entry, 0)),
         "plugged in at %d, picked at %d, entry at %d" % (vp, real, entry))
     picks = re.findall(r"coop tab \(test\): picked (.*)", guest)
     row("the second time, the test action picked it, with the host's level", len(picks) == 1 and
         picks[0].startswith("Host (Windows, ") and ", not in a level," not in picks[0], "; ".join(picks))
-    row("a controller typed on the code pad: A on 0, right, A on 1, down, A on 9, B deleted it (2 left)",
-        vp >= 0 and "presses are done; the code reads 2 characters" in guest[vp:], "")
+    done = re.search(r"presses are done; the code reads (\d+) characters; keys it pressed on the pads: (\w+)",
+                     guest[max(vp, 0):])
+    row("a controller typed on the QWERTY code pad: A on 1, right, A on 2, down, A on W, B deleted it (2 left)",
+        vp >= 0 and done is not None and done.groups() == ("2", "12W"), done.group(0) if done else "")
     closed = guest.find("coop tab: no longer shown; no more searching")
     row("closing the overlay ended the search; opening it again searched again",
         0 <= closed < guest.find("searching for games on this network (the tab opened)", closed), "at %d" % closed)
@@ -3197,8 +3217,8 @@ def lan_checks(row, host, guest, host_dir, guest_dir, port, lan_port, tab_secret
     row("with the search stopped and the list empty, the open code entry still joined",
         0 <= e2 < off < j2 < guest.find("coop: connected (joined)", max(j2, 0)) and
         "that game is no longer in the list" not in guest, "entry %d, stopped %d, join %d" % (e2, off, j2))
-    row("the code pad's keys typed the rest (10, then 12)",
-        "coop tab (test): 10 code pad keys pressed" in guest and "coop tab (test): 12 code pad keys pressed" in guest)
+    row("the code pad's keys typed the rest (6, then the host's 8)",
+        "coop tab (test): 6 code pad keys pressed" in guest and "coop tab (test): 8 code pad keys pressed" in guest)
     st = guest.find("coop tab (test): a virtual controller plugged in, 1 presses")
     jn = guest.find("coop tab: joining Host's game from the list", max(st, 0))
     row("the controller's Start on the pad joined with the right code",
@@ -3336,6 +3356,27 @@ def lan_short_checks(row, variant, host, guest, third, host_dir, guest_dir, thir
             guest.count("coop: connected (joined)") == 1, "")
         miss = shots(guest_dir, ("lan_retry_refused", "lan_retry_pad"))
         row("pictures of the refusal and the pad after Try again", not miss, "missing %s" % miss if miss else "")
+    elif variant == "lan-pads":
+        opened = guest.find("coop tab: the name pad opened (a controller's A on Your name)")
+        done = re.search(r"presses are done; the code reads \d+ characters; keys it pressed on the pads: (\w+)", guest)
+        closed = guest.find("coop tab: the name pad closed; the name reads 8 characters")
+        row("a controller's A on Your name opened the QWERTY name pad; down, right four times and A typed a small "
+            "t (1, Q, W, E, R, T), Start closed it",
+            0 <= opened < closed and done is not None and done.group(1) == "t",
+            "opened at %d, closed at %d, keys %s" % (opened, closed, done.group(1) if done else "-"))
+        row("the host knows the guest by the name finished on the pad", "coop: the other player's name: LanGuest" in host)
+        tap = guest.find("coop tab (test): a tap on the row of Host")
+        pick = guest.find("coop tab: picked Host's game in the list", max(tap, 0))
+        entry = guest.find("coop tab: the code entry for Host's game, with the code pad", max(pick, 0))
+        row("a tap on the Ready row opened the code entry with its pad at once (no Join press)",
+            0 <= tap < pick < entry and "Join (list) pressed" not in guest, "tap %d, pick %d, entry %d" % (tap, pick, entry))
+        view = re.search(r"padview: the code pad (is all in view|is NOT all in view|no code pad shown)", guest)
+        row("the QWERTY code pad was all on screen", view is not None and view.group(1) == "is all in view",
+            view.group(0) if view else "")
+        row("the host's 8-symbol code, typed on the pad, joined",
+            "coop tab (test): 8 code pad keys pressed" in guest and guest.count("coop: connected (joined)") == 1, "")
+        miss = shots(guest_dir, ("lan_pads_namepad", "lan_pads_name", "lan_pads_code"))
+        row("pictures of the name pad, its result and the code pad", not miss, "missing %s" % miss if miss else "")
     elif variant == "lan-hidden":
         row("Host over the internet: hosting, not visible on this network",
             re.search(r"coop tab \(test\): Host pressed\s*$", host, re.M) is not None and

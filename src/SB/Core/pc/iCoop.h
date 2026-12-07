@@ -426,8 +426,9 @@ void iCoopStop();
 void iCoopKick();
 
 // A fresh join code: 12 characters from an alphabet without I, L, O or U,
-// written as "K7QX-M2PD-9TRW" (15 characters and a terminator).
-void iCoopNewJoinCode(char out[16]);
+// written as "K7QX-M2PD-9TRW" (15 characters and a terminator); `lan`
+// ("Host on this network", typed on the guest's code pad): 8, "K7QX-M2PD".
+void iCoopNewJoinCode(char out[16], bool lan);
 
 // The name / port / address / name-tag setting the tab starts from ([coop]
 // and the overrides), and whether the game started in join mode without a

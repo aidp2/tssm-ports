@@ -606,7 +606,8 @@ The tab (overlay, F1 or the pad combo):
   - Port (default 2171).
   - Password: by default a generated join code of 12 characters shown as
     `K7QX-M2PD-9TRW`, with "New code" and "Copy" buttons; or a password the
-    host types, with a warning when it is short.
+    host types, with a warning when it is short. (**Host on this network**
+    makes a shorter one of 8, `K7QX-M2PD`: 14.3.)
   - **Start hosting** / **Stop**.
   - While hosting: "Listening on UDP port 2171", this PC's local
     addresses ("forward UDP 2171 on your router to 192.168.1.23"), and a
@@ -679,7 +680,7 @@ Environment variables (they override the config; mainly for tests):
 | `TSSM_COOP_SYNC_CAPTURE` | `every_ms:count`: tests; capture a frame at the same moments of the host's clock on both copies (5.9) |
 | `TSSM_COOP_NETSIM` | `delay_ms,jitter_ms,loss_pct`: simulate a bad connection (loopback only; ignored otherwise) |
 | `TSSM_COOP_LAN_PORT`, `TSSM_COOP_LAN_TARGET` | tests: the home network's discovery on 127.0.0.1 only (14.2) |
-| `TSSM_TEST_COOP_CODE` | tests: the 12 symbols every new join code is (`iCoopNewJoinCode`), so a test can type what "Host on this network" shows (14.3); only in the loopback test mode (`TSSM_COOP_LAN_PORT`); the log says once that a test code is in use, never the code |
+| `TSSM_TEST_COOP_CODE` | tests: the 8 or 12 symbols every new join code is (`iCoopNewJoinCode`, whichever length it was asked for), so a test can type what "Host on this network" shows (14.3); only in the loopback test mode (`TSSM_COOP_LAN_PORT`); the log says once that a test code is in use, never the code |
 
 Command line:
 
@@ -2913,7 +2914,14 @@ these, and each milestone's review checks them.
    hash are checked by the host and refused with an explicit reason.
 6. **Password required.** It never crosses the wire; the proof is
    HMAC-based on a PBKDF2 key; both sides prove they know it. The default is a
-   generated 60-bit join code.
+   generated 60-bit join code; **Host on this network** (and a host from the
+   start visible on the network) makes a 40-bit one of 8 symbols, typed on a
+   phone's or a controller's code pad (owner's test 2026-12-06: the 12 took
+   too long). Guessing it online is held to about 20 tries a minute in all
+   (8.2's limits: about 1 in 38 million a day); offline, from a recorded
+   join, each guess costs the PBKDF2 key, months of a strong GPU for 40
+   bits, and a cracked code opens that one hosting only (a new code every
+   time). Over the internet the form keeps the 60-bit code.
 7. **Stateless until authenticated:** the host keeps no state for a source
    until it shows a valid cookie, and allocates nothing for it before the
    proof checks out.
@@ -3937,18 +3945,25 @@ a sentence:
 Join is still offered for a row that is not Ready; the handshake's refusal
 then says why, as for a join by address (8.2).
 
-**Joining.** **Join** under the list, Start on a controller while a row is
-picked, or a double click on a row opens the code entry for that game: "Join NAME's game (Windows)", the code as typed in
-large letters with a dash after every four, a **Join code** field and the
+**Joining.** A controller's A or a finger's tap on a Ready row opens the
+code entry for that game at once (owner's test 2026-12-06: one press
+fewer); a mouse click picks the row, and **Join** under the list, Start on
+a controller while a row is picked, or a double click opens it: "Join NAME's game (Windows)", the code as typed in
+large letters with a dash after every four (`XXXX-XXXX` before any), a **Join code** field and the
 **code pad**. The pad opens by itself when the row was picked with a
 controller (ImGui's last navigation came from a gamepad) or a finger (the
 mouse source is a touch screen); **Code pad** opens it for a mouse. A mouse
 and keyboard player just types: the field takes the keyboard focus.
 
-- **The code pad:** the 32 symbols of the join-code alphabet in 4 rows of
-  8, then **Delete**, **Clear**, **Keyboard** and **Join**; at most 12
-  symbols (a longer password is typed). A controller's cursor starts on the
-  first key. The d-pad moves (ImGui's navigation), A types, **B deletes**
+- **The code pad:** a QWERTY keyboard (owner's test 2026-12-06): `1`-`0`,
+  `Q`-`P`, `A`-`L`, `Z`-`M` in columns (1 Q A Z, 2 W S X, ...; a real
+  keyboard's stagger would send the d-pad's down one key to the left, as
+  ImGui scores a move down from the key's left edge). The letters a join
+  code never has (I, L, O, U) are greyed and the controller's cursor passes
+  over them; the rest stay where a keyboard has them. Then **Delete**,
+  **Clear**, **Keyboard** and **Join**; at most 12 symbols (a longer
+  password is typed). The keys fit the tab's width as well as its height.
+  A controller's cursor starts on the first key. The d-pad moves (ImGui's navigation), A types, **B deletes**
   and on an empty code closes the pad, **Y** puts the keyboard in the field,
   **Start** joins (not while Back is held: Back+Start closes the overlay;
   not the Start that opened the entry, in the same frame).
@@ -3970,9 +3985,19 @@ and keyboard player just types: the field takes the keyboard focus.
   still be where the pad was.
 - The "Join by address" form opens by itself the first time the checklist
   shows.
+- **The name pad:** **Name pad** beside "Your name" opens the same QWERTY
+  keyboard for the name: every letter (small, or a capital after **Shift**;
+  on by itself for the first letter), the digits and `. - _` after `M`,
+  then **Shift**, **Space**, **Delete** and **Done**; at most 16
+  characters. On a computer a controller's A on the name field opens it by
+  itself (the field cannot be typed in without a keyboard); a phone and the
+  Switch open their own keyboard there, and the button is still offered. On
+  a controller: A types, B deletes (on an empty name it closes the pad), Y
+  is Shift, Start is done. One on-screen keyboard at a time: opening the
+  name pad hides the code pad, and the code entry closes the name pad.
 
-**Hosting.** **Host on this network** is one press: a new join code,
-"Visible on this network" on, the port `[coop] port`. **Host over the
+**Hosting.** **Host on this network** is one press: a new join code of 8
+symbols (`K7QX-M2PD`, section 9 rule 6), "Visible on this network" on, the port `[coop] port`. **Host over the
 internet** opens today's form (port, the code or a password of one's own,
 **Start hosting**) and hosts with "Visible" off. While hosting the tab shows
 the join code in large letters (a typed password is never shown), who others
@@ -3986,7 +4011,7 @@ more than about 10 seconds ends the session.
 
 **The code on screen** (`[coop] show_code`, on; Options: "When hosting on
 this network, show the join code on screen"): while the host waits for a
-player, the HUD layer draws "Join code: K7QX-M2PD-9TRW" at the bottom right
+player, the HUD layer draws "Join code: K7QX-M2PD" at the bottom right
 of the picture, large, so a couch player reads it off the TV. Only for a
 host that may be found on the network (the status's `lanHost`: never local
 co-op's host, never a loopback host outside the loopback test mode) while
@@ -4030,7 +4055,9 @@ lets go of the keyboard first, so either works in a later frame than
 `joinpicked`), `joincode`, `padview` (whether the code pad, as last drawn, is
 all on screen),
 `vpad=a.right.b.start...` (a virtual SDL controller plugged in, pressing
-those buttons 4 frames each with 4 between, then unplugged), `open=on|off`
+those buttons 4 frames each with 4 between, then unplugged; its first press
+only shows ImGui's cursor; once done the log names the pads' keys it
+pressed, a test's own wrong code or name only), `open=on|off`
 (the overlay), `shot=NAME` and `hudshot=NAME` (`TSSM_CAPTURE_DIR/NAME.png`).
 No action logs a code. Every run of `tools/coop_test.py` sets
 `TSSM_COOP_LAN_PORT` (the game port plus 100), so any search or visible host
@@ -4043,10 +4070,10 @@ pictures in each run's `frames` folders):
 - `lan`: both start with co-op off. The host presses **Host on this
   network** (its tab and the HUD's code captured). The guest's tab searches
   by itself and lists the host. Through the real widgets, a virtual
-  controller moves down to the row, picks it with A and opens the code
-  entry with Start (its pad opens by itself), then types the first keys of
-  a wrong code (A on 0, right, A on 1, down, A on 9, B deletes it); the
-  rest on the pad's keys; refused (the list, the pad and the refusal
+  controller moves down to the row and opens the code entry with A (its
+  pad opens by itself), then types the first keys of a wrong code on the
+  QWERTY pad (A on 1, right, A on 2, down, A on W, B deletes it: the log
+  names `12W`); the rest on the pad's keys; refused (the list, the pad and the refusal
   captured). Back, the overlay closed (the search ends) and opened (the tab
   searches again); the test actions open the code entry, the search is
   stopped as when its minute ends (captured: "The search ended..."), and
@@ -4054,6 +4081,13 @@ pictures in each run's `frames` folders):
   prober and the normal run's checks. The host's HUD code is shown while it
   waits and hidden once the guest is in; no code in either log or
   `config.ini`.
+- `lan-pads` (owner's test 2026-12-06, items 1 and 2): a virtual
+  controller's A on "Your name" opens the name pad (cursor on 1); down,
+  right four times and A type a small `t` (1, Q, W, E, R, T), Start closes
+  it, and the host knows the guest as `LanGuest`; a tap on the Ready row
+  opens the code entry with its pad at once (no **Join**); the pad is all
+  on screen; the host's 8-symbol code typed on the pad joins. Also with
+  `--phone`.
 - `lan-version`, `lan-files`: the row and its sentence with both codes;
   joining anyway is refused by the handshake. In `lan-version` a tap (SDL
   touch-mouse events) picks the row.

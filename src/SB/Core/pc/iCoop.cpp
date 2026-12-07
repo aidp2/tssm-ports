@@ -3214,7 +3214,9 @@ void iCoopInit()
         }
         if (password == NULL)
         {
-            iCoopNewJoinCode(sStartupCode);
+            // Visible on the home network ([coop] lan_visible): the short
+            // code, as "Host on this network" makes.
+            iCoopNewJoinCode(sStartupCode, sLanVisible.load(std::memory_order_relaxed));
             password = sStartupCode;
         }
         if (!iCoopHost(sPort, password, sName, sLoopback, why, sizeof(why)))
@@ -3514,16 +3516,21 @@ void iCoopKick()
     Post(cmd);
 }
 
-void iCoopNewJoinCode(char out[16])
+void iCoopNewJoinCode(char out[16], bool lan)
 {
-    // 32 symbols, 5 bits each: 12 of them are 60 bits. No I, L, O or U, so
-    // nothing reads as another symbol over the phone.
+    // 32 symbols, 5 bits each: 12 of them are 60 bits, 8 are 40. No I, L, O
+    // or U, so nothing reads as another symbol over the phone. "Host on this
+    // network" (lan) makes the short one, typed on the guest's code pad: the
+    // host's guess limits allow about 20 wrong codes a minute in all
+    // (iNetSession.cpp), so 40 bits hold even with the port forwarded.
     static const char kAlphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    const int count = lan ? 8 : 12;
     // Tests only (TSSM_TEST_COOP_CODE, and only in the loopback test mode): a
-    // fixed code of the same form, so a test can type the code a "Host on
-    // this network" shows. The code itself is never logged.
+    // fixed code of the same form (8 or 12 symbols), so a test can type the
+    // code a "Host on this network" shows. The code itself is never logged.
     const char* fixed = sLanTest ? Env("TSSM_TEST_COOP_CODE") : NULL;
-    if (fixed != NULL && strlen(fixed) == 12 && strspn(fixed, kAlphabet) == 12)
+    size_t fixedLen = fixed != NULL ? strlen(fixed) : 0;
+    if ((fixedLen == 8 || fixedLen == 12) && strspn(fixed, kAlphabet) == fixedLen)
     {
         static bool said;
         if (!said)
@@ -3533,7 +3540,14 @@ void iCoopNewJoinCode(char out[16])
                 "tssm: coop: test: new join codes are a fixed test code (TSSM_TEST_COOP_CODE)\n");
             fflush(stdout);
         }
-        snprintf(out, 16, "%.4s-%.4s-%.4s", fixed, fixed + 4, fixed + 8);
+        if (fixedLen == 8)
+        {
+            snprintf(out, 16, "%.4s-%.4s", fixed, fixed + 4);
+        }
+        else
+        {
+            snprintf(out, 16, "%.4s-%.4s-%.4s", fixed, fixed + 4, fixed + 8);
+        }
         return;
     }
     U8 r[12];
@@ -3545,7 +3559,7 @@ void iCoopNewJoinCode(char out[16])
         return;
     }
     S32 o = 0;
-    for (int i = 0; i < 12; i++)
+    for (int i = 0; i < count; i++)
     {
         if (i == 4 || i == 8)
         {
