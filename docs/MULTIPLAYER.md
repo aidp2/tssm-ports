@@ -4021,8 +4021,9 @@ and keyboard player just types: the field takes the keyboard focus.
   on by itself for the first letter), the digits and `. - _` after `M`,
   then **Shift**, **Space**, **Delete** and **Done**; at most 16
   characters. On a computer a controller's A on the name field opens it by
-  itself (the field cannot be typed in without a keyboard); a phone and the
-  Switch open their own keyboard there, and the button is still offered. On
+  itself (the field cannot be typed in without a keyboard). On a phone and
+  the Switch every field of the tab opens its on-screen keyboard by a tap or
+  A, with a small **Keyboard** button beside it for the system's (21.6). On
   a controller: A types, B deletes (on an empty name it closes the pad), Y
   is Shift, Start is done. One on-screen keyboard at a time: opening the
   name pad hides the code pad, and the code entry closes the name pad.
@@ -5734,3 +5735,51 @@ the reward. Two of those runs show a lead worth a look: a host defeated after th
 signal but before the level's end (its talk 8 had started) never left DE01; the reset undid the
 end and nothing sent it again. Not fixed here (it is outside the review's findings, and it is
 not yet known whether the single-player game behaves the same if its player is defeated then).
+
+### 21.6 An on-screen keyboard for every field on the phone and the Switch
+
+Owner's test 2026-12-06: "Phone and switch need to have an on screen keyboard for everything, with a
+small button for opening the system keyboard." Until now only the name and the join code had the
+port's QWERTY pads (21, 14.3); on Android and the Switch a controller's A on "Your name" opened the
+system keyboard (`NamePadForController` returned FALSE there, `gui/iGuiCoop.cpp`), and every other
+field (the join form's address and password, the internet host's password and port, the Codes tab's
+code box, name and filter, the Mods log's filter, a typed binding, the number boxes) had only the
+system keyboard, which covers the lower half of a phone's screen and so the field it types into.
+
+- **One pad for every field** (`gui/iGuiPad.cpp`, `docs/GUI.md` "Typing"): the name and code pads
+  became one shared pad. Every text field goes through `iGui::TextField` (numbers through `IntField`
+  and `FloatField`). On Windows, Linux and macOS that is ImGui's own field, unchanged, and the
+  Co-op tab keeps its **Name pad** and **Code pad** buttons and the controller's A on the name.
+  With `iGui::PadFirst()` (Android, the Switch, or `TSSM_GUI_TOUCH=1` on a computer for tests) the
+  field is drawn read-only, so ImGui never asks for the system keyboard; a tap or A on it opens the
+  pad right under its row (`iGui::PadHere`), and the small **Keyboard** button beside it makes the
+  field editable and opens the system keyboard in it (the pad closes; the field goes to the top
+  third of the screen). The pad lights the keys the field's own character filter takes: the name
+  (letters with Shift, on by itself for the first; digits; `. - _`; Space), the address (`0-9`,
+  `a-f`, `.`, and `: [ ]` on the symbols' page), the passwords and the Codes tab (every printable
+  character: a symbols' page, `#+=`), a number (digits, `-`, `.` for seconds). The code pad keeps
+  its keys and its Join. It types at the end of the text and Delete takes the last character; the
+  code box's pad has Enter. A controller: the d-pad moves, A types, B deletes (on an empty field
+  closes the pad), Y is Shift (the system keyboard on the code pad), X the symbols' page, Start is
+  Done (Join). The pad never covers its field: it is drawn under the field's row and, for three
+  frames after it opens, the window scrolls so the field and the whole pad are on screen; on a
+  short screen the keys get shorter (and keep their width). Sliders take no typed value with
+  `PadFirst()` (a held A would open the system keyboard over them).
+- **The code pad and the system keyboard together** (the risk v099-coop2 noted): with `PadFirst()`
+  the code entry always opens with its pad, and its field never takes the keyboard focus by
+  itself, so the system keyboard opens only from **Keyboard**, and the pad closes then.
+- Nothing on the wire changed (still protocol 16). No decomp source changed.
+
+Tests (`tools/pad_test.py`, one copy of the game; `tools/coop_test.py`): `TSSM_GUI_PAD_TEST`
+drives the overlay with real SDL events (taps as SDL's touch mouse sends them, a virtual
+controller). `coop_touch` (phone layout): the name, the address (the colon from the symbols' page),
+the join password and the host's password (both matched without logging them) and the port (its
+number pad) typed by taps, each pad and its field all in view, the system keyboard off throughout,
+then the Keyboard button turns it on; `coop_pad`: A on the name opens the pad with the cursor on 1,
+the d-pad and A type, Y is Shift, B deletes, Start is done; `codes_touch` and `codes_pad`: the
+code box's two lines with Enter, Delete and Done, its name and the list's filter, by taps and by
+the controller; `desktop`: on a computer's layout a tap puts the real keyboard in the field and no
+pad or Keyboard button appears. `coop_test.py --variant lan-typed` (both layouts): the host's code
+`1QAZ2WSX`; the controller's A on the Ready row opens the entry and its pad, the d-pad and A type
+`1QAZ`, taps type `2WSX` and press the pad's Join: the guest joins. `lan-pads` and `lan-retry`
+also check that the code's field stays in view above the pad.

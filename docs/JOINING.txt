@@ -82,7 +82,10 @@ two under "Join by address"):
 
   Your name               shown above your head on the host's screen
                           (letters, digits, spaces, _ . or -; "Name pad"
-                          opens an on-screen keyboard for it)
+                          opens an on-screen keyboard for it; on a phone
+                          or a Switch a tap or A on any of these fields
+                          opens it, and "Keyboard" beside the field opens
+                          the device's own keyboard)
   Host's address          what the host sent you, numbers only, with the
                           port after a colon: 203.0.113.7:2171
                           (on the same home network, one the host's tab
