@@ -2650,8 +2650,8 @@ def slide_through(rows):
 
 
 def slide_checks(row, host, guest):
-    g = slide_through(player_rows(guest, 880, 1059))
-    h = slide_through(player_rows(host, 1430, 1600))
+    g = slide_through(player_rows(guest, 880, 1099))
+    h = slide_through(player_rows(host, 1780, 1950))
     went = len(re.findall(r"coop: thing \d+: this player's slide went into the crate", guest))
     broke = len(re.findall(r"coop: thing \d+: the host broke the crate this player's slide went into", guest))
     row("the guest's sled went into the line's crates and the host broke them (its answers: broken)",
@@ -2668,8 +2668,9 @@ def slide_checks(row, host, guest):
             "slowest frame at least 75%%)" % name, ok, "guest %s; host %s" % (fmt(gr), fmt(hr)))
     # The stack, while the host's game was paused: the host kept the crate
     # whole, the guest was put back where it hit it and did not go through.
-    back = guest.find("this player is put back where its slide hit it")
-    after = player_rows(guest, 1060, 1219, back) if back >= 0 else []
+    stack = re.search(r"tssm: test: frame 125\d: player at", guest)
+    back = guest.find("this player is put back where its slide hit it", stack.start() if stack else len(guest))
+    after = player_rows(guest, 1250, 1399, back) if back >= 0 else []
     through = [r for r in after if r[3] < STACK_Z - 0.5]
     row("while the host's game was paused, the stack stayed whole: the guest was put back and did not go through",
         "answered: whole" in host and back >= 0 and bool(after) and not through,
@@ -4556,23 +4557,27 @@ FIGHT_SETUPS = {
     # host's level reset (a lost chance) makes the line whole again, and the
     # host's sled slides into it the same way. Each copy logs its player
     # (TSSM_TEST_PLAYERLOG) and the crates near it (TSSM_TEST_CRATELOG).
+    # Each copy's frames: the guest's run behind the host's (about 50 frames,
+    # more for a slower copy), so the host's pause (its 1250 to 1500) comes
+    # well after the guest's line (its 900 to 1000) and covers the guest's
+    # stack (its 1250, the stack met about 40 frames later).
     "slide": {
         "scene": "DE02",
-        "exit": 1800,
+        "exit": 2100,
         "one_char": "SpongeBob",
         "host_script_more": "," + ",".join("%d:a/2" % f for f in range(300, 580, 60)) + "," +
-                            ",".join("%d:b/1" % f for f in range(330, 610, 60)) + ",1080:start/1,1250:start/1",
+                            ",".join("%d:b/1" % f for f in range(330, 610, 60)) + ",1250:start/1,1500:start/1",
         "guest_script_more": "," + ",".join("%d:a/2" % f for f in range(300, 580, 60)) + "," +
                              ",".join("%d:b/1" % f for f in range(330, 610, 60)),
-        "guest_place": "640:100.85:45.2:-5.35:0,900:%s,1060:%s,1220:100.85:45.2:-5.35:0" % (
+        "guest_place": "640:100.85:45.2:-5.35:0,900:%s,1100:100.85:45.2:-5.35:0,1250:%s,1400:100.85:45.2:-5.35:0" % (
             "162.60:26.67:-101.65:-134.1", "106.30:14.05:96.00:180"),
-        "guest_extra": {"TSSM_TEST_HOLD": "640-899,1220-1800",
-                        "TSSM_TEST_SLIDE": "900-908:-8.618:-8.350,1060-1068:0:-12", "TSSM_TEST_PLAYERLOG": "880-1220",
-                        "TSSM_TEST_CRATELOG": "880-1300"},
-        "host_place": "640:100.85:45.2:-5.35:0,1450:162.60:26.67:-101.65:-134.1,1600:100.85:45.2:-5.35:0",
-        "host_extra": {"TSSM_TEST_HOLD": "640-1449,1600-2000", "TSSM_TEST_RESET": "1300",
-                       "TSSM_TEST_SLIDE": "1450-1458:-8.618:-8.350", "TSSM_TEST_PLAYERLOG": "1430-1600",
-                       "TSSM_TEST_CRATELOG": "1430-1600"},
+        "guest_extra": {"TSSM_TEST_HOLD": "640-899,1100-1249,1400-2100",
+                        "TSSM_TEST_SLIDE": "900-908:-8.618:-8.350,1250-1258:0:-12", "TSSM_TEST_PLAYERLOG": "880-1400",
+                        "TSSM_TEST_CRATELOG": "880-1450"},
+        "host_place": "640:100.85:45.2:-5.35:0,1800:162.60:26.67:-101.65:-134.1,1950:100.85:45.2:-5.35:0",
+        "host_extra": {"TSSM_TEST_HOLD": "640-1799,1950-2300", "TSSM_TEST_RESET": "1600",
+                       "TSSM_TEST_SLIDE": "1800-1808:-8.618:-8.350", "TSSM_TEST_PLAYERLOG": "1780-1950",
+                       "TSSM_TEST_CRATELOG": "1780-1950"},
     },
     # TT01: the guest's karate at the barrels by the start (breakables).
     "breakables": {

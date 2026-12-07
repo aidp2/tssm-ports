@@ -5807,10 +5807,14 @@ Tests:
   after it within 10% of the host's on the same crate, the time from 3 units before to 3 units past
   it within 15%, and its slowest frame there at least 75% of the host's; and while the host was
   paused, the host answered whole, the guest was put back and did not get past the stack's row.
-  Before this change the line's rows fail (slowest frame 2.1 against the host's 11.4 at crate 102;
-  9.3 against 12.5 at crate 100) and the stack's row fails (no answer, no put back); after it all
-  pass (slowest frames 11.9, 12.5, 13.0 against the host's 11.4, 12.0, 12.5). The same under
-  `--variant netsim --fight slide` (answers after 200 to 233 ms; the stack's put-back 1.6 units).
+  The host's pause (its frames 1250 to 1500) comes well after the guest's line (its 900 to 1000)
+  and covers the guest's stack (its 1250), the guest's frames running behind the host's. Before
+  this change the line's rows fail (slowest frame 2.3 against the host's 11.4 at crate 102, 8.9 and
+  9.0 against 12.0 and 12.5 at 101 and 100; 0.10 s lost at crate 102) and the stack's row fails (no
+  answer, no put back); after it all pass (slowest frames 11.9, 12.5, 13.0; the host's equal single
+  player's on the same path: 11.4, 12.0, 12.5). The same under `--variant netsim --fight slide`
+  (answers after 200 to 233 ms; the stack's put-backs 0.25 to 1.65 units) and with a 32-bit guest
+  (`--guest-exe`).
 - `TSSM_TEST_PLAYERLOG`'s line ends with the slide's speed, its sliding bits and the frame's time;
   `TSSM_TEST_CRATELOG=first-last` logs the crates near the player when they change (shown, solid,
   open to hits); `TSSM_TEST_HOLD` and `TSSM_TEST_SLIDE` take up to four windows.
