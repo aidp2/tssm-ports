@@ -335,10 +335,11 @@ void validate_payload(const Payload& p, Role from)
     {
         // Protocol 18: either side's; 1 to 32 balls in ascending numbers, the flags' rules (the
         // lightning ball upgraded and not popped, one at most), places within the world, turns
-        // not all zero and without -32768, zaps only with the lightning ball, none -32768.
+        // not all zero and without -32768, zaps only with the lightning ball, none -32768; at
+        // most 16 popped.
         const Bowls& b = p.bowls;
         CHECK(scene_valid(b.scene) && b.count >= 1 && b.count <= kMaxBowlBalls && b.zaps <= kMaxBowlZaps);
-        unsigned lightning = 0;
+        unsigned lightning = 0, popped = 0;
         for (unsigned i = 0; i < b.count; i++)
         {
             const BowlBall& e = b.b[i];
@@ -348,6 +349,7 @@ void validate_payload(const Payload& p, Role from)
                 CHECK((e.flags & BB_UPGRADED) && !(e.flags & BB_POPPED));
                 lightning++;
             }
+            if (e.flags & BB_POPPED) popped++;
             if (i > 0) CHECK(e.serial > b.b[i - 1].serial);
             for (int k = 0; k < 3; k++) check_float(e.pos[k], kWorldLimit);
             bool any = false;
@@ -358,7 +360,7 @@ void validate_payload(const Payload& p, Role from)
             }
             CHECK(any);
         }
-        CHECK(lightning <= 1 && (b.zaps == 0 || lightning == 1));
+        CHECK(lightning <= 1 && (b.zaps == 0 || lightning == 1) && popped <= kMaxBowlPops);
         for (unsigned i = 0; i < b.zaps; i++)
             for (int k = 0; k < 3; k++) CHECK(b.zap[i][k] != -32768);
         CHECK(bowls_msg_size(b) <= kMaxPayload);
@@ -2091,6 +2093,13 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
         for (unsigned i = 0; i < kMaxBowlZaps; i++)
             w.zap[i][1] = (int16_t)(32767 - (int)i);
         n = encode_payload(bp, Role::Client, b, sizeof b);
+        if (n)
+            s.emplace_back(b, b + n);
+        // The most popped balls (16) beside 16 rolling, from the host: one more popped is refused.
+        w.zaps = 0;
+        for (unsigned i = 0; i < kMaxBowlBalls; i++)
+            w.b[i].flags = i < kMaxBowlPops ? (BB_UPGRADED | BB_POPPED) : 0;
+        n = encode_payload(bp, Role::Host, b, sizeof b);
         if (n)
             s.emplace_back(b, b + n);
     }

@@ -78,7 +78,7 @@ namespace
         U32 scene;
         U64 at;
     };
-    OwnPop sPops[16];
+    OwnPop sPops[iNet::kMaxBowlPops]; // a BOWLS takes no more popped balls
     S32 sPopCount;
     U32 sPopCursor;
     bool sPopCursorSet;
@@ -197,7 +197,7 @@ namespace
         }
         const U16 from = sFloodNext;
         const xVec3* at = xEntGetPos(pl);
-        while (out.count < iNet::kMaxBowlBalls && popped < 16 && bytes + iNet::kBowlBallSize <= kBowlsBudget)
+        while (out.count < iNet::kMaxBowlBalls && popped < (S32)iNet::kMaxBowlPops && bytes + iNet::kBowlBallSize <= kBowlsBudget)
         {
             iNet::BowlBall* o = &out.b[out.count++];
             memset(o, 0, sizeof(*o));
@@ -234,9 +234,9 @@ namespace
         zEntPlayerPcBall b;
         while (zEntPlayerPcBowlTakePop(&sPopCursor, &b))
         {
-            if (sPopCount == 16)
+            if (sPopCount == (S32)iNet::kMaxBowlPops)
             {
-                memmove(sPops, sPops + 1, sizeof(OwnPop) * 15);
+                memmove(sPops, sPops + 1, sizeof(OwnPop) * (iNet::kMaxBowlPops - 1));
                 sPopCount--;
             }
             sPops[sPopCount].ball = b;

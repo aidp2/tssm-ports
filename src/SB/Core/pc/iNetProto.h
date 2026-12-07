@@ -1147,7 +1147,7 @@ bool ghost_in_offer(GhostIn* in, const GhostMsg& g);
 // its turn (a quaternion scaled to 32767, as SE_ROT). A ball that popped at
 // the sender (a hit, its time up, set off) comes with BB_POPPED for half a
 // second, so a lost datagram does not lose its pop; the receiver plays it
-// once. The lightning ball (BB_LIGHTNING: the newest upgraded ball, whose 16
+// once; at most kMaxBowlPops popped balls in a message. The lightning ball (BB_LIGHTNING: the newest upgraded ball, whose 16
 // bolts are about it; at most one, upgraded, not popped) brings its zaps not
 // landed yet: where each bolt ends, in hundredths of a unit from that ball.
 // The receiver only draws: nothing it shows hits anything (the host decides
@@ -1156,6 +1156,7 @@ enum : size_t
 {
     kMaxBowlBalls = 32,   // balls in one BOWLS
     kMaxBowlZaps = 16,    // the lightning ball's zaps (the game's own most)
+    kMaxBowlPops = 16,    // balls with BB_POPPED in one BOWLS (the sender keeps its newest 16 pops)
     kBowlsHeaderSize = 6, // scene u32, count u8, zaps u8
     kBowlBallSize = 23,   // serial u16, flags u8, pos f32 x 3, rot i16 x 4
     kBowlZapSize = 6,     // i16 x 3

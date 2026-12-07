@@ -2554,6 +2554,18 @@ static void test_bowls()
         over = big;
         over.zaps = kMaxBowlZaps + 1;
         EXPECT(!bowls_valid(over) && !bowls_encodes(over), "17 zaps refused");
+        // At most 16 popped balls (kMaxBowlPops: the sender keeps its newest 16 pops), so a
+        // partner cannot bring the receiver more new pops a message than an honest one has.
+        Bowls pops = big;
+        for (unsigned i = 0; i + 1 < kMaxBowlBalls; i++) pops.b[i].flags = i < kMaxBowlPops ? BB_POPPED : 0;
+        const size_t next = 6 + 23 * kMaxBowlPops + 2; // the flags of the first ball not popped
+        EXPECT(bowls_valid(pops) && bowls_encodes(pops) && bowls_patched(pops, Role::Host, next, 0) &&
+                   bowls_patched(pops, Role::Client, next, BB_UPGRADED),
+               "16 popped balls (the most) valid");
+        EXPECT(!bowls_patched(pops, Role::Host, next, BB_POPPED) && !bowls_patched(pops, Role::Client, next, BB_POPPED),
+               "a 17th popped ball refused by the parser");
+        pops.b[kMaxBowlPops].flags = BB_POPPED;
+        EXPECT(!bowls_valid(pops) && !bowls_encodes(pops), "17 popped balls refused");
         EXPECT(!bowls_patched(big, Role::Host, 4, kMaxBowlBalls + 1) && !bowls_patched(big, Role::Host, 5, kMaxBowlZaps + 1),
                "a count past its limit refused by the parser");
         n = encode_payload(p, Role::Client, buf, sizeof buf);

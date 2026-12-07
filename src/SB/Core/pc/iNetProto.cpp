@@ -2043,14 +2043,15 @@ static bool bowl_ball_valid(const BowlBall& b)
 bool bowls_valid(const Bowls& b)
 {
     if (!scene_valid(b.scene) || b.count < 1 || b.count > kMaxBowlBalls || b.zaps > kMaxBowlZaps) return false;
-    unsigned lightning = 0;
+    unsigned lightning = 0, popped = 0;
     for (unsigned i = 0; i < b.count; i++)
     {
         if (!bowl_ball_valid(b.b[i])) return false;
         if (i > 0 && b.b[i].serial <= b.b[i - 1].serial) return false; // ascending, no repeats
         if (b.b[i].flags & BB_LIGHTNING) lightning++;
+        if (b.b[i].flags & BB_POPPED) popped++;
     }
-    if (lightning > 1 || (b.zaps > 0 && lightning != 1)) return false;
+    if (lightning > 1 || (b.zaps > 0 && lightning != 1) || popped > kMaxBowlPops) return false;
     for (unsigned i = 0; i < b.zaps; i++)
         for (int k = 0; k < 3; k++)
             if (b.zap[i][k] == -32768) return false; // so +-32767 is the only full scale (canonical)
@@ -2091,7 +2092,7 @@ static void get_bowls(Reader& r, size_t len, Bowls* b)
         b->zaps = 0;
         return;
     }
-    unsigned lightning = 0;
+    unsigned lightning = 0, popped = 0;
     for (unsigned i = 0; i < b->count && r.ok; i++)
     {
         BowlBall& e = b->b[i];
@@ -2102,8 +2103,9 @@ static void get_bowls(Reader& r, size_t len, Bowls* b)
         for (int k = 0; k < 4; k++) e.rot[k] = r.i16();
         if (r.ok && !bowl_ball_valid(e)) r.fail();
         if (e.flags & BB_LIGHTNING) lightning++;
+        if (e.flags & BB_POPPED) popped++;
     }
-    if (lightning > 1 || (b->zaps > 0 && lightning != 1)) r.fail();
+    if (lightning > 1 || (b->zaps > 0 && lightning != 1) || popped > kMaxBowlPops) r.fail();
     for (unsigned i = 0; i < b->zaps && r.ok; i++)
         for (int k = 0; k < 3; k++)
         {

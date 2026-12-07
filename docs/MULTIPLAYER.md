@@ -5781,14 +5781,21 @@ state. It is sent only while the sender has a ball rolling or a pop to tell.
 | 0 | scene | u32 | `scene_valid`: the sender's level (the receiver draws only its own level's) |
 | 4 | count | u8 | 1 to 32 (`kMaxBowlBalls`); none is said by leaving `BOWLS` out |
 | 5 | zaps | u8 | 0 to 16 (`kMaxBowlZaps`, the game's own most); more than 0 only with a lightning ball |
-| 6 | balls | 23 bytes each | `serial` u16 (the sender's number for that bowl, one a release, the same while it rolls; strictly ascending, so no repeats), `flags` u8 (`BB_UPGRADED` 1, `BB_LIGHTNING` 2, `BB_POPPED` 4; bits 3 to 7 zero; lightning only on an upgraded ball that has not popped, and on one ball at most), place f32 x 3 (finite, within 100,000), turn i16 x 4 (a quaternion scaled to 32767 as `SE_ROT`: not all zero, no -32768) |
+| 6 | balls | 23 bytes each | `serial` u16 (the sender's number for that bowl, one a release, the same while it rolls; strictly ascending, so no repeats), `flags` u8 (`BB_UPGRADED` 1, `BB_LIGHTNING` 2, `BB_POPPED` 4; bits 3 to 7 zero; lightning only on an upgraded ball that has not popped, and on one ball at most; at most 16 balls popped, `kMaxBowlPops`), place f32 x 3 (finite, within 100,000), turn i16 x 4 (a quaternion scaled to 32767 as `SE_ROT`: not all zero, no -32768) |
 | 6 + 23 x count | zaps | 6 bytes each | where each of the lightning ball's zap bolts ends, i16 x 3 in hundredths of a unit from that ball (no -32768) |
 
 The message's length must be exactly what its counts say. `bowls_valid` holds the rules for the
 encoder, `get_bowls` checks them while parsing (the counts against their limits and against the
 length before a ball is read), and `tests/netfuzzcore.cpp`'s `validate_payload` checks every
 accepted one again with seeds from both sides (a plain ball, a popped one, the lightning ball and
-its zaps, with and without a `PLAYER_STATE`, and the largest: 32 balls and 16 zaps, 841 bytes).
+its zaps, with and without a `PLAYER_STATE`, and the largest: 32 balls and 16 zaps, 841 bytes;
+and 16 popped beside 16 rolling, the most pops).
+
+At most 16 balls in a message may have `BB_POPPED` (`kMaxBowlPops`): the sender keeps only its
+newest 16 pops (`sPops`) and sends each number once a message, so an honest one never has more; a
+message with more is refused, so a partner cannot bring more new pops a message than an honest one
+could (22.3's bounds handle the rest). This is a rule on what is accepted, not a change of the
+layout, so the protocol number stays 18.
 
 Room: the sender takes at most 400 bytes (`kBowlsBudget`): its pops first (newest first), then the
 balls rolling, newest first, while they fit (about 17 balls, 12 with 16 zaps). The host's snapshot
@@ -5877,7 +5884,7 @@ presses set balls off (`TSSM_TEST_BOWLLOG`'s new `setoff`), and the plain rows t
   (patched bytes): no balls, 33 balls, 17 zaps, counts that do not match the length, a bad level, a
   number twice or out of order, reserved flags, lightning on a plain or popped ball, two lightning
   balls, zaps without one, a place past the limit or not a number, a turn of zeros or -32768, a
-  zap of -32768. [2e]: the build ID's known answers at protocol 18.
+  zap of -32768, 17 popped balls (16 accepted). [2e]: the build ID's known answers at protocol 18.
 - `tools/coop_test.py`: `--fight bowl-see` (TT01, both SpongeBob, both options on, both bowl from
   one place down one lane, put back there every 400 frames) and `--fight bowl-see-up` (the same upgraded): each copy's balls reach the other as
   sent (every `bowls partner` line equal to the sender's `bowls self` line of that frame), the
