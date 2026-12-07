@@ -28,6 +28,7 @@
 #include "zCar.h"
 #include "zEntSimpleObj.h"
 #include "zEntPlayer.h"
+#include "xEntBoulder.h"
 #include "zGlobals.h"
 #include "zGame.h"
 #include "zNMECommon.h"
@@ -1332,9 +1333,19 @@ void iTestEventsFrame(S32 frame)
         F32 farthest;
         zEntPlayerPcBowlCounts(&rolling, &older, &released, &hits, &farthest);
         printf("tssm: test: frame %d: bowl rolling %d older %d released %u hits %u farthest "
-               "%.2f\n",
+               "%.2f power %.3f deflects %u\n",
                (int)frame, (int)rolling, (int)older, (unsigned)released, (unsigned)hits,
-               farthest);
+               farthest, gPcBowlLastPower, (unsigned)gPcBowlDeflects);
+        static bool sBowlFlagsLogged;
+        xEntBoulder* const* balls = globals.player.bubblebowl;
+        if (!sBowlFlagsLogged && balls[0] != NULL && balls[0]->basset != NULL &&
+            balls[1] != NULL && balls[1]->basset != NULL)
+        {
+            // Once: whether a ball can be struck by another (xEntBoulder_Update's flag 0x100).
+            sBowlFlagsLogged = true;
+            printf("tssm: test: bowl ball asset flags 0x%x and 0x%x\n",
+                   (unsigned)balls[0]->basset->flags, (unsigned)balls[1]->basset->flags);
+        }
     }
 
     if (sSpotLogEvery > 0 && frame % sSpotLogEvery == 0 && globals.sceneCur != NULL)

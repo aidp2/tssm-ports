@@ -483,6 +483,19 @@ void zEntPlayerPcBowlRender();
 void zEntPlayerPcBowlCounts(S32* rolling, S32* older, U32* released, U32* hits, F32* farthest);
 // xEntBoulder.cpp: a SpongeBowl ball hurt an enemy or struck an object.
 extern U32 gPcBowlHits;
+// The older balls still rolling, one after another: NULL for the first, then the one before;
+// NULL after the last (none with the option off). Mervyn and the Spinner deflect these as they
+// do the newest (zEntPlayerGetBBowl()).
+struct xEntBoulder* zEntPlayerPcBowlOlder(struct xEntBoulder* prev);
+// TRUE while an older ball's own update or event runs (zEntPlayerGetBBowl() is that ball).
+bool zEntPlayerPcBowlInOlder();
+// TRUE when both are SpongeBob's balls (the newest or older ones) and older ones exist:
+// xEntBoulder_Update does not let one of his balls knock out another.
+bool zEntPlayerPcBowlOwnPair(const struct xEnt* a, const struct xEnt* b);
+// TSSM_TEST_BOWLLOG: the last bowl's power (sBubbleBowlMultiplier), and the times Mervyn or a
+// Spinner deflected an older ball.
+extern F32 gPcBowlLastPower;
+extern U32 gPcBowlDeflects;
 #endif
 void zEntPlayerReset(xEnt* ent);
 void zEntPlayer_LoadSounds();

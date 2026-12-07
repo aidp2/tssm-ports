@@ -467,6 +467,8 @@ static void PcBowlSceneExit();
 // (xEntBoulder.cpp: an enemy hurt, an object struck).
 static U32 gPcBowlReleased;
 U32 gPcBowlHits;
+F32 gPcBowlLastPower;
+U32 gPcBowlDeflects;
 
 static bool PcSmashCancelHolds()
 {
@@ -2897,6 +2899,7 @@ static U32 BbowlTossEndCB(xAnimTransition*, xAnimSingle*, void*)
         PcBowlHandOff();
     }
     gPcBowlReleased++;
+    gPcBowlLastPower = sBubbleBowlMultiplier;
 #endif
     xEntBoulder_BubbleBowl(sBubbleBowlMultiplier);
 
@@ -7159,6 +7162,7 @@ struct PcBowlCtx
     S32 targetCount;
     F32 timeLeft;
     bool exploding;
+    iSndHandle explodeSnd; // its explosion's sound, so two at once both play
 };
 
 struct PcBowlBall
@@ -7187,6 +7191,7 @@ static void PcBowlCtxClear(PcBowlCtx* c)
 {
     memset(c, 0, sizeof(*c));
     c->timeToChange = -1.0f; // as SuperMachoBowlLightning::Init leaves it
+    c->explodeSnd = (iSndHandle)-1; // as SuperMachoBowlExplosion::Init does
 }
 
 // The game's one-ball state and the copy's trade places. The zap targets' links point into
@@ -7207,6 +7212,7 @@ static void PcBowlCtxSwap(PcBowlCtx* c)
     PcBowlSwapOne(c->targetCount, zEntPlayerFX::SuperMachoBowlLightning::TargetCount);
     PcBowlSwapOne(c->timeLeft, zEntPlayerFX::SuperMachoBowlLightning::TimeLeftForExplosion);
     PcBowlSwapOne(c->exploding, zEntPlayerFX::SuperMachoBowlLightning::Exploding);
+    PcBowlSwapOne(c->explodeSnd, zEntPlayerFX::SuperMachoBowlExplosion::ExplodeSndHandle);
 }
 
 // While a copy is in, zEntPlayerGetBBowl() is the copy, at either power-up level.
@@ -7459,12 +7465,16 @@ static void PcBowlHandOff()
 // zaps), but for picking new zaps (see above).
 void zEntPlayerPcBowlUpdate(xScene* sc, F32 dt)
 {
+    // The explosion's sphere is drawn while any ball's explosion lasts. The game's flag follows
+    // the newest ball's (its lightning's update sets it); an older ball's holds it on, and once
+    // none does, it is the newest ball's again. Not ours to keep: what this wrote last frame.
+    static bool sForced;
     if (sPcBowlBalls == NULL)
     {
+        sForced = false;
         return;
     }
-    // The explosion's sphere is drawn while any ball's explosion lasts.
-    bool sphere = zEntPlayerFX::SuperMachoBowlExplosion::Exploding;
+    bool sphere = false;
     for (PcBowlBall* b = sPcBowlBalls; b != NULL; b = b->next)
     {
         if (!b->out)
@@ -7506,7 +7516,16 @@ void zEntPlayerPcBowlUpdate(xScene* sc, F32 dt)
             PcBowlCtxClear(&b->ctx);
         }
     }
-    zEntPlayerFX::SuperMachoBowlExplosion::Exploding = sphere;
+    if (sphere)
+    {
+        zEntPlayerFX::SuperMachoBowlExplosion::Exploding = true;
+    }
+    else if (sForced)
+    {
+        zEntPlayerFX::SuperMachoBowlExplosion::Exploding =
+            zEntPlayer_PcPowerUp(2) > 1 && zEntPlayerFX::SuperMachoBowlLightning::Exploding;
+    }
+    sForced = sphere;
 }
 
 // zScene.cpp, after the scene's own entities are drawn.
@@ -7622,6 +7641,47 @@ void zEntPlayerPcBowlCounts(S32* rolling, S32* older, U32* released, U32* hits, 
     }
     *released = gPcBowlReleased;
     *hits = gPcBowlHits;
+}
+
+xEntBoulder* zEntPlayerPcBowlOlder(xEntBoulder* prev)
+{
+    PcBowlBall* b = prev == NULL ? sPcBowlBalls : ((PcBowlBall*)prev)->next;
+    for (; b != NULL; b = b->next)
+    {
+        if (b->out && b->ent.update != NULL)
+        {
+            return &b->ent;
+        }
+    }
+    return NULL;
+}
+
+bool zEntPlayerPcBowlInOlder()
+{
+    return sPcBowlIn != NULL;
+}
+
+// One of SpongeBob's balls: the scene's two (while an older one is in, the saved ones) or a copy.
+static bool PcBowlIsOwn(const xEnt* e)
+{
+    xEntBoulder* const* scene = sPcBowlIn != NULL ? sPcBowlSaved : globals.player.bubblebowl;
+    if (e == scene[0] || e == scene[1])
+    {
+        return true;
+    }
+    for (PcBowlBall* b = sPcBowlBalls; b != NULL; b = b->next)
+    {
+        if (e == &b->ent)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool zEntPlayerPcBowlOwnPair(const xEnt* a, const xEnt* b)
+{
+    return sPcBowlBalls != NULL && PcBowlIsOwn(a) && PcBowlIsOwn(b);
 }
 #endif
 

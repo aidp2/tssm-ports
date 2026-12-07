@@ -2932,7 +2932,9 @@ bool iCoopGuestHit(xBase* b, S32 dmgtype, const F32* vecHit)
     }
     if (LogOk(LOG_HIT))
     {
-        printf("tssm: coop: hit claim sent: thing %d attack %d level %d\n", (int)id, (int)atk, (int)level);
+        // "Multiple bowling balls": a hit from an older ball than the newest says so.
+        printf("tssm: coop: hit claim sent: thing %d attack %d level %d%s\n", (int)id, (int)atk, (int)level,
+               zEntPlayerPcBowlInOlder() ? " (an older SpongeBowl ball)" : "");
         fflush(stdout);
     }
     return true;

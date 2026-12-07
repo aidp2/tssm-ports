@@ -1423,7 +1423,26 @@ S32 zNMEGoalSpinBattle::ColChk_BBall(zNMESpinner* npc)
 
     cnt_skipBallChecks = 3;
 
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: Enhancements > Gameplay changes > "Multiple bowling balls" (zEntPlayer.cpp):
+    // he smacks aside each older ball still rolling too, as the newest; none with the option off.
+    S32 rc = PcColChkBBall(npc, zEntPlayerGetBBowl());
+    for (xEntBoulder* b = zEntPlayerPcBowlOlder(NULL); b != NULL; b = zEntPlayerPcBowlOlder(b))
+    {
+        if (PcColChkBBall(npc, b))
+        {
+            gPcBowlDeflects++; // TSSM_TEST_BOWLLOG
+            rc = 1;
+        }
+    }
+    return rc;
+}
+
+S32 zNMEGoalSpinBattle::PcColChkBBall(zNMESpinner* npc, xEntBoulder* bowl)
+{
+#else
     xEntBoulder* bowl = zEntPlayerGetBBowl();
+#endif
     if (bowl == NULL)
     {
         return 0;

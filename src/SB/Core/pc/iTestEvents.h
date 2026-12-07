@@ -135,12 +135,16 @@
 //   TSSM_TEST_BOWLLOG=<a>-<b>
 //                           from frame a to b, logs the SpongeBowl's balls every
 //                           frame ("tssm: test: frame 700: bowl rolling 2 older 1
-//                           released 5 hits 3 farthest 21.40"): the balls rolling
-//                           (the scene's and the older ones of "Multiple bowling
-//                           balls"), the older ones not over yet (their zaps and
-//                           explosion included), the bowls released and the things
-//                           the balls hit so far, and the farthest rolling ball
-//                           from the player, for the SpongeBowl options' checks.
+//                           released 5 hits 3 farthest 21.40 power 1.425
+//                           deflects 0"; once, the balls' asset flags): the balls
+//                           rolling (the scene's and the older ones of "Multiple
+//                           bowling balls"), the older ones not over yet (their
+//                           zaps and explosion included), the bowls released and
+//                           the things the balls hit so far, the farthest rolling
+//                           ball from the player, the last bowl's power (1 to
+//                           1.85 with the game's files) and the times Mervyn or a
+//                           Spinner deflected an older ball, for the SpongeBowl
+//                           options' checks.
 //
 //   TSSM_TEST_BOWL_NOCOPY=1 "Multiple bowling balls" can make no copy of a ball,
 //                           as with no memory left (zEntPlayer.cpp's
