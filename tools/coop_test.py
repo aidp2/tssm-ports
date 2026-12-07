@@ -160,6 +160,11 @@ M3's fights (docs/MULTIPLAYER.md 6.7), each with its own placing and scripts:
                             each pop is an explosion on the other screen too,
                             the newest ball's lightning is drawn there, and its
                             zaps when the thrower had some.
+  --fight bowl-flood        TT01: the guest's game makes up 16 new popped balls
+                            in every BOWLS it sends (TSSM_TEST_COOP_BOWL_FLOOD, a
+                            partner that floods pops): the host plays each at
+                            most once, at most 8 a frame (the rest later or let
+                            go), logs at most 16 a second, and counts them.
   --variant host-paused     DE01: the combat fight with the host's game paused
                             (its pause menu) while the guest's first spins
                             land: the host refuses those claims (no enemy is
@@ -2671,6 +2676,46 @@ def bowls_seen_checks(row, fight, host, guest):
                 "%d sends with zaps (at most %d); drawn %s" % (len(zapped), max(zapped + [0]), drawn_zaps[:8]))
 
 
+# A partner that floods pops (TSSM_TEST_COOP_BOWL_FLOOD): the receiver's limits.
+FLOOD_SENT = re.compile(r"tssm: coop: test: BOWLS flood frame (\d+): made-up pops (\d+)-(\d+) \((\d+) in all\)")
+POPS_COUNTED = re.compile(r"tssm: coop: the partner's SpongeBowl pops: (\d+) played, (\d+) let go, "
+                          r"(\d+) not logged, at most (\d+) in a frame")
+POPS_PER_FRAME = 8
+POP_LINES_PER_SECOND = 16
+
+
+def bowls_flood_checks(row, host, guest):
+    """The guest makes up 16 new popped balls in every BOWLS: the host plays each at most once."""
+    sent = set()
+    for m in FLOOD_SENT.finditer(guest):
+        sent.update(range(int(m.group(2)), int(m.group(3)) + 1))
+    # Far more than the receiver keeps of the numbers it played (its ring), so a pop it walks again
+    # after its number fell out of that would play again.
+    row("the guest flooded the host with made-up pops (each BOWLS full of new numbers)", len(sent) >= 1000,
+        "%d made-up pops sent" % len(sent))
+    played = [(int(m.group(1)), int(m.group(5))) for m in PARTNER_POP.finditer(host)]
+    counts = {}
+    for s, _ in played:
+        counts[s] = counts.get(s, 0) + 1
+    twice = sorted(s for s, n in counts.items() if n > 1)
+    unknown = sorted(s for s in counts if s not in sent)
+    row("the host played each made-up pop at most once (none replayed)", bool(played) and not twice and not unknown,
+        "%d pop lines, %d numbers; twice or more %s; never sent %s" % (len(played), len(counts), twice[:6],
+                                                                      unknown[:6]))
+    per_second = {}
+    for _, ms in played:
+        per_second[ms // 1000] = per_second.get(ms // 1000, 0) + 1
+    most_lines = max(per_second.values()) if per_second else 0
+    row("the host logged at most %d pops a second" % POP_LINES_PER_SECOND,
+        bool(played) and most_lines <= POP_LINES_PER_SECOND, "at most %d in a second" % most_lines)
+    counted = [tuple(int(v) for v in m.groups()) for m in POPS_COUNTED.finditer(host)]
+    last = counted[-1] if counted else None
+    row("the host played at most %d of them a frame, each once (its counts within what was sent)" % POPS_PER_FRAME,
+        last is not None and last[0] >= 100 and last[0] + last[1] <= len(sent) and
+        max(c[3] for c in counted) <= POPS_PER_FRAME and last[2] >= 1,
+        "last count %s (played, let go, not logged, most in a frame); %d sent" % (last, len(sent)))
+
+
 def fight_checks(row, fight, host, guest, timing):
     """M3's checks (docs/MULTIPLAYER.md 6.7)."""
     sent = [m.groups() for m in DAMAGE_SENT.finditer(host)]
@@ -2701,6 +2746,8 @@ def fight_checks(row, fight, host, guest, timing):
                 sum(1 for i in applied_at if refused_at and refused_at[0] < i < refused_at[-1])))
     if fight in ("bowl", "bowl-many", "bowl-see", "bowl-see-up"):
         bowls_seen_checks(row, fight, host, guest)
+    if fight == "bowl-flood":
+        bowls_flood_checks(row, host, guest)
     if fight in ("combat", "bowl", "bowl-many", "host-paused"):
         claims = len(re.findall(r"coop: hit claim sent", guest))
         applied = [m.groups() for m in HIT_APPLIED.finditer(host)]
@@ -4480,7 +4527,7 @@ def journey_stall_checks(row, host, guest, stall_side, stall, stall_frame, c):
 
 FIGHTS = {"combat": "combat", "respawn": "respawn", "host-death": "host-death", "bowl": "bowl",
           "bowl-many": "bowl-many", "bowl-see": "bowl-see", "bowl-see-up": "bowl-see-up",
-          "host-paused": "host-paused", "levels": "levels"}
+          "bowl-flood": "bowl-flood", "host-paused": "host-paused", "levels": "levels"}
 # Protocol 7's fixes (docs/MULTIPLAYER.md 13): each a fight of its own.
 FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "zap", "tokens",
               "maintoken", "given", "upgrade", "upgrade-health", "own-level", "maintoken-death", "keep-reset", "arena-waves",
@@ -4646,6 +4693,19 @@ FIGHT_SETUPS = {
         "host_place": ",".join("%d:12.0:12.8:61.0:180" % f for f in (1100, 1300, 1700, 2100)),
         "guest_place": "1100:12.0:11.0:52.0:180," + ",".join("%d:12.0:12.8:61.0:180" % f
                                                              for f in (1300, 1700, 2100)),
+    },
+    # A partner that floods pops: from its frame 1300 to 2300 the guest's every BOWLS brings 16
+    # made-up popped balls, each a new number, by the host (TSSM_TEST_COOP_BOWL_FLOOD; it bowls
+    # none of its own). The host plays each once, at most 8 a frame, and logs at most 16 a second.
+    "bowl-flood": {
+        "scene": "TT01",
+        "exit": 2650,
+        "host_script_more": ",1080:b/1",
+        "guest_script_more": ",1080:b/1",
+        "guest_extra": {"TSSM_TEST_HEALTH_KEEP": "3", "TSSM_TEST_COOP_BOWL_FLOOD": "1300-2300"},
+        "host_extra": {"TSSM_TEST_HEALTH_KEEP": "3"},
+        "host_place": "1100:12.0:12.8:61.0:180",
+        "guest_place": "1100:12.0:12.8:58.0:180",
     },
     # --- protocol 7's fixes ---------------------------------------------------------------
     # The host stays at DE01's start; the guest spins at a crate (thing 73) in

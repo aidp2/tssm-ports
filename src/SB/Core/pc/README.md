@@ -574,6 +574,8 @@ player's health (co-op's fight tests),
 held window does; co-op's stall tests),
 `TSSM_TEST_BLACKOUT=<frame>:<seconds>` cuts co-op's connection for a while and
 `TSSM_TEST_COOP_KICK=<frame>` kicks the guest (co-op's drop and kick tests;
+`TSSM_TEST_COOP_BOWL_FLOOD=<first>-<last>` fills every SpongeBowl message a copy
+sends in those frames with made-up popped balls, for the receiver's limits;
 `TSSM_TEST_COOP_BUILD_SALT` and `TSSM_TEST_COOP_ASSET_SALT` make a copy's
 version or game files differ),
 `TSSM_TEST_EVENT=<frame>:<id>:teleport|cutscene|run` sends a level's object

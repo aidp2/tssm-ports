@@ -155,6 +155,65 @@ namespace
         printf("%s zaps %d\n", line, (int)b.zaps);
     }
 
+    // TSSM_TEST_COOP_BOWL_FLOOD=<first>-<last> (coop_test's bowl-flood): from this game's frame
+    // first to last, each BOWLS it sends also brings made-up popped balls, each a number not sent
+    // before, as many as the message takes: a partner that floods pops (an honest one resends
+    // kPopKeep's few), for the receiver's limits.
+    S32 sFloodFirst = -2; // -2: not read yet, -1: off
+    S32 sFloodLast;
+    U16 sFloodNext;
+    U32 sFloodSent;
+
+    void FloodPops(iNet::Bowls& out, size_t& bytes, U32 frame)
+    {
+        if (sFloodFirst == -2)
+        {
+            sFloodFirst = -1;
+            const char* v = getenv("TSSM_TEST_COOP_BOWL_FLOOD");
+            int first = 0, last = 0;
+            if (v != NULL && sscanf(v, "%d-%d", &first, &last) == 2 && first >= 0 && last >= first)
+            {
+                sFloodFirst = first;
+                sFloodLast = last;
+            }
+        }
+        xEnt* pl = Player();
+        if (sFloodFirst < 0 || (S32)frame < sFloodFirst || (S32)frame > sFloodLast || pl == NULL)
+        {
+            return;
+        }
+        S32 popped = 0;
+        for (S32 i = 0; i < (S32)out.count; i++)
+        {
+            popped += (out.b[i].flags & iNet::BB_POPPED) ? 1 : 0;
+        }
+        if (sFloodNext < 40000 || sFloodNext > 65000)
+        {
+            sFloodNext = 40000; // above this game's own numbers, ascending within the message
+        }
+        const U16 from = sFloodNext;
+        const xVec3* at = xEntGetPos(pl);
+        while (out.count < iNet::kMaxBowlBalls && popped < 16 && bytes + iNet::kBowlBallSize <= kBowlsBudget)
+        {
+            iNet::BowlBall* o = &out.b[out.count++];
+            memset(o, 0, sizeof(*o));
+            o->serial = sFloodNext++;
+            o->flags = iNet::BB_POPPED;
+            o->pos[0] = at->x + (F32)(o->serial % 5) - 2.0f;
+            o->pos[1] = at->y + 1.0f;
+            o->pos[2] = at->z - 3.0f;
+            o->rot[3] = 32767;
+            bytes += iNet::kBowlBallSize;
+            popped++;
+            sFloodSent++;
+        }
+        if (sFloodNext != from)
+        {
+            printf("tssm: coop: test: BOWLS flood frame %u: made-up pops %u-%u (%u in all)\n", (unsigned)frame,
+                   (unsigned)from, (unsigned)(sFloodNext - 1), (unsigned)sFloodSent);
+        }
+    }
+
     // This player's pops since the last frame, kept kPopKeep (each with its level).
     void TakeOwnPops(U64 now)
     {
@@ -761,6 +820,7 @@ const iNet::Bowls* iCoopBowlOutgoing(U64 now, U32 frame, bool log)
         FillBall(&out.b[out.count++], own[i], flags);
         bytes += need;
     }
+    FloodPops(out, bytes, frame);
     if (out.count == 0)
     {
         return NULL;
