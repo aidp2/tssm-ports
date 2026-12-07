@@ -661,6 +661,7 @@ namespace
             sCarriersAwake = false;
             return;
         }
+        bool woke = false;
         for (size_t i = 0; i < sCarrier.size() && i < sThings.size(); i++)
         {
             if (!sCarrier[i])
@@ -673,6 +674,7 @@ namespace
                 // Again after a level reset, which gives the asset's flags back.
                 b->baseFlags |= 0x80;
                 sAwakeSet[i] = 1;
+                woke = true;
             }
             else if (!on && sAwakeSet[i])
             {
@@ -681,6 +683,14 @@ namespace
             }
         }
         sCarriersAwake = on;
+        if (woke && globals.sceneCur != NULL && globals.updateMgr != NULL)
+        {
+            // One cull pass now wakes their groups (the level's own passes
+            // reach a far group only some frames later, and a culled carrier
+            // is held still until then: at the level's start, after a reset,
+            // or when posing comes back after the host was not heard).
+            xUpdateCull_Update(globals.updateMgr, 100);
+        }
     }
 
     void ClearTable()
@@ -3697,14 +3707,13 @@ void iCoopWorldSceneReset()
     {
         iCoopCombatSceneReset();
         iCoopStateSceneReset();
-        if (sCarriersAwake && TableCurrent() && globals.updateMgr != NULL)
+        if (sCarriersAwake && TableCurrent())
         {
             // The reset gave the carriers the asset's flags back and its cull
             // pass put their far groups to sleep: awake again now, so the next
             // update poses them (and moves what they carry) instead of holding
             // them at the level's start for the frames the next passes take.
             KeepCarriersAwake(true);
-            xUpdateCull_Update(globals.updateMgr, 100);
         }
     }
 }
