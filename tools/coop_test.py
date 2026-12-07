@@ -4549,7 +4549,7 @@ FIGHT_SETUPS = {
     },
     # DE02 (protocol 17, docs/MULTIPLAYER.md 21.6): both players held at the
     # level's start (TSSM_TEST_HOLD) after the opening. The guest's sled is put
-    # on the slide 7 units past the line of three crates (WOOD_CRATE_102 to
+    # on the slide 7 units before the line of three crates (WOOD_CRATE_102 to
     # 100) and sent into them at 12 units a second (TSSM_TEST_SLIDE: the
     # sled's own speed for the first frames); in single player it breaks all
     # three without losing speed. While the host's game is paused (start), the

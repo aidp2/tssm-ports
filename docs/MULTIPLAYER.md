@@ -5799,7 +5799,7 @@ refused from the guest, cut short, the ID's and the answer's ranges), and `tests
 Tests:
 
 - `coop_test.py --variant slide` (DE02): both players held at the level's start
-  (`TSSM_TEST_HOLD`); the guest's sled is put 7 units past crate 102 and sent into the line at 12
+  (`TSSM_TEST_HOLD`); the guest's sled is put 7 units before crate 102 and sent into the line at 12
   units a second (`TSSM_TEST_SLIDE`, the sled's own speed for its first frames); while the host's
   game is paused (start) it slides into the stack; then the host's level reset (a lost chance,
   `TSSM_TEST_RESET`) makes the line whole and the host's sled does the same slide. Rows: the host
