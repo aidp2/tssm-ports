@@ -4697,6 +4697,8 @@ FIGHT_SETUPS = {
     # A partner that floods pops: from its frame 1300 to 2300 the guest's every BOWLS brings 16
     # made-up popped balls, each a new number, by the host (TSSM_TEST_COOP_BOWL_FLOOD; it bowls
     # none of its own). The host plays each once, at most 8 a frame, and logs at most 16 a second.
+    # The guest waits by the robots first (1100 to 1300), as in bowl-see, so the host's moving
+    # things are among those it logs as received.
     "bowl-flood": {
         "scene": "TT01",
         "exit": 2650,
@@ -4705,7 +4707,7 @@ FIGHT_SETUPS = {
         "guest_extra": {"TSSM_TEST_HEALTH_KEEP": "3", "TSSM_TEST_COOP_BOWL_FLOOD": "1300-2300"},
         "host_extra": {"TSSM_TEST_HEALTH_KEEP": "3"},
         "host_place": "1100:12.0:12.8:61.0:180",
-        "guest_place": "1100:12.0:12.8:58.0:180",
+        "guest_place": "1100:12.0:11.0:52.0:180,1300:12.0:12.8:58.0:180",
     },
     # --- protocol 7's fixes ---------------------------------------------------------------
     # The host stays at DE01's start; the guest spins at a crate (thing 73) in
