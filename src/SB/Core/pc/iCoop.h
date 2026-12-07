@@ -272,6 +272,14 @@ void iCoopLevelStartBarrier(U32 scene);
 // to another level (the host leads; nothing happens).
 bool iCoopRefusePortal(U32 toScene);
 
+// zTalkBox's trigger_pads: TRUE when a guest in the host's level pressed a
+// button on a talk box (a challenge or level pad's prompt) whose links lead to
+// a portal into another level; the press is dropped (the host starts
+// challenges and other levels, and the guest would be left frozen by the
+// trip's ControlOff).
+struct xBase;
+bool iCoopRefusePadPress(xBase* talk, U32 event);
+
 // zCutsceneMgrEventCB, when a cutscene started (`param`: its start event's);
 // zCutsceneMgrUpdate, when it ends. zCameraFlyEventCB, when a fly-through
 // started; zCameraFlyStop, before it stops. The host tells the guest.

@@ -201,6 +201,11 @@ bool iCoopRefusePortal(U32)
     return false;
 }
 
+bool iCoopRefusePadPress(xBase*, U32)
+{
+    return false;
+}
+
 void iCoopShowCutsceneStart(xBase*, const F32*)
 {
 }

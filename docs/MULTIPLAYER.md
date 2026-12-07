@@ -1739,6 +1739,22 @@ the middle of a level is worn from the next level (7.4).
   behind: the host's exit takes it along. (A "the guest asks the host" message
   was considered and left out: the host would need a prompt to answer it, and
   walking to the exit together is simpler.)
+- **Challenge and level pads** (owner's test 2026-12-06). A pad's prompt is a
+  talk box whose R runs a warp timer: the timer takes the player's control
+  at once (ControlOff, `CONTROL_OWNER_EVENT`) and sends it through a portal
+  into another level half a second later, counting on the level change to
+  give control back. The guest's portal was refused, so the guest was left
+  frozen on the pad. Now a guest's button press on a talk box in the host's
+  level (`trigger_pads`, a `PLATFORM_PC` block in `zTalkBox.cpp`) is
+  dropped when the talk box's links for that button lead, within four steps
+  through timers, scripts, groups, dispatchers, counters, conditions and
+  talk or task boxes, to a TeleportPlayer to a portal into another level
+  (`iCoopRefusePadPress`); a notice says the host starts challenges and
+  other levels. As a backstop, a refused portal gives back the control an
+  event took (`CONTROL_OWNER_EVENT`), so a trip started some other way never
+  leaves the guest frozen. Test: `coop_test.py --variant pad` (DE01's
+  floating-block pad: R refused, the guest walks; then the warp's timer run
+  by itself: portal refused, control back, the guest walks).
 - **The same level again.** A portal of the host's to the level it is in (a
   task's transport, a replay, a forced reload) is a new visit: the host sends
   EV_LEVEL naming that level and waits as for any other, and a guest in it loads

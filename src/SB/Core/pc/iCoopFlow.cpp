@@ -32,6 +32,7 @@
 
 #include "xBase.h"
 #include "xEvent.h"
+#include "xGroup.h"
 #include "xScreenFade.h"
 #include "xString.h"
 #include "zBase.h"
@@ -39,10 +40,13 @@
 #include "zCameraFly.h"
 #include "zCutsceneMgr.h"
 #include "zDispatcher.h"
+#include "zEntPlayer.h"
 #include "zGame.h"
 #include "zGameState.h"
 #include "zGlobals.h"
+#include "zPortal.h"
 #include "zScene.h"
+#include "zScript.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -760,6 +764,15 @@ bool iCoopRefusePortal(U32 toScene)
         fflush(stdout);
         iCoopAddNotice("the host leads the way to other levels; this exit is theirs to take");
     }
+    // What led here may have taken this player's control for the trip (a
+    // challenge pad's warp timer sends ControlOff first and counts on the
+    // level change to end it): the trip is not taken, so control comes back.
+    if (globals.player.ControlOff & CONTROL_OWNER_EVENT)
+    {
+        zEntPlayerControlOn(CONTROL_OWNER_EVENT);
+        printf("tssm: coop: the control the trip took is given back\n");
+        fflush(stdout);
+    }
     // The level's own end faded the screen down for this portal (a main
     // task's token: its fade's end sends the player through) and waits
     // there: it comes up now, and the host's level end takes this player
@@ -777,6 +790,132 @@ bool iCoopRefusePortal(U32 toScene)
             fade[i].state = eScreenFadeStateFadeUp;
             fade[i].time_passed = 0.0f;
         }
+    }
+    return true;
+}
+
+namespace
+{
+    // Whether `event` on `from` leads, through a few of the level's links
+    // (timers, scripts, groups, dispatchers, counters, conditions, talk and
+    // task boxes), to a TeleportPlayer to a portal into another level. The
+    // first step takes only `from`'s links on `event`; later ones every
+    // link of what was reached, and a script's timed events.
+    bool LeadsAway(xBase* from, U32 event, U32* toScene)
+    {
+        const S32 kMaxNodes = 32;
+        const S32 kMaxDepth = 4;
+        xBase* node[kMaxNodes];
+        S32 depth[kMaxNodes];
+        S32 count = 1;
+        node[0] = from;
+        depth[0] = 0;
+        U32 here = globals.sceneCur->sceneID;
+        for (S32 n = 0; n < count; n++)
+        {
+            xBase* b = node[n];
+            // (target, event) pairs this node sends on.
+            struct Send
+            {
+                U32 id;
+                U32 ev;
+            };
+            Send sends[96];
+            S32 ns = 0;
+            for (S32 i = 0; i < b->linkCount && ns < 96; i++)
+            {
+                if (n == 0 && b->link[i].srcEvent != event)
+                {
+                    continue;
+                }
+                sends[ns].id = b->link[i].dstAssetID;
+                sends[ns].ev = b->link[i].dstEvent;
+                ns++;
+            }
+            if (n > 0 && b->baseType == eBaseTypeScript && ((_zScript*)b)->tasset != NULL)
+            {
+                const xScriptAsset* sa = ((_zScript*)b)->tasset;
+                const xScriptEventAsset* se = (const xScriptEventAsset*)(sa + 1);
+                for (U32 i = 0; i < sa->eventCount && i < 64 && ns < 96; i++)
+                {
+                    sends[ns].id = se[i].widget;
+                    sends[ns].ev = se[i].paramEvent;
+                    ns++;
+                }
+            }
+            if (n > 0 && b->baseType == eBaseTypeGroup && ((xGroup*)b)->asset != NULL)
+            {
+                xGroup* g = (xGroup*)b;
+                for (U32 i = 0; i < g->asset->itemCount && ns < 96; i++)
+                {
+                    if (g->item != NULL && g->item[i] != NULL)
+                    {
+                        sends[ns].id = g->item[i]->id;
+                        sends[ns].ev = 0;
+                        ns++;
+                    }
+                }
+            }
+            for (S32 i = 0; i < ns; i++)
+            {
+                xBase* to = zSceneFindObject(sends[i].id);
+                if (to == NULL)
+                {
+                    continue;
+                }
+                if (to->baseType == eBaseTypePortal && sends[i].ev == eEventTeleportPlayer &&
+                    ((_zPortal*)to)->passet != NULL && ((_zPortal*)to)->passet->sceneID != here)
+                {
+                    *toScene = ((_zPortal*)to)->passet->sceneID;
+                    return true;
+                }
+                bool carries = to->baseType == eBaseTypeTimer || to->baseType == eBaseTypeScript ||
+                               to->baseType == eBaseTypeGroup || to->baseType == eBaseTypeDispatcher ||
+                               to->baseType == eBaseTypeCounter || to->baseType == eBaseTypeCond ||
+                               to->baseType == eBaseTypeTalkBox || to->baseType == eBaseTypeTaskBox;
+                if (!carries || depth[n] + 1 > kMaxDepth || count == kMaxNodes)
+                {
+                    continue;
+                }
+                bool seen = false;
+                for (S32 k = 0; k < count && !seen; k++)
+                {
+                    seen = node[k] == to;
+                }
+                if (!seen)
+                {
+                    node[count] = to;
+                    depth[count] = depth[n] + 1;
+                    count++;
+                }
+            }
+        }
+        return false;
+    }
+} // namespace
+
+bool iCoopRefusePadPress(xBase* talk, U32 event)
+{
+    if (!iCoopRunning() || !Guest() || talk == NULL || globals.sceneCur == NULL)
+    {
+        return false;
+    }
+    U64 now = iCoopNowNs();
+    U32 to = 0;
+    if (!PartnerHereNow(now) || !LeadsAway(talk, event, &to))
+    {
+        return false;
+    }
+    if (now - sRefuseNoticeAt >= kRefuseNoticeEvery)
+    {
+        sRefuseNoticeAt = now;
+        char t[5];
+        SceneText(to, t);
+        printf("tssm: coop: a press on %08x (event %u) that leads to %s was not taken: the host starts other "
+               "levels and challenges\n",
+               (unsigned)talk->id, (unsigned)event, t);
+        fflush(stdout);
+        iCoopAddNotice("the host starts challenges and other levels; this pad is theirs to use");
     }
     return true;
 }

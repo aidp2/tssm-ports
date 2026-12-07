@@ -1420,6 +1420,30 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [THING_HIT_FRAME + 60, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
+    elif variant == "pad":
+        # Owner's test 2026-12-06 (item 8): DE01 after its opening, the guest
+        # stands on the floating-block challenge pad and presses R on its
+        # prompt (whose warp timer takes control, then sends the player to
+        # FB01), then walks. The host stays at the start.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        # Then the warp's timer is run by itself (TSSM_TEST_EVENT, as a script
+        # could): its portal is refused, and the control it took comes back.
+        exit_frame = 2300
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = "%d:%s:0" % (PAD_PLACE_FRAME, PAD_PLACE)
+        sc["guest_script"] = SCENES["DE01"]["guest_script"] + ",%d:rt/1,%d:rt/1,%d:up/80,%d:down/80" % (
+            PAD_PRESS_FRAME, PAD_PRESS_FRAME + 100, PAD_WALK_FRAME, PAD_TIMER_FRAME + 150)
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (PAD_TIMER_FRAME, PAD_TIMER_ID)}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [PAD_PRESS_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [PAD_PRESS_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant in PRESS_VARIANTS:
         # Protocol 9 (docs/MULTIPLAYER.md 15.5): the guest's button presses,
         # in PT01 by SPIKEWALL_BUTTON_01 (a SpongeBowl, a cruise bubble or a
@@ -2224,6 +2248,8 @@ def run(a, scene, variant):
             press_checks(row, variant, host, guest)
         elif variant in THING_HIT_VARIANTS:
             thing_hit_checks(row, host, guest)
+        elif variant == "pad":
+            pad_checks(row, host, guest)
         elif variant == "own-show":
             started = guest.find("event 190 to de0789d3 (TSSM_TEST_EVENT)")
             taken = guest.find("coop: a skip by this player was taken: the show is this game's own")
@@ -3716,6 +3742,32 @@ def thing_hit_checks(row, host, guest):
     row("and on the guest (the host's snapshots)", g is not None and g > 0.5, gd)
 
 
+def pad_checks(row, host, guest):
+    """pad (item 8): the guest's R on DE01's floating-block challenge pad is
+    not taken (the host starts other levels), and the guest still walks."""
+    refused = re.search(r"coop: a press on %s \(event \d+\) that leads to FB01 was not taken" % PAD_TALK_ID, guest)
+    ran = guest.find("%s (TSSM_TEST_EVENT)" % PAD_TIMER_ID)
+    trip = re.search(r"coop: a portal to FB01 was not taken", guest[:ran] if ran >= 0 else guest)
+    row("the guest's R on the challenge pad was not taken (the host starts other levels)",
+        refused is not None and trip is None,
+        "%s; the warp's portal %s" % (refused.group(0)[6:] if refused else "no refusal",
+                                      "reached" if trip else "never reached"))
+    own = states(guest, "self")
+    before = [p for f, (p, _) in sorted(own.items()) if PAD_PRESS_FRAME + 150 <= f < PAD_WALK_FRAME]
+    after = [p for f, (p, _) in sorted(own.items()) if PAD_WALK_FRAME + 90 <= f < PAD_WALK_FRAME + 200]
+    moved = math.dist(before[-1], after[-1]) if before and after else 0.0
+    row("the guest walks after the press (not left frozen)", moved > 1.0,
+        "%.2f units from %s to %s" % (moved, before[-1] if before else "?", after[-1] if after else "?"))
+    timer = guest.find("coop: a portal to FB01 was not taken", max(ran, 0)) if ran >= 0 else -1
+    back = guest.find("coop: the control the trip took is given back", max(timer, 0))
+    before = [p for f, (p, _) in sorted(own.items()) if PAD_TIMER_FRAME + 60 <= f < PAD_TIMER_FRAME + 150]
+    after = [p for f, (p, _) in sorted(own.items()) if PAD_TIMER_FRAME + 240 <= f < PAD_TIMER_FRAME + 350]
+    moved = math.dist(before[-1], after[-1]) if before and after else 0.0
+    row("the warp's timer run by itself: its portal refused, the control it took given back, the guest walks",
+        0 <= timer < back and moved > 1.0, "refused at %d, given back at %d; walked %.2f units" % (timer, back, moved))
+    row("the guest stays in DE01", "scene DE01" in guest[-20000:] and "going to FB01" not in guest, "")
+
+
 def press_checks(row, variant, host, guest):
     """Protocol 9 (docs/MULTIPLAYER.md 15.5): the guest's button presses."""
     def watched(log, what):
@@ -4369,6 +4421,16 @@ THING_HIT_FRAME = 1400
 THING_HIT_PLAIN_ID = "c20a4288"
 THING_HIT_PLAIN_FRAME = 1850
 THING_HIT_VARIANTS = ("thing-hit",)
+# Owner's test 2026-12-06 (item 8): DE01's floating-block challenge pad
+# (WARP_FLOATINGBLOCK_TRIG_01 opens FLOATINGBLOCK_WARP_TALKBOX_01, whose R runs
+# FB_WARP_TIMER_01: ControlOff, then TeleportPlayer to FB01_PORTAL_01).
+PAD_TALK_ID = "7c6525a8"
+PAD_PLACE = "191.9:9.0:-46.6"
+PAD_PLACE_FRAME = 1100
+PAD_PRESS_FRAME = 1300
+PAD_WALK_FRAME = 1600
+PAD_TIMER_ID = "983d8fdb"
+PAD_TIMER_FRAME = 1800
 
 # The settings variant (protocol 12): each copy's own Developer switches and gameplay
 # changes, and the record's port word each gives (iCheats.h's ICHEATS_SHARED_*). Protocol 13:
@@ -5001,7 +5063,7 @@ def main():
                                           "look-flood", "replay-show", "title", "tab", "join-title", "settings",
                                           "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
-                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS,
+                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad",),
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")

@@ -26,6 +26,7 @@
 
 #ifdef PLATFORM_PC
 #include "iCheats.h"
+#include "iCoop.h"
 #include "iPlayerMoves.h"
 #include <stdio.h>
 #endif
@@ -242,6 +243,34 @@ namespace
 
     static void trigger_pads(U32 pressed)
     {
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 7.2): a guest in the host's level
+        // does not start a pad's trip to another level (a challenge's warp). Its press is
+        // dropped before the trip's timer takes control; R still keeps the belly flop.
+        if (pressed != 0)
+        {
+            static const U32 kPads[][2] = {
+                { XPAD_BUTTON_UP, eEventPadPressUp },         { XPAD_BUTTON_DOWN, eEventPadPressDown },
+                { XPAD_BUTTON_LEFT, eEventPadPressLeft },     { XPAD_BUTTON_RIGHT, eEventPadPressRight },
+                { XPAD_BUTTON_START, eEventPadPressStart },   { XPAD_BUTTON_SELECT, eEventPadPressSelect },
+                { XPAD_BUTTON_R1, eEventPadPressR1 },         { XPAD_BUTTON_R2, eEventPadPressR2 },
+                { XPAD_BUTTON_L1, eEventPadPressL1 },         { XPAD_BUTTON_L2, eEventPadPressL2 },
+                { XPAD_BUTTON_X, eEventPadPressX },           { XPAD_BUTTON_O, eEventPadPressO },
+                { XPAD_BUTTON_SQUARE, eEventPadPressTriangle }, { XPAD_BUTTON_TRIANGLE, eEventPadPressSquare },
+            };
+            for (U32 i = 0; i < sizeof(kPads) / sizeof(kPads[0]); i++)
+            {
+                if ((pressed & kPads[i][0]) && iCoopRefusePadPress(shared.active, kPads[i][1]))
+                {
+                    if (kPads[i][0] == XPAD_BUTTON_R1)
+                    {
+                        iPlayerMovesTakeR();
+                    }
+                    pressed &= ~kPads[i][0];
+                }
+            }
+        }
+#endif
         if (pressed & XPAD_BUTTON_UP)
         {
             trigger(eEventPadPressUp);
