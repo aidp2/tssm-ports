@@ -109,10 +109,10 @@
 //                           facing it, so a scripted attack reaches an enemy that
 //                           moves (tools/coop_test.py's fight).
 //
-//   TSSM_TEST_HEALTH=<frame>:<n>
-//                           sets the player's health to n (1 to its maximum) at
-//                           that frame: one hit from defeat, for
-//                           tools/coop_test.py's co-op respawn test.
+//   TSSM_TEST_HEALTH=<frame>:<n> or token+<ms>:<n>
+//                           sets health at that frame or that many milliseconds
+//                           after this player's first token gain. Zero defeats
+//                           the player through the usual kill event.
 //
 //   TSSM_TEST_CAMLOG=<n>    every n frames, logs the camera's position and
 //                           whether a level fly-through is playing ("tssm: test:

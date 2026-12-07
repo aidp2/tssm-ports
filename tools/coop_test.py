@@ -2792,11 +2792,13 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
     elif fight == "maintoken-death":
         took = host.find("coop: the guest took pickup 206 ")
         died = host.find("the player is defeated (TSSM_TEST_HEALTH)")
+        reset = host.find("a lost chance: the level is reset", died)
         done = host.find("coop: the guest's token: its reward is over")
         lvl = host.find("going to DE02; the guest is told (EV_LEVEL)")
         row("the host was defeated during the guest's token reward; once it played again its level still ended",
-            0 <= took < died < done < lvl and "level DE02 shares" in guest and "level DE02 shares" in host,
-            "taken at %d, defeated at %d, the token's signal at %d, the level end at %d" % (took, died, done, lvl))
+            0 <= took < died < reset < done < lvl and "level DE02 shares" in guest and "level DE02 shares" in host,
+            "taken at %d, defeated at %d, reset at %d, the token's signal at %d, the level end at %d" %
+            (took, died, reset, done, lvl))
         gave = guest.find("coop: the host gave this player pickup 206 ")
         went = guest.find("coop: the host is going to DE02 (EV_LEVEL)")
         shots = re.findall(r"capture: frame \d+ -> (.*?sync_\d+\.png)", guest[gave:went]) if 0 <= gave < went else []
@@ -4566,7 +4568,7 @@ FIGHT_SETUPS = {
         "exit": 3500,
         "hitch_skip": True,
         "host_script_more": ",1100:b/1",
-        "host_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_HEALTH": "1640:0",
+        "host_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_HEALTH": "token+5000:0",
                        "TSSM_COOP_SYNC_CAPTURE": "1000:70"},
         # Captures all the way to the level end (the guest's screen there).
         "guest_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_FACE": "1300-1600/20:7ecc0fde:0.3",
