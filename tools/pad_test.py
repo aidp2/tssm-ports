@@ -177,7 +177,7 @@ def run(exe, assets, out, name, spec, lock, timeout):
     return code, text, time.time() - t0, waited
 
 
-CHECK = re.compile(r"pad test: present \d+: check '([^']*)': (\d+) characters(?:: \"([^\"]*)\")?; the pad is ([^;]+); "
+CHECK = re.compile(r"pad test: present \d+: check '(.*?)': (\d+) characters(?:: \"([^\"]*)\")?; the pad is ([^;]+); "
                    r"the field (is being typed in|is not being typed in); the system keyboard is (on|off)")
 
 
@@ -188,7 +188,7 @@ def checks(text):
 
 
 def views(text):
-    return re.findall(r"view: the pad for '([^']*)' and its field (are all in view, the pad under the field|"
+    return re.findall(r"view: the pad for '(.*?)' and its field (are all in view, the pad under the field|"
                       r"are NOT all in view)", text)
 
 
