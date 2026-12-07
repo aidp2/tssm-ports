@@ -1420,6 +1420,30 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [THING_HIT_FRAME + 60, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
+    elif variant == "rejoin":
+        # Owner's test 2026-12-06 (item 13): DE01 after its opening, beside the
+        # host; the guest's control is taken (a script's ControlOff, as a stuck
+        # talk or warp would leave it) and its walk does nothing; then the Co-op
+        # tab's Rejoin: it leaves, joins again, loads the level from the host's
+        # block, is put beside the host and walks again.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = REJOIN_WALK_FRAME + 400
+        sc["exit"] = exit_frame
+        host_place = "1060:58.3:1.9:102.4:0"
+        guest_place = "1060:60.0:1.9:101.9:0"
+        sc["guest_script"] = SCENES["DE01"]["guest_script"] + ",%d:up/60,%d:up/60" % (
+            REJOIN_STUCK_WALK, REJOIN_WALK_FRAME)
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:controloff" % (REJOIN_STUCK_FRAME, HERO_ID),
+                       "TSSM_TEST_COOP_REJOIN": str(REJOIN_FRAME)}
+        timing = {
+            "host": {"exit": exit_frame + 300, "frames": [REJOIN_FRAME - 50, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [REJOIN_FRAME - 50, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant == "pad":
         # Owner's test 2026-12-06 (item 8): DE01 after its opening, the guest
         # stands on the floating-block challenge pad and presses R on its
@@ -2138,6 +2162,18 @@ def run(a, scene, variant):
             test_skip = skip
             skip = lambda sid: (any(a - 200 <= sid <= b + 1000 for a, b in hitches) or
                                 (test_skip is not None and test_skip(sid)))
+        if variant == "rejoin":
+            # From the Rejoin to a second after the guest is put beside the
+            # host again, the guest's world is its own (and its level loads).
+            lf = guest.find("coop: rejoin: left the host's game")
+            pl = guest.find("coop: rejoined the host's game; placed")
+            b4 = [int(m.group(1)) for m in re.finditer(r"coop: sync (\d+) at host ms", guest[:lf])] if lf >= 0 else []
+            af = [int(m.group(1)) for m in re.finditer(r"coop: sync (\d+) at host ms", guest[pl:])] if pl >= 0 else []
+            if b4:
+                w0, w1 = b4[-1], (af[0] + 1000) if af else 10 ** 12
+                print("the Rejoin: host ms %d to %d not compared" % (w0, w1))
+                test_skip2 = skip
+                skip = lambda sid: w0 <= sid <= w1 or (test_skip2 is not None and test_skip2(sid))
         if variant in ("own-show", "replay-show"):
             # While the guest's game plays its own cutscene, its game is in the
             # cutscene and poses nothing (the host's things hold still there):
@@ -2250,6 +2286,8 @@ def run(a, scene, variant):
             thing_hit_checks(row, host, guest)
         elif variant == "pad":
             pad_checks(row, host, guest)
+        elif variant == "rejoin":
+            rejoin_checks(row, host, guest)
         elif variant == "own-show":
             started = guest.find("event 190 to de0789d3 (TSSM_TEST_EVENT)")
             taken = guest.find("coop: a skip by this player was taken: the show is this game's own")
@@ -3748,6 +3786,43 @@ def thing_hit_checks(row, host, guest):
     row("and on the guest (the host's snapshots)", g is not None and g > 0.5, gd)
 
 
+def rejoin_checks(row, host, guest):
+    """rejoin (item 13): the guest, stuck (its control taken), presses Rejoin:
+    it leaves, joins the same host again, loads the level from the host's
+    block, is put beside the host and walks again; the host sees it leave and
+    join again, and nothing timed out."""
+    own = states(guest, "self")
+
+    def walked(first, last):
+        a = [p for f, (p, _) in sorted(own.items()) if first - 60 <= f < first]
+        b = [p for f, (p, _) in sorted(own.items()) if first + 70 <= f < last]
+        return (math.dist(a[-1], b[-1]) if a and b else None), a[-1:], b[-1:]
+
+    d0, a0, b0 = walked(REJOIN_STUCK_WALK, REJOIN_STUCK_WALK + 150)
+    row("the guest was stuck before the Rejoin (its control taken: its walk did nothing)",
+        d0 is not None and d0 < 0.2, "moved %s units (%s to %s)" % ("%.2f" % d0 if d0 is not None else "?", a0, b0))
+    left = guest.find("coop: rejoin: left the host's game; joining it again")
+    back = guest.find("coop: rejoin: back in the host's game", max(left, 0))
+    reload = guest.find("coop: DE01 loads again to take the host's level block", max(back, 0))
+    placed = re.search(r"coop: rejoined the host's game; placed (.*?) at (\S+) (\S+) (\S+) \(the host at (\S+) (\S+) (\S+)\)",
+                       guest[max(reload, 0):]) if reload >= 0 else None
+    d = math.dist([float(placed.group(i)) for i in (2, 3, 4)], [float(placed.group(i)) for i in (5, 6, 7)])         if placed else 0.0
+    row("Rejoin: the guest left, joined again, loaded the level from the host's block and was put beside the host",
+        0 <= left < back < reload and placed is not None and 1.0 <= d <= 3.0,
+        "left at %d, back at %d, loaded at %d, %s" % (left, back, reload,
+                                                      ("placed %.2f units from the host" % d) if placed else "not placed"))
+    d1, a1, b1 = walked(REJOIN_WALK_FRAME, REJOIN_WALK_FRAME + 200)
+    row("after the Rejoin the guest walks again", d1 is not None and d1 > 1.0,
+        "moved %s units" % ("%.2f" % d1 if d1 is not None else "?"))
+    row("the host saw the guest leave and join again (two joins, no timeout)",
+        host.count("coop: connected (hosting)") == 2 and "the other player left" in host and
+        "timed out" not in host and "connection was lost" not in host,
+        "%d joins" % host.count("coop: connected (hosting)"))
+    row("the guest kept the session: no own-level reset, no save, the host's level not left",
+        "the session is over" not in guest and "own game's first" not in guest and
+        "could not join the host's game again" not in guest and "going to " not in guest[max(left, 0):], "")
+
+
 def pad_checks(row, host, guest):
     """pad (item 8): the guest's R on DE01's floating-block challenge pad is
     not taken (the host starts other levels), and the guest still walks."""
@@ -4431,6 +4506,13 @@ THING_HIT_VARIANTS = ("thing-hit",)
 # (WARP_FLOATINGBLOCK_TRIG_01 opens FLOATINGBLOCK_WARP_TALKBOX_01, whose R runs
 # FB_WARP_TIMER_01: ControlOff, then TeleportPlayer to FB01_PORTAL_01).
 PAD_TALK_ID = "7c6525a8"
+# Owner's test 2026-12-06 (item 13): the guest's Rejoin; HERO is the player
+# object of every level.
+HERO_ID = "09b80f4a"
+REJOIN_STUCK_FRAME = 1250
+REJOIN_STUCK_WALK = 1350
+REJOIN_FRAME = 1550
+REJOIN_WALK_FRAME = 2400
 PAD_PLACE = "191.9:9.0:-46.6"
 PAD_PLACE_FRAME = 1100
 PAD_PRESS_FRAME = 1300
@@ -5069,7 +5151,7 @@ def main():
                                           "look-flood", "replay-show", "title", "tab", "join-title", "settings",
                                           "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
-                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad",),
+                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin"),
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")

@@ -269,6 +269,10 @@ void iCoopKick()
 {
 }
 
+void iCoopRejoin()
+{
+}
+
 bool iCoopNeedsPassword()
 {
     return false;

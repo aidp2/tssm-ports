@@ -1960,6 +1960,18 @@ namespace
         {
             iCoopStop();
         }
+        if (st.connected)
+        {
+            // Owner's test 2026-12-06: one step out and back in, for a stuck
+            // camera or player (docs/MULTIPLAYER.md 21.2).
+            ImGui::SameLine();
+            if (ImGui::Button("Rejoin"))
+            {
+                iCoopRejoin();
+            }
+            iGui::Note("Rejoin: leaves and joins the host again at once, then loads the level again beside the "
+                       "host. For a stuck camera, a frozen player or another glitch.");
+        }
     }
     // Tests: the virtual controller's button for a name of the vpad action.
     S32 VPadButton(const char* name)

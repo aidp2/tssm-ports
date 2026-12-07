@@ -36,6 +36,7 @@
 #include "xScene.h"
 #include "zCam.h"
 #include "zCamera.h"
+#include "zCutsceneMgr.h"
 #include "zDestructible.h"
 #include "zDispatcher.h"
 #include "zEntSimpleObj.h"
@@ -63,6 +64,9 @@
 #include <vector>
 
 using namespace iNet;
+
+// zCamera.cpp (PLATFORM_PC): ends the running fly-through as the game's own skip does.
+void zCameraFlyFinishPC();
 
 namespace
 {
@@ -2869,6 +2873,59 @@ namespace
         }
         fflush(stdout);
     }
+
+    // --- the Co-op tab's Rejoin (docs/MULTIPLAYER.md 21.2) ---------------------------------------
+
+    U64 sRejoinUntil; // the guest: the level loads again once it plays, until this time (0: not due)
+
+    void GuestRejoinFrame(U64 now, const PlayerState* partner, U64 partnerAt)
+    {
+        if (iCoopTakeRejoined())
+        {
+            sRejoinUntil = now + 60000 * kNsPerMs;
+            printf("tssm: coop: rejoin: this level loads again from the host's block once this game plays\n");
+            fflush(stdout);
+        }
+        if (sRejoinUntil == 0)
+        {
+            return;
+        }
+        zScene* sc = globals.sceneCur;
+        if (now > sRejoinUntil || sc == NULL)
+        {
+            sRejoinUntil = 0;
+            printf("tssm: coop: rejoin: the level was not loaded again (this game did not play in time)\n");
+            fflush(stdout);
+            return;
+        }
+        if (partner == NULL || AgeSince(now, partnerAt) >= kSyncStale)
+        {
+            return;
+        }
+        if (partner->scene != sc->sceneID)
+        {
+            // Following takes this player to the host's level: a load anyway.
+            sRejoinUntil = 0;
+            printf("tssm: coop: rejoin: the host is in another level; following it is the load\n");
+            fflush(stdout);
+            return;
+        }
+        // A cutscene or fly-through of this game's own ends first, as when
+        // the host leaves the level during one.
+        if (globals.cmgr != NULL && !globals.cmgr->stop)
+        {
+            globals.cmgr->stop = 1;
+        }
+        if (zCameraIsFlyCamRunning())
+        {
+            zCameraFlyFinishPC();
+        }
+        if (iCoopWorldReloadLevel("rejoined the host's game"))
+        {
+            sRejoinUntil = 0;
+            iCoopAddNotice("loading the level again with the host...");
+        }
+    }
 } // namespace
 
 // --- iCoopInternal.h -------------------------------------------------------------------------
@@ -2931,6 +2988,10 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
     sDirty = true;
     iCoopFlowFrame(now, partner, partnerAt);
     bool guest = iCoopLocalSlot() == 1;
+    if (guest)
+    {
+        GuestRejoinFrame(now, partner, partnerAt);
+    }
     if (guest && !sLocalPlaced && iCoopLocalPlayer2() && sLocalPlaceEpoch != iCoopSessionEpoch())
     {
         sLocalPlaceEpoch = iCoopSessionEpoch();

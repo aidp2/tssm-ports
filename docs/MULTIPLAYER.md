@@ -5569,3 +5569,27 @@ comes back after the respawn: target 1.00 (was 0.10)". Test: `coop_test.py --fig
 A cutscene the host started that does not start on the guest (`zCutsceneMgrEventCB` pauses the
 music before it finds it cannot create the cutscene, original behaviour) no longer leaves the
 guest's music paused: the co-op start that asked for it unpauses it again.
+
+### 21.2 Rejoin
+
+Owner's test 2026-12-06: "a rejoin button for exiting and rejoining when you get stuck or
+encounter a weird glitch". A joined guest's Co-op tab has **Rejoin** next to Leave (a button, so a
+tap or a controller's A reaches it). It posts `CMD_REJOIN` to the I/O thread (`IoManualRejoin`):
+
+- The guest says goodbye (`Client::leave`), so the host lets its place go at once ("the other
+  player left"), and joins the same host again through the joining-again path of 8.3 (`IoRejoin`,
+  the join's own address, password and name kept in memory; refusals as FULL or BUSY are asked
+  again; a minute at most). The phase meanwhile says it joins again, and until two seconds after
+  the new session is up `iCoopJoiningAgain` stays TRUE, so the game thread keeps the session: no
+  own-level reset, no save, the host's extras and cheats kept.
+- Once the new session is up (`iCoopTakeRejoined`), the guest loads its level again from the
+  host's block (`iCoopWorldReloadLevel`, as 19.1's same-level reload) as soon as its game plays
+  (a cutscene or fly-through of its own is ended first), and is put beside the host. The reload is
+  what clears a stuck camera, a lost control owner, a stuck talk box or fade. A host in another
+  level by then is followed instead (a load all the same).
+- Leave, a new join, a kick or a refusal during it end it as they end any joining again.
+
+Test: `coop_test.py --variant rejoin` (DE01: the guest's control taken by a ControlOff, its walk
+does nothing; Rejoin; it is back 0.3 s later, loads DE01 from the host's block, is placed beside
+the host and walks; the host saw one leave and two joins). `TSSM_TEST_COOP_REJOIN=frame` presses
+the button; `TSSM_TEST_EVENT`'s `controloff` sends a ControlOff.

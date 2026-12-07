@@ -448,6 +448,13 @@ void iCoopStop();
 // stops.
 void iCoopKick();
 
+// Joining: leaves the host's game and joins it again at once (the Co-op tab's
+// Rejoin, docs/MULTIPLAYER.md 21.2), keeping the session for this game (no
+// own-level reset, no save); once back, the level loads again from the host's
+// block and this player is put beside the host. For a stuck camera, control or
+// talk.
+void iCoopRejoin();
+
 // A fresh join code: 12 characters from an alphabet without I, L, O or U,
 // written as "K7QX-M2PD-9TRW" (15 characters and a terminator); `lan`
 // ("Host on this network", typed on the guest's code pad): 8, "K7QX-M2PD".

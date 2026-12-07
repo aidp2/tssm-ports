@@ -25,6 +25,9 @@ bool iCoopConnected();
 // A guest whose session was lost and that is joining again by itself (M5): out
 // of the session for the wire, still in it for its save.
 bool iCoopJoiningAgain();
+// The Co-op tab's Rejoin (docs/MULTIPLAYER.md 21.2): TRUE once, on the game
+// thread, when a Rejoin's new session is up.
+bool iCoopTakeRejoined();
 
 // 0 hosting, 1 joining: the slot this side's PLAYER_STATE carries.
 U8 iCoopLocalSlot();

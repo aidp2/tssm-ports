@@ -189,6 +189,9 @@ WHILE YOU PLAY
   back into the host's level. You do not need to do anything. (The Co-op tab
   can turn this off.)
 - "Leave" in the Co-op tab ends it.
+- "Rejoin" in the Co-op tab, next to Leave, leaves and joins the host again
+  in one step and loads the level again beside the host. Use it when your
+  camera or player gets stuck, or something else looks wrong.
 
 
 WHEN SOMETHING GOES WRONG

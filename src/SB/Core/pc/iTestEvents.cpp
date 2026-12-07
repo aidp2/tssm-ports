@@ -114,6 +114,8 @@ namespace
     S32 sBlackoutFrame;
     F32 sBlackoutSeconds;
     S32 sKickFrame;
+    // TSSM_TEST_COOP_REJOIN=frame: the Co-op tab's Rejoin (a joined guest).
+    S32 sRejoinFrame;
 
     // TSSM_TEST_AUTOSAVE=frame[,frame...]: at each, the game's own autosave
     // as a token pickup asks for it (tools/coop_test.py: a co-op guest's
@@ -140,8 +142,9 @@ namespace
     // eEventTeleportPlayer, as walking into it), "cutscene" (a cutscene
     // manager's start, as a trigger sends it), "run" (a fly-through's) or
     // "bash" (SpongeBob's Bash from below, as zEntPlayer sends it: its hit
-    // event with { 1, 9 }). For tools/coop_test.py's level change, cutscene
-    // and hit tests (M4, protocol 15).
+    // event with { 1, 9 }), "controloff" (ControlOff, as a script sends it
+    // to the player). For tools/coop_test.py's level change, cutscene, hit
+    // and rejoin tests (M4, protocol 15, 21.2).
     const S32 kMaxGameEvents = 8;
     S32 sEventFrames[kMaxGameEvents];
     U32 sEventIds[kMaxGameEvents];
@@ -1077,6 +1080,11 @@ void iTestEventsFrame(S32 frame)
         {
             sKickFrame = atoi(kick);
         }
+        const char* rejoin = getenv("TSSM_TEST_COOP_REJOIN");
+        if (rejoin != NULL && atoi(rejoin) > 1)
+        {
+            sRejoinFrame = atoi(rejoin);
+        }
         const char* autoSave = getenv("TSSM_TEST_AUTOSAVE");
         if (autoSave != NULL)
         {
@@ -1126,6 +1134,10 @@ void iTestEventsFrame(S32 frame)
                     {
                         ev = eEventHit_BubbleBash;
                     }
+                    if (strcmp(what, "controloff") == 0)
+                    {
+                        ev = eEventControlOff;
+                    }
                 }
                 if (ev != 0)
                 {
@@ -1136,7 +1148,7 @@ void iTestEventsFrame(S32 frame)
                 }
                 else
                 {
-                    printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not frame:id:teleport|cutscene|run|bash; "
+                    printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not frame:id:teleport|cutscene|run|bash|controloff; "
                            "ignored\n",
                            entry);
                 }
@@ -1461,6 +1473,13 @@ void iTestEventsFrame(S32 frame)
         printf("tssm: test: frame %d: the Co-op tab's Kick (TSSM_TEST_COOP_KICK)\n", (int)frame);
         fflush(stdout);
         iCoopKick();
+    }
+
+    if (sRejoinFrame != 0 && frame == sRejoinFrame)
+    {
+        printf("tssm: test: frame %d: the Co-op tab's Rejoin (TSSM_TEST_COOP_REJOIN)\n", (int)frame);
+        fflush(stdout);
+        iCoopRejoin();
     }
 
     for (S32 i = 0; i < sStallCount; i++)
