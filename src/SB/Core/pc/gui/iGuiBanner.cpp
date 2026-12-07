@@ -211,8 +211,8 @@ void iGui::SettingsBanner()
     iGui::HelpMarker("What the HOME Menu plays when the game is picked there. Patrick: \"How much of a "
                      "man do I have to be?\" (the Macho Sound Pack's first clip). SpongeBob: \"We're "
                      "men!\" (from \"Of course we did, we're men.\" when the Trench's challenge is "
-                     "won). Both come from your own game files. A change is used the next time you "
-                     "press Make my banner.");
+                     "won). Both come from your own game files. A change is used the next time the "
+                     "banner is made: when you press Make my banner, or by itself after an update.");
     ImGui::SetNextItemWidth(-FLT_MIN); // the whole line, so the quote is not cut
     if (ImGui::BeginCombo("##banner_sound", kSounds[st.sound == 1 ? 1 : 0]))
     {

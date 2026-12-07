@@ -1109,7 +1109,8 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
   movies*, the player options, the new port cheats, the Codes tab with its code engine (64
   codes and 1,024 lines here), the Developer tab and the draw distance (*Original* and *1.5x*
   here); also the settings file's room for every setting (384 entries; past 128 the newer
-  settings sprang back), LB/RB names for the white and black buttons, and two of the 3DS's own:
+  settings sprang back), the white and black buttons named as the console names them (L
+  and R here), and two of the 3DS's own:
   *Two-Screen Comfort* (above) and the HOME Menu banner's sound choice. Not on the 3DS: co-op
   (online and local; the build has no Co-op tab), Vulkan, the PS2
   sea and the rest of the Xbox extras (the 3DS keeps the GameCube look). The ghost's drawing

@@ -25,7 +25,6 @@
 #include "iMod.h"
 #include "iPad.h"
 #include "iRasterFill.h"
-#include "iPadHost.h"
 #include "iSndMeter.h"
 #include "iTime.h"
 #include "iWindow.h"
