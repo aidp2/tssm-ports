@@ -1975,6 +1975,16 @@ if(TSSM_BUILD_TESTS AND NOT ANDROID)
     add_test(NAME tssm_modtest COMMAND tssm_modtest ${TSSM_TEST_ASSETS}
       ${CMAKE_CURRENT_BINARY_DIR}/modtest-scratch ${TSSM_TEST_GC_ASSETS})
   endif()
+  # tools/modkit.py extract writes a TEXT asset's two-byte characters as the
+  # letters they are (src/SB/Core/pc/tests/modkit_text_check.py).
+  find_package(Python3 3.7 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    enable_testing()
+    add_test(NAME modkit_text_check
+      COMMAND ${Python3_EXECUTABLE} -I ${PC_DIR}/tests/modkit_text_check.py
+              ${CMAKE_CURRENT_SOURCE_DIR}/tools/modkit.py
+              ${CMAKE_CURRENT_BINARY_DIR}/modkit_text_check_run "${TSSM_TEST_ASSETS}")
+  endif()
 endif()
 
 # Every target of this file, and librw, compiles only after tssm_source_check

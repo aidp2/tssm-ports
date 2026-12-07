@@ -10,6 +10,9 @@
 //
 // What it checks:
 //   * INI overlays: replace, repeated keys, add, remove, sections, CRLF.
+//   * .txt files for TEXT assets: accents as the game's two-byte characters,
+//     Windows-1252 files, punctuation, letters no font draws, modkit's older
+//     files; every TEXT of the disc survives modkit extract and back.
 //   * Sound decoding: WAV at 8/16/24/32 bits and float, mono, stereo and
 //     6-channel; with FFmpeg, a movie's soundtrack.
 //   * Package views (iModPackage), against real packages: an asset replaced in
@@ -1065,6 +1068,203 @@ static void TestGameCubePackages()
 
 // --- the manager ---------------------------------------------------------------------
 
+// --- .txt files for TEXT assets ----------------------------------------------------------
+
+static std::string Hex(const std::vector<U8>& v)
+{
+    std::string s;
+    char b[4];
+    for (size_t i = 0; i < v.size(); i++)
+    {
+        snprintf(b, sizeof(b), "%02X ", v[i]);
+        s += b;
+    }
+    return s;
+}
+
+// The TEXT asset iModEncodeText makes of `utf8`; *missing gets its list.
+static std::vector<U8> Encode(const std::string& utf8, std::string* missing = NULL)
+{
+    U32 size = 0;
+    char undrawable[256] = "";
+    U8* p = iModEncodeText((const U8*)utf8.data(), (U32)utf8.size(), &size, undrawable,
+                           sizeof(undrawable));
+    std::vector<U8> out;
+    if (p != NULL)
+    {
+        out.assign(p, p + size);
+        free(p);
+    }
+    if (missing != NULL)
+    {
+        *missing = undrawable;
+    }
+    return out;
+}
+
+// A TEXT asset of `chars` (the game's bytes), as the port builds one.
+static std::vector<U8> TextAsset(const std::string& chars)
+{
+    std::vector<U8> v(4 + ((chars.size() + 1 + 3) & ~(size_t)3), 0);
+    v[0] = (U8)chars.size();
+    v[1] = (U8)(chars.size() >> 8);
+    memcpy(&v[4], chars.data(), chars.size());
+    return v;
+}
+
+static void AppendUtf8(std::string* s, U32 cp)
+{
+    if (cp < 0x80)
+    {
+        *s += (char)cp;
+    }
+    else if (cp < 0x800)
+    {
+        *s += (char)(0xC0 | (cp >> 6));
+        *s += (char)(0x80 | (cp & 0x3F));
+    }
+    else
+    {
+        *s += (char)(0xE0 | (cp >> 12));
+        *s += (char)(0x80 | ((cp >> 6) & 0x3F));
+        *s += (char)(0x80 | (cp & 0x3F));
+    }
+}
+
+// A TEXT asset's characters as `modkit.py extract` writes them (its text_of):
+// a pair is one letter, Windows-1252's for codes 0x80-0x9F.
+static std::string ExtractLikeModkit(const U8* p, U32 n)
+{
+    static const U16 kCp1252[32] = { 0x20AC, 0,      0x201A, 0x0192, 0x201E, 0x2026, 0x2020,
+                                     0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0,
+                                     0x017D, 0,      0,      0x2018, 0x2019, 0x201C, 0x201D,
+                                     0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A,
+                                     0x0153, 0,      0x017E, 0x0178 };
+    std::string s;
+    for (U32 i = 0; i < n;)
+    {
+        U8 c = p[i];
+        if (c < 0x80 || i + 1 >= n)
+        {
+            AppendUtf8(&s, c);
+            i++;
+            continue;
+        }
+        U32 code = ((c & 0x7F) << 7) | (p[i + 1] & 0x7F);
+        U32 letter = code >= 0xA0 && code < 0x100 ? code :
+                     code >= 0x80 && code < 0xA0  ? kCp1252[code - 0x80] :
+                                                    0;
+        if (letter != 0)
+        {
+            AppendUtf8(&s, letter);
+        }
+        else
+        {
+            AppendUtf8(&s, c);
+            AppendUtf8(&s, p[i + 1]);
+        }
+        i += 2;
+    }
+    return s;
+}
+
+static void TestText()
+{
+    printf("-- .txt files for TEXT assets\n");
+
+    // ASCII and the game's markup as they are; a BOM and one line end dropped.
+    CHECK(Encode("Load Game") == TextAsset("Load Game"), "ASCII");
+    CHECK(Encode("\xEF\xBB\xBF{i:text_button_center_01} Go\r\n") ==
+              TextAsset("{i:text_button_center_01} Go"),
+          "BOM, markup, CRLF");
+    CHECK(Encode("") == TextAsset(""), "empty");
+
+    // Each letter above ASCII as the game's two bytes (xFont.cpp's
+    // nextCharacter), the way the discs store the copyright sign (81 A9).
+    std::string missing = "x";
+    std::vector<U8> v = Encode("D\xC3\xA9j\xC3\xA0 \xC3\x89t\xC3\xA9 \xC3\x87" "a", &missing);
+    CHECK(v == TextAsset("D\x81\xE9j\x81\xE0 \x81\xC9t\x81\xE9 \x81\xC7" "a"), "accents: %s",
+          Hex(v).c_str());
+    CHECK(missing.empty(), "accents the font draws are not listed: '%s'", missing.c_str());
+    v = Encode("\xC2\xA9 \xC2\xAE \xE2\x84\xA2");
+    CHECK(v == TextAsset("\x81\xA9 \x81\xAE \x81\x99"), "(c) (R) TM: %s", Hex(v).c_str());
+
+    // A file saved as Windows-1252 rather than UTF-8 reads as it looks.
+    v = Encode("Caf\xE9 \x99");
+    CHECK(v == TextAsset("Caf\x81\xE9 \x81\x99"), "Windows-1252 file: %s", Hex(v).c_str());
+
+    // Editors' punctuation becomes ASCII.
+    v = Encode("\xE2\x80\x9CIt\xE2\x80\x99s\xE2\x80\x9D \xE2\x80\x93 ok\xE2\x80\xA6");
+    CHECK(v == TextAsset("\"It's\" - ok..."), "punctuation: %s", Hex(v).c_str());
+
+    // Letters no font draws are kept (the game skips them) and listed once;
+    // anything past U+00FF has no game code at all and is dropped.
+    v = Encode("Op\xC3\xA7\xC3\xB5" "es n\xC3\xA3o \xC3\xA3 \xE6\x97\xA5", &missing);
+    CHECK(v == TextAsset("Op\x81\xE7\x81\xF5" "es n\x81\xE3o \x81\xE3 "), "undrawable: %s",
+          Hex(v).c_str());
+    CHECK(missing == "\xC3\xB5 \xC3\xA3 \xE6\x97\xA5", "undrawable list: '%s'", missing.c_str());
+
+    // What modkit wrote before it read pairs: U+0081 then the letter.
+    v = Encode("\xC2\x81\xC2\xA9 2004 \xC2\x81\xC3\xA9");
+    CHECK(v == TextAsset("\x81\xA9 2004 \x81\xE9"), "old modkit pairs: %s", Hex(v).c_str());
+
+    // Every TEXT asset of the Xbox disc, written out the way modkit extracts it
+    // and read back, is the same characters.
+    if (sAssets.empty())
+    {
+        return;
+    }
+    std::vector<std::string> pkgs = PackagesUnder(sAssets);
+    int texts = 0;
+    int same = 0;
+    int skipped = 0;
+    for (size_t p = 0; p < pkgs.size(); p++)
+    {
+        std::vector<U8> bytes = ReadAll(pkgs[p]);
+        iModPkgToc toc;
+        FILE* fp = fopen(pkgs[p].c_str(), "rb");
+        bool ok = fp != NULL && iModPkgReadToc(fp, NULL, &toc);
+        if (fp != NULL)
+        {
+            fclose(fp);
+        }
+        if (!ok)
+        {
+            continue;
+        }
+        for (size_t i = 0; i < toc.assets.size(); i++)
+        {
+            const iModPkgTocAsset& a = toc.assets[i];
+            if (a.type != 0x54455854 || a.size < 4 || (size_t)a.off + a.size > bytes.size())
+            {
+                continue;
+            }
+            const U8* d = &bytes[a.off];
+            U32 n = d[0] | (d[1] << 8) | (d[2] << 16) | ((U32)d[3] << 24);
+            if (n > a.size - 4)
+            {
+                continue;
+            }
+            texts++;
+            // A .txt loses one line end at its end, by design.
+            if (n > 0 && (d[4 + n - 1] == '\n' || d[4 + n - 1] == '\r'))
+            {
+                skipped++;
+                continue;
+            }
+            std::string utf8 = ExtractLikeModkit(d + 4, n);
+            std::vector<U8> back = Encode(utf8);
+            bool match = back.size() >= 4 + n && memcmp(&back[0], d, 4 + n) == 0;
+            CHECK(match, "%s: %08X '%s' does not survive extract and back", pkgs[p].c_str(), a.id,
+                  a.name.c_str());
+            same += match;
+        }
+    }
+    CHECK(texts > 1000, "%d TEXT assets on the disc", texts);
+    printf("   %d of %d TEXT assets round-trip (%d end in a line end)\n", same, texts - skipped,
+           skipped);
+}
+
 static void Setenv(const char* name, const char* value)
 {
     iHostSetEnv(name, value);
@@ -1546,6 +1746,7 @@ int main(int argc, char** argv)
     MakeDirs(sScratch);
 
     TestIni();
+    TestText();
     TestAudio();
     if (!sAssets.empty())
     {

@@ -191,9 +191,22 @@ The file names work like this:
   `mnus_US`, `bb01`.
 
 The file's bytes replace the asset's bytes exactly. There is one exception: a `.txt` file that
-replaces a TEXT asset is converted into a TEXT asset for you. Write UTF-8; characters up to
-U+00FF become the game's 8-bit characters, and a trailing newline is dropped. The game's markup,
-such as `{i:text_button_center_01}`, works as it does in the original text.
+replaces a TEXT asset is converted into a TEXT asset for you. Write UTF-8 (a file saved as
+Windows-1252 also works); a trailing newline is dropped. The game's markup, such as
+`{i:text_button_center_01}`, works as it does in the original text.
+
+**Accented letters.** The game stores each letter above plain ASCII as two bytes, and the port
+writes them that way for you. Curly quotes, dashes and `…` become plain `'`, `"`, `-` and `...`.
+The game's plain font draws these letters besides ASCII:
+
+    À Â Ä Ç È É Ê Î Ô Ö Ù Û Ü ß à â ä ç è é ê î ô ö ù û ü © ® ™
+
+Any other letter (for example ã, á, í, ó, ú, õ, ñ) is not in the game's fonts: the game skips it,
+and `mods.log` names each such letter. The SpongeBob title font (menus and titles) has no accented
+letters in the US discs' font picture, as in the original game: there an accented letter draws as
+a wrong shape or hides part or all of its line, so keep menu text to plain letters with US game
+files. A `.txt` from an older `modkit extract`, which wrote each such letter as two odd
+characters, still reads correctly.
 
 You can only replace an asset that exists. Adding new assets is not supported yet, and an empty
 file is ignored with a log line.
