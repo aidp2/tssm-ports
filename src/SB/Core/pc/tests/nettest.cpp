@@ -1434,23 +1434,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 16: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 16, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 17: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 17, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 16[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 17[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "956dd9682d56af047c2a491534b458db",
+    EXPECT(hex(id, kBuildIdSize) == "7d6f7c4dc94af699825053fb91dab929",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "3316e5191ebcba68637269c9b9610bc9", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "8e5e285d60245c9296f3c93b71a5c1f2", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "cd84c7ec1b0d028e3d5a338d356db7d9", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "b417431568a04e602f2b2f43546e7713", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "cd84c7ec") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "b4174315") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
