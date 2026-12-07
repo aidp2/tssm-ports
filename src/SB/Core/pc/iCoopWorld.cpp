@@ -325,6 +325,14 @@ namespace
     U32 sMissingBase;
     Snapshot sInSnap;
     std::vector<U8> sIncluded; // this snapshot carried it
+    // A shared thing that carries a thing of this game's own (a balloon's
+    // box and button): such a child moves only by its carrier's movement
+    // while both update (xEntMove), so the guest keeps their update group
+    // awake while it poses the carrier, and holds the carrier still while
+    // the group is culled.
+    std::vector<U8> sCarrier;
+    std::vector<U8> sAwakeSet; // baseFlags 0x80 (always updated) set by KeepCarriersAwake
+    bool sCarriersAwake;
 
     // following the host (5.6)
     U32 sFollowScene;
@@ -629,8 +637,52 @@ namespace
         return m != NULL && m->Anim != NULL && m->Anim->Table != NULL && m->Anim->Single != NULL;
     }
 
+    bool TableCurrent();
+    S32 Lookup(const xBase* b);
+
+    // On (the guest poses the host's things): every carrier of a child of
+    // this game's own is updated whatever the camera's distance, and so its
+    // whole update group with it; off: as the level made them.
+    void KeepCarriersAwake(bool on)
+    {
+        if (on == sCarriersAwake && !on)
+        {
+            return;
+        }
+        if (!on && !TableCurrent())
+        {
+            // The level these flags were set in is gone with its things.
+            sAwakeSet.assign(sAwakeSet.size(), 0);
+            sCarriersAwake = false;
+            return;
+        }
+        for (size_t i = 0; i < sCarrier.size() && i < sThings.size(); i++)
+        {
+            if (!sCarrier[i])
+            {
+                continue;
+            }
+            xBase* b = sThings[i].base;
+            if (on && !(b->baseFlags & 0x80))
+            {
+                // Again after a level reset, which gives the asset's flags back.
+                b->baseFlags |= 0x80;
+                sAwakeSet[i] = 1;
+            }
+            else if (!on && sAwakeSet[i])
+            {
+                b->baseFlags &= ~0x80;
+                sAwakeSet[i] = 0;
+            }
+        }
+        sCarriersAwake = on;
+    }
+
     void ClearTable()
     {
+        KeepCarriersAwake(false);
+        sCarrier.clear();
+        sAwakeSet.clear();
         sThings.clear();
         sByPtr.clear();
         sHost.clear();
@@ -829,6 +881,28 @@ namespace
             sRing[i].st.assign(sThings.size(), WState());
         }
         sScratch.assign(sThings.size(), WState());
+        sCarrier.assign(sThings.size(), 0);
+        sAwakeSet.assign(sThings.size(), 0);
+        sCarriersAwake = false;
+        S32 carriers = 0;
+        for (U32 k = 0; k < s->num_base; k++)
+        {
+            xBase* c = s->base[k];
+            if (c == NULL || !(c->baseFlags & 0x20) || ((xEnt*)c)->driver == NULL || Lookup(c) >= 0)
+            {
+                continue;
+            }
+            S32 d = Lookup(((xEnt*)c)->driver);
+            if (d >= 0 && sThings[d].kind != K_BREAKABLE && !sCarrier[d])
+            {
+                sCarrier[d] = 1;
+                carriers++;
+            }
+        }
+        if (carriers > 0 && iCoopLogEvery() > 0)
+        {
+            printf("tssm: coop: %d shared things carry things of each game's own\n", (int)carriers);
+        }
         sLastSent.assign(sThings.size(), WState());
         // sSeq runs on through the session: a guest still in this level from
         // before takes only snapshots newer than its last.
@@ -2168,9 +2242,19 @@ namespace
             mode = f->mode;
             f->oldmat = f->mat;
             f->oldvel = f->vel;
-            f->mat.right.assign(r[0][0], r[0][1], r[0][2]);
-            f->mat.up.assign(r[1][0], r[1][1], r[1][2]);
-            f->mat.at.assign(r[2][0], r[2][1], r[2][2]);
+            // At the frame's own row lengths: a scaled frame posed unscaled
+            // would carry its rotation-driven children by the change of scale
+            // too (a boulder's dressing pulled in by a third).
+            F32 fl[3];
+            const xVec3* rows[3] = { &f->oldmat.right, &f->oldmat.up, &f->oldmat.at };
+            for (int k = 0; k < 3; k++)
+            {
+                F32 l = sqrtf(rows[k]->x * rows[k]->x + rows[k]->y * rows[k]->y + rows[k]->z * rows[k]->z);
+                fl[k] = (l > 1e-4f && l < 1e4f) ? l : 1.0f;
+            }
+            f->mat.right.assign(r[0][0] * fl[0], r[0][1] * fl[0], r[0][2] * fl[0]);
+            f->mat.up.assign(r[1][0] * fl[1], r[1][1] * fl[1], r[1][2] * fl[1]);
+            f->mat.at.assign(r[2][0] * fl[2], r[2][1] * fl[2], r[2][2] * fl[2]);
             f->mat.pos = pos;
             if (dt > 1e-4f)
             {
@@ -2586,6 +2670,64 @@ namespace
         }
     }
 
+    // TSSM_COOP_LOG (tests): every 300 frames while the world is shared, where
+    // each thing of this game's own sits on the shared thing that carries it
+    // (one carried by its turn too in the carrier's axes, so the time of the
+    // carrier's turn does not count); tools/coop_test.py compares the guest's
+    // with the host's.
+    void CarriedLog(bool shared)
+    {
+        if (!shared || iCoopLogEvery() <= 0 || (sFrameNo % 300) != 0 || !TableCurrent())
+        {
+            return;
+        }
+        zScene* sc = globals.sceneCur;
+        S32 n = 0;
+        for (U32 k = 0; k < sc->num_base; k++)
+        {
+            xBase* c = sc->base[k];
+            if (c == NULL || !(c->baseFlags & 0x20))
+            {
+                continue;
+            }
+            xEnt* e = (xEnt*)c;
+            if (e->driver == NULL || e->model == NULL || e->model->Mat == NULL || e->driver->model == NULL ||
+                e->driver->model->Mat == NULL || Lookup(c) >= 0)
+            {
+                continue;
+            }
+            S32 d = Lookup(e->driver);
+            if (d < 0 || (size_t)d >= sCarrier.size() || !sCarrier[d])
+            {
+                continue;
+            }
+            const xMat4x3& m = *(const xMat4x3*)e->driver->model->Mat;
+            const xVec3& a = *(const xVec3*)&e->model->Mat->pos;
+            xVec3 v = { a.x - m.pos.x, a.y - m.pos.y, a.z - m.pos.z };
+            const xVec3* rows[3] = { &m.right, &m.up, &m.at };
+            F32 o[3];
+            for (int r = 0; r < 3; r++)
+            {
+                F32 l2 = rows[r]->x * rows[r]->x + rows[r]->y * rows[r]->y + rows[r]->z * rows[r]->z;
+                F32 l = sqrtf(l2);
+                o[r] = l > 1e-4f ? (v.x * rows[r]->x + v.y * rows[r]->y + v.z * rows[r]->z) / l : 0.0f;
+            }
+            if (e->driveMode == 0)
+            {
+                o[0] = v.x; // carried by the carrier's moves only
+                o[1] = v.y;
+                o[2] = v.z;
+            }
+            printf("tssm: coop: carried %08x on %08x mode %d frame %u off %.3f %.3f %.3f\n", (unsigned)c->id,
+                   (unsigned)e->driver->id, (int)e->driveMode, (unsigned)sFrameNo, o[0], o[1], o[2]);
+            n++;
+        }
+        if (n > 0)
+        {
+            fflush(stdout);
+        }
+    }
+
     // TSSM_COOP_SYNC_CAPTURE=<every_ms>:<count> (tests, tools/coop_test.py):
     // both copies write a frame at the same moments of the host's clock, as
     // sync_<host ms>.png in TSSM_CAPTURE_DIR, and log where the enemies near
@@ -2780,6 +2922,7 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
             GiveBackPlayers();
         }
         sGuestSync = false;
+        KeepCarriersAwake(false);
         sPartnerInLevel = sPartnerCullOk = sPartnerTargetOk = false;
         iCoopCombatOffline();
         return;
@@ -2802,6 +2945,7 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         {
             SyncCapture((U32)NowMs(now), NULL);
         }
+        CarriedLog(shared);
         iCoopHudFrame(now, partner);
         iCoopCombatFrame(now, partner, partnerAt);
         return;
@@ -2854,6 +2998,7 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
     {
         GiveBackPlayers();
     }
+    KeepCarriersAwake(sGuestSync);
     if (sGuestSync && !sGuestFullLogged)
     {
         sGuestFullLogged = true;
@@ -2875,6 +3020,7 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
     {
         GuestPoseCheck();
     }
+    CarriedLog(sGuestSync);
     if (sOffsetCount > 0)
     {
         S64 off = sOffsets[0];
@@ -2969,7 +3115,7 @@ void iCoopWorldOutgoing(U64 now, const Snapshot** snap, U32* ack, const Pickups*
 
 // --- iCoop.h: the hooks (5.8) ----------------------------------------------------------------------
 
-bool iCoopWorldGuestPose(xBase* b, F32 dt)
+bool iCoopWorldGuestPose(xBase* b, F32 dt, bool paused)
 {
     if (!sGuestSync)
     {
@@ -2981,9 +3127,21 @@ bool iCoopWorldGuestPose(xBase* b, F32 dt)
     {
         return false;
     }
-    if (zGameIsPaused())
+    if (paused || zGameIsPaused())
     {
-        return true; // still, like everything else in a paused game
+        // Still, like everything else in a paused game. Posed in the frame a
+        // pause ends while the scene's own things still keep still (its
+        // update took the pause at its start), a carrier would leave the
+        // things it carries behind.
+        return true;
+    }
+    if ((size_t)i < sCarrier.size() && sCarrier[i] && (b->baseFlags & 0x40))
+    {
+        // Its group is culled (until KeepCarriersAwake's flag takes): a child
+        // of this game's own would miss the movement and stay behind for good.
+        // It keeps still, as in a game of one; awake, it takes the host's
+        // place at once and its children follow in the same frame.
+        return true;
     }
     WState w;
     GuestThing& g = sGuest[i];

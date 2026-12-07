@@ -551,6 +551,13 @@ SCENES = {
         "host_script": "10:a",
         "guest_script": "10:a",
     },
+    # Rub-a-Dub-Dub: only as the level a follow goes to. Its boulders and
+    # seesaws carry dressing of each game's own (the carried check).
+    "DE02": {
+        "exit": 2100,
+        "host_script": "10:a",
+        "guest_script": "10:a",
+    },
     "PT01": {
         "exit": 2300,
         "host_script": "10:a,1050:b/1,1120:b/1",
@@ -858,6 +865,28 @@ def teleports(host):
                 out.setdefault(thing, []).append(t)
         last[thing] = (t, pos, flags)
     return out
+
+
+CARRIED = re.compile(r"tssm: coop: carried ([0-9a-f]+) on ([0-9a-f]+) mode (\d+) frame (\d+) off (\S+) (\S+) (\S+)")
+
+
+def carried(host, guest):
+    """Each game's own things on a shared carrier (a balloon's box and button,
+    a boulder's dressing): the guest's last place on its carrier against the
+    host's (TSSM_COOP_LOG). (children compared, worst, its ids)"""
+    def last(log):
+        out = {}
+        for m in CARRIED.finditer(log):
+            out[m.group(1)] = (m.group(2), tuple(float(m.group(k)) for k in (5, 6, 7)))
+        return out
+    h, g = last(host), last(guest)
+    worst, where = 0.0, ""
+    both = sorted(set(h) & set(g))
+    for k in both:
+        d = sum((a - b) ** 2 for a, b in zip(h[k][1], g[k][1])) ** 0.5
+        if d > worst:
+            worst, where = d, "%s on %s" % (k, h[k][0])
+    return len(both), worst, where
 
 
 def compare_shown(host, guest, skip=None):
@@ -2149,6 +2178,12 @@ def run(a, scene, variant):
         row("the guest posed the host's things between their samples, and nothing moved them after", not moved,
             "; ".join(moved[:2]) + ("; in BB01 (its scripted platforms, not counted): %d, e.g. %s" %
                                     (len(known), known[0]) if known else ""))
+        if CARRIED.search(host):
+            # Owner's test 2026-12-06: DE01's balloon boxes and buttons, DE02's
+            # boulder dressing, apart from what carries them on the guest.
+            n, worst3, where3 = carried(host, guest)
+            row("each game's own things sit on the host's carriers as on the host (<= 0.1)",
+                n >= 5 and worst3 <= 0.1, "%d compared, worst %.3f %s" % (n, worst3, where3))
         if journey:
             journey_checks(row, host, guest, host_dir, guest_dir, stall_side, a.stall if stall_side else 0,
                            stall_frame if stall_side else 0)

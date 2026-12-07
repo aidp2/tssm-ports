@@ -62,8 +62,11 @@ struct xBase;
 
 // Guest, zSceneUpdate's entity loop and zMODEnemy::Timestep: TRUE when `b`
 // is a host-owned enemy or mover. It has been posed from the host's
-// snapshots (or kept still), and its own update must not run.
-bool iCoopWorldGuestPose(xBase* b, F32 dt);
+// snapshots (or kept still), and its own update must not run. `paused`:
+// the caller's own pause (zSceneUpdate's isPaused, taken at its start): a
+// pause that ends in the middle of the scene's update keeps the things it
+// does not update still, and the host's things with them.
+bool iCoopWorldGuestPose(xBase* b, F32 dt, bool paused = false);
 
 // Guest, zMODEnemy::PostTimestep: TRUE when `b` is host-owned (skip it).
 bool iCoopWorldGuestOwns(xBase* b);

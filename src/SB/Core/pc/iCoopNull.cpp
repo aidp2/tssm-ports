@@ -18,7 +18,7 @@ void iCoopRenderPartner()
 {
 }
 
-bool iCoopWorldGuestPose(xBase*, F32)
+bool iCoopWorldGuestPose(xBase*, F32, bool)
 {
     return false;
 }

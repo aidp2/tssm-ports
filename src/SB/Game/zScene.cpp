@@ -3069,7 +3069,7 @@ void zSceneUpdate(F32 elapsedSec)
         // Online co-op (docs/MULTIPLAYER.md 5.5): on the guest, a platform the
         // host owns is posed from the host's snapshots instead of moving by
         // itself. FALSE at once when co-op is off.
-        if (iCoopWorldGuestPose(bob, elapsedSec))
+        if (iCoopWorldGuestPose(bob, elapsedSec, isPaused != 0))
         {
             continue;
         }

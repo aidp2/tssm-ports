@@ -969,7 +969,20 @@ datagrams 30 times a second (36 KB/s).
   the collision models and the collision grid follow (`xEntEndUpdate`). A
   platform's frame keeps its last place too, so the guest's player rides it
   with the game's own code. While the guest's game is paused, its copies keep
-  still.
+  still, also in the frame a pause ends (the scene's update took the pause at
+  its start and runs nothing else that frame).
+- Things of each game's own that ride a shared thing (DE01's balloon boxes and
+  their buttons, DE02's boulder dressing) move only by their carrier's
+  movement, in the frames both update (`xEntMove`). Owner's test 2026-12-06:
+  on the guest they drifted off their balloons, up to 9 units. So the frame
+  is posed at its own scale (an unscaled pose carried a rotation-attached
+  child by the change of scale too: a third of its offset), the guest marks
+  every shared thing that carries one and keeps it updated whatever the
+  camera's distance (base flag 0x80 while it poses the host's things, and so
+  its update group with it), and holds such a carrier still while its group
+  is culled (the first frames, before the flag takes). With `TSSM_COOP_LOG`
+  each game logs where every such child sits on its carrier (`carried`);
+  `tools/coop_test.py` compares them (DE01 normal, DE02 follow).
 - The guest shows the host's world only once it has a state from the host for
   every thing in the table (the first snapshots carry all of it in a few
   packets: 0.1-0.7 s, 538 things included), or 2 seconds after the first
