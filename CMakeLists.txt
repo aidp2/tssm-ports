@@ -1475,6 +1475,32 @@ static const unsigned char kWindowIconPng[] = { ${_tssm_icon_bytes} 0 };\n\
 static const unsigned kWindowIconPngSize = (unsigned)sizeof(kWindowIconPng) - 1;\n")
 target_include_directories(tssm_rw PRIVATE "${TSSM_ICON_BUILD}")
 
+# --- tssm.exe's manifest ---------------------------------------------------------
+# dist/pc/tssm.manifest makes UTF-8 the program's code page (Windows 10 1903 and
+# later), so every narrow Windows and C runtime call takes and gives UTF-8: file
+# names, getenv, the command line. SDL's folder picker, the launcher's text
+# boxes and FFmpeg all hand over UTF-8, and before this a game folder, a save
+# folder or a user name with a letter outside the system's code page (ç, ã, any
+# Cyrillic one on a Western PC) named a file that was not there. It also asks
+# for asInvoker, as the linker's own manifest does.
+# MSVC's and clang's linkers take it as a source and merge it into the
+# manifest they embed; MinGW's takes no manifest source, so there it goes in
+# as the exe's manifest resource.
+if(WIN32 AND NOT ANDROID)
+  set(TSSM_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/dist/pc/tssm.manifest")
+  if(TSSM_MSVC_ABI)
+    target_sources(tssm PRIVATE "${TSSM_MANIFEST}")
+  else()
+    set(TSSM_MANIFEST_BUILD "${CMAKE_CURRENT_BINARY_DIR}/tssm_manifest")
+    # 24 is RT_MANIFEST; 1 is an exe's own.
+    file(GENERATE OUTPUT "${TSSM_MANIFEST_BUILD}/tssm_manifest.rc"
+      CONTENT "1 24 \"${TSSM_MANIFEST}\"\n")
+    target_sources(tssm PRIVATE "${TSSM_MANIFEST_BUILD}/tssm_manifest.rc")
+    set_source_files_properties("${TSSM_MANIFEST_BUILD}/tssm_manifest.rc" PROPERTIES
+      GENERATED ON OBJECT_DEPENDS "${TSSM_MANIFEST}")
+  endif()
+endif()
+
 # --- tests ----------------------------------------------------------------------
 option(TSSM_BUILD_TESTS "Build the platform layer's unit tests" ON)
 

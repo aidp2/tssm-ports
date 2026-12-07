@@ -819,6 +819,33 @@ namespace
 
         SetUnhandledExceptionFilter(CrashHandler);
     }
+
+    // The manifest (dist/pc/tssm.manifest) makes the program's text UTF-8;
+    // a console still shows bytes in its own code page, so a folder with an
+    // accent in it would print wrong. The console's code page is the
+    // console's, shared with the prompt the game may have been started from,
+    // so it is given back at exit. Already UTF-8 (a second copy of the game
+    // on the same console, as local co-op's): nothing to change or give back.
+    UINT sConsoleCodePage;
+
+    void RestoreConsoleCodePage()
+    {
+        SetConsoleOutputCP(sConsoleCodePage);
+    }
+
+    void UseUtf8Console()
+    {
+        const UINT was = GetConsoleOutputCP();
+        if (GetACP() != CP_UTF8 || was == 0 || was == CP_UTF8)
+        {
+            return;
+        }
+        if (SetConsoleOutputCP(CP_UTF8))
+        {
+            sConsoleCodePage = was;
+            atexit(RestoreConsoleCodePage);
+        }
+    }
 }
 
 #else
@@ -1062,6 +1089,10 @@ namespace
             // FIRST. Everything below this line prints, and on Android
             // nothing printed before it survives.
             iAndroidOpenLog();
+#endif
+#ifdef _WIN32
+            // Registered before DrainAtExit, so it runs after the log's last lines.
+            UseUtf8Console();
 #endif
             // Before anything prints: stdout and stderr through the log's
             // tee (iLog.h), and crash.log's place settled for the handlers.
