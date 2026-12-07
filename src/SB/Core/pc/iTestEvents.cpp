@@ -268,19 +268,35 @@ namespace
     // TSSM_TEST_CRASH as a frame number (above 1).
     S32 sCrashFrame;
 
-    // TSSM_TEST_HOLD=first-last: from first to last, put the player back at the latest
-    // TSSM_TEST_PLACE spot every frame (camera included), so the view stays still while the
+    // TSSM_TEST_HOLD=first-last[,first-last...]: from first to last, put the player back at the
+    // latest TSSM_TEST_PLACE spot every frame (camera included), so the view stays still while the
     // world goes on: a conveyor cannot carry the player off, and two frames a few apart differ
     // only by what animates.
-    S32 sHoldFirst;
-    S32 sHoldLast;
+    const S32 kMaxWindows = 4;
+    S32 sHoldFirst[kMaxWindows];
+    S32 sHoldLast[kMaxWindows];
+    S32 sHoldCount;
 
-    // TSSM_TEST_SLIDE=first-last:vx:vz: from first to last, the slide's own speed (the sled's
-    // SlideTrackVel) is set to (vx, 0, vz) every frame: a placed sled goes from its spot at a known
-    // speed and way (tools/coop_test.py's slide fight, into DE02's crates).
-    S32 sSlideFirst;
-    S32 sSlideLast;
-    F32 sSlideVel[2];
+    // TSSM_TEST_SLIDE=first-last:vx:vz[,first-last:vx:vz...]: from first to last, the slide's own
+    // speed (the sled's SlideTrackVel) is set to (vx, 0, vz) every frame: a placed sled goes from
+    // its spot at a known speed and way (tools/coop_test.py's slide fight, into DE02's crates).
+    S32 sSlideFirst[kMaxWindows];
+    S32 sSlideLast[kMaxWindows];
+    F32 sSlideVel[kMaxWindows][2];
+    S32 sSlideCount;
+
+    bool InWindow(S32 frame, const S32* first, const S32* last, S32 count, S32* which)
+    {
+        for (S32 k = 0; k < count; k++)
+        {
+            if (frame >= first[k] && frame <= last[k])
+            {
+                *which = k;
+                return true;
+            }
+        }
+        return false;
+    }
 
     // TSSM_TEST_CRATELOG=first-last: from first to last, each frame, a line for every crate (the
     // tiki enemies) within 10 units of the player whose state changed since its last line: shown,
@@ -1321,22 +1337,34 @@ void iTestEventsFrame(S32 frame)
         {
             sCrateLogFirst = sCrateLogLast = 0;
         }
-        const char* slide = getenv("TSSM_TEST_SLIDE");
-        if (slide != NULL && sscanf(slide, "%d-%d:%f:%f", &sSlideFirst, &sSlideLast, &sSlideVel[0],
-                                    &sSlideVel[1]) == 4)
+        sSlideCount = 0;
+        for (const char* slide = getenv("TSSM_TEST_SLIDE"); slide != NULL && sSlideCount < kMaxWindows;)
         {
+            S32 k = sSlideCount;
+            if (sscanf(slide, "%d-%d:%f:%f", &sSlideFirst[k], &sSlideLast[k], &sSlideVel[k][0],
+                       &sSlideVel[k][1]) != 4)
+            {
+                break;
+            }
             printf("tssm: test: the slide's speed set to (%.2f, %.2f) from frame %d to %d\n",
-                   sSlideVel[0], sSlideVel[1], (int)sSlideFirst, (int)sSlideLast);
+                   sSlideVel[k][0], sSlideVel[k][1], (int)sSlideFirst[k], (int)sSlideLast[k]);
+            sSlideCount++;
+            slide = strchr(slide, ',');
+            slide = slide != NULL ? slide + 1 : NULL;
         }
-        else
+        sHoldCount = 0;
+        for (const char* hold = getenv("TSSM_TEST_HOLD"); hold != NULL && sHoldCount < kMaxWindows;)
         {
-            sSlideFirst = sSlideLast = 0;
-        }
-        const char* hold = getenv("TSSM_TEST_HOLD");
-        if (hold != NULL && sscanf(hold, "%d-%d", &sHoldFirst, &sHoldLast) == 2)
-        {
-            printf("tssm: test: holding the player still from frame %d to %d\n", (int)sHoldFirst,
-                   (int)sHoldLast);
+            S32 k = sHoldCount;
+            if (sscanf(hold, "%d-%d", &sHoldFirst[k], &sHoldLast[k]) != 2)
+            {
+                break;
+            }
+            printf("tssm: test: holding the player still from frame %d to %d\n", (int)sHoldFirst[k],
+                   (int)sHoldLast[k]);
+            sHoldCount++;
+            hold = strchr(hold, ',');
+            hold = hold != NULL ? hold + 1 : NULL;
         }
         const char* carLog = getenv("TSSM_TEST_CARLOG");
         if (carLog != NULL && sscanf(carLog, "%d-%d", &sCarLogFirst, &sCarLogLast) != 2)
@@ -1424,14 +1452,14 @@ void iTestEventsFrame(S32 frame)
             player->model->Anim != NULL && player->model->Anim->Single->State != NULL)
         {
             const xVec3& pos = player->frame->mat.pos;
-            // The slide's own speed and state after the anim name (tools/coop_test.py's
-            // slide fight).
+            // The slide's own speed and state after the anim name, and the frame's time
+            // (tools/coop_test.py's slide fight).
             printf("tssm: test: frame %d: player at (%.3f, %.3f, %.3f) vel y %.3f jump %d anim "
-                   "%s slide %.3f %.3f sliding %u\n",
+                   "%s slide %.3f %.3f sliding %u dt %.4f\n",
                    (int)frame, pos.x, pos.y, pos.z, player->frame->vel.y,
                    (int)globals.player.JumpState, player->model->Anim->Single->State->Name,
                    globals.player.SlideTrackVel.x, globals.player.SlideTrackVel.z,
-                   (unsigned)globals.player.SlideTrackSliding);
+                   (unsigned)globals.player.SlideTrackSliding, gRealTimeElapsed);
         }
     }
 
@@ -1775,7 +1803,9 @@ void iTestEventsFrame(S32 frame)
             latest = i;
         }
     }
-    if (latest >= 0 && frame >= sHoldFirst && frame <= sHoldLast && sPlaces[latest].frame != frame)
+    S32 window;
+    if (latest >= 0 && InWindow(frame, sHoldFirst, sHoldLast, sHoldCount, &window) &&
+        sPlaces[latest].frame != frame)
     {
         Place(frame, sPlaces[latest], true);
     }
@@ -1785,14 +1815,14 @@ void iTestEventsFrame(S32 frame)
         LogCrates(frame);
     }
 
-    if (sSlideLast > 0 && frame >= sSlideFirst && frame <= sSlideLast)
+    if (InWindow(frame, sSlideFirst, sSlideLast, sSlideCount, &window))
     {
         // After any TSSM_TEST_PLACE of the same frame: the sled leaves the spot at this speed (each
         // frame of the window, so landing on a slide, which takes the speed the player really
         // moved at, does not undo it).
-        globals.player.SlideTrackVel.x = sSlideVel[0];
+        globals.player.SlideTrackVel.x = sSlideVel[window][0];
         globals.player.SlideTrackVel.y = 0.0f;
-        globals.player.SlideTrackVel.z = sSlideVel[1];
+        globals.player.SlideTrackVel.z = sSlideVel[window][1];
     }
 
     if (sCamLogEvery > 0 && frame % sCamLogEvery == 0)
