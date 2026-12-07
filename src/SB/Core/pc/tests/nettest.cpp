@@ -2533,6 +2533,10 @@ static void test_join()
         EXPECT(event_patched(x, Role::Host, 11, 0x07) && !event_patched(x, Role::Host, 11, 0x08) &&
                    !event_patched(x, Role::Host, 12, 0x01) && !event_patched(x, Role::Host, 12, 0x80),
                "extras: the port's cheats only in their three bits");
+        EXPECT(event_patched(x, Role::Host, 12, 0x20) && event_patched(x, Role::Host, 12, 0x40) &&
+                   event_patched(x, Role::Host, 12, 0x60) && !event_patched(x, Role::Host, 12, 0x10) &&
+                   !event_patched(x, Role::Host, 12, 0xE0),
+               "extras: the SpongeBowl's instant bowling and multiple balls (bits 13, 14), nothing beside them");
         EXPECT(event_patched(x, Role::Host, 13, 0x03) && event_patched(x, Role::Host, 13, 0x3C) &&
                    event_patched(x, Role::Host, 13, 0x3F) && event_patched(x, Role::Host, 13, 0x7F) &&
                    event_patched(x, Role::Host, 13, 0xFF),
@@ -2599,6 +2603,10 @@ static void test_join()
                    !cheats_port_valid(1u << 31) &&
                    !cheats_port_valid(3u << kCheatsSpringShift),
                "the cheats' port word check");
+        EXPECT(kCheatsPortBowl == ((1u << 13) | (1u << 14)) && cheats_port_valid(1u << 13) &&
+                   cheats_port_valid(1u << 14) && cheats_port_valid(kCheatsPortBowl | (1u << 30)) &&
+                   !cheats_port_valid(1u << 12) && !cheats_port_valid(1u << 15),
+               "the cheats' port word: the SpongeBowl's two bits (13, 14)");
         n = encode_events(&x, 1, Role::Host, buf, sizeof buf);
         EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Host, &q), "extras cut short refused");
         GameEvent t = x;

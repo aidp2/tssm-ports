@@ -24,6 +24,10 @@ namespace
             return "game.patrick_smash_cancel";
         case iGAMEPLAY_AIR_BASH:
             return "game.spongebob_air_bash";
+        case iGAMEPLAY_BOWL_INSTANT:
+            return "game.spongebowl_instant";
+        case iGAMEPLAY_BOWL_MULTIPLE:
+            return "game.spongebowl_multiple";
         default:
             return NULL;
         }
@@ -47,6 +51,10 @@ namespace
             return ICHEATS_SHARED_GP_SMASH_CANCEL;
         case iGAMEPLAY_AIR_BASH:
             return ICHEATS_SHARED_GP_AIR_BASH;
+        case iGAMEPLAY_BOWL_INSTANT:
+            return ICHEATS_SHARED_GP_BOWL_INSTANT;
+        case iGAMEPLAY_BOWL_MULTIPLE:
+            return ICHEATS_SHARED_GP_BOWL_MULTIPLE;
         default:
             return 0;
         }

@@ -472,6 +472,17 @@ void zEntPlayerPcCoopHealthFrame();
 // moves use it, 1 for a bought upgrade (2) that is turned off. The save's value is never
 // changed.
 U8 zEntPlayer_PcPowerUp(S32 slot);
+// Enhancements > Gameplay changes > "Multiple bowling balls" (zEntPlayer.cpp, PcBowlHandOff):
+// zSceneUpdate runs the older balls still out after the scene's own entities, and
+// zSceneRenderPreFX draws them after its own. Nothing while none is out.
+void zEntPlayerPcBowlUpdate(struct xScene* sc, F32 dt);
+void zEntPlayerPcBowlRender();
+// TSSM_TEST_BOWLLOG: the balls rolling (the scene's and the older ones), the older ones not
+// over yet, the bowls released and the hits (gPcBowlHits) so far, and the farthest rolling
+// ball from the player.
+void zEntPlayerPcBowlCounts(S32* rolling, S32* older, U32* released, U32* hits, F32* farthest);
+// xEntBoulder.cpp: a SpongeBowl ball hurt an enemy or struck an object.
+extern U32 gPcBowlHits;
 #endif
 void zEntPlayerReset(xEnt* ent);
 void zEntPlayer_LoadSounds();

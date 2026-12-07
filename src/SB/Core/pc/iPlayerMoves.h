@@ -1,7 +1,7 @@
 #ifndef IPLAYERMOVES_H
 #define IPLAYERMOVES_H
 
-// Six of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
+// Eight of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
 // them. All are off by default, and off the game plays as the original.
 //
 //   game.patrick_air_spin     Patrick's spin attack in the air.
@@ -27,8 +27,15 @@
 //   game.spongebob_air_bash   SpongeBob's bash in the air (after a jump, a double
 //                             jump, a fall, a bounce): one bash until he lands
 //                             (zEntPlayer.cpp, PcAirBashCheck).
+//   game.spongebowl_instant   the SpongeBowl's ball leaves the moment the button is
+//                             let go (or the wind-up is full), with the original's
+//                             power and aim, without the rest of the wind-up and
+//                             the toss (zEntPlayer.cpp, PcInstantBowlCheck).
+//   game.spongebowl_multiple  a new SpongeBowl while a ball is still out: the one
+//                             out rolls on, with no limit of ours on how many
+//                             (zEntPlayer.cpp, PcBowlHandOff).
 //
-// In co-op the host's six are in force for a joiner (iGameplayShared.h).
+// In co-op the host's eight are in force for a joiner (iGameplayShared.h).
 
 #include "iConfig.h"
 #include "iGameplayShared.h"
@@ -88,6 +95,19 @@ inline S32 iPlayerMovesSmashCancel()
 inline S32 iPlayerMovesAirBash()
 {
     return iGameplayInForce(iGAMEPLAY_AIR_BASH) ? TRUE : FALSE;
+}
+
+// Read each frame of the wind-up: a change applies at once.
+inline S32 iPlayerMovesInstantBowl()
+{
+    return iGameplayInForce(iGAMEPLAY_BOWL_INSTANT) ? TRUE : FALSE;
+}
+
+// Read at each bowl and as each ball leaves: a change applies to the next bowl. Balls out
+// when it is turned off roll on to their end.
+inline S32 iPlayerMovesMultiBowl()
+{
+    return iGameplayInForce(iGAMEPLAY_BOWL_MULTIPLE) ? TRUE : FALSE;
 }
 
 #endif

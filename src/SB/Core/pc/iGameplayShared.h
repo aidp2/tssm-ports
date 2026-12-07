@@ -28,6 +28,10 @@ enum iGameplayShared
     iGAMEPLAY_SMASH_CANCEL,
     // game.spongebob_air_bash (iPlayerMoves.h).
     iGAMEPLAY_AIR_BASH,
+    // game.spongebowl_instant (iPlayerMoves.h).
+    iGAMEPLAY_BOWL_INSTANT,
+    // game.spongebowl_multiple (iPlayerMoves.h).
+    iGAMEPLAY_BOWL_MULTIPLE,
     iGAMEPLAY_SHARED_COUNT
 };
 

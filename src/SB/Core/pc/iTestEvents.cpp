@@ -27,6 +27,7 @@
 #include "zCam.h"
 #include "zCar.h"
 #include "zEntSimpleObj.h"
+#include "zEntPlayer.h"
 #include "zGlobals.h"
 #include "zGame.h"
 #include "zNMECommon.h"
@@ -318,6 +319,10 @@ namespace
     // TSSM_TEST_PLAYERLOG=first-last: from first to last, log the player every frame.
     S32 sPlayerLogFirst;
     S32 sPlayerLogLast;
+
+    // TSSM_TEST_BOWLLOG=first-last: from first to last, log the SpongeBowl's balls every frame.
+    S32 sBowlLogFirst;
+    S32 sBowlLogLast;
 
     // TSSM_TEST_SPOTLOG=n: every n frames, log the scene's spotlights (which are on, which are
     // drawn, whether the camera is inside a beam), for the spotlight checks (docs/EXTRAS.md).
@@ -1232,6 +1237,11 @@ void iTestEventsFrame(S32 frame)
         {
             sPlayerLogFirst = sPlayerLogLast = 0;
         }
+        const char* bowlLog = getenv("TSSM_TEST_BOWLLOG");
+        if (bowlLog != NULL && sscanf(bowlLog, "%d-%d", &sBowlLogFirst, &sBowlLogLast) != 2)
+        {
+            sBowlLogFirst = sBowlLogLast = 0;
+        }
         const char* spotLog = getenv("TSSM_TEST_SPOTLOG");
         if (spotLog != NULL && atoi(spotLog) > 0)
         {
@@ -1312,6 +1322,19 @@ void iTestEventsFrame(S32 frame)
                    (int)frame, pos.x, pos.y, pos.z, player->frame->vel.y,
                    (int)globals.player.JumpState, player->model->Anim->Single->State->Name);
         }
+    }
+
+    if (sBowlLogLast > 0 && frame >= sBowlLogFirst && frame <= sBowlLogLast &&
+        globals.sceneCur != NULL)
+    {
+        S32 rolling, older;
+        U32 released, hits;
+        F32 farthest;
+        zEntPlayerPcBowlCounts(&rolling, &older, &released, &hits, &farthest);
+        printf("tssm: test: frame %d: bowl rolling %d older %d released %u hits %u farthest "
+               "%.2f\n",
+               (int)frame, (int)rolling, (int)older, (unsigned)released, (unsigned)hits,
+               farthest);
     }
 
     if (sSpotLogEvery > 0 && frame % sSpotLogEvery == 0 && globals.sceneCur != NULL)

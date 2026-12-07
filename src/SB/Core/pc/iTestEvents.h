@@ -132,6 +132,21 @@
 //                           1.25 jump 2 anim Melee01"): for the checks of
 //                           Enhancements > Gameplay changes (iPlayerMoves.h).
 //
+//   TSSM_TEST_BOWLLOG=<a>-<b>
+//                           from frame a to b, logs the SpongeBowl's balls every
+//                           frame ("tssm: test: frame 700: bowl rolling 2 older 1
+//                           released 5 hits 3 farthest 21.40"): the balls rolling
+//                           (the scene's and the older ones of "Multiple bowling
+//                           balls"), the older ones not over yet (their zaps and
+//                           explosion included), the bowls released and the things
+//                           the balls hit so far, and the farthest rolling ball
+//                           from the player, for the SpongeBowl options' checks.
+//
+//   TSSM_TEST_BOWL_NOCOPY=1 "Multiple bowling balls" can make no copy of a ball,
+//                           as with no memory left (zEntPlayer.cpp's
+//                           PcBowlSpare): the check that a bowl then does not
+//                           start while a ball is out.
+//
 //   TSSM_TEST_SPOTLOG=<n>   every n frames, logs the scene's spotlights ("tssm:
 //                           test: frame 300: spotlights 12 on of 12, 9 drawn,
 //                           1 flares, camera inside 1, nearest beam -0.80;

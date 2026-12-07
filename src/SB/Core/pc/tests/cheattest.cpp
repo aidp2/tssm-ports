@@ -468,6 +468,17 @@ static void TestShared()
     wire[7] = 0x40;
     CHECK(iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c) &&
           (c.port & ICHEATS_SHARED_GP_AIR_BASH) != 0u);
+    // So are the SpongeBowl's two (bits 13 and 14, byte 5), and no bit beside them.
+    const U8 byte5 = wire[5];
+    wire[5] = (U8)(byte5 | 0x60);
+    CHECK(iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c) &&
+          (c.port & (ICHEATS_SHARED_GP_BOWL_INSTANT | ICHEATS_SHARED_GP_BOWL_MULTIPLE)) ==
+              (ICHEATS_SHARED_GP_BOWL_INSTANT | ICHEATS_SHARED_GP_BOWL_MULTIPLE));
+    wire[5] = (U8)(byte5 | 0x80);
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[5] = (U8)(byte5 | 0x10);
+    CHECK(!iCheatsSharedUnpack(wire, ICHEATS_SHARED_BYTES, &c));
+    wire[5] = byte5;
 
     // A joiner: its own settings say fly, the host says no damage and extras.
     iConfigSet("cheats.fly", "on");

@@ -31,6 +31,10 @@
 //     way, and in co-op the host's (bit 23 of the record's port word).
 //   - SpongeBob's bash in midair (iPlayerMoves.h): game.spongebob_air_bash the
 //     same way, and in co-op the host's (bit 30 of the record's port word).
+//   - the SpongeBowl's instant bowling and multiple balls (iPlayerMoves.h):
+//     game.spongebowl_instant and game.spongebowl_multiple the same way, each on
+//     by itself, and in co-op the host's (bits 13 and 14 of the record's port
+//     word).
 //   - the enemy options (iEnemyTweaks.h): gameplay.popper_sneak and
 //     gameplay.spinner_dizzy in the table as on/off settings that are off,
 //     written off, each on by itself and saved; gameplay.spinner_dizzy_seconds
@@ -431,6 +435,47 @@ static void TestAirBash(const char* scratch)
     CHECK(iConfigSave());
     CHECK(ReadFile(path, text, sizeof(text)));
     CHECK(strstr(text, "spongebob_air_bash = off") != NULL);
+}
+
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestBowl(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char text[131072];
+
+    const char* keys[] = { "game.spongebowl_instant", "game.spongebowl_multiple" };
+    const char* lines[2][2] = { { "spongebowl_instant = off", "spongebowl_instant = on" },
+                                { "spongebowl_multiple = off", "spongebowl_multiple = on" } };
+    for (S32 i = 0; i < 2; i++)
+    {
+        const iConfigSetting* row = iConfigTableFind(keys[i]);
+        CHECK(row != NULL && row->kind == ICONFIG_BOOL && strcmp(row->value, "off") == 0 &&
+              row->comment != NULL);
+    }
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, lines[0][0]) != NULL && strstr(text, lines[1][0]) != NULL);
+
+    // Off by default: the original's toss and its one ball at a time.
+    CHECK(!iPlayerMovesInstantBowl() && !iPlayerMovesMultiBowl());
+    // Each on by itself.
+    iConfigSet("game.spongebowl_instant", "on");
+    CHECK(iPlayerMovesInstantBowl() && !iPlayerMovesMultiBowl());
+    iConfigSet("game.spongebowl_instant", "off");
+    iConfigSet("game.spongebowl_multiple", "on");
+    CHECK(!iPlayerMovesInstantBowl() && iPlayerMovesMultiBowl());
+    iConfigSet("game.spongebowl_instant", "on");
+    CHECK(iPlayerMovesInstantBowl() && iPlayerMovesMultiBowl());
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, lines[0][1]) != NULL && strstr(text, lines[1][1]) != NULL);
+
+    iConfigSet("game.spongebowl_instant", "off");
+    iConfigSet("game.spongebowl_multiple", "off");
+    CHECK(!iPlayerMovesInstantBowl() && !iPlayerMovesMultiBowl());
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strstr(text, lines[0][0]) != NULL && strstr(text, lines[1][0]) != NULL);
 }
 
 // After TestConfig: the config layer is loaded, over the scratch folder's file.
@@ -1011,7 +1056,8 @@ static void TestGameplayCoop()
 {
     static const char* kBools[] = { "gameplay.manliness_max", "gameplay.slide_drive_health",
                                     "game.patrick_air_spin", "game.bash_momentum",
-                                    "game.patrick_smash_cancel", "game.spongebob_air_bash" };
+                                    "game.patrick_smash_cancel", "game.spongebob_air_bash",
+                                    "game.spongebowl_instant", "game.spongebowl_multiple" };
     for (size_t i = 0; i < sizeof(kBools) / sizeof(kBools[0]); i++)
     {
         iConfigSet(kBools[i], "off");
@@ -1024,6 +1070,15 @@ static void TestGameplayCoop()
                    ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R |
                    ICHEATS_SHARED_GP_BASH_MOMENTUM | ICHEATS_SHARED_GP_SMASH_CANCEL |
                    ICHEATS_SHARED_GP_AIR_BASH;
+    // The SpongeBowl's two sit below the Developer tab's, above the port's own cheats, apart
+    // from every other bit, and the check allows them.
+    const U32 bowl = ICHEATS_SHARED_GP_BOWL_INSTANT | ICHEATS_SHARED_GP_BOWL_MULTIPLE;
+    CHECK(bowl == ((1u << 13) | (1u << 14)) && (bowl & gp) == 0 &&
+          (bowl & (ICHEATS_SHARED_DEV_ALWAYS_PORTAL | ICHEATS_SHARED_DEV_CHARACTER_SWITCH |
+                   ((1u << ICHEATS_PORT_WORD_CHEATS) - 1u) | ICHEATS_SHARED_GP_SPRINGBOARD_MASK)) == 0);
+    CHECK((ICHEATS_SHARED_PORT_BITS & bowl) == bowl && iCheatsSharedPortValid(bowl) &&
+          iCheatsSharedPortValid(gp | bowl | (50u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)) &&
+          !iCheatsSharedPortValid(1u << 12) && !iCheatsSharedPortValid(1u << 15));
     CHECK((gp & (ICHEATS_SHARED_DEV_ALWAYS_PORTAL | ICHEATS_SHARED_DEV_CHARACTER_SWITCH |
                  ((1u << ICHEATS_PORT_WORD_CHEATS) - 1u) | ICHEATS_SHARED_GP_SPRINGBOARD_MASK)) == 0);
     CHECK((ICHEATS_SHARED_PORT_BITS & gp) == gp);
@@ -1038,6 +1093,7 @@ static void TestGameplayCoop()
     CHECK(!iCheatsFollowing() && iGameplaySharedBits() == 0);
     CHECK(!iPlayerMovesAirSpin() && !iPlayerMovesFlopOnR() && iPlayerMovesSpringboardScale() == 1.0f);
     CHECK(!iPlayerMovesBashMomentum() && !iPlayerMovesSmashCancel() && !iPlayerMovesAirBash());
+    CHECK(!iPlayerMovesInstantBowl() && !iPlayerMovesMultiBowl());
 
     // A host: its own, as the game reads them (a hand-typed 3 is 5).
     iConfigSet("gameplay.manliness_max", "on");
@@ -1063,6 +1119,14 @@ static void TestGameplayCoop()
                                     ICHEATS_SHARED_GP_FLOP_ON_R | ICHEATS_SHARED_GP_BASH_MOMENTUM |
                                     ICHEATS_SHARED_GP_SMASH_CANCEL | ICHEATS_SHARED_GP_AIR_BASH |
                                     (35u << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)));
+
+    // A host's SpongeBowl switches: its bits, each by itself.
+    iConfigSet("game.spongebowl_instant", "on");
+    CHECK((iGameplaySharedBits() & bowl) == ICHEATS_SHARED_GP_BOWL_INSTANT);
+    iConfigSet("game.spongebowl_instant", "off");
+    iConfigSet("game.spongebowl_multiple", "on");
+    CHECK((iGameplaySharedBits() & bowl) == ICHEATS_SHARED_GP_BOWL_MULTIPLE);
+    iConfigSet("game.spongebowl_multiple", "off");
 
     // Over the wire and back.
     iCheatsShared host;
@@ -1134,6 +1198,31 @@ static void TestGameplayCoop()
     CHECK(iPlayerMovesAirBash() && iGameplaySpringboardPercent() == 50);
     iConfigSet("game.spongebob_air_bash", "on");
 
+    // The host's (bits 13 and 14, 0x20 and 0x40 in the wire's byte 5): the joiner's own off
+    // follows them, each by itself, and its own are untouched.
+    host.port = ICHEATS_SHARED_GP_BOWL_INSTANT;
+    iCheatsSharedPack(&host, wire);
+    CHECK(wire[5] == 0x20 && wire[6] == 0 && wire[7] == 0 &&
+          iCheatsSharedUnpack(wire, sizeof(wire), &got) && got.port == host.port &&
+          iCheatsSharedPortValid(got.port));
+    iCheatsSharedSet(&got);
+    CHECK(iPlayerMovesInstantBowl() && !iPlayerMovesMultiBowl() &&
+          !iGameplayOwnOn(iGAMEPLAY_BOWL_INSTANT) && !iPlayerMovesAirBash());
+    host.port = ICHEATS_SHARED_GP_BOWL_MULTIPLE;
+    iCheatsSharedPack(&host, wire);
+    CHECK(wire[5] == 0x40 && iCheatsSharedUnpack(wire, sizeof(wire), &got) &&
+          got.port == host.port && iCheatsSharedPortValid(got.port));
+    iCheatsSharedSet(&got);
+    CHECK(!iPlayerMovesInstantBowl() && iPlayerMovesMultiBowl() &&
+          !iGameplayOwnOn(iGAMEPLAY_BOWL_MULTIPLE));
+    // A joiner with both on follows a host with neither.
+    iConfigSet("game.spongebowl_instant", "on");
+    iConfigSet("game.spongebowl_multiple", "on");
+    host.port = ICHEATS_SHARED_GP_AIR_BASH;
+    iCheatsSharedSet(&host);
+    CHECK(!iPlayerMovesInstantBowl() && !iPlayerMovesMultiBowl() &&
+          iGameplayOwnOn(iGAMEPLAY_BOWL_INSTANT) && iGameplayOwnOn(iGAMEPLAY_BOWL_MULTIPLE));
+
     // The host's spin with the flop on R: the joiner's flop is on R, its own button aside.
     host.port = ICHEATS_SHARED_GP_AIR_SPIN | ICHEATS_SHARED_GP_FLOP_ON_R;
     iConfigSet("game.patrick_flop_button", "attack");
@@ -1150,6 +1239,7 @@ static void TestGameplayCoop()
           !iGameplayInForce(iGAMEPLAY_SLIDE_DRIVE_HEALTH) && iPlayerMovesAirSpin() &&
           !iPlayerMovesFlopOnR() && iPlayerMovesBashMomentum() && iPlayerMovesSmashCancel() &&
           iPlayerMovesAirBash() && iGameplaySpringboardPercent() == 35);
+    CHECK(iPlayerMovesInstantBowl() && iPlayerMovesMultiBowl());
 
     for (size_t i = 0; i < sizeof(kBools) / sizeof(kBools[0]); i++)
     {
@@ -1414,6 +1504,7 @@ int main(int argc, char** argv)
     TestBashMomentum(argv[1]);
     TestSmashCancel(argv[1]);
     TestAirBash(argv[1]);
+    TestBowl(argv[1]);
     TestDrawDistance(argv[1]);
     TestEnemyTweaks(argv[1]);
     TestChallenges(argv[1]);
