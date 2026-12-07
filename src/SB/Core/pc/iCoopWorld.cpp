@@ -2750,8 +2750,13 @@ namespace
                 o[1] = v.y;
                 o[2] = v.z;
             }
-            printf("tssm: coop: carried %08x on %08x mode %d frame %u off %.3f %.3f %.3f\n", (unsigned)c->id,
-                   (unsigned)e->driver->id, (int)e->driveMode, (unsigned)sFrameNo, o[0], o[1], o[2]);
+            // culled: its group is not updated now, and maybe was not once
+            // since the level loaded (the host's far balloon boxes sit where
+            // the asset put them until the host comes near, then settle on
+            // their balloons); the test compares the host's awake ones only.
+            printf("tssm: coop: carried %08x on %08x mode %d frame %u off %.3f %.3f %.3f culled %d\n",
+                   (unsigned)c->id, (unsigned)e->driver->id, (int)e->driveMode, (unsigned)sFrameNo, o[0], o[1],
+                   o[2], (c->baseFlags & 0x40) ? 1 : 0);
             n++;
         }
         if (n > 0)

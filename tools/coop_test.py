@@ -867,19 +867,24 @@ def teleports(host):
     return out
 
 
-CARRIED = re.compile(r"tssm: coop: carried ([0-9a-f]+) on ([0-9a-f]+) mode (\d+) frame (\d+) off (\S+) (\S+) (\S+)")
+CARRIED = re.compile(r"tssm: coop: carried ([0-9a-f]+) on ([0-9a-f]+) mode (\d+) frame (\d+) off (\S+) (\S+) (\S+)"
+                     r"(?: culled (\d))?")
 
 
 def carried(host, guest):
     """Each game's own things on a shared carrier (a balloon's box and button,
     a boulder's dressing): the guest's last place on its carrier against the
-    host's (TSSM_COOP_LOG). (children compared, worst, its ids)"""
-    def last(log):
+    host's (TSSM_COOP_LOG). The host's from frames its child's group was
+    updated in only (a far one sits where the asset put it until the host
+    comes near); the guest's whether or not. (children compared, worst, its ids)"""
+    def last(log, awake_only):
         out = {}
         for m in CARRIED.finditer(log):
+            if awake_only and m.group(8) == "1":
+                continue
             out[m.group(1)] = (m.group(2), tuple(float(m.group(k)) for k in (5, 6, 7)))
         return out
-    h, g = last(host), last(guest)
+    h, g = last(host, True), last(guest, False)
     worst, where = 0.0, ""
     both = sorted(set(h) & set(g))
     for k in both:
@@ -2323,9 +2328,9 @@ def run(a, scene, variant):
             # Owner's test 2026-12-06: DE01's balloon boxes and buttons, DE02's
             # boulder dressing, apart from what carries them on the guest.
             n, worst3, where3 = carried(host, guest)
-            # At least 5 compared, or every one the host logged where a level
-            # has fewer (BB01's: 3).
-            want = min(5, len(set(m.group(1) for m in CARRIED.finditer(host))))
+            # At least 5 compared, or every one the host logged awake where a
+            # level has fewer (BB01's: 3).
+            want = min(5, len(set(m.group(1) for m in CARRIED.finditer(host) if m.group(8) != "1")))
             row("each game's own things sit on the host's carriers as on the host (<= 0.1)",
                 n >= max(1, want) and worst3 <= 0.1, "%d compared, worst %.3f %s" % (n, worst3, where3))
         if journey:
