@@ -467,6 +467,8 @@ static void PcBowlSceneExit();
 // (xEntBoulder.cpp: an enemy hurt, an object struck).
 static U32 gPcBowlReleased;
 U32 gPcBowlHits;
+// PLATFORM_PC: for TSSM_TEST_BOWLLOG: the upgraded ball set off with the button (zEntPlayer_Update).
+U32 gPcBowlSetOffs;
 F32 gPcBowlLastPower;
 U32 gPcBowlDeflects;
 U32 gPcBowlDeflectsAny;
@@ -2802,9 +2804,12 @@ static U32 BbowlCheck(xAnimTransition*, xAnimSingle*, void*)
 #endif
     {
 #ifdef PLATFORM_PC
-        // "Multiple bowling balls": with the upgraded ball out, a fresh press bowls again, as
-        // the plain bowl's does (zEntPlayer_Update no longer sets the ball off with it).
-        if (iPlayerMovesMultiBowl() && xEntIsVisible(zEntPlayerGetBBowl()) && !gBowlButton)
+        // "Multiple bowling balls", if the upgraded ball's press throws (iPlayerMoves.h,
+        // kMultiBowlUpgradedPressThrows; it does not: the press sets the ball off, as in the
+        // original): with the upgraded ball out, a fresh press bowls again, as the plain bowl's
+        // does (zEntPlayer_Update then does not set the ball off with it).
+        if (iPlayerMovesMultiBowlUpgradedThrows() && xEntIsVisible(zEntPlayerGetBBowl()) &&
+            !gBowlButton)
         {
             return !globals.player.ControlOff &&
                    (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_O)) && PcBowlSpareReady();
@@ -7140,7 +7145,10 @@ void zEntPlayerExplodeBowl()
 // its one ball (the zaps it has picked, its blast, its lightning's state) is swapped in with it.
 // No limit of ours: a copy is made whenever none is spare (BbowlCheck asks first, and with none to
 // be had, no memory, the bowl does not start). Copies are kept, spare, until the scene ends (an
-// enemy may still point at the ball that hit it) and freed at its exit.
+// enemy may still point at the ball that hit it) and freed at its exit. The button follows his
+// upgrade (iPlayerMoves.h, kMultiBowlUpgradedPressThrows): with the upgraded SpongeBowl a press
+// while his ball rolls still sets it off, as in the original, so only the plain ball's bowls
+// leave older balls rolling.
 //
 // The upgraded ball's lightning (16 bolts about it, and one to each enemy it picks near its path,
 // up to 16) comes from the game's 80 bolts, which bosses, hazards and enemies share, and some of
@@ -8086,15 +8094,20 @@ void zEntPlayer_Update(xEnt* ent, xScene* sc, F32 dt)
                            &velocityNorm);
 
 #ifdef PLATFORM_PC
-        // "Multiple bowling balls": the press bowls again instead (BbowlCheck).
+        // "Multiple bowling balls", if the upgraded ball's press throws (iPlayerMoves.h): the
+        // press bowls again instead (BbowlCheck). It does not: the press sets the ball off.
         if (!gBowlButton && sStartBubbleBowlTimer == 0.0f && !globals.player.ControlOff &&
-            (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_O)) && !iPlayerMovesMultiBowl())
+            (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_O)) &&
+            !iPlayerMovesMultiBowlUpgradedThrows())
 #else
         if (!gBowlButton && sStartBubbleBowlTimer == 0.0f && !globals.player.ControlOff &&
             (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_O)))
 #endif
         {
             gBowlButton = 1;
+#ifdef PLATFORM_PC
+            gPcBowlSetOffs++; // TSSM_TEST_BOWLLOG
+#endif
             zEntEvent(zEntPlayerGetBBowl(), eEventKill);
         }
     }

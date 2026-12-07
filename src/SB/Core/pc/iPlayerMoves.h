@@ -33,7 +33,10 @@
 //                             the toss (zEntPlayer.cpp, PcInstantBowlCheck).
 //   game.spongebowl_multiple  a new SpongeBowl while a ball is still out: the one
 //                             out rolls on, with no limit of ours on how many
-//                             (zEntPlayer.cpp, PcBowlHandOff).
+//                             (zEntPlayer.cpp, PcBowlHandOff). The button follows
+//                             his upgrade: with the upgraded SpongeBowl a press
+//                             while his ball rolls sets it off, as in the original
+//                             game (kMultiBowlUpgradedPressThrows below).
 //
 // In co-op the host's eight are in force for a joiner (iGameplayShared.h).
 
@@ -108,6 +111,21 @@ inline S32 iPlayerMovesInstantBowl()
 inline S32 iPlayerMovesMultiBowl()
 {
     return iGameplayInForce(iGAMEPLAY_BOWL_MULTIPLE) ? TRUE : FALSE;
+}
+
+// "Multiple bowling balls" with the upgraded SpongeBowl: what the button does while his upgraded
+// ball rolls. The owner's answer (2026-12-07): "It should follow your current upgrade status. No
+// button." So it sets the ball off, as in the original game, and only the plain SpongeBowl (no
+// upgrade, or its upgrade turned off in Player options) throws another ball. TRUE is the other
+// reading: the press always throws another ball, and an upgraded ball goes off only by itself
+// (where it ends, or when a newer ball pops it with none to be had to roll on).
+static const bool kMultiBowlUpgradedPressThrows = false;
+
+// zEntPlayer.cpp (BbowlCheck, zEntPlayer_Update): TRUE when a press while the upgraded ball rolls
+// throws another ball instead of setting that one off.
+inline S32 iPlayerMovesMultiBowlUpgradedThrows()
+{
+    return (kMultiBowlUpgradedPressThrows && iPlayerMovesMultiBowl()) ? TRUE : FALSE;
 }
 
 #endif

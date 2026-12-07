@@ -165,10 +165,10 @@ const iConfigSetting kConfigSettings[] = {
     { "game", "spongebowl_multiple", "off",
       "Bowl again while a ball is still out: the one out rolls on to its own end\n"
       "; (a hit, a wall, too far off), so several roll at once, with no limit of\n"
-      "; the port's. The upgraded ball's button bowls again instead of setting it\n"
-      "; off; each explodes where it ends. Only the newest ball has the upgraded\n"
-      "; ball's lightning. Off: one ball at a time, as in the original (a new bowl\n"
-      "; pops the old ball). In co-op the host decides.",
+      "; the port's. The button follows your upgrade: with the upgraded SpongeBowl\n"
+      "; it still sets your rolling ball off, as in the original. Off: one ball at\n"
+      "; a time, as in the original (a new bowl pops the old ball). In co-op the\n"
+      "; host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "game", "patrick_smash_cancel", "off",
       "Jump during Patrick's smash (his belly flop from the air), before it lands,\n"

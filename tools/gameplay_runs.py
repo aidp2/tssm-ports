@@ -182,8 +182,11 @@ Nothing looks for how many balls the game can hold.
                            each from the end of the toss, as the original. Against the same fps's
                            off run, instant releases more bowls in the same time.
   bowlup_<variant>_<fps>   the same with the upgraded SpongeBowl (power-up level 2): off,
-                           instant, multi and both (with multi the button bowls again instead of
-                           setting the ball off).
+                           instant, multi and both. The button follows his upgrade: a press while
+                           the upgraded ball rolls sets it off, as the original, with multi too
+                           (iPlayerMoves.h, kMultiBowlUpgradedPressThrows), so one ball at a time
+                           and some set off (TSSM_TEST_BOWLLOG's setoff); the plain bowl's runs
+                           never set one off.
   bowlnocopy_60            both, with TSSM_TEST_BOWL_NOCOPY: no copy of a ball can be made (as
                            with no memory left), so no bowl starts while a ball is rolling; one
                            ball at a time, and nothing stuck.
@@ -1265,7 +1268,8 @@ BOWL_CONFIG = {"off": "", "instant": "spongebowl_instant = on\n",
                "multi": "spongebowl_multiple = on\n",
                "both": "spongebowl_instant = on\nspongebowl_multiple = on\n"}
 BOWLLOG = re.compile(r"tssm: test: frame (\d+): bowl rolling (\d+) older (\d+) released (\d+) "
-                     r"hits (\d+) farthest ([\d.]+)(?: power ([\d.]+) deflects (\d+) any (\d+))?")
+                     r"hits (\d+) farthest ([\d.]+)(?: power ([\d.]+) deflects (\d+) any (\d+))?"
+                     r"(?: setoff (\d+))?")
 BOWL_STATES = ("Bbowl01", "BbowlStart01", "BbowlWindup01", "BbowlToss01", "BbowlRecover01")
 
 
@@ -1332,11 +1336,11 @@ def compare_bowl_starts(mine, base, rows, fps):
 def bowl_log(text):
     return [(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)),
              float(m.group(6)), float(m.group(7) or 0), int(m.group(8) or 0),
-             int(m.group(9) or 0))
+             int(m.group(9) or 0), int(m.group(10) or 0))
             for m in BOWLLOG.finditer(text)]
 
 
-def check_bowl(text, rows, fps, variant, code, nocopy=False):
+def check_bowl(text, rows, fps, variant, code, nocopy=False, upgraded=False):
     """bowl_run: the spam's balls; returns (bowls released, the player log) for the comparisons."""
     rows.add("exited by itself", code == 0, "exit %s" % code)
     log = bowl_log(text)
@@ -1352,10 +1356,23 @@ def check_bowl(text, rows, fps, variant, code, nocopy=False):
     rows.add("bowls released all along: at least one each 2 s (%d in %d s)" % (released, secs),
              released >= secs // 2)
     most = max(r[1] for r in log)
-    if multi:
+    setoff = log[-1][9]
+    if multi and upgraded:
+        # The button follows his upgrade (iPlayerMoves.h, kMultiBowlUpgradedPressThrows): with the
+        # upgraded SpongeBowl a press while his ball rolls sets it off, as in the original, so
+        # "Multiple bowling balls" throws no second one while one rolls.
+        rows.add("upgraded: one ball at a time, the press sets it off as the original",
+                 most <= 1 and setoff >= 1, "at most %d; %d set off" % (most, setoff))
+    elif multi:
         rows.add("several balls rolling at once", most >= 2, "at most %d" % most)
     else:
         rows.add("one ball at a time, as the original", most <= 1, "at most %d" % most)
+    if upgraded:
+        rows.add("the upgraded ball set off with the button, as the original", setoff >= 1,
+                 "%d set off" % setoff)
+    else:
+        rows.add("the plain ball is never set off with the button, as the original", setoff == 0,
+                 "%d set off" % setoff)
     rows.add("the balls hit things (at least one for every two balls)",
              hits >= max(1, released // 2), "%d hits from %d balls" % (hits, released))
     far = max(r[5] for r in log)
@@ -1777,7 +1794,8 @@ def main():
             fps = int(name.rsplit("_", 1)[1])
             variant = "both" if name.startswith("bowlnocopy") else name.split("_")[1]
             bowl[name] = check_bowl(text, rows, fps, variant, code,
-                                    nocopy=name.startswith("bowlnocopy"))
+                                    nocopy=name.startswith("bowlnocopy"),
+                                    upgraded=name.startswith("bowlup"))
             if args.base_exe and variant == "off":
                 bcode, btext, _ = run_game(os.path.abspath(args.base_exe), args.assets,
                                            folder + "-base", scene, config, events, exit_after,

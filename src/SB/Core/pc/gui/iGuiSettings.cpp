@@ -1292,9 +1292,9 @@ void iGui::SettingsGameplayChanges()
 #endif
     HelpMarker("Bowl again while a ball is still out: the one out rolls on to its own end (a "
                "hit, a wall, too far away), so several roll at once, with no limit of the "
-               "port's. The upgraded ball's button bowls again instead of setting it off; each "
-               "explodes where it ends, and only the newest has its lightning. Off: one ball at "
-               "a time, as in the original. In co-op the host decides.");
+               "port's. The button follows your upgrade: with the upgraded SpongeBowl it still "
+               "sets your rolling ball off, as in the original. Off: one ball at a time, as in "
+               "the original. In co-op the host decides.");
 
     // iEnemyTweaks.h. Read as the enemies use them, so they apply at once. In co-op the
     // host's game runs the enemies, so a joiner's own settings do nothing until the session

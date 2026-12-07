@@ -1401,10 +1401,10 @@ void iTestEventsFrame(S32 frame)
         F32 farthest;
         zEntPlayerPcBowlCounts(&rolling, &older, &released, &hits, &farthest);
         printf("tssm: test: frame %d: bowl rolling %d older %d released %u hits %u farthest "
-               "%.2f power %.3f deflects %u any %u\n",
+               "%.2f power %.3f deflects %u any %u setoff %u\n",
                (int)frame, (int)rolling, (int)older, (unsigned)released, (unsigned)hits,
                farthest, gPcBowlLastPower, (unsigned)gPcBowlDeflects,
-               (unsigned)gPcBowlDeflectsAny);
+               (unsigned)gPcBowlDeflectsAny, (unsigned)gPcBowlSetOffs);
         static bool sBowlFlagsLogged;
         xEntBoulder* const* balls = globals.player.bubblebowl;
         if (!sBowlFlagsLogged && balls[0] != NULL && balls[0]->basset != NULL &&

@@ -497,6 +497,8 @@ bool zEntPlayerPcBowlOwnPair(const struct xEnt* a, const struct xEnt* b);
 extern F32 gPcBowlLastPower;
 extern U32 gPcBowlDeflects;
 extern U32 gPcBowlDeflectsAny;
+// TSSM_TEST_BOWLLOG: the upgraded ball set off with the button.
+extern U32 gPcBowlSetOffs;
 #endif
 void zEntPlayerReset(xEnt* ent);
 void zEntPlayer_LoadSounds();

@@ -147,7 +147,9 @@
 //                           ball from the player, the last bowl's power (1 to
 //                           1.85 with the game's files) and the times Mervyn or a
 //                           Spinner deflected an older ball and any ball (frames
-//                           of Mervyn's push), for the SpongeBowl options' checks.
+//                           of Mervyn's push), and the times the button set the
+//                           upgraded ball off ("setoff 4"), for the SpongeBowl
+//                           options' checks.
 //
 //   TSSM_TEST_BOWL_GATE=<n> TSSM_TEST_SCENE and TSSM_TEST_HEALTH, when due, wait
 //                           until n of the SpongeBowl's balls are rolling (10 s
