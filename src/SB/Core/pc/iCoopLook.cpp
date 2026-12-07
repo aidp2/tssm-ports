@@ -935,7 +935,10 @@ void iCoopLookFrame(U64 now, const PlayerState* partner)
         {
             sLevelPending = false;
         }
-        else if (whyNot == NULL && now - sLastSwitchAt >= kSwitchGap)
+        // The automatic switch also waits for a talk (21.3: it must not reset
+        // the player and camera in the middle of the host's talk). A switch
+        // asked for does not: a talk that freezes the player stops it anyway.
+        else if (whyNot == NULL && !iCoopFlowTalkBusy(now) && now - sLastSwitchAt >= kSwitchGap)
         {
             S32 want = LevelChoice(partner);
             if (want != -2)

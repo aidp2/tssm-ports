@@ -181,6 +181,28 @@ void validate_payload(const Payload& p, Role from)
                 CHECK(from == Role::Host && scene_valid(e.scene) && e.id < kMaxStateThings);
                 CHECK(e.kind >= PRA_DONE && e.kind < PRA_END);
                 break;
+            // Protocol 15
+            case EV_THING_HIT:
+                CHECK(from == Role::Client && scene_valid(e.scene) && e.kind >= HE_HIT && e.kind < HE_END);
+                CHECK(e.level == THT_WORLD ? e.id < kMaxNetIds : (e.level == THT_STATE && e.id < kMaxStateThings));
+                for (int k = 0; k < 3; k++)
+                    check_float(e.pos[k], kWorldLimit);
+                break;
+            // Protocol 16
+            case EV_TALK:
+                CHECK(from == Role::Host && scene_valid(e.scene) && e.id < kMaxTalks && e.kind >= TALK_START &&
+                      e.kind < TALK_END);
+                if (e.kind == TALK_START)
+                    CHECK(e.bits == 0 && e.level == 0);
+                else if (e.kind == TALK_STEP)
+                    CHECK(e.bits >= 1 && e.bits <= kMaxTalkSteps && (e.level & ~TALKF_MASK) == 0);
+                else
+                    CHECK(e.bits <= kMaxTalkSteps && e.level == 0);
+                break;
+            case EV_MOVIE:
+                CHECK(from == Role::Host && scene_valid(e.scene) && e.id != 0 && e.id < kMaxMovies &&
+                      e.kind >= MOVIE_START && e.kind < MOVIE_END);
+                break;
             case EV_JOIN_REQ:
                 CHECK(from == Role::Client && e.id != 0 && scene_valid(e.scene));
                 break;
@@ -1843,6 +1865,39 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
         sp.ev_first = 0;
         sp.ev_count = 1;
         sp.ev[0] = g[2];
+        n = encode_payload(sp, Role::Host, b, sizeof b);
+        s.emplace_back(b, b + n);
+    }
+    // Protocol 16: the host's talk (a start, a step answered yes, its stop)
+    // and a story movie's start and end, beside a state.
+    {
+        GameEvent g[5];
+        memset(g, 0, sizeof g);
+        g[0].type = EV_TALK;
+        g[0].scene = 'D' | 'E' << 8 | '0' << 16 | '1' << 24;
+        g[0].table = 0x7A1CB0C5;
+        g[0].id = 3;
+        g[0].kind = TALK_START;
+        g[1] = g[0];
+        g[1].kind = TALK_STEP;
+        g[1].bits = 1;
+        g[1].level = TALKF_YES;
+        g[2] = g[0];
+        g[2].kind = TALK_STOP;
+        g[2].bits = 1;
+        g[3].type = EV_MOVIE;
+        g[3].scene = g[0].scene;
+        g[3].id = 20;
+        g[3].kind = MOVIE_START;
+        g[4] = g[3];
+        g[4].kind = MOVIE_STOP;
+        payload_clear(&sp);
+        sp.has = HAS_PSTATE | HAS_EVENT;
+        sp.pstate = p.pstate;
+        sp.ev_first = 0;
+        sp.ev_count = 5;
+        for (int i = 0; i < 5; i++)
+            sp.ev[i] = g[i];
         n = encode_payload(sp, Role::Host, b, sizeof b);
         s.emplace_back(b, b + n);
     }

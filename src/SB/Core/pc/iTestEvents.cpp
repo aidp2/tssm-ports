@@ -114,6 +114,8 @@ namespace
     S32 sBlackoutFrame;
     F32 sBlackoutSeconds;
     S32 sKickFrame;
+    // TSSM_TEST_COOP_REJOIN=frame: the Co-op tab's Rejoin (a joined guest).
+    S32 sRejoinFrame;
 
     // TSSM_TEST_AUTOSAVE=frame[,frame...]: at each, the game's own autosave
     // as a token pickup asks for it (tools/coop_test.py: a co-op guest's
@@ -138,8 +140,11 @@ namespace
     // TSSM_TEST_EVENT=frame:id:what[,...]: at that frame, the game's own event
     // to the level's object with that asset ID (hex): "teleport" (a portal's
     // eEventTeleportPlayer, as walking into it), "cutscene" (a cutscene
-    // manager's start, as a trigger sends it) or "run" (a fly-through's).
-    // For tools/coop_test.py's level change and cutscene tests (M4).
+    // manager's start, as a trigger sends it), "run" (a fly-through's) or
+    // "bash" (SpongeBob's Bash from below, as zEntPlayer sends it: its hit
+    // event with { 1, 9 }), "controloff" (ControlOff, as a script sends it
+    // to the player). For tools/coop_test.py's level change, cutscene, hit
+    // and rejoin tests (M4, protocol 15, 21.2).
     const S32 kMaxGameEvents = 8;
     S32 sEventFrames[kMaxGameEvents];
     U32 sEventIds[kMaxGameEvents];
@@ -945,9 +950,13 @@ namespace
         {
             const xVec3& pp = *(const xVec3*)&player->model->Mat->pos;
             const xVec3& cp = globals.oldSkoolCamera.mat.pos;
-            printf("tssm: watch: frame %d player %.2f %.2f %.2f health %u control off %x camera %.2f %.2f %.2f\n",
+            // `view`: the camera the frame is drawn from (a camera marker's in a
+            // talk or a scripted show); `camera`: the game's own follow camera.
+            xVec3 vp = globals.cam != NULL ? globals.cam->mat.pos : cp;
+            printf("tssm: watch: frame %d player %.2f %.2f %.2f health %u control off %x camera %.2f %.2f %.2f "
+                   "view %.2f %.2f %.2f\n",
                    (int)frame, pp.x, pp.y, pp.z, (unsigned)globals.player.s->Health, (unsigned)globals.player.ControlOff,
-                   cp.x, cp.y, cp.z);
+                   cp.x, cp.y, cp.z, vp.x, vp.y, vp.z);
         }
         for (S32 i = 0; i < sWatchCount; i++)
         {
@@ -965,9 +974,16 @@ namespace
             }
             xEnt* e = (xEnt*)b;
             xVec3 p = { 0, 0, 0 };
+            xVec3 up = { 0, 0, 0 };
             if (e->model != NULL && e->model->Mat != NULL)
             {
                 p = *(const xVec3*)&e->model->Mat->pos;
+                const xVec3& u = *(const xVec3*)&e->model->Mat->up;
+                F32 l = sqrtf(u.x * u.x + u.y * u.y + u.z * u.z);
+                if (l > 1e-4f)
+                {
+                    up.assign(u.x / l, u.y / l, u.z / l);
+                }
             }
             else
             {
@@ -979,11 +995,11 @@ namespace
                 bstate = (S32)((_zEntButton*)e)->state;
             }
             printf("tssm: watch: frame %d %08x type %u enabled %d visible %d coll %u chkby %02x penby %02x misc %02x "
-                   "pos %.2f %.2f %.2f driver %08x button %d\n",
+                   "pos %.2f %.2f %.2f driver %08x button %d up %.2f %.2f %.2f\n",
                    (int)frame, (unsigned)sWatchIds[i], (unsigned)b->baseType, (int)(b->baseFlags & 1),
                    (int)(e->flags & 1), (unsigned)e->collType, (unsigned)e->chkby, (unsigned)e->penby,
                    (unsigned)e->miscflags, p.x, p.y, p.z, e->driver != NULL ? (unsigned)e->driver->id : 0u,
-                   (int)bstate);
+                   (int)bstate, up.x, up.y, up.z);
         }
         fflush(stdout);
     }
@@ -1064,6 +1080,11 @@ void iTestEventsFrame(S32 frame)
         {
             sKickFrame = atoi(kick);
         }
+        const char* rejoin = getenv("TSSM_TEST_COOP_REJOIN");
+        if (rejoin != NULL && atoi(rejoin) > 1)
+        {
+            sRejoinFrame = atoi(rejoin);
+        }
         const char* autoSave = getenv("TSSM_TEST_AUTOSAVE");
         if (autoSave != NULL)
         {
@@ -1109,6 +1130,14 @@ void iTestEventsFrame(S32 frame)
                                                        : (strcmp(what, "cutscene") == 0
                                                               ? 0xbeu
                                                               : (strcmp(what, "run") == 0 ? (U32)eEventRun : 0u));
+                    if (strcmp(what, "bash") == 0)
+                    {
+                        ev = eEventHit_BubbleBash;
+                    }
+                    if (strcmp(what, "controloff") == 0)
+                    {
+                        ev = eEventControlOff;
+                    }
                 }
                 if (ev != 0)
                 {
@@ -1119,7 +1148,8 @@ void iTestEventsFrame(S32 frame)
                 }
                 else
                 {
-                    printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not frame:id:teleport|cutscene|run; ignored\n",
+                    printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not frame:id:teleport|cutscene|run|bash|controloff; "
+                           "ignored\n",
                            entry);
                 }
             }
@@ -1445,6 +1475,13 @@ void iTestEventsFrame(S32 frame)
         iCoopKick();
     }
 
+    if (sRejoinFrame != 0 && frame == sRejoinFrame)
+    {
+        printf("tssm: test: frame %d: the Co-op tab's Rejoin (TSSM_TEST_COOP_REJOIN)\n", (int)frame);
+        fflush(stdout);
+        iCoopRejoin();
+    }
+
     for (S32 i = 0; i < sStallCount; i++)
     {
         if (sStallFrames[i] == frame)
@@ -1483,7 +1520,12 @@ void iTestEventsFrame(S32 frame)
                (unsigned)sEventWhat[i], (unsigned)sEventIds[i],
                b != NULL ? "" : ": no such object in this level");
         fflush(stdout);
-        if (b != NULL)
+        if (b != NULL && sEventWhat[i] == (U32)eEventHit_BubbleBash)
+        {
+            F32 hitParams[4] = { 1.0f, 9.0f, 0.0f, 0.0f };
+            zEntEvent(b, sEventWhat[i], hitParams);
+        }
+        else if (b != NULL)
         {
             zEntEvent(b, sEventWhat[i]);
         }

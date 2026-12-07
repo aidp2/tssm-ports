@@ -32,6 +32,7 @@
 
 #include "xBase.h"
 #include "xEvent.h"
+#include "xGroup.h"
 #include "xScreenFade.h"
 #include "xString.h"
 #include "zBase.h"
@@ -39,12 +40,19 @@
 #include "zCameraFly.h"
 #include "zCutsceneMgr.h"
 #include "zDispatcher.h"
+#include "zFMV.h"
+#include "zEntPlayer.h"
 #include "zGame.h"
 #include "zGameState.h"
 #include "zGlobals.h"
+#include "zMusic.h"
+#include "zPortal.h"
 #include "zScene.h"
+#include "zScript.h"
+#include "zTalkBox.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <chrono>
@@ -91,6 +99,9 @@ namespace
     U32 sShowSceneId;
     std::vector<xBase*> sShows;
     U32 sShowHash;
+    // Protocol 16 (21.3): the level's talk boxes, in its own entity order.
+    std::vector<xBase*> sTalks;
+    U32 sTalkHash;
 
     void BuildShows()
     {
@@ -102,12 +113,27 @@ namespace
         sShowScene = sc;
         sShowSceneId = sc != NULL ? sc->sceneID : 0;
         sShows.clear();
+        sTalks.clear();
         U32 h = 2166136261u;
+        U32 th = 2166136261u;
         if (sc != NULL)
         {
-            for (U16 i = 0; i < sc->num_base && sShows.size() < kMaxShows; i++)
+            for (U16 i = 0; i < sc->num_base; i++)
             {
                 xBase* b = sc->base[i];
+                if (b != NULL && b->baseType == eBaseTypeTalkBox && sTalks.size() < kMaxTalks)
+                {
+                    sTalks.push_back(b);
+                    for (int j = 0; j < 4; j++)
+                    {
+                        th ^= (b->id >> (8 * j)) & 0xFF;
+                        th *= 16777619u;
+                    }
+                }
+                if (sShows.size() >= kMaxShows)
+                {
+                    continue;
+                }
                 if (b != NULL && (b->baseType == eBaseTypeCutsceneMgr || b->baseType == eBaseTypeCameraFly))
                 {
                     sShows.push_back(b);
@@ -124,6 +150,20 @@ namespace
             }
         }
         sShowHash = h;
+        sTalkHash = th;
+    }
+
+    S32 TalkIndex(const xBase* b)
+    {
+        BuildShows();
+        for (size_t i = 0; i < sTalks.size(); i++)
+        {
+            if (sTalks[i] == b)
+            {
+                return (S32)i;
+            }
+        }
+        return -1;
     }
 
     S32 ShowIndex(const xBase* b)
@@ -208,7 +248,47 @@ namespace
     U64 sRateAt;
     S32 sShowsThisSecond;
     S32 sLevelsThisSecond;
+    S32 sTalksThisSecond;
     S32 sDroppedLogged;
+
+    // --- protocol 16: talks (21.3) -----------------------------------------------------------
+    const S32 kTalksPerSecond = 120;          // EV_TALK taken at most this often (a quit runs through pages)
+    const U64 kOwnTalkWait = 1500 * kNsPerMs; // a talk of the guest's own waits this long for the host's word
+    // Host: the talk it told the guest of, and its steps so far.
+    xBase* sToldTalk;
+    U32 sToldSteps;
+    // Host: talk events that did not fit in the queue to the guest yet, in
+    // order; sent again each frame. The guest holds its copy of the talk
+    // until it sees the host's later steps and its stop, so none is dropped.
+    const size_t kMaxTalkBacklog = 256;
+    std::vector<GameEvent> sTalkBacklog;
+    bool sTalkBacklogLogged;
+    // Guest: the host's newest talk (its place in the talk table, -1 none),
+    // its steps so far with their answers, and whether it stopped there.
+    S32 sHostTalk = -1;
+    U32 sHostSteps;
+    U8 sHostAnswers[64];
+    bool sHostTalkStopped;
+    U64 sHostTalkAt;
+    // Guest: the talk box here that follows the host's (the same one), and
+    // the steps it took; a talk of its own that started a moment ago.
+    xBase* sFollowTalk;
+    U32 sFollowSteps;
+    xBase* sOwnTalk;
+    U64 sOwnTalkAt;
+
+    // --- protocol 16: story movies (21.4) ----------------------------------------------------
+    // Host: the movie it told the guest of. Guest: the dispatcher movie that
+    // plays here, the host's start it is (0: this game's own, not the
+    // host's yet), when it started; the last one played as the host's.
+    U32 sToldMovie;
+    U32 sPlayingMovie;
+    U32 sPlayingSeq;
+    U64 sPlayingAt;
+    U32 sPlayedSeq;
+    U32 sPlayedMovie;
+    U64 sPlayedAt;
+    U64 sMovieRefusedAt;
 
     bool PartnerHereNow(U64 now)
     {
@@ -223,6 +303,7 @@ namespace
             sRateAt = now;
             sShowsThisSecond = 0;
             sLevelsThisSecond = 0;
+            sTalksThisSecond = 0;
         }
         if (*counter >= limit)
         {
@@ -303,6 +384,244 @@ namespace
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
     }
+
+    // --- protocol 16: talks (docs/MULTIPLAYER.md 21.3) -----------------------------------------
+
+    // The host: the guest is in this level, or arriving with it.
+    bool HostTells(U64 now)
+    {
+        if (Guest() || !iCoopConnected() || globals.sceneCur == NULL || !scene_valid(globals.sceneCur->sceneID))
+        {
+            return false;
+        }
+        bool arriving = globals.sceneCur->sceneID == sTogetherScene && now - sTogetherAt < 15000 * kNsPerMs;
+        return PartnerHereNow(now) || arriving;
+    }
+
+    // A talk event into the queue to the guest. TSSM_TEST_COOP_TALK_FULL=n
+    // (tools/coop_test.py talk-full): the first n tries with a step or a stop
+    // find the queue full, as a lagging guest's would be.
+    bool PushTalkEvent(const GameEvent& e)
+    {
+        static S32 full = -1;
+        if (full < 0)
+        {
+            const char* v = getenv("TSSM_TEST_COOP_TALK_FULL");
+            full = v != NULL && atoi(v) > 0 ? atoi(v) : 0;
+        }
+        if (full > 0 && e.kind != TALK_START)
+        {
+            full--;
+            printf("tssm: coop: talk (test): the queue to the guest is full (TSSM_TEST_COOP_TALK_FULL, %d more)\n",
+                   (int)full);
+            fflush(stdout);
+            return false;
+        }
+        return iCoopPushEvent(e);
+    }
+
+    void PushTalk(S32 idx, U8 kind, U32 step, U8 answer)
+    {
+        GameEvent e;
+        memset(&e, 0, sizeof(e));
+        e.type = EV_TALK;
+        e.scene = globals.sceneCur->sceneID;
+        e.table = sTalkHash;
+        e.id = (U16)idx;
+        e.kind = kind;
+        e.level = answer;
+        e.bits = step;
+        if (sTalkBacklog.empty() && PushTalkEvent(e))
+        {
+            return;
+        }
+        // Kept, in order, until it fits. A step without an answer may take
+        // the place of the step before it (steps count up from the start, so
+        // the later one says as much); the guest clears the answers of steps
+        // it did not hear.
+        if (!sTalkBacklog.empty() && kind == TALK_STEP && answer == 0)
+        {
+            GameEvent& last = sTalkBacklog.back();
+            if (last.type == EV_TALK && last.kind == TALK_STEP && last.id == e.id && last.level == 0 &&
+                last.scene == e.scene && last.table == e.table)
+            {
+                last.bits = step;
+                return;
+            }
+        }
+        if (sTalkBacklog.size() >= kMaxTalkBacklog)
+        {
+            // Never seen in play: the queue to the guest has not moved for a
+            // long while (it will time out). The newest step or the stop
+            // stands in for the last step kept, so the count still reaches
+            // the guest.
+            GameEvent& last = sTalkBacklog.back();
+            if (kind != TALK_START && last.kind == TALK_STEP && last.id == e.id && last.scene == e.scene)
+            {
+                last = e;
+            }
+            printf("tssm: coop: talk: the talk events kept for the guest are full; one was folded or dropped\n");
+            fflush(stdout);
+            return;
+        }
+        sTalkBacklog.push_back(e);
+        if (!sTalkBacklogLogged)
+        {
+            sTalkBacklogLogged = true;
+            printf("tssm: coop: talk: an event for the guest did not fit; it is kept and sent again next frame\n");
+            fflush(stdout);
+        }
+    }
+
+    // Host, each frame: the kept talk events go out in order, as many as fit.
+    void FlushTalkBacklog()
+    {
+        if (sTalkBacklog.empty())
+        {
+            return;
+        }
+        if (!iCoopConnected())
+        {
+            sTalkBacklog.clear();
+            return;
+        }
+        size_t sent = 0;
+        while (sent < sTalkBacklog.size() && PushTalkEvent(sTalkBacklog[sent]))
+        {
+            sent++;
+        }
+        sTalkBacklog.erase(sTalkBacklog.begin(), sTalkBacklog.begin() + sent);
+        if (sTalkBacklog.empty() && sTalkBacklogLogged)
+        {
+            sTalkBacklogLogged = false;
+            printf("tssm: coop: talk: the kept talk events reached the queue to the guest\n");
+            fflush(stdout);
+        }
+    }
+
+    void Follow(xBase* talk, S32 idx, const char* how)
+    {
+        sFollowTalk = talk;
+        sFollowSteps = 0;
+        sOwnTalk = NULL;
+        printf("tssm: coop: talk: the host's talk %d (%08x) %s; its pace is the host's\n", (int)idx,
+               (unsigned)talk->id, how);
+        fflush(stdout);
+    }
+
+    void GuestTalkEvent(const GameEvent& e, U64)
+    {
+        BuildShows();
+        if (globals.sceneCur == NULL || e.scene != globals.sceneCur->sceneID || e.table != sTalkHash ||
+            e.id >= sTalks.size())
+        {
+            printf("tssm: coop: talk: an event for another level or talk table was ignored\n");
+            fflush(stdout);
+            return;
+        }
+        xBase* talk = sTalks[e.id];
+        switch (e.kind)
+        {
+        case TALK_START:
+            sHostTalk = (S32)e.id;
+            sHostSteps = 0;
+            sHostTalkStopped = false;
+            sHostTalkAt = iCoopNowNs();
+            memset(sHostAnswers, 0, sizeof(sHostAnswers));
+            if (sFollowTalk != NULL && sFollowTalk != talk)
+            {
+                sFollowTalk = NULL; // the host's last one is over there
+            }
+            if ((ztalkbox*)talk == ztalkbox::get_active())
+            {
+                Follow(talk, (int)e.id, "plays here too");
+            }
+            else
+            {
+                printf("tssm: coop: talk: the host's talk %d (%08x) started; not here (yet)\n", (int)e.id,
+                       (unsigned)talk->id);
+                fflush(stdout);
+            }
+            break;
+        case TALK_STEP:
+            if (sHostTalk == (S32)e.id && !sHostTalkStopped && e.bits > sHostSteps)
+            {
+                // Steps the host folded into this one had no answer.
+                for (U32 s = sHostSteps + 1; s < e.bits && s < sHostSteps + 64; s++)
+                {
+                    sHostAnswers[s & 63] = 0;
+                }
+                sHostSteps = e.bits;
+                sHostAnswers[e.bits & 63] = e.level;
+            }
+            break;
+        case TALK_STOP:
+            if (sHostTalk == (S32)e.id)
+            {
+                sHostTalkStopped = true;
+                if (e.bits > sHostSteps)
+                {
+                    for (U32 s = sHostSteps + 1; s <= e.bits && s < sHostSteps + 64; s++)
+                    {
+                        sHostAnswers[s & 63] = 0;
+                    }
+                    sHostSteps = e.bits;
+                }
+                printf("tssm: coop: talk: the host's talk %d stopped there after %u steps\n", (int)e.id,
+                       (unsigned)e.bits);
+                fflush(stdout);
+            }
+            break;
+        }
+    }
+
+    // --- protocol 16: story movies (docs/MULTIPLAYER.md 21.4) ----------------------------------
+
+    void GuestMovieEvent(const GameEvent& e, U64 now)
+    {
+        // Only its start comes here (the I/O thread keeps its end for the
+        // movie loop), numbered by that thread in `bits`.
+        if (e.kind != MOVIE_START || globals.sceneCur == NULL || e.scene != globals.sceneCur->sceneID)
+        {
+            return;
+        }
+        zFMVFile* file = zFMVFileGetFile((eFMVFile)e.id);
+        if (file == NULL || file->fileName == NULL || file->fileName[0] == '\0')
+        {
+            printf("tssm: coop: movie: the host's movie %u is not one of this game's; not played\n", (unsigned)e.id);
+            fflush(stdout);
+            return;
+        }
+        U32 id = 0, seq = 0;
+        bool playing = false;
+        iCoopHostMovie(&id, &seq, &playing);
+        if (e.bits == sPlayedSeq)
+        {
+            printf("tssm: coop: movie: the host's movie %u already played here with the host's\n", (unsigned)e.id);
+        }
+        else if (!playing || seq != e.bits)
+        {
+            printf("tssm: coop: movie: the host's movie %u ended there before it could start here\n",
+                   (unsigned)e.id);
+        }
+        else
+        {
+            printf("tssm: coop: movie: the host's movie %u (%s) plays here too; only the host skips it\n",
+                   (unsigned)e.id, file->fileName);
+            fflush(stdout);
+            sPlayingMovie = e.id;
+            sPlayingSeq = e.bits;
+            sPlayingAt = now;
+            zFMVPlay(file->fileName, 0x90001, 0.1f, 0, true, true);
+            sPlayedSeq = e.bits;
+            sPlayedMovie = e.id;
+            sPlayedAt = iCoopNowNs();
+            sPlayingMovie = 0;
+            printf("tssm: coop: movie: the host's movie %u is over here (clock ms %llu)\n", (unsigned)e.id,
+                   (unsigned long long)(sPlayedAt / kNsPerMs));
+        }
+        fflush(stdout);
+    }
 } // namespace
 
 // --- for iCoopWorld.cpp ----------------------------------------------------------------------
@@ -319,10 +638,21 @@ void iCoopFlowReset()
     sLocalShow = NULL;
     sHostOutSince = 0;
     sHavePartner = false;
+    sToldTalk = NULL;
+    sHostTalk = -1;
+    sFollowTalk = NULL;
+    sOwnTalk = NULL;
+    sToldMovie = 0;
+    sTalkBacklog.clear();
+    sTalkBacklogLogged = false;
 }
 
 void iCoopFlowFrame(U64 now, const PlayerState* partner, U64 partnerAt)
 {
+    if (!Guest())
+    {
+        FlushTalkBacklog();
+    }
     if (partner != NULL)
     {
         sPartner = *partner;
@@ -370,6 +700,32 @@ void iCoopFlowFrame(U64 now, const PlayerState* partner, U64 partnerAt)
     else
     {
         sHostOutSince = 0;
+    }
+    // Protocol 16 (21.3): the host's talk that this game follows.
+    if (Guest() && sFollowTalk != NULL)
+    {
+        bool hostGone = !PartnerHereNow(now);
+        if ((ztalkbox*)sFollowTalk != ztalkbox::get_active())
+        {
+            sFollowTalk = NULL; // over here
+        }
+        else if (hostGone)
+        {
+            printf("tssm: coop: talk: the host is gone; this player's talk goes on at its own pace\n");
+            fflush(stdout);
+            sFollowTalk = NULL;
+        }
+        else if (sHostTalkStopped && sFollowSteps >= sHostSteps)
+        {
+            S32 idx = TalkIndex(sFollowTalk);
+            xBase* t = sFollowTalk;
+            sFollowTalk = NULL;
+            printf("tssm: coop: talk: the host's talk %d stopped after %u steps; it stops here too (clock ms "
+                   "%llu)\n",
+                   (int)idx, (unsigned)sHostSteps, (unsigned long long)(now / kNsPerMs));
+            fflush(stdout);
+            ((ztalkbox*)t)->stop_talk();
+        }
     }
     // The lead goes stale once the guest is there (or after a while).
     if (sHostLeftTo != 0 && (now - sHostLeftAt > kLeadFresh ||
@@ -459,6 +815,21 @@ void iCoopFlowEvent(const GameEvent& e, U64 now)
         }
         return;
     }
+    if (e.type == EV_TALK)
+    {
+        // A talk's stop always counts: without it the copy here would wait
+        // for the host's talk until the host left the level.
+        if (e.kind == TALK_STOP || RateOk(now, &sTalksThisSecond, kTalksPerSecond))
+        {
+            GuestTalkEvent(e, now);
+        }
+        return;
+    }
+    if (e.type == EV_MOVIE)
+    {
+        GuestMovieEvent(e, now);
+        return;
+    }
     if (e.type != EV_SHOW || !RateOk(now, &sShowsThisSecond, kShowsPerSecond))
     {
         return;
@@ -507,6 +878,14 @@ void iCoopFlowEvent(const GameEvent& e, U64 now)
             else
             {
                 printf("tssm: coop: the host's cutscene %d did not start here\n", (int)e.id);
+                // Its start event paused the music before it found it could
+                // not play (zCutsceneMgrEventCB), and no end will unpause it.
+                if (((zCutsceneMgr*)b)->pausedMusic && globals.cmgr == NULL)
+                {
+                    ((zCutsceneMgr*)b)->pausedMusic = 0;
+                    zMusicUnpause();
+                    printf("tssm: coop: the music its start paused plays again\n");
+                }
             }
         }
         break;
@@ -564,6 +943,14 @@ void iCoopFlowSceneExit()
 {
     zScene* sc = globals.sceneCur;
     U64 now = iCoopNowNs();
+    if (!Guest())
+    {
+        // What is kept for this level goes before the level change, or not
+        // at all (the guest's copy then ends as the host leaves).
+        FlushTalkBacklog();
+        sTalkBacklog.clear();
+        sTalkBacklogLogged = false;
+    }
     if (!Guest() && iCoopConnected() && sc != NULL && sc->pendingPortal != NULL && sc->pendingPortal->passet != NULL)
     {
         // The same level too: a task's transport to it, a replay of it or a
@@ -597,8 +984,13 @@ void iCoopFlowSceneExit()
     }
     sShowScene = NULL;
     sShows.clear();
+    sTalks.clear();
     sHostShow = NULL;
     sLocalShow = NULL;
+    sToldTalk = NULL;
+    sHostTalk = -1;
+    sFollowTalk = NULL;
+    sOwnTalk = NULL;
 }
 
 U32 iCoopFlowHostReloads(U64 now)
@@ -760,6 +1152,15 @@ bool iCoopRefusePortal(U32 toScene)
         fflush(stdout);
         iCoopAddNotice("the host leads the way to other levels; this exit is theirs to take");
     }
+    // What led here may have taken this player's control for the trip (a
+    // challenge pad's warp timer sends ControlOff first and counts on the
+    // level change to end it): the trip is not taken, so control comes back.
+    if (globals.player.ControlOff & CONTROL_OWNER_EVENT)
+    {
+        zEntPlayerControlOn(CONTROL_OWNER_EVENT);
+        printf("tssm: coop: the control the trip took is given back\n");
+        fflush(stdout);
+    }
     // The level's own end faded the screen down for this portal (a main
     // task's token: its fade's end sends the player through) and waits
     // there: it comes up now, and the host's level end takes this player
@@ -777,6 +1178,132 @@ bool iCoopRefusePortal(U32 toScene)
             fade[i].state = eScreenFadeStateFadeUp;
             fade[i].time_passed = 0.0f;
         }
+    }
+    return true;
+}
+
+namespace
+{
+    // Whether `event` on `from` leads, through a few of the level's links
+    // (timers, scripts, groups, dispatchers, counters, conditions, talk and
+    // task boxes), to a TeleportPlayer to a portal into another level. The
+    // first step takes only `from`'s links on `event`; later ones every
+    // link of what was reached, and a script's timed events.
+    bool LeadsAway(xBase* from, U32 event, U32* toScene)
+    {
+        const S32 kMaxNodes = 32;
+        const S32 kMaxDepth = 4;
+        xBase* node[kMaxNodes];
+        S32 depth[kMaxNodes];
+        S32 count = 1;
+        node[0] = from;
+        depth[0] = 0;
+        U32 here = globals.sceneCur->sceneID;
+        for (S32 n = 0; n < count; n++)
+        {
+            xBase* b = node[n];
+            // (target, event) pairs this node sends on.
+            struct Send
+            {
+                U32 id;
+                U32 ev;
+            };
+            Send sends[96];
+            S32 ns = 0;
+            for (S32 i = 0; i < b->linkCount && ns < 96; i++)
+            {
+                if (n == 0 && b->link[i].srcEvent != event)
+                {
+                    continue;
+                }
+                sends[ns].id = b->link[i].dstAssetID;
+                sends[ns].ev = b->link[i].dstEvent;
+                ns++;
+            }
+            if (n > 0 && b->baseType == eBaseTypeScript && ((_zScript*)b)->tasset != NULL)
+            {
+                const xScriptAsset* sa = ((_zScript*)b)->tasset;
+                const xScriptEventAsset* se = (const xScriptEventAsset*)(sa + 1);
+                for (U32 i = 0; i < sa->eventCount && i < 64 && ns < 96; i++)
+                {
+                    sends[ns].id = se[i].widget;
+                    sends[ns].ev = se[i].paramEvent;
+                    ns++;
+                }
+            }
+            if (n > 0 && b->baseType == eBaseTypeGroup && ((xGroup*)b)->asset != NULL)
+            {
+                xGroup* g = (xGroup*)b;
+                for (U32 i = 0; i < g->asset->itemCount && ns < 96; i++)
+                {
+                    if (g->item != NULL && g->item[i] != NULL)
+                    {
+                        sends[ns].id = g->item[i]->id;
+                        sends[ns].ev = 0;
+                        ns++;
+                    }
+                }
+            }
+            for (S32 i = 0; i < ns; i++)
+            {
+                xBase* to = zSceneFindObject(sends[i].id);
+                if (to == NULL)
+                {
+                    continue;
+                }
+                if (to->baseType == eBaseTypePortal && sends[i].ev == eEventTeleportPlayer &&
+                    ((_zPortal*)to)->passet != NULL && ((_zPortal*)to)->passet->sceneID != here)
+                {
+                    *toScene = ((_zPortal*)to)->passet->sceneID;
+                    return true;
+                }
+                bool carries = to->baseType == eBaseTypeTimer || to->baseType == eBaseTypeScript ||
+                               to->baseType == eBaseTypeGroup || to->baseType == eBaseTypeDispatcher ||
+                               to->baseType == eBaseTypeCounter || to->baseType == eBaseTypeCond ||
+                               to->baseType == eBaseTypeTalkBox || to->baseType == eBaseTypeTaskBox;
+                if (!carries || depth[n] + 1 > kMaxDepth || count == kMaxNodes)
+                {
+                    continue;
+                }
+                bool seen = false;
+                for (S32 k = 0; k < count && !seen; k++)
+                {
+                    seen = node[k] == to;
+                }
+                if (!seen)
+                {
+                    node[count] = to;
+                    depth[count] = depth[n] + 1;
+                    count++;
+                }
+            }
+        }
+        return false;
+    }
+} // namespace
+
+bool iCoopRefusePadPress(xBase* talk, U32 event)
+{
+    if (!iCoopRunning() || !Guest() || talk == NULL || globals.sceneCur == NULL)
+    {
+        return false;
+    }
+    U64 now = iCoopNowNs();
+    U32 to = 0;
+    if (!PartnerHereNow(now) || !LeadsAway(talk, event, &to))
+    {
+        return false;
+    }
+    if (now - sRefuseNoticeAt >= kRefuseNoticeEvery)
+    {
+        sRefuseNoticeAt = now;
+        char t[5];
+        SceneText(to, t);
+        printf("tssm: coop: a press on %08x (event %u) that leads to %s was not taken: the host starts other "
+               "levels and challenges\n",
+               (unsigned)talk->id, (unsigned)event, t);
+        fflush(stdout);
+        iCoopAddNotice("the host starts challenges and other levels; this pad is theirs to use");
     }
     return true;
 }
@@ -917,5 +1444,294 @@ bool iCoopNoSave()
     printf("tssm: coop: a save by hand was refused: in co-op only the host's game saves\n");
     fflush(stdout);
     iCoopAddNotice("in co-op only the host's game saves; your save was not written");
+    return true;
+}
+
+// --- protocol 16: talks (docs/MULTIPLAYER.md 21.3) ---------------------------------------------
+
+void iCoopTalkStarted(xBase* talk)
+{
+    if (!iCoopRunning() || talk == NULL)
+    {
+        return;
+    }
+    U64 now = iCoopNowNs();
+    S32 idx = TalkIndex(talk);
+    if (idx < 0)
+    {
+        return;
+    }
+    if (!Guest())
+    {
+        sToldTalk = NULL;
+        if (HostTells(now))
+        {
+            sToldTalk = talk;
+            sToldSteps = 0;
+            PushTalk(idx, TALK_START, 0, 0);
+            printf("tssm: coop: talk: talk %d (%08x) sent to the guest (clock ms %llu)\n", (int)idx,
+                   (unsigned)talk->id, (unsigned long long)(now / kNsPerMs));
+            fflush(stdout);
+        }
+        return;
+    }
+    sFollowTalk = NULL;
+    sOwnTalk = NULL;
+    if (!iCoopConnected())
+    {
+        return;
+    }
+    if (sHostTalk == idx && !sHostTalkStopped)
+    {
+        Follow(talk, (int)idx, sHostSteps > 0 ? "started here late; it catches up" : "started here too");
+        return;
+    }
+    // Maybe the host's: its word may still be on its way (a level's opening
+    // starts the same talk on both).
+    sOwnTalk = talk;
+    sOwnTalkAt = now;
+}
+
+void iCoopTalkStopped(xBase* talk)
+{
+    if (!iCoopRunning() || talk == NULL)
+    {
+        return;
+    }
+    if (!Guest())
+    {
+        if (talk == sToldTalk)
+        {
+            S32 idx = TalkIndex(talk);
+            if (idx >= 0 && iCoopConnected())
+            {
+                PushTalk(idx, TALK_STOP, sToldSteps, 0);
+                printf("tssm: coop: talk: talk %d stopped after %u steps; the guest is told (clock ms %llu)\n",
+                       (int)idx, (unsigned)sToldSteps, (unsigned long long)(iCoopNowNs() / kNsPerMs));
+                fflush(stdout);
+            }
+            sToldTalk = NULL;
+        }
+        return;
+    }
+    if (talk == sFollowTalk)
+    {
+        printf("tssm: coop: talk: the host's talk %d ended here after %u steps (clock ms %llu)\n",
+               (int)TalkIndex(talk), (unsigned)sFollowSteps, (unsigned long long)(iCoopNowNs() / kNsPerMs));
+        fflush(stdout);
+        sFollowTalk = NULL;
+    }
+    if (talk == sOwnTalk)
+    {
+        sOwnTalk = NULL;
+    }
+}
+
+S32 iCoopTalkHold(xBase* talk, U8* answer)
+{
+    if (!iCoopRunning() || !Guest() || talk == NULL)
+    {
+        return 0;
+    }
+    U64 now = iCoopNowNs();
+    if (talk == sFollowTalk)
+    {
+        if (sFollowSteps < sHostSteps)
+        {
+            sFollowSteps++;
+            *answer = sHostAnswers[sFollowSteps & 63];
+            return 2;
+        }
+        return 1;
+    }
+    if (talk == sOwnTalk)
+    {
+        if (now - sOwnTalkAt < kOwnTalkWait && PartnerHereNow(now))
+        {
+            return 1;
+        }
+        sOwnTalk = NULL; // this player's own
+    }
+    return 0;
+}
+
+void iCoopTalkStepped(xBase* talk, bool yes, bool quit)
+{
+    if (!iCoopRunning() || Guest() || talk == NULL || talk != sToldTalk)
+    {
+        return;
+    }
+    S32 idx = TalkIndex(talk);
+    if (idx < 0 || sToldSteps >= kMaxTalkSteps || !iCoopConnected())
+    {
+        return;
+    }
+    sToldSteps++;
+    PushTalk(idx, TALK_STEP, sToldSteps, (U8)((yes ? TALKF_YES : 0) | (quit ? TALKF_QUIT : 0)));
+}
+
+bool iCoopFlowTalkBusy(U64 now)
+{
+    if (ztalkbox::get_active() != NULL)
+    {
+        return true;
+    }
+    return Guest() && sHostTalk >= 0 && !sHostTalkStopped && PartnerHereNow(now) &&
+           now - sHostTalkAt < 120000 * kNsPerMs;
+}
+
+// --- protocol 16: story movies (docs/MULTIPLAYER.md 21.4) --------------------------------------
+
+bool iCoopMovieSkipStart(U32 movie)
+{
+    if (!iCoopRunning())
+    {
+        return false;
+    }
+    U64 now = iCoopNowNs();
+    if (!Guest())
+    {
+        sToldMovie = 0;
+        if (HostTells(now) && movie != 0 && movie < kMaxMovies)
+        {
+            GameEvent e;
+            memset(&e, 0, sizeof(e));
+            e.type = EV_MOVIE;
+            e.scene = globals.sceneCur->sceneID;
+            e.id = (U16)movie;
+            e.kind = MOVIE_START;
+            if (iCoopPushEvent(e))
+            {
+                sToldMovie = movie;
+                printf("tssm: coop: movie: movie %u sent to the guest\n", (unsigned)movie);
+                fflush(stdout);
+            }
+        }
+        return false;
+    }
+    // A guest's own script starts the movie it just watched as the host's
+    // (both levels run the same scripts; the host's word came first).
+    if (iCoopConnected() && movie == sPlayedMovie && sPlayedAt != 0 && now - sPlayedAt < 10000 * kNsPerMs)
+    {
+        printf("tssm: coop: movie: this game's own start of movie %u was not played: it just played with the "
+               "host's\n",
+               (unsigned)movie);
+        fflush(stdout);
+        sPlayedAt = 0;
+        return true;
+    }
+    sPlayingMovie = movie;
+    sPlayingSeq = 0;
+    sPlayingAt = now;
+    return false;
+}
+
+void iCoopMovieStopped(U32 movie)
+{
+    if (!iCoopRunning())
+    {
+        return;
+    }
+    if (!Guest())
+    {
+        if (sToldMovie == movie && movie != 0 && iCoopConnected() && globals.sceneCur != NULL &&
+            scene_valid(globals.sceneCur->sceneID))
+        {
+            GameEvent e;
+            memset(&e, 0, sizeof(e));
+            e.type = EV_MOVIE;
+            e.scene = globals.sceneCur->sceneID;
+            e.id = (U16)movie;
+            e.kind = MOVIE_STOP;
+            iCoopPushEvent(e);
+            printf("tssm: coop: movie: movie %u is over; the guest is told (clock ms %llu)\n", (unsigned)movie,
+                   (unsigned long long)(iCoopNowNs() / kNsPerMs));
+            fflush(stdout);
+        }
+        sToldMovie = 0;
+        return;
+    }
+    if (sPlayingMovie == movie && sPlayingSeq != 0)
+    {
+        // This game's own start turned out to be the host's movie.
+        sPlayedSeq = sPlayingSeq;
+        sPlayedMovie = movie;
+        sPlayedAt = iCoopNowNs();
+    }
+    sPlayingMovie = 0;
+    sPlayingSeq = 0;
+}
+
+namespace
+{
+    // The guest: whether the dispatcher movie playing here is the host's,
+    // taking this game's own start as the host's once the host's word for the
+    // same movie comes.
+    bool HostsMovie()
+    {
+        if (!iCoopRunning() || !Guest() || sPlayingMovie == 0)
+        {
+            return false;
+        }
+        U32 id = 0, seq = 0;
+        bool playing = false;
+        iCoopHostMovie(&id, &seq, &playing);
+        if (sPlayingSeq == 0 && playing && id == sPlayingMovie && seq != sPlayedSeq)
+        {
+            sPlayingSeq = seq;
+            printf("tssm: coop: movie: movie %u playing here is the host's too; only the host skips it\n",
+                   (unsigned)id);
+            fflush(stdout);
+        }
+        return sPlayingSeq != 0;
+    }
+} // namespace
+
+bool iCoopMovieSkipRefused()
+{
+    if (!iCoopRunning() || !Guest() || sPlayingMovie == 0)
+    {
+        return false;
+    }
+    U64 now = iCoopNowNs();
+    // This game's own start a moment ago while the host is in this level:
+    // the host's word on the same movie may still be coming.
+    bool soon = sPlayingSeq == 0 && now - sPlayingAt < 1500 * kNsPerMs && PartnerHereNow(now);
+    if (HostsMovie() || soon)
+    {
+        if (now - sMovieRefusedAt >= 1000 * kNsPerMs)
+        {
+            sMovieRefusedAt = now;
+            printf("tssm: coop: movie: a skip by this player was not taken: the host skips the movie for both\n");
+            fflush(stdout);
+        }
+        return true;
+    }
+    return false;
+}
+
+bool iCoopMovieCut()
+{
+    if (!HostsMovie())
+    {
+        return false;
+    }
+    if (!iCoopConnected())
+    {
+        // The session went: the movie plays on as this player's own.
+        sPlayingSeq = 0;
+        return false;
+    }
+    U32 id = 0, seq = 0;
+    bool playing = false;
+    iCoopHostMovie(&id, &seq, &playing);
+    if (playing && seq == sPlayingSeq)
+    {
+        return false;
+    }
+    printf("tssm: coop: movie: the host's movie %u ended there (played out or skipped); it ends here too (clock ms "
+           "%llu)\n",
+           (unsigned)sPlayingMovie, (unsigned long long)(iCoopNowNs() / kNsPerMs));
+    fflush(stdout);
     return true;
 }

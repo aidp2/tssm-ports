@@ -545,6 +545,13 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
                         break;
                     }
                 }
+                // Online co-op (docs/MULTIPLAYER.md 21.4): a guest watching the host's story
+                // movie does not skip it; the host's skip ends it for both. Nothing when co-op
+                // is off.
+                if (ended_with != 0 && iCoopMovieSkipRefused())
+                {
+                    ended_with = 0;
+                }
             }
             if (ended_with != 0)
             {
@@ -661,6 +668,12 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
             RwCameraEndUpdate(cam);
             RwCameraShowRaster(cam, NULL, rwRASTERFLIPWAITVSYNC);
 
+            // Online co-op (docs/MULTIPLAYER.md 21.4): the host's story movie ended there
+            // (played out or skipped): the guest's copy ends too.
+            if (iCoopMovieCut())
+            {
+                break;
+            }
             // Online co-op came on while the title's attract movie plays
             // (docs/MULTIPLAYER.md 15.6): it ends, as a skip would end it, so
             // the title's co-op step runs again (the menu loop waits on it).

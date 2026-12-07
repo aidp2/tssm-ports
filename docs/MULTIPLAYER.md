@@ -606,7 +606,8 @@ The tab (overlay, F1 or the pad combo):
   - Port (default 2171).
   - Password: by default a generated join code of 12 characters shown as
     `K7QX-M2PD-9TRW`, with "New code" and "Copy" buttons; or a password the
-    host types, with a warning when it is short.
+    host types, with a warning when it is short. (**Host on this network**
+    makes a shorter one of 8, `K7QX-M2PD`: 14.3.)
   - **Start hosting** / **Stop**.
   - While hosting: "Listening on UDP port 2171", this PC's local
     addresses ("forward UDP 2171 on your router to 192.168.1.23"), and a
@@ -679,7 +680,7 @@ Environment variables (they override the config; mainly for tests):
 | `TSSM_COOP_SYNC_CAPTURE` | `every_ms:count`: tests; capture a frame at the same moments of the host's clock on both copies (5.9) |
 | `TSSM_COOP_NETSIM` | `delay_ms,jitter_ms,loss_pct`: simulate a bad connection (loopback only; ignored otherwise) |
 | `TSSM_COOP_LAN_PORT`, `TSSM_COOP_LAN_TARGET` | tests: the home network's discovery on 127.0.0.1 only (14.2) |
-| `TSSM_TEST_COOP_CODE` | tests: the 12 symbols every new join code is (`iCoopNewJoinCode`), so a test can type what "Host on this network" shows (14.3); only in the loopback test mode (`TSSM_COOP_LAN_PORT`); the log says once that a test code is in use, never the code |
+| `TSSM_TEST_COOP_CODE` | tests: the 8 or 12 symbols every new join code is (`iCoopNewJoinCode`, whichever length it was asked for), so a test can type what "Host on this network" shows (14.3); only in the loopback test mode (`TSSM_COOP_LAN_PORT`); the log says once that a test code is in use, never the code |
 
 Command line:
 
@@ -968,7 +969,21 @@ datagrams 30 times a second (36 KB/s).
   the collision models and the collision grid follow (`xEntEndUpdate`). A
   platform's frame keeps its last place too, so the guest's player rides it
   with the game's own code. While the guest's game is paused, its copies keep
-  still.
+  still, also in the frame a pause ends (the scene's update took the pause at
+  its start and runs nothing else that frame).
+- Things of each game's own that ride a shared thing (DE01's balloon boxes and
+  their buttons, DE02's boulder dressing) move only by their carrier's
+  movement, in the frames both update (`xEntMove`). Owner's test 2026-12-06:
+  on the guest they drifted off their balloons, up to 9 units. So the frame
+  is posed at its own scale (an unscaled pose carried a rotation-attached
+  child by the change of scale too: a third of its offset), the guest marks
+  every shared thing that carries one and keeps it updated whatever the
+  camera's distance (base flag 0x80 while it poses the host's things, and so
+  its update group with it), and holds such a carrier still while its group
+  is culled (the first frames, before the flag takes). With `TSSM_COOP_LOG`
+  each game logs where every such child sits on its carrier (`carried`, and
+  whether its group is culled); `tools/coop_test.py` compares them, the
+  host's awake ones only (DE01 normal, DE02 follow, every variant that logs).
 - The guest shows the host's world only once it has a state from the host for
   every thing in the table (the first snapshots carry all of it in a few
   packets: 0.1-0.7 s, 538 things included), or 2 seconds after the first
@@ -1725,6 +1740,22 @@ the middle of a level is worn from the next level (7.4).
   behind: the host's exit takes it along. (A "the guest asks the host" message
   was considered and left out: the host would need a prompt to answer it, and
   walking to the exit together is simpler.)
+- **Challenge and level pads** (owner's test 2026-12-06). A pad's prompt is a
+  talk box whose R runs a warp timer: the timer takes the player's control
+  at once (ControlOff, `CONTROL_OWNER_EVENT`) and sends it through a portal
+  into another level half a second later, counting on the level change to
+  give control back. The guest's portal was refused, so the guest was left
+  frozen on the pad. Now a guest's button press on a talk box in the host's
+  level (`trigger_pads`, a `PLATFORM_PC` block in `zTalkBox.cpp`) is
+  dropped when the talk box's links for that button lead, within four steps
+  through timers, scripts, groups, dispatchers, counters, conditions and
+  talk or task boxes, to a TeleportPlayer to a portal into another level
+  (`iCoopRefusePadPress`); a notice says the host starts challenges and
+  other levels. As a backstop, a refused portal gives back the control an
+  event took (`CONTROL_OWNER_EVENT`), so a trip started some other way never
+  leaves the guest frozen. Test: `coop_test.py --variant pad` (DE01's
+  floating-block pad: R refused, the guest walks; then the warp's timer run
+  by itself: portal refused, control back, the guest walks).
 - **The same level again.** A portal of the host's to the level it is in (a
   task's transport, a replay, a forced reload) is a new visit: the host sends
   EV_LEVEL naming that level and waits as for any other, and a guest in it loads
@@ -1769,9 +1800,10 @@ the middle of a level is worn from the next level (7.4).
   the host's own state, fresh (a stalled host's goes stale, and this waits),
   has said for a second that it is in no cutscene or fly-through, the guest's
   copy ends as the host's end would end it, with a log line.
-- **Talk boxes** (Mindy, the task screen, hints) stay each player's own: each
-  reads at their own pace, while the other plays on; the host's world goes on
-  for both. This was chosen over pausing both: in this game a talk box opens
+- **Talk boxes** (Mindy, the task screen, hints) were each player's own: each
+  read at their own pace, while the other played on; the host's world goes on
+  for both. Since protocol 16 a talk box that runs on both follows the host's
+  pace on the guest (21.3). This was chosen over pausing both: in this game a talk box opens
   from the player's own position and buttons, and pausing the other player
   for someone else's reading would be worse than each reading their own.
 
@@ -2913,7 +2945,14 @@ these, and each milestone's review checks them.
    hash are checked by the host and refused with an explicit reason.
 6. **Password required.** It never crosses the wire; the proof is
    HMAC-based on a PBKDF2 key; both sides prove they know it. The default is a
-   generated 60-bit join code.
+   generated 60-bit join code; **Host on this network** (and a host from the
+   start visible on the network) makes a 40-bit one of 8 symbols, typed on a
+   phone's or a controller's code pad (owner's test 2026-12-06: the 12 took
+   too long). Guessing it online is held to about 20 tries a minute in all
+   (8.2's limits: about 1 in 38 million a day); offline, from a recorded
+   join, each guess costs the PBKDF2 key, months of a strong GPU for 40
+   bits, and a cracked code opens that one hosting only (a new code every
+   time). Over the internet the form keeps the 60-bit code.
 7. **Stateless until authenticated:** the host keeps no state for a source
    until it shows a valid cookie, and allocates nothing for it before the
    proof checks out.
@@ -3307,7 +3346,12 @@ the host's save is the one progress of the session:
   resent event may come with a state from after the menu closed; then its
   own upgrade points and the game's own rule). The host applies it as the game does, without the
   film; it answers `EV_UPGRADE_ACK`, and on yes the guest's game plays the
-  upgrade's film. The guest acts only on an answer to an ask of its own (that
+  upgrade's film once the host's `PROGRESS` shows the move above the level the
+  guest had when it asked (usually the same frame; the film and its voice line
+  read the new level, as in the game's own purchase: played on the answer
+  alone, a first health upgrade read level 0 and crashed the phone, owner's
+  test 2026-12-06). No such level within 3 s, or a level change or the
+  session's end first: no film, and the log says why. The guest acts only on an answer to an ask of its own (that
   kind and move, within 5 s), once; a refusal's notice names no reason (the
   host's log does).
 - Pickups: a token or chest the guest's own game showed (its own task or
@@ -3932,18 +3976,25 @@ a sentence:
 Join is still offered for a row that is not Ready; the handshake's refusal
 then says why, as for a join by address (8.2).
 
-**Joining.** **Join** under the list, Start on a controller while a row is
-picked, or a double click on a row opens the code entry for that game: "Join NAME's game (Windows)", the code as typed in
-large letters with a dash after every four, a **Join code** field and the
+**Joining.** A controller's A or a finger's tap on a Ready row opens the
+code entry for that game at once (owner's test 2026-12-06: one press
+fewer); a mouse click picks the row, and **Join** under the list, Start on
+a controller while a row is picked, or a double click opens it: "Join NAME's game (Windows)", the code as typed in
+large letters with a dash after every four (`XXXX-XXXX` before any), a **Join code** field and the
 **code pad**. The pad opens by itself when the row was picked with a
 controller (ImGui's last navigation came from a gamepad) or a finger (the
 mouse source is a touch screen); **Code pad** opens it for a mouse. A mouse
 and keyboard player just types: the field takes the keyboard focus.
 
-- **The code pad:** the 32 symbols of the join-code alphabet in 4 rows of
-  8, then **Delete**, **Clear**, **Keyboard** and **Join**; at most 12
-  symbols (a longer password is typed). A controller's cursor starts on the
-  first key. The d-pad moves (ImGui's navigation), A types, **B deletes**
+- **The code pad:** a QWERTY keyboard (owner's test 2026-12-06): `1`-`0`,
+  `Q`-`P`, `A`-`L`, `Z`-`M` in columns (1 Q A Z, 2 W S X, ...; a real
+  keyboard's stagger would send the d-pad's down one key to the left, as
+  ImGui scores a move down from the key's left edge). The letters a join
+  code never has (I, L, O, U) are greyed and the controller's cursor passes
+  over them; the rest stay where a keyboard has them. Then **Delete**,
+  **Clear**, **Keyboard** and **Join**; at most 12 symbols (a longer
+  password is typed). The keys fit the tab's width as well as its height.
+  A controller's cursor starts on the first key. The d-pad moves (ImGui's navigation), A types, **B deletes**
   and on an empty code closes the pad, **Y** puts the keyboard in the field,
   **Start** joins (not while Back is held: Back+Start closes the overlay;
   not the Start that opened the entry, in the same frame).
@@ -3965,9 +4016,19 @@ and keyboard player just types: the field takes the keyboard focus.
   still be where the pad was.
 - The "Join by address" form opens by itself the first time the checklist
   shows.
+- **The name pad:** **Name pad** beside "Your name" opens the same QWERTY
+  keyboard for the name: every letter (small, or a capital after **Shift**;
+  on by itself for the first letter), the digits and `. - _` after `M`,
+  then **Shift**, **Space**, **Delete** and **Done**; at most 16
+  characters. On a computer a controller's A on the name field opens it by
+  itself (the field cannot be typed in without a keyboard); a phone and the
+  Switch open their own keyboard there, and the button is still offered. On
+  a controller: A types, B deletes (on an empty name it closes the pad), Y
+  is Shift, Start is done. One on-screen keyboard at a time: opening the
+  name pad hides the code pad, and the code entry closes the name pad.
 
-**Hosting.** **Host on this network** is one press: a new join code,
-"Visible on this network" on, the port `[coop] port`. **Host over the
+**Hosting.** **Host on this network** is one press: a new join code of 8
+symbols (`K7QX-M2PD`, section 9 rule 6), "Visible on this network" on, the port `[coop] port`. **Host over the
 internet** opens today's form (port, the code or a password of one's own,
 **Start hosting**) and hosts with "Visible" off. While hosting the tab shows
 the join code in large letters (a typed password is never shown), who others
@@ -3981,7 +4042,7 @@ more than about 10 seconds ends the session.
 
 **The code on screen** (`[coop] show_code`, on; Options: "When hosting on
 this network, show the join code on screen"): while the host waits for a
-player, the HUD layer draws "Join code: K7QX-M2PD-9TRW" at the bottom right
+player, the HUD layer draws "Join code: K7QX-M2PD" at the bottom right
 of the picture, large, so a couch player reads it off the TV. Only for a
 host that may be found on the network (the status's `lanHost`: never local
 co-op's host, never a loopback host outside the loopback test mode) while
@@ -4025,7 +4086,9 @@ lets go of the keyboard first, so either works in a later frame than
 `joinpicked`), `joincode`, `padview` (whether the code pad, as last drawn, is
 all on screen),
 `vpad=a.right.b.start...` (a virtual SDL controller plugged in, pressing
-those buttons 4 frames each with 4 between, then unplugged), `open=on|off`
+those buttons 4 frames each with 4 between, then unplugged; its first press
+only shows ImGui's cursor; once done the log names the pads' keys it
+pressed, a test's own wrong code or name only), `open=on|off`
 (the overlay), `shot=NAME` and `hudshot=NAME` (`TSSM_CAPTURE_DIR/NAME.png`).
 No action logs a code. Every run of `tools/coop_test.py` sets
 `TSSM_COOP_LAN_PORT` (the game port plus 100), so any search or visible host
@@ -4038,10 +4101,10 @@ pictures in each run's `frames` folders):
 - `lan`: both start with co-op off. The host presses **Host on this
   network** (its tab and the HUD's code captured). The guest's tab searches
   by itself and lists the host. Through the real widgets, a virtual
-  controller moves down to the row, picks it with A and opens the code
-  entry with Start (its pad opens by itself), then types the first keys of
-  a wrong code (A on 0, right, A on 1, down, A on 9, B deletes it); the
-  rest on the pad's keys; refused (the list, the pad and the refusal
+  controller moves down to the row and opens the code entry with A (its
+  pad opens by itself), then types the first keys of a wrong code on the
+  QWERTY pad (A on 1, right, A on 2, down, A on W, B deletes it: the log
+  names `12W`); the rest on the pad's keys; refused (the list, the pad and the refusal
   captured). Back, the overlay closed (the search ends) and opened (the tab
   searches again); the test actions open the code entry, the search is
   stopped as when its minute ends (captured: "The search ended..."), and
@@ -4049,6 +4112,13 @@ pictures in each run's `frames` folders):
   prober and the normal run's checks. The host's HUD code is shown while it
   waits and hidden once the guest is in; no code in either log or
   `config.ini`.
+- `lan-pads` (owner's test 2026-12-06, items 1 and 2): a virtual
+  controller's A on "Your name" opens the name pad (cursor on 1); down,
+  right four times and A type a small `t` (1, Q, W, E, R, T), Start closes
+  it, and the host knows the guest as `LanGuest`; a tap on the Ready row
+  opens the code entry with its pad at once (no **Join**); the pad is all
+  on screen; the host's 8-symbol code typed on the pad joins. Also with
+  `--phone`.
 - `lan-version`, `lan-files`: the row and its sentence with both codes;
   joining anyway is refused by the handshake. In `lan-version` a tap (SDL
   touch-mouse events) picks the row.
@@ -5073,6 +5143,54 @@ the sections named):
   guest keeps its health; both-hit takes the host's own landed hit and
   either order (15.9).
 
+### 15.12 A guest's hit on a mover or a plain object (protocol version 15)
+
+Owner's test 2026-12-06: the guest's Bash did not flip DE01's flip platforms
+(`FLIPPLAT_MECH_01..06`, platforms of subtype 4 whose Bash links run
+themselves and their pillar). The guest's copy of a mover is posed from the
+host's snapshots (5.5), so its own links ran but moved nothing, and only
+enemies, breakables (13.2) and buttons (15.5) were claimed. The same held
+for every mover or plain object a hit starts, by the level data:
+`WOODPLAT_SIMP_01/02` and `TOWER_1_COLLAPSE_SIMP` (DE01), DE02's sign
+platforms, BB01's motorist platform, BB03's door and organ platform, JK01's
+toaster, PT01/PT03's eye and paddle wheels, PT02's domino statue, TR02/TR03's
+sea-monster heads, the eyestalk boss and the bridge paddle, B401's table.
+
+- **Guest.** `zEntEvent` (a `PLATFORM_PC` block in `xEvent.cpp`, one flag
+  test while co-op is off): an event with no sender (the game's own code
+  sent it: an attack's hit, a throw's, the cruise bubble's) that is one of
+  the game's hit events (`HE_*`: the plain hit, melee, bounce, Bash, bowl,
+  slam, throw, cruise bubble, cartwheel), to an enabled entity with a link
+  that starts on it, is also asked of the host when the thing is a mover of
+  the shared table the host's snapshots pose (`THT_WORLD`), or a plain
+  object or platform of the state table (`THT_STATE`). One claim per thing
+  and hit event in 250 ms. The guest's own event goes on, as a button press
+  does.
+- **EV_THING_HIT** (guest to host, 25 bytes): the scene, the table's hash,
+  the thing's place in it, the hit event, the table kind, and the guest
+  player's place.
+- **Host** (`thing_hit_answer`, pure, with `tssm_nettest` cases): its level
+  and table; a mover with no destructible (`THT_WORLD`) or a plain object or
+  platform that is no shared thing (`THT_STATE`); a link of the thing's
+  starts on that hit; enabled, shown (the host's own camera's cull does not
+  count) and taking attacks (`moreFlags` 0x10, or a plain object:
+  `zEntPlayer`'s own test); the guest's place one it was believed at in the
+  last few seconds and the guest not defeated, paused or in a cutscene;
+  within the hit's reach of the thing's bound (as a press's: 7, a throw 45,
+  the bowl 60, the cruise bubble 150, and 3 of slack); four claims a second
+  with the presses, and one per thing and hit event in 250 ms. Then the
+  host's own thing gets the hit (with zEntPlayer's `{ 1, 9 }`) in the
+  partner's scope (15.5), so its links run once and nothing meant for the
+  host's player, camera or screen is handled. The snapshots and the state
+  table bring the result to the guest. A state table thing's claim is
+  answered with EV_PRESS_ACK (its place, a `PRA_*`), and a refused one makes
+  the guest apply the host's state in full for 10 s, as a refused press.
+- **Tests**: `coop_test.py --variant thing-hit` (DE01): the guest bashes
+  `FLIPPLAT_MECH_03` (`TSSM_TEST_EVENT`'s `bash`, the Bash's own hit event
+  from below) and then `WOODPLAT_SIMP_01` standing on it; the platform turns
+  on both games (`TSSM_TEST_WATCH` now logs each object's up axis) and the
+  wood platform is gone on the host.
+
 ## 16. On the 0.9.4 base: one set of Xbox extras for both games (protocol version 10)
 
 Co-op now runs on the port's 0.9.4 game (`port/lan.094`): the Xbox extras, the
@@ -5435,3 +5553,184 @@ the fuzz target's invariant, `tssm_tweaktest` (the word as config.ini gives it, 
 the host's, a bad one taken as all off, its own back after) and `tools/coop_test.py --variant
 settings` (the host's Fogger 2x, dash and Karate Spin off; the guest's 0.5x, SpongeBowl and Throw
 off: the guest's log shows the host's word while joined and its own after the kick).
+
+## 21. The owner's test of 2026-12-06: music, rejoining, shared talks and movies
+
+The owner's test (phone as guest, Switch as host) listed 13 problems. Where each change is described:
+
+- Join code and keyboards: "Host on this network" makes an 8-symbol code (`K7QX-M2PD`, short to
+  type; the host's guess limits keep it safe); the code pad and a new name pad are QWERTY, in straight
+  columns so a d-pad moves straight down (14.3).
+- The guest's crash buying an upgrade: its film waited for nothing and read the film table at level
+  0 - 1; it now plays once the host's progress brings the new level (13.3).
+- Boxes and buttons hung under balloons, and rocks on boulders, sat apart from their carriers on
+  the guest: culled groups, the pause's last frame and a lost scale (5.5).
+- The guest's bash did not flip flip platforms: its hit now goes to the host (15.12, protocol 15).
+- A guest on a challenge pad froze: its press is dropped, and a refused portal gives control back
+  (7.2).
+- Talks, story movies, music after a defeat and Rejoin: 21.1 to 21.4 (protocol 16); review fixes
+  in 21.5.
+- Not reproduced, no change: the host's camera stuck after hitting a target, and crates stopping
+  the host's slide (the owner was asked which target and which slide).
+
+### 21.1 The guest's music after a defeat
+
+A defeat turns the music down to a tenth at once (`zEntPlayerFX::SFX::PlayFailure`, called while the
+player's health is 0; Hans's out-of-bounds grab and the car's wreck go the same way). In single
+player the lost chance that follows resets the level, and `zSceneReset`'s `zMusicKill` starts the
+song again at full volume. A guest in the host's level comes back beside the host instead (6.4),
+with nothing reset, so its music stayed at a tenth until a talk or a level change: near silence on
+a phone's speaker. `GuestRespawnNow` (`iCoopCombat.cpp`) now brings the song that plays back up
+over half a second, to full or, with a talk box open, to the talk's dialogue level; only the
+defeat's own level (0.1) is undone, so a temporary song's slot is left alone. Logged: "the music
+comes back after the respawn: target 1.00 (was 0.10)". Test: `coop_test.py --fight respawn`.
+
+A cutscene the host started that does not start on the guest (`zCutsceneMgrEventCB` pauses the
+music before it finds it cannot create the cutscene, original behaviour) no longer leaves the
+guest's music paused: the co-op start that asked for it unpauses it again.
+
+### 21.2 Rejoin
+
+Owner's test 2026-12-06: "a rejoin button for exiting and rejoining when you get stuck or
+encounter a weird glitch". A joined guest's Co-op tab has **Rejoin** next to Leave (a button, so a
+tap or a controller's A reaches it). It posts `CMD_REJOIN` to the I/O thread (`IoManualRejoin`):
+
+- The guest says goodbye (`Client::leave`), so the host lets its place go at once ("the other
+  player left"), and joins the same host again through the joining-again path of 8.3 (`IoRejoin`,
+  the join's own address, password and name kept in memory; refusals as FULL or BUSY are asked
+  again; a minute at most). The phase meanwhile says it joins again, and until two seconds after
+  the new session is up `iCoopJoiningAgain` stays TRUE, so the game thread keeps the session: no
+  own-level reset, no save, the host's extras and cheats kept.
+- Once the new session is up (`iCoopTakeRejoined`), the guest loads its level again from the
+  host's block (`iCoopWorldReloadLevel`, as 19.1's same-level reload) as soon as its game plays
+  (a cutscene or fly-through of its own is ended first), and is put beside the host. The reload is
+  what clears a stuck camera, a lost control owner, a stuck talk box or fade. A host in another
+  level by then is followed instead (a load all the same).
+- Leave, a new join, a kick or a refusal during it end it as they end any joining again.
+
+Test: `coop_test.py --variant rejoin` (DE01: the guest's control taken by a ControlOff, its walk
+does nothing; Rejoin; it is back 0.3 s later, loads DE01 from the host's block, is placed beside
+the host and walks; the host saw one leave and two joins). `TSSM_TEST_COOP_REJOIN=frame` presses
+the button; `TSSM_TEST_EVENT`'s `controloff` sends a ControlOff.
+
+### 21.3 Talks follow the host's pace (protocol version 16)
+
+Owner's test 2026-12-06: "The host should essentially be controlling the guest's talk with Mindy,
+the text and voices should be synced and the text boxes", and, in DE01's opening, the guest could
+walk while the host still talked to Mindy, and the guest's camera went to the level's start in the
+middle of the talk. Until now talk boxes were each player's own (7.3).
+
+- **The talk table.** Each level's talk boxes, in its own entity order, with a hash (built with the
+  show table, `BuildShows`).
+- **The host** (`PLATFORM_PC` blocks in `zTalkBox.cpp`): when a talk starts (`start_talk`, at its
+  end) it sends **EV_TALK** `TALK_START` with the box's place; each time its wait moves on
+  (`coop_update` around the wait state's update) `TALK_STEP` with the step's number and the answer
+  (yes to a yes-or-no question, quitting); when it stops, `TALK_STOP` with the steps it took. Only
+  while the guest is in its level or arriving with it, as for shows.
+- **The guest.** When the host's talk box is the one running here (both games run the level's
+  same scripts, so a level's opening, a talk after a shared cutscene or one both walk into starts on
+  both), it **follows** it: its wait state no longer moves on by the guest's buttons, times or voice
+  waits, only by the host's steps, each with the host's answer, one step for each of the host's
+  (a copy that started late catches up at once). The text, the pages, the voice lines (sound tags),
+  the camera shots and Mindy's moves (signal links) come from the guest's own copy in the same
+  order. When the host's talk stops and the copy here has taken the same steps, it stops too. A talk
+  of the guest's own that starts while the host is in its level waits 1.5 s for the host's word
+  (the host's start may still be coming); then it is the guest's own, at its own pace. The guest
+  never starts a talk only the host has (a talk the host walks up to alone stays the host's).
+- **Placing and the rest wait for a talk** (`iCoopFlowTalkBusy`): putting an arriving guest beside
+  the host (also while something holds the guest's control, such as a talk's countdown), the
+  reload that matches the host's level (15.4) and the automatic character switch wait while a talk
+  box runs on the guest, or the host's talk runs there.
+- Nothing of the talk's own links changes: rewards in a talk's signals go through the host as
+  before (13.3).
+
+Tests: `tssm_nettest` (EV_TALK's fields, round trip, refused from the guest), `coop_test.py
+--variant talk` (DE01: the guest presses B early and walks while the host reads; the guest stays in
+the talk, frozen, and its talk ends with the host's, the same 7 steps, within 60 ms) and `--variant
+follow` (the opening talk followed, the guest placed after it).
+
+### 21.4 Story movies follow the host (protocol version 16)
+
+Owner's test 2026-12-06: "Same with movie cutscenes." The level's in-engine cutscenes and
+fly-throughs already followed the host (7.3). Story movies (the dispatcher's PlayMovie, which
+blocks the game thread in `iFMVPlay`) did not: a movie only the host's script starts (a level's
+end, a power-up's) never played on the guest, and the guest skipped its own copy of one both start.
+
+- **The host** (`zDispatcher.cpp`, a `PLATFORM_PC` block): before the movie it sends **EV_MOVIE**
+  `MOVIE_START` with the movie's number, after it `MOVIE_STOP` (played out or skipped).
+- **The guest.** Its I/O thread keeps the host's newest movie (`iCoopHostMovie`), since the game
+  thread may be held in a movie. A start the guest's game has not played plays through the same
+  `zFMVPlay` call. While a movie here is the host's (started by the host's word, or this game's own
+  start of the same movie while the host plays it), the guest's skip is refused (a log line says
+  so; a movie of its own that started 1.5 s ago while the host is in the level counts as the
+  host's until its word comes) and the host's end ends it (`iCoopMovieCut`, checked every frame of
+  `iFMVPlay`). A start of the guest's own script for the movie it just played as the host's is not
+  played again, and the host's start of one the guest already played with it is not either.
+- A guest with **Skip all movies** on skips them as before (its own setting wins); a host with it
+  on ends the guest's copy at once.
+- The upgrade film and the title movies are not the dispatcher's and are never shared.
+
+Test: `coop_test.py --variant movie` (DE01: the host's GIVE_POWERUP_SCRIPT plays movie 20 on both,
+the guest's A presses are refused, both end within 20 ms; then BB02's opening movie 50, started by
+both: the guest's is taken for the host's and ends with the host's skip, within 40 ms).
+
+### 21.5 Review fixes (2026-12-07)
+
+A review of the owner's-test fixes (items 1 to 13) found two real bugs and a few small ones. No
+wire change: still protocol 16.
+
+- **A talk step or stop the host could not queue was lost.** The guest's copy of a followed talk
+  waits for the host's later steps and its stop, with no time limit (21.3), so a lost stop froze the
+  guest in the talk until the host left the level or the guest pressed Rejoin. That happened when
+  the reliable queue to the guest was full (64 events waiting for their acknowledgement: a host
+  skipping a long talk under lag), or when more than 120 talk events came within a second (the
+  guest's rate limit). Now the host keeps a talk event that does not fit, in order, and tries again
+  each frame (`FlushTalkBacklog` in `iCoopFlow.cpp`); a step without an answer takes the place of a
+  kept step before it, since steps count up from the start, and the guest clears the answers of
+  steps it did not hear. What is kept for a level goes out before the level change, or is dropped
+  with it (the guest's copy then ends as the host leaves). The guest's rate limit no longer drops a
+  talk's stop. The old log line said the guest "goes on at its own pace", which was never so.
+  Test: `coop_test.py --variant talk-full` (as `talk`, with `TSSM_TEST_COOP_TALK_FULL=40`: the host's
+  first 40 tries to queue a step or stop find the queue full; the guest's talk still ends with the
+  host's, the same steps).
+- **The network fuzzer did not know EV_TALK and EV_MOVIE.** `validate_payload`
+  (`tests/netfuzzcore.cpp`) now checks them as the parser does (only from the host, a valid level,
+  the talk's place, kind, step number and flags, the movie's number and kind), and the fuzz seeds
+  have a talk's start, an answered step, its stop and a movie's start and end, so `tssm_nettest`'s
+  fixed-seed fuzz loop reaches them.
+- Small: `gCoopGuestHits` is cleared when co-op stops (`iCoopWorldReset`), as `iCoop.h` promises;
+  in `iFMV.cpp` the attract-movie comment is back above its own check; the `lan` variant compares
+  the home-network answer's protocol with `kProtoVersion` in `iNetProto.h` instead of a fixed 9.
+- Found in the full test run after: 21.3's talk rule had gone into `SwitchWhyNot`, so an LB or tab
+  switch was refused for the whole of a talk that does not freeze the player (BB02's talk 3, which
+  now lasts as long as the host's): the `look` variant's second LB failed. Only the level's
+  automatic switch waits for a talk now; a talk that freezes the player still stops a switch asked
+  for (its ControlOff), as before 21.3. The `carried` check of 5.5 wanted 5 children even in a level
+  with 3 (BB01, AM01); it now wants every one the host logged there.
+- Also found there: after the guest's own level reset (a lost chance), the reset gave 5.5's
+  carriers the asset's flags back and its cull pass put the far ones to sleep, so the guest held
+  them at the level's start until later passes woke them (the `keep-reset` variant's pose check: up
+  to 4.6 off), and the same when posing came back after the host was not heard (`blackout`: 3.7
+  off). `KeepCarriersAwake` now runs one cull pass whenever it sets a carrier's flag (a level's
+  start, after a reset, posing back after a gap), so their groups wake before the next update;
+  `iCoopWorldSceneReset` calls it.
+- And a test fix: the `levels` variant's `carried` check failed (0.938) on a DE01 balloon box the
+  host never came near. Its group stayed culled on the host, so the box still sat where the asset
+  put it, while the guest's (awake) had settled on its balloon, where the host's own settles too
+  once it wakes (DE01 `normal` shows the host's moving that way). The `carried` log line now ends
+  `culled 0/1`; the check takes only the host's awake lines and every guest line, so a guest child
+  left behind still fails.
+
+Left as they are: after a respawn the guest's song comes back at full volume even where a level's
+script had set it lower (rare; an owner question), and a host's talk or movie start that reaches a
+guest still loading another level is dropped (the guest's own copy then runs at its own pace after
+1.5 s; nothing gets stuck).
+
+Open from the full run of 2026-12-07: the `maintoken-death` variant defeats the host at its frame
+1640, meant to land inside the guest's 5.8 s token reward, but when the guest's copy runs ahead
+the token is taken earlier (take to defeat: 4.8 s in the one passing run, 6.4 to 7.6 s in four
+failing ones, the same on a build from before 21.5's carrier changes), so the defeat comes after
+the reward. Two of those runs show a lead worth a look: a host defeated after the reward's level
+signal but before the level's end (its talk 8 had started) never left DE01; the reset undid the
+end and nothing sent it again. Not fixed here (it is outside the review's findings, and it is
+not yet known whether the single-player game behaves the same if its player is defeated then).

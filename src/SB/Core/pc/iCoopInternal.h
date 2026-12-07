@@ -25,6 +25,14 @@ bool iCoopConnected();
 // A guest whose session was lost and that is joining again by itself (M5): out
 // of the session for the wire, still in it for its save.
 bool iCoopJoiningAgain();
+// The Co-op tab's Rejoin (docs/MULTIPLAYER.md 21.2): TRUE once, on the game
+// thread, when a Rejoin's new session is up.
+bool iCoopTakeRejoined();
+// Protocol 16 (docs/MULTIPLAYER.md 21.4): the host's newest story movie, as the
+// I/O thread heard it (any thread): its number, how many the host started
+// this session (its start event's `bits` on the game thread), and whether it
+// still plays there.
+void iCoopHostMovie(U32* id, U32* seq, bool* playing);
 
 // 0 hosting, 1 joining: the slot this side's PLAYER_STATE carries.
 U8 iCoopLocalSlot();

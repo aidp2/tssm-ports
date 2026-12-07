@@ -64,6 +64,14 @@ namespace
     bool sNameTag = true;
     bool sFollow = true;
     std::atomic<bool> sReconnect{ true }; // M5: [coop] reconnect (read by the I/O thread)
+    // Rejoin (docs/MULTIPLAYER.md 21.2): set by the I/O thread when a Rejoin's
+    // new session is up, taken once by the game thread (iCoopTakeRejoined).
+    std::atomic<bool> sRejoined{ false };
+    // While a Rejoin runs, and for a moment after its new session is up, the
+    // game thread counts it as joining again (iCoopJoiningAgain): its session
+    // resets keep what the host lent, as for a lost connection's (8.3). Clock
+    // ns; 0: none.
+    std::atomic<U64> sRejoinGraceUntil{ 0 };
     bool sQualityHud = true;              // M5: [coop] quality
     bool sShowCode = true; // [coop] show_code
     // Tests only: a build ID or a game-files hash that differs from the
@@ -105,6 +113,7 @@ namespace
         CMD_JOIN,
         CMD_STOP,
         CMD_KICK,
+        CMD_REJOIN, // a joined guest leaves and joins the same host again (the Co-op tab's Rejoin)
     };
 
     struct Command
@@ -185,6 +194,14 @@ namespace
     const S32 kEventInbox = 2 * (S32)kRelWindow + (S32)kMaxEventsPerMsg;
     GameEvent sEvIn[kEventInbox];
     S32 sEvInCount;
+    // Protocol 16: the host's newest story movie (DeliverLocked), and how
+    // many it has started this session.
+    struct
+    {
+        U32 id;
+        U32 seq;
+        bool playing;
+    } sHostMovie;
     U32 sRelBadLogged;
     // M3: the host's PICKUPS going out with sOut, and the newest that came in.
     Pickups sOutPick;
@@ -430,6 +447,9 @@ namespace
         U8 assets[kHashSize];
         bool rejoining;
         bool rejoinWait;
+        // The joining again is the player's own Rejoin (CMD_REJOIN), not a lost
+        // connection's.
+        bool manualRejoin;
         U64 rejoinUntil, rejoinAt, lostAt;
         // M5 fix round: a first join the host refuses as FULL is asked again
         // each second until this time (kFirstFullFor): the session the host
@@ -481,6 +501,11 @@ namespace
         io->haveRejoin = false;
         io->rejoining = false;
         io->rejoinWait = false;
+        if (io->manualRejoin)
+        {
+            sRejoinGraceUntil.store(0, std::memory_order_release);
+        }
+        io->manualRejoin = false;
     }
 
     Io* sIo; // allocated when the thread starts, never on the network path
@@ -593,10 +618,33 @@ namespace
             }
             return;
         }
+        // Protocol 16 (docs/MULTIPLAYER.md 21.4): the host's story movie, for
+        // the guest's movie loop while its game thread is held in it (the
+        // inbox waits for that thread). Its start goes on to the game thread
+        // too, numbered (`bits`, this side's own) so it plays the one meant.
+        GameEvent copy = e;
+        if (e.type == EV_MOVIE)
+        {
+            if (e.kind == MOVIE_START)
+            {
+                sHostMovie.id = e.id;
+                sHostMovie.seq++;
+                sHostMovie.playing = true;
+                copy.bits = sHostMovie.seq;
+            }
+            else
+            {
+                if (sHostMovie.id == e.id)
+                {
+                    sHostMovie.playing = false;
+                }
+                return;
+            }
+        }
         // IoOnPayload made room for kRelMaxDelivered before offering any.
         if (sEvInCount < kEventInbox)
         {
-            sEvIn[sEvInCount++] = e;
+            sEvIn[sEvInCount++] = copy;
         }
     }
 
@@ -1288,6 +1336,7 @@ namespace
         sRelIn = ReliableIn();
         sRelAckDue = false;
         sEvInCount = 0;
+        sHostMovie.playing = false;
         sOutPickPending = false;
         sInPickPending = false;
         sOutProgPending = false;
@@ -1593,8 +1642,9 @@ namespace
     // A session that ended this way is joined again (IoRejoin).
     bool WillRejoin(const Io* io)
     {
-        return io->role == ICOOP_ROLE_JOIN && io->client.fail() == FAIL_ENDED &&
-               io->client.end_reason() == END_TIMEOUT && !io->stallEnded && sReconnect.load() && io->haveRejoin;
+        return io->role == ICOOP_ROLE_JOIN && io->haveRejoin &&
+               (io->manualRejoin || (io->client.fail() == FAIL_ENDED && io->client.end_reason() == END_TIMEOUT &&
+                                     !io->stallEnded && sReconnect.load()));
     }
 
     // After the session has had its datagrams and its timers: the status, the
@@ -1661,6 +1711,15 @@ namespace
                 AddNoticeLocked("joined the host's game again");
                 printf("tssm: coop: reconnected %d ms after the session was lost (clock ms %lld)\n",
                        (int)((now - io->lostAt) / kNsPerMs), (long long)(now / kNsPerMs));
+                if (io->manualRejoin)
+                {
+                    // The game thread loads the level again from the host's
+                    // block and puts this player beside the host.
+                    io->manualRejoin = false;
+                    sRejoined.store(true, std::memory_order_release);
+                    sRejoinGraceUntil.store(now + 2000 * kNsPerMs, std::memory_order_release);
+                    printf("tssm: coop: rejoin: back in the host's game\n");
+                }
                 fflush(stdout);
                 Log("coop: connected (joined)");
             }
@@ -1851,6 +1910,43 @@ namespace
         p.ev_count = 0;
     }
 
+    // The Co-op tab's Rejoin (docs/MULTIPLAYER.md 21.2): a joined guest says
+    // goodbye, so the host lets its place go at once, and joins the same host
+    // again with the join's own address, password and name (kept in memory
+    // for joining again, M5) through IoRejoin. Meanwhile the phase says it
+    // joins again, so the game thread keeps the session (no own-level reset,
+    // no save); once back, it loads the level from the host's block.
+    void IoManualRejoin(Io* io, U64 now)
+    {
+        if (!io->open || io->role != ICOOP_ROLE_JOIN || !io->haveRejoin || io->rejoining ||
+            io->client.state() != ClientState::Connected)
+        {
+            printf("tssm: coop: rejoin: not now (not joined, or already joining again)\n");
+            fflush(stdout);
+            return;
+        }
+        io->client.leave(now);
+        IoFlushDelayed(io, now, true);
+        io->manualRejoin = true;
+        io->rejoining = true;
+        io->rejoinWait = true;
+        io->lostAt = now;
+        io->rejoinUntil = now + kRejoinFor;
+        io->rejoinAt = now + 250 * kNsPerMs; // the goodbye first
+        io->wasConnected = false;
+        io->sessionId = 0;
+        sRejoined.store(false, std::memory_order_release);
+        sRejoinGraceUntil.store(now + kRejoinFor + kNsPerSec, std::memory_order_release);
+        printf("tssm: coop: rejoin: left the host's game; joining it again (clock ms %lld)\n",
+               (long long)(now / kNsPerMs));
+        fflush(stdout);
+        std::lock_guard<std::mutex> hold(sLock);
+        ResetPartnerLocked();
+        SetPhaseLocked(ICOOP_PHASE_RECONNECTING, "");
+        sStatus.reconnectLeftSec = (U32)(kRejoinFor / kNsPerSec);
+        AddNoticeLocked("leaving and joining the host's game again...");
+    }
+
     // A join that failed or a session that ended (the client says Failed).
     // M5: a session lost to silence (END_TIMEOUT) is joined again, with the
     // same address, password and name, for up to kRejoinFor: each attempt is
@@ -1945,6 +2041,8 @@ namespace
             }
             fflush(stdout);
             sStatus.reconnectLeftSec = 0;
+            io->manualRejoin = false;
+            sRejoinGraceUntil.store(0, std::memory_order_release);
             // The session is over now (it ran on as joined while this game
             // tried): a new epoch, so the game thread's session reset runs
             // again and gives back what the host lent (iCoopWorldReset,
@@ -2190,6 +2288,9 @@ namespace
                     {
                         io->host.kick(now);
                     }
+                    break;
+                case CMD_REJOIN:
+                    IoManualRejoin(io, now);
                     break;
                 default:
                     break;
@@ -2471,7 +2572,9 @@ namespace
             IoFlushDelayed(io, now, false);
             IoUpdateStatus(io);
 
-            if (io->role == ICOOP_ROLE_JOIN && io->client.state() == ClientState::Failed)
+            if (io->role == ICOOP_ROLE_JOIN &&
+                (io->client.state() == ClientState::Failed ||
+                 (io->rejoining && io->manualRejoin && io->client.state() == ClientState::Idle)))
             {
                 IoRejoin(io, now);
             }
@@ -2566,6 +2669,11 @@ bool iCoopJoiningAgain()
     {
         return false;
     }
+    U64 grace = sRejoinGraceUntil.load(std::memory_order_acquire);
+    if (grace != 0 && NowNs() < grace)
+    {
+        return true;
+    }
     std::lock_guard<std::mutex> hold(sLock);
     return sStatus.phase == ICOOP_PHASE_RECONNECTING;
 }
@@ -2629,6 +2737,14 @@ bool iCoopPushEvent(const GameEvent& e)
         return false;
     }
     return sRelOut.push(e);
+}
+
+void iCoopHostMovie(U32* id, U32* seq, bool* playing)
+{
+    std::lock_guard<std::mutex> hold(sLock);
+    *id = sHostMovie.id;
+    *seq = sHostMovie.seq;
+    *playing = sHostMovie.playing;
 }
 
 bool iCoopPeerLevelSignal(U8 type, U32 scene)
@@ -3214,7 +3330,9 @@ void iCoopInit()
         }
         if (password == NULL)
         {
-            iCoopNewJoinCode(sStartupCode);
+            // Visible on the home network ([coop] lan_visible): the short
+            // code, as "Host on this network" makes.
+            iCoopNewJoinCode(sStartupCode, sLanVisible.load(std::memory_order_relaxed));
             password = sStartupCode;
         }
         if (!iCoopHost(sPort, password, sName, sLoopback, why, sizeof(why)))
@@ -3514,16 +3632,37 @@ void iCoopKick()
     Post(cmd);
 }
 
-void iCoopNewJoinCode(char out[16])
+void iCoopRejoin()
 {
-    // 32 symbols, 5 bits each: 12 of them are 60 bits. No I, L, O or U, so
-    // nothing reads as another symbol over the phone.
+    if (!sThreadStarted || !sRunning)
+    {
+        return;
+    }
+    Command cmd{};
+    cmd.kind = CMD_REJOIN;
+    Post(cmd);
+}
+
+bool iCoopTakeRejoined()
+{
+    return sRejoined.exchange(false, std::memory_order_acq_rel);
+}
+
+void iCoopNewJoinCode(char out[16], bool lan)
+{
+    // 32 symbols, 5 bits each: 12 of them are 60 bits, 8 are 40. No I, L, O
+    // or U, so nothing reads as another symbol over the phone. "Host on this
+    // network" (lan) makes the short one, typed on the guest's code pad: the
+    // host's guess limits allow about 20 wrong codes a minute in all
+    // (iNetSession.cpp), so 40 bits hold even with the port forwarded.
     static const char kAlphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+    const int count = lan ? 8 : 12;
     // Tests only (TSSM_TEST_COOP_CODE, and only in the loopback test mode): a
-    // fixed code of the same form, so a test can type the code a "Host on
-    // this network" shows. The code itself is never logged.
+    // fixed code of the same form (8 or 12 symbols), so a test can type the
+    // code a "Host on this network" shows. The code itself is never logged.
     const char* fixed = sLanTest ? Env("TSSM_TEST_COOP_CODE") : NULL;
-    if (fixed != NULL && strlen(fixed) == 12 && strspn(fixed, kAlphabet) == 12)
+    size_t fixedLen = fixed != NULL ? strlen(fixed) : 0;
+    if ((fixedLen == 8 || fixedLen == 12) && strspn(fixed, kAlphabet) == fixedLen)
     {
         static bool said;
         if (!said)
@@ -3533,7 +3672,14 @@ void iCoopNewJoinCode(char out[16])
                 "tssm: coop: test: new join codes are a fixed test code (TSSM_TEST_COOP_CODE)\n");
             fflush(stdout);
         }
-        snprintf(out, 16, "%.4s-%.4s-%.4s", fixed, fixed + 4, fixed + 8);
+        if (fixedLen == 8)
+        {
+            snprintf(out, 16, "%.4s-%.4s", fixed, fixed + 4);
+        }
+        else
+        {
+            snprintf(out, 16, "%.4s-%.4s-%.4s", fixed, fixed + 4, fixed + 8);
+        }
         return;
     }
     U8 r[12];
@@ -3545,7 +3691,7 @@ void iCoopNewJoinCode(char out[16])
         return;
     }
     S32 o = 0;
-    for (int i = 0; i < 12; i++)
+    for (int i = 0; i < count; i++)
     {
         if (i == 4 || i == 8)
         {

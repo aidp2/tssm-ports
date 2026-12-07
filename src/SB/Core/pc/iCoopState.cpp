@@ -388,7 +388,8 @@ namespace
     {
         zScene* sc = globals.sceneCur;
         return sc != NULL && gGameState == eGameState_Play && !zGameIsPaused() && globals.cmgr == NULL &&
-               sc->pendingPortal == NULL && globals.player.s != NULL && globals.player.s->Health != 0;
+               sc->pendingPortal == NULL && globals.player.s != NULL && globals.player.s->Health != 0 &&
+               !iCoopFlowTalkBusy(iCoopNowNs()); // protocol 16: not in the middle of a talk (21.3)
     }
 
     // --- the host ------------------------------------------------------------------------------
@@ -1677,6 +1678,38 @@ bool iCoopStateGuestButton(const xBase* b, U16* index, U32* hash)
             {
                 return false; // a pressure plate: each game's own
             }
+            *index = (U16)i;
+            *hash = sTHash;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool iCoopStateGuestThing(const xBase* b, U16* index, U32* hash)
+{
+    if (!StateTableCurrent() || !sTHeard || b == NULL ||
+        (b->baseType != eBaseTypeStatic && b->baseType != eBaseTypePlatform))
+    {
+        return false;
+    }
+    size_t lo = 0, hi = sT.size();
+    while (lo < hi)
+    {
+        size_t mid = (lo + hi) / 2;
+        if (sT[mid].id < b->id)
+        {
+            lo = mid + 1;
+        }
+        else
+        {
+            hi = mid;
+        }
+    }
+    for (size_t i = lo; i < sT.size() && sT[i].id == b->id; i++)
+    {
+        if (sT[i].b == b)
+        {
             *index = (U16)i;
             *hash = sTHash;
             return true;

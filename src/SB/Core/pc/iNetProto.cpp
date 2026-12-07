@@ -566,9 +566,12 @@ size_t event_size(uint8_t type)
     case EV_LEVEL_STATE_ACK: return 1 + 4 + 2 + 1;
     case EV_PRESS: return 1 + 4 + 4 + 2 + 4 + 12;
     case EV_PRESS_ACK: return 1 + 4 + 4 + 2 + 1;
+    case EV_THING_HIT: return 1 + 4 + 4 + 2 + 1 + 1 + 12;
     case EV_JOIN_REQ: return 1 + 4 + 2;
     case EV_JOIN_ACK: return 1 + 4 + 2 + 1;
     case EV_EXTRAS: return 1 + 4 + 1 + 1 + sizeof(GameEvent::cheats) + 4;
+    case EV_TALK: return 1 + 4 + 4 + 2 + 1 + 1 + 4;
+    case EV_MOVIE: return 1 + 4 + 2 + 1;
     default: return 0;
     }
 }
@@ -617,6 +620,7 @@ static bool event_from_ok(uint8_t type, Role from)
     case EV_LEVEL_STATE_REQ:
     case EV_LEVEL_STATE_ACK:
     case EV_PRESS:
+    case EV_THING_HIT:
     case EV_JOIN_REQ:
     case EV_JOIN_ACK:
     case EV_READY: return from == Role::Client;
@@ -627,6 +631,8 @@ static bool event_from_ok(uint8_t type, Role from)
     case EV_LEVEL:
     case EV_GO:
     case EV_EXTRAS:
+    case EV_TALK:
+    case EV_MOVIE:
     case EV_SHOW: return from == Role::Host;
     case EV_LOOK: return true;
     default: return false;
@@ -665,12 +671,22 @@ bool event_valid(const GameEvent& e, Role from)
         if (e.id >= kMaxShows || e.kind < SHOW_CUTSCENE_START || e.kind >= SHOW_END) return false;
         return e.kind == SHOW_CUTSCENE_START ? (e.level & ~SHOWF_MASK) == 0 : e.level == 0;
     case EV_LOOK: return e.kind < CHAR_END && e.level < kCostumeChoices && e.sub < kCostumeChoices;
+    case EV_TALK:
+        if (e.id >= kMaxTalks || e.kind < TALK_START || e.kind >= TALK_END) return false;
+        if (e.kind == TALK_START) return e.bits == 0 && e.level == 0;
+        if (e.kind == TALK_STEP) return e.bits >= 1 && e.bits <= kMaxTalkSteps && (e.level & ~TALKF_MASK) == 0;
+        return e.bits <= kMaxTalkSteps && e.level == 0;
+    case EV_MOVIE: return e.id != 0 && e.id < kMaxMovies && e.kind >= MOVIE_START && e.kind < MOVIE_END;
     case EV_LEVEL_STATE_REQ: return e.id != 0;
     case EV_LEVEL_STATE_ACK: return e.id != 0 && e.kind >= LBA_TAKEN && e.kind < LBA_END;
     case EV_PRESS:
         return e.id < kMaxStateThings && e.bits != 0 && (e.bits & ~(uint32_t)kPressBits) == 0 &&
                in_limit(e.pos, kWorldLimit);
     case EV_PRESS_ACK: return e.id < kMaxStateThings && e.kind >= PRA_DONE && e.kind < PRA_END;
+    case EV_THING_HIT:
+        return e.kind >= HE_HIT && e.kind < HE_END && e.level < THT_END &&
+               e.id < (e.level == THT_WORLD ? (uint16_t)kMaxNetIds : (uint16_t)kMaxStateThings) &&
+               in_limit(e.pos, kWorldLimit);
     case EV_JOIN_REQ: return e.id != 0;
     case EV_JOIN_ACK: return e.id != 0 && e.kind >= LBA_TAKEN && e.kind < LBA_END;
     case EV_EXTRAS:
@@ -781,6 +797,55 @@ const char* press_answer_text(uint8_t a)
     case PRA_RATE: return "too many presses a second";
     case PRA_PLACE: return "not a place the guest was seen at (its place is ignored for a while after it moved faster "
                            "than a player can, or its state is old)";
+    default: return "an answer of no known kind";
+    }
+}
+
+float thing_hit_reach(uint8_t kind)
+{
+    // As press_reach: a hit from the player's own place, a throw, the
+    // SpongeBowl, the cruise bubble.
+    switch (kind)
+    {
+    case HE_THROW: return 45.0f;
+    case HE_BOWL: return 60.0f;
+    case HE_CRUISE: return 150.0f;
+    default: return 7.0f;
+    }
+}
+
+uint8_t thing_hit_answer(const GameEvent& e, const ThingHitFacts& f)
+{
+    if (!f.level)
+        return PRA_LEVEL;
+    if (!f.in_table || !f.hittable)
+        return PRA_NOT_BUTTON;
+    if (!f.linked)
+        return PRA_ATTACK;
+    if (!f.on || !f.shown || !f.solid)
+        return PRA_OFF;
+    // NaN fails both.
+    if (!f.placed || !(f.said >= 0.0f && f.said <= kPressSaidSlack))
+        return PRA_PLACE;
+    if (!(f.reach >= 0.0f && f.reach <= thing_hit_reach(e.kind) + kPressSlack))
+        return PRA_REACH;
+    if (!f.rate)
+        return PRA_RATE;
+    return PRA_DONE;
+}
+
+const char* thing_hit_answer_text(uint8_t a)
+{
+    switch (a)
+    {
+    case PRA_DONE: return "hit";
+    case PRA_LEVEL: return "not the host's level or table";
+    case PRA_NOT_BUTTON: return "not a mover or plain object of the table";
+    case PRA_ATTACK: return "nothing of the thing's starts on this hit";
+    case PRA_OFF: return "switched off, hidden or not solid on the host";
+    case PRA_REACH: return "out of reach";
+    case PRA_RATE: return "too many hits a second";
+    case PRA_PLACE: return "not a place the guest was seen at";
     default: return "an answer of no known kind";
     }
 }
@@ -1040,6 +1105,17 @@ static void put_event(Writer& w, const GameEvent& e)
         w.u8(e.kind);
         w.u8(e.level);
         break;
+    case EV_TALK:
+        w.u32(e.table);
+        w.u16(e.id);
+        w.u8(e.kind);
+        w.u8(e.level);
+        w.u32(e.bits);
+        break;
+    case EV_MOVIE:
+        w.u16(e.id);
+        w.u8(e.kind);
+        break;
     case EV_LOOK:
         w.u8(e.kind);
         w.u8(e.level);
@@ -1062,6 +1138,13 @@ static void put_event(Writer& w, const GameEvent& e)
         w.u32(e.table);
         w.u16(e.id);
         w.u8(e.kind);
+        break;
+    case EV_THING_HIT:
+        w.u32(e.table);
+        w.u16(e.id);
+        w.u8(e.kind);
+        w.u8(e.level);
+        for (int i = 0; i < 3; i++) w.f32(e.pos[i]);
         break;
     case EV_JOIN_REQ:
         w.u16(e.id);
@@ -1131,6 +1214,17 @@ static void get_event(Reader& r, Role from, GameEvent* e)
         e->kind = r.u8();
         e->level = r.u8();
         break;
+    case EV_TALK:
+        e->table = r.u32();
+        e->id = r.u16();
+        e->kind = r.u8();
+        e->level = r.u8();
+        e->bits = r.u32();
+        break;
+    case EV_MOVIE:
+        e->id = r.u16();
+        e->kind = r.u8();
+        break;
     case EV_LOOK:
         e->kind = r.u8();
         e->level = r.u8();
@@ -1153,6 +1247,13 @@ static void get_event(Reader& r, Role from, GameEvent* e)
         e->table = r.u32();
         e->id = r.u16();
         e->kind = r.u8();
+        break;
+    case EV_THING_HIT:
+        e->table = r.u32();
+        e->id = r.u16();
+        e->kind = r.u8();
+        e->level = r.u8();
+        for (int i = 0; i < 3; i++) e->pos[i] = r.f32(kWorldLimit);
         break;
     case EV_JOIN_REQ:
         e->id = r.u16();

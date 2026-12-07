@@ -184,6 +184,10 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             upgrade in its pause menu (TSSM_TEST_UPGRADE): the
                             host's save gets it, the guest plays its film. A
                             second purchase with the menu closed is refused.
+  --variant upgrade-health  DE01, both with two upgrade points: the guest buys
+                            SpongeBob's and Patrick's first health upgrades (0
+                            to 1): no crash, and each film is the new level's,
+                            played once the host's progress has it.
   --variant own-level       BB02, following off: the host goes to DE01; the
                             guest stays, its own progress back once the host
                             has gone, breaks crates there and takes their
@@ -329,9 +333,9 @@ M5's join flow and dropped connections (docs/MULTIPLAYER.md 8.8):
                             the test can type it; its tab and the HUD's corner
                             code captured); the guest's tab searches by itself
                             when it opens, lists the host, and a virtual
-                            controller moves to the row, picks it with A and
-                            opens the code entry with Start (its pad opens by
-                            itself); it types a wrong code (the d-pad, A and B
+                            controller moves to the row and opens the code
+                            entry with A (its QWERTY pad opens by itself);
+                            it types a wrong code (the d-pad, A and B
                             for the first keys, the pad's test action for the
                             rest) and is refused, goes back, closes the
                             overlay (the search ends) and opens it (the tab
@@ -367,6 +371,11 @@ M5's join flow and dropped connections (docs/MULTIPLAYER.md 8.8):
                             network" lists it, unticking takes it off the list
                             again, and the guest joins by address; the host's
                             screen shows the join code only while visible.
+  --variant lan-pads        owner's test 2026-12-06 (items 1, 2): a virtual
+                            controller's A on "Your name" opens the QWERTY name
+                            pad and types the name's last letter (a small t);
+                            a tap on the Ready row opens the code entry and its
+                            QWERTY pad at once; the host's 8-symbol code joins.
   --variant lan-retry       the row picked by a tap, the code entry opened with
                             its field holding the keyboard and a wrong code
                             typed frames later: that code is the one refused;
@@ -542,6 +551,13 @@ SCENES = {
         "host_script": "10:a",
         "guest_script": "10:a",
     },
+    # Rub-a-Dub-Dub: only as the level a follow goes to. Its boulders and
+    # seesaws carry dressing of each game's own (the carried check).
+    "DE02": {
+        "exit": 2100,
+        "host_script": "10:a",
+        "guest_script": "10:a",
+    },
     "PT01": {
         "exit": 2300,
         "host_script": "10:a,1050:b/1,1120:b/1",
@@ -593,7 +609,7 @@ SESSION_TIMEOUT_S = 10  # iNetSession.h's kSessionTimeout
 TAB_HOST, TAB_JOIN, TAB_AGAIN, TAB_OPTIONS = 300, 450, 750, 1500  # the tab variant's frames
 LAN_PORT_OFFSET = 100  # every run's discovery port (loopback only): the game port plus this, never 2172
 # The home network's short variants: no shared play to check, only the tab.
-LAN_SHORT = ("lan-version", "lan-files", "lan-full", "lan-none", "lan-hidden", "lan-retry")
+LAN_SHORT = ("lan-version", "lan-files", "lan-full", "lan-none", "lan-hidden", "lan-retry", "lan-pads")
 LAN_VARIANTS = ("lan",) + LAN_SHORT
 LAN_NAV = "down.down"  # the virtual controller's way from the tab's first stop to the list's row
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -602,9 +618,9 @@ CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 PHONE = None
 
 
-def join_code():
-    """A random join code of the game's own form (12 of the 32 symbols)."""
-    return "".join(CROCKFORD[b & 31] for b in os.urandom(12))
+def join_code(n=12):
+    """A random join code of the game's own form (n of the 32 symbols: 8 for "Host on this network")."""
+    return "".join(CROCKFORD[b & 31] for b in os.urandom(n))
 SNAP_SPEED = 35.0  # iCoopWorld.cpp kSnapSpeed: a faster move between two samples is not slid
 # The refusal variants: the guest's own environment, and what its log must say.
 REFUSALS = {
@@ -849,6 +865,33 @@ def teleports(host):
                 out.setdefault(thing, []).append(t)
         last[thing] = (t, pos, flags)
     return out
+
+
+CARRIED = re.compile(r"tssm: coop: carried ([0-9a-f]+) on ([0-9a-f]+) mode (\d+) frame (\d+) off (\S+) (\S+) (\S+)"
+                     r"(?: culled (\d))?")
+
+
+def carried(host, guest):
+    """Each game's own things on a shared carrier (a balloon's box and button,
+    a boulder's dressing): the guest's last place on its carrier against the
+    host's (TSSM_COOP_LOG). The host's from frames its child's group was
+    updated in only (a far one sits where the asset put it until the host
+    comes near); the guest's whether or not. (children compared, worst, its ids)"""
+    def last(log, awake_only):
+        out = {}
+        for m in CARRIED.finditer(log):
+            if awake_only and m.group(8) == "1":
+                continue
+            out[m.group(1)] = (m.group(2), tuple(float(m.group(k)) for k in (5, 6, 7)))
+        return out
+    h, g = last(host, True), last(guest, False)
+    worst, where = 0.0, ""
+    both = sorted(set(h) & set(g))
+    for k in both:
+        d = sum((a - b) ** 2 for a, b in zip(h[k][1], g[k][1])) ** 0.5
+        if d > worst:
+            worst, where = d, "%s on %s" % (k, h[k][0])
+    return len(both), worst, where
 
 
 def compare_shown(host, guest, skip=None):
@@ -1359,6 +1402,135 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [1150, 1330, 2350, 2650], "hud": exit_frame - 100,
                      "gui": exit_frame - 60},
         }
+    elif variant in THING_HIT_VARIANTS:
+        # DE01 after its opening: the host stays at the start, the guest is put
+        # by the first flip platform and bashes it (the Bash's own hit event,
+        # TSSM_TEST_EVENT); both watch the platform turn.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = 2300
+        sc["exit"] = exit_frame
+        watch = "%d-%d/10:%s,%s" % (THING_HIT_FRAME - 100, exit_frame - 50, THING_HIT_ID, THING_HIT_PLAIN_ID)
+        host_place = ""
+        guest_place = "1060:60.4:1.9:97.5:180,1650:181.2:8.6:-81.5:180"
+        host_extra = {"TSSM_TEST_WATCH": watch, "TSSM_TEST_HEALTH_KEEP": "3"}
+        guest_extra = {"TSSM_TEST_WATCH": watch, "TSSM_TEST_HEALTH_KEEP": "3",
+                       "TSSM_TEST_EVENT": "%d:%s:bash,%d:%s:bash" % (THING_HIT_FRAME, THING_HIT_ID,
+                                                                    THING_HIT_PLAIN_FRAME, THING_HIT_PLAIN_ID)}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [THING_HIT_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [THING_HIT_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "movie":
+        # Owner's test 2026-12-06 (item 12): story movies. Both boot into DE01;
+        # after its opening the host's game runs GIVE_POWERUP_SCRIPT (whose
+        # dispatcher plays movie 20; the guest's game never runs it): the guest
+        # plays the host's movie, its own presses of A do not skip it, and the
+        # host's skip ends it there. Then the host goes to BB02 and the guest
+        # follows: both games start BB02's opening movie (50) by themselves;
+        # the guest's is taken for the host's, and ends with it.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = MOVIE_BB02_FRAME + 1500
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = SCENES["DE01"]["host_script"] + ",%d:a/1," % MOVIE_HOST_SKIP + ",".join(
+            "%d:a/1" % f for f in range(MOVIE_BB02_FRAME + 500, MOVIE_BB02_FRAME + 1301, 100))
+        sc["guest_script"] = SCENES["DE01"]["guest_script"] + "," + ",".join(
+            "%d:a/1" % f for f in range(MOVIE_RUN_FRAME + 60, MOVIE_HOST_SKIP - 40, 20)) + "," + ",".join(
+            "%d:a/1" % f for f in range(MOVIE_BB02_FRAME + 200, MOVIE_BB02_FRAME + 460, 20))
+        host_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (MOVIE_RUN_FRAME, MOVIE_SCRIPT_ID),
+                      "TSSM_TEST_SCENE": "%d:BB02" % MOVIE_BB02_FRAME}
+        guest_extra = {}
+        timing = {
+            "host": {"exit": exit_frame + 300, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant in ("talk", "talk-full"):
+        # Owner's test 2026-12-06 (items 9 and 11): both boot into DE01; the
+        # host reads Mindy's opening talk slowly (B late), the guest presses B
+        # early and often and then walks. The guest's talk follows the host's
+        # pace: its B does nothing, it stays frozen in it while the host reads,
+        # and it ends with the host's.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = 2100
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(TALK_HOST_B, TALK_HOST_B + 401, 50))
+        sc["guest_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(760, TALK_GUEST_WALK - 9, 25)) + \
+            ",%d:up/60" % TALK_GUEST_WALK + "," + ",".join("%d:b/1" % f for f in range(TALK_HOST_B + 450, 1900, 50))
+        if variant == "talk-full":
+            # The review of 2026-12-07: the host's queue to the guest is full
+            # when its talk moves on; the steps wait on the host and go out
+            # once there is room, so the guest's talk still ends with the host's.
+            host_extra["TSSM_TEST_COOP_TALK_FULL"] = str(TALK_FULL_TRIES)
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [TALK_GUEST_WALK + 30, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [TALK_GUEST_WALK + 30, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "rejoin":
+        # Owner's test 2026-12-06 (item 13): DE01 after its opening, beside the
+        # host; the guest's control is taken (a script's ControlOff, as a stuck
+        # talk or warp would leave it) and its walk does nothing; then the Co-op
+        # tab's Rejoin: it leaves, joins again, loads the level from the host's
+        # block, is put beside the host and walks again.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = REJOIN_WALK_FRAME + 400
+        sc["exit"] = exit_frame
+        host_place = "1060:58.3:1.9:102.4:0"
+        guest_place = "1060:60.0:1.9:101.9:0"
+        sc["guest_script"] = SCENES["DE01"]["guest_script"] + ",%d:up/60,%d:up/60" % (
+            REJOIN_STUCK_WALK, REJOIN_WALK_FRAME)
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:controloff" % (REJOIN_STUCK_FRAME, HERO_ID),
+                       "TSSM_TEST_COOP_REJOIN": str(REJOIN_FRAME)}
+        timing = {
+            "host": {"exit": exit_frame + 300, "frames": [REJOIN_FRAME - 50, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [REJOIN_FRAME - 50, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "pad":
+        # Owner's test 2026-12-06 (item 8): DE01 after its opening, the guest
+        # stands on the floating-block challenge pad and presses R on its
+        # prompt (whose warp timer takes control, then sends the player to
+        # FB01), then walks. The host stays at the start.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        # Then the warp's timer is run by itself (TSSM_TEST_EVENT, as a script
+        # could): its portal is refused, and the control it took comes back.
+        exit_frame = 2300
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = "%d:%s:0" % (PAD_PLACE_FRAME, PAD_PLACE)
+        sc["guest_script"] = SCENES["DE01"]["guest_script"] + ",%d:rt/1,%d:rt/1,%d:up/80,%d:down/80" % (
+            PAD_PRESS_FRAME, PAD_PRESS_FRAME + 100, PAD_WALK_FRAME, PAD_TIMER_FRAME + 150)
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (PAD_TIMER_FRAME, PAD_TIMER_ID)}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [PAD_PRESS_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [PAD_PRESS_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant in PRESS_VARIANTS:
         # Protocol 9 (docs/MULTIPLAYER.md 15.5): the guest's button presses,
         # in PT01 by SPIKEWALL_BUTTON_01 (a SpongeBowl, a cruise bubble or a
@@ -1617,15 +1789,17 @@ def run(a, scene, variant):
     lan_port = a.port + LAN_PORT_OFFSET
     third = None
     holder = None
-    lan_code = join_code()
+    # "Host on this network"'s code: 8 symbols since the owner's test of
+    # 2026-12-06 (item 1: a shorter code to type).
+    lan_code = join_code(8)
     if variant in LAN_VARIANTS:
         # The home network through the loopback test hooks only: the host's
         # answers on 127.0.0.1 at a test port, the guest asking 127.0.0.1.
         host_extra["TSSM_COOP_LAN_PORT"] = guest_extra["TSSM_COOP_LAN_PORT"] = str(lan_port)
         guest_extra["TSSM_COOP_LAN_TARGET"] = "127.0.0.1"
         host_extra["TSSM_TEST_COOP_CODE"] = lan_code
-        wrong = "01" + join_code()[2:]
-        tab_secrets = (password, lan_code, wrong, "%s-%s-%s" % (lan_code[:4], lan_code[4:8], lan_code[8:]))
+        wrong = "01" + join_code(8)[2:]
+        tab_secrets = (password, lan_code, wrong, "%s-%s" % (lan_code[:4], lan_code[4:]))
         if variant != "lan-full":
             host_extra["TSSM_COOP"] = guest_extra["TSSM_COOP"] = "off"
         if variant in LAN_SHORT:
@@ -1642,15 +1816,15 @@ def run(a, scene, variant):
         lan_host = "150:name=Host,open=on,hostlan;400:shot=lan_host;450:open=off"
         if variant == "lan":
             # The first join through the real widgets, by a controller: down
-            # to the row, A picks it, Start opens the code entry and its pad
-            # (by itself), then two keys (A on 0, right, A on 1, down, A on 9,
-            # B deletes it), ten more on the pad. The second through the test
+            # to the row, A opens the code entry and its pad at once, then two
+            # keys on the QWERTY pad (A on 1, right, A on 2, down, A on W, B
+            # deletes it), six more on the pad. The second through the test
             # actions, its search stopped (as when the minute ends) while the
             # code entry is open.
             host_extra["TSSM_TEST_COOP_TAB"] = lan_host + ";500:hudshot=lan_hud_code"
             guest_extra["TSSM_TEST_COOP_TAB"] = (
                 "150:name=LanGuest,open=on;420:listed,shot=lan_list;"
-                "430:vpad=%s.a.start.a.right.a.down.a.b;535:pad=%s,shot=lan_pad;560:joincode;"
+                "430:vpad=%s.a.a.right.a.down.a.b;535:pad=%s,shot=lan_pad;560:joincode;"
                 "590:shot=lan_refused;605:stop;615:open=off;650:open=on;"
                 "740:listed,pick=Host,joinpicked=pad;750:find=off;765:shot=lan_search_over;"
                 "770:pad=%s;780:vpad=start;880:open=off" % (LAN_NAV, wrong[2:], lan_code))
@@ -1692,6 +1866,17 @@ def run(a, scene, variant):
                 "150:name=LanGuest,open=on;420:listed,tap=Host;435:pick=Host;440:joinpicked;470:code=%s;"
                 "490:joincode;600:shot=lan_retry_refused,tryagain;606:padview;760:listed,padview,shot=lan_retry_pad;"
                 "780:code=%s;800:joincode;1000:open=off" % (wrong, lan_code))
+        elif variant == "lan-pads":
+            # Owner's test 2026-12-06, items 1 and 2: a controller's first
+            # press shows its cursor (on "Your name"), A opens the QWERTY
+            # name pad (its cursor on 1); down
+            # to Q, right four times to T, A types a small t, Start is done.
+            # A tap on the Ready row opens the code entry and its pad at once;
+            # the host's 8-symbol code on the pad joins.
+            host_extra["TSSM_TEST_COOP_TAB"] = lan_host
+            guest_extra["TSSM_TEST_COOP_TAB"] = (
+                "150:name=LanGues,open=on;300:vpad=down.a.down.right.right.right.right.a.start;372:shot=lan_pads_namepad;400:shot=lan_pads_name;"
+                "420:listed,tap=Host;445:padview,shot=lan_pads_code;460:pad=%s,joincode;600:open=off" % lan_code)
         elif variant == "lan-hidden":
             host_extra["TSSM_TEST_COOP_TAB"] = (
                 "150:name=Host,open=on,host;400:shot=lan_hidden_host;450:open=off;700:visible=on;1000:visible=off")
@@ -2040,6 +2225,18 @@ def run(a, scene, variant):
             test_skip = skip
             skip = lambda sid: (any(a - 200 <= sid <= b + 1000 for a, b in hitches) or
                                 (test_skip is not None and test_skip(sid)))
+        if variant == "rejoin":
+            # From the Rejoin to a second after the guest is put beside the
+            # host again, the guest's world is its own (and its level loads).
+            lf = guest.find("coop: rejoin: left the host's game")
+            pl = guest.find("coop: rejoined the host's game; placed")
+            b4 = [int(m.group(1)) for m in re.finditer(r"coop: sync (\d+) at host ms", guest[:lf])] if lf >= 0 else []
+            af = [int(m.group(1)) for m in re.finditer(r"coop: sync (\d+) at host ms", guest[pl:])] if pl >= 0 else []
+            if b4:
+                w0, w1 = b4[-1], (af[0] + 1000) if af else 10 ** 12
+                print("the Rejoin: host ms %d to %d not compared" % (w0, w1))
+                test_skip2 = skip
+                skip = lambda sid: w0 <= sid <= w1 or (test_skip2 is not None and test_skip2(sid))
         if variant in ("own-show", "replay-show"):
             # While the guest's game plays its own cutscene, its game is in the
             # cutscene and poses nothing (the host's things hold still there):
@@ -2127,6 +2324,15 @@ def run(a, scene, variant):
         row("the guest posed the host's things between their samples, and nothing moved them after", not moved,
             "; ".join(moved[:2]) + ("; in BB01 (its scripted platforms, not counted): %d, e.g. %s" %
                                     (len(known), known[0]) if known else ""))
+        if CARRIED.search(host):
+            # Owner's test 2026-12-06: DE01's balloon boxes and buttons, DE02's
+            # boulder dressing, apart from what carries them on the guest.
+            n, worst3, where3 = carried(host, guest)
+            # At least 5 compared, or every one the host logged awake where a
+            # level has fewer (BB01's: 3).
+            want = min(5, len(set(m.group(1) for m in CARRIED.finditer(host) if m.group(8) != "1")))
+            row("each game's own things sit on the host's carriers as on the host (<= 0.1)",
+                n >= max(1, want) and worst3 <= 0.1, "%d compared, worst %.3f %s" % (n, worst3, where3))
         if journey:
             journey_checks(row, host, guest, host_dir, guest_dir, stall_side, a.stall if stall_side else 0,
                            stall_frame if stall_side else 0)
@@ -2142,6 +2348,18 @@ def run(a, scene, variant):
             save_checks(row, host, guest, host_dir, guest_dir)
         elif variant in PRESS_VARIANTS:
             press_checks(row, variant, host, guest)
+        elif variant in THING_HIT_VARIANTS:
+            thing_hit_checks(row, host, guest)
+        elif variant == "pad":
+            pad_checks(row, host, guest)
+        elif variant == "rejoin":
+            rejoin_checks(row, host, guest)
+        elif variant in ("talk", "talk-full"):
+            talk_checks(row, host, guest)
+            if variant == "talk-full":
+                talk_full_checks(row, host)
+        elif variant == "movie":
+            movie_checks(row, host, guest)
         elif variant == "own-show":
             started = guest.find("event 190 to de0789d3 (TSSM_TEST_EVENT)")
             taken = guest.find("coop: a skip by this player was taken: the show is this game's own")
@@ -2186,6 +2404,19 @@ def run(a, scene, variant):
             ok, detail = apart(host, guest)
             row("the two players stay apart after the level's opening", ok, detail)
         if variant == "follow":
+            # Owner's test 2026-12-06 (items 9 and 11): the level's opening
+            # talk follows the host's pace on the guest, and the guest is put
+            # beside the host only once it is over (not in the middle of it,
+            # where the camera reset left the guest's camera behind).
+            talk_end = [x.end() for x in re.finditer(r"coop: talk: the host's talk \d+ (?:ended here after|stopped "
+                                                     r"after \d+ steps; it stops here)", guest)]
+            placed_at = guest.find("arrived in the host's level; placed")
+            followed = re.search(r"coop: talk: the host's talk \d+ \(\w+\) (plays here too|started here too|started "
+                                 r"here late)", guest)
+            row("the opening talk followed the host's, and the guest was put beside the host after it",
+                followed is not None and bool(talk_end) and placed_at > talk_end[0],
+                "followed: %s; its end at %s, placed at %d" % (followed.group(1) if followed else "no",
+                                                              talk_end[:1], placed_at))
             row("the guest followed the host to %s" % dest, "coop: following the host to %s" % dest in guest)
             m = re.search(r"arrived in the host's level; placed (.*?) at (\S+) (\S+) (\S+) \(the host at (\S+) (\S+) "
                           r"(\S+)\)", guest)
@@ -2323,6 +2554,12 @@ def fight_checks(row, fight, host, guest, timing):
             down >= 1 and len(back) == down and m is not None and 1.0 <= d <= 3.0 and all(int(h) > 1 for _, h in back),
             "defeated %d, back %s, %s" % (down, back, ("placed %s, %.2f units from the host" % (m.group(2), d))
                                           if m else "never placed"))
+        # Owner's test 2026-12-06 (item 10): the defeat turns the music down to
+        # a tenth, and single-player's level reset (skipped here) brings it back.
+        music = re.findall(r"coop: the music comes back after the respawn: target (\S+) \(was (\S+)\)", guest)
+        row("the guest's music came back up after each respawn (the defeat left it at 0.10)",
+            len(music) == len(back) >= 1 and all(t == "1.00" and w == "0.10" for t, w in music),
+            "; ".join("target %s, was %s" % m for m in music) or "no music line")
         row("nothing was reset: no lost life, the guest's level not loaded again, the host never defeated",
             "loses a life as in single-player" not in guest and len(re.findall(r"coop: level DE01 shares", guest)) == 1
             and not any(f & 16 for f in own_flags(host)) and "the guest was defeated; its own game brings it back"
@@ -2348,6 +2585,15 @@ REFUSED = re.compile(r"coop: the guest's hit on (?:breakable )?thing (\d+)(?: \(
 SENT_ANIM = re.compile(r"tssm: coop: world sent ms (\d+) thing (\d+) pos \S+ \S+ \S+ anim (\S+) flags (\d+)")
 PROG = re.compile(r"coop: progress from the host: tokens (\d+), shiny objects (\d+), upgrade points (\d+) \(spent "
                   r"(-?\d+)\), moves ((?:\d+ ?){8}), health (\d+) (\d+)")
+
+
+def upgrade_film(guest, move):
+    """The guest's upgrade film of a move: (level, level when asked, the movie it opened) or Nones."""
+    m = re.search(r"coop: the upgrade film of move %d plays: level (\d+) \(was (\d+) when asked\)" % move, guest)
+    if m is None:
+        return (None, None, "")
+    nxt = re.search(r"tssm: (?:movie ([^\r\n]+)|no movie for '([^']*)')", guest[m.end():])
+    return (int(m.group(1)), int(m.group(2)), (nxt.group(1) or nxt.group(2) or "").strip() if nxt else "")
 
 
 def fix_checks(row, fight, host, guest, host_dir, guest_dir):
@@ -2512,6 +2758,24 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
             closed is not None and closed.group(1).startswith("the guest's pause menu is not open") and
             "gave this player move 1" not in guest,
             closed.group(0)[len("coop: "):] if closed else "not refused")
+        # Owner's test 2026-12-06, item 3: the film is the new level's, played
+        # once the host's progress has it (the Karate Spin's level 1 is no film).
+        f = upgrade_film(guest, 0)
+        row("the guest's film is the upgrade's (Karate Spin level 2), played once the host's progress had level 2",
+            f[0] == 2 and f[1] == 1 and f[2].lower().endswith("ps_krat2.bik"), "level %s, was %s, movie %r" % f)
+    elif fight == "upgrade-health":
+        for i, char, movie in ((8, "SpongeBob", "ps_hlth4.bik"), (9, "Patrick", "pp_hlth4.bik")):
+            done = re.search(r"coop: the guest's upgrade of move %d applied: now level 1" % i, host)
+            f = upgrade_film(guest, i)
+            row("%s's first health upgrade (move %d, 0 to 1): the host's save got it; the guest's film is the "
+                "level-1 one (%s), played once the host's progress had it" % (char, i, movie),
+                done is not None and f[0] == 1 and f[1] == 0 and f[2].lower().endswith(movie),
+                "host: %s; the guest's film: level %s, was %s, movie %r" % (
+                    done.group(0)[len("coop: "):] if done else "no upgrade", f[0], f[1], f[2]))
+        progs = [m.groups() for m in PROG.finditer(guest)]
+        row("the guest did not crash, and has both health upgrades from the host",
+            "CRASH" not in guest and any(p[5] == "1" and p[6] == "1" for p in progs),
+            "health from the host: %s" % sorted(set((p[5], p[6]) for p in progs)))
     elif fight == "own-level":
         back = re.search(r"coop: this player's own progress is back \(the host is in another level\): tokens (\d+), "
                          r"shiny objects (\d+)", guest)
@@ -3096,6 +3360,13 @@ def lan_silence(port, host_log, out, deadline):
         out["error"] = "the prober's socket failed: %s" % e
 
 
+def proto_version():
+    """kProtoVersion from iNetProto.h, so the checks follow the code."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "SB", "Core", "pc", "iNetProto.h")
+    m = re.search(r"kProtoVersion\s*=\s*(\d+)", open(path, encoding="utf-8").read())
+    return int(m.group(1)) if m else -1
+
+
 def lan_offer(d):
     """A version 1 OFFER as a dict, or None (iNetDisc.h's layout, read here
     on its own as a check of the C++ side)."""
@@ -3146,17 +3417,19 @@ def lan_checks(row, host, guest, host_dir, guest_dir, port, lan_port, tab_secret
     found = re.findall(r"coop: lan: found a game: (.*)", guest)
     row("the guest's finder listed the host: its name, Windows, waiting, the game port, ready",
         "Host (Windows, waiting), game port %d: ready" % port in found, "; ".join(found[:3]))
-    vp = guest.find("coop tab (test): a virtual controller plugged in, 10 presses")
+    vp = guest.find("coop tab (test): a virtual controller plugged in, 9 presses")
     real = guest.find("coop tab: picked Host's game in the list", max(vp, 0))
     entry = guest.find("coop tab: the code entry for Host's game, with the code pad", max(real, 0))
-    row("a controller picked the row with A, and Start opened the code entry with its pad (no test shortcut)",
+    row("a controller's A on the row opened the code entry with its pad at once (no test shortcut)",
         0 <= vp < real < entry and entry < guest.find("coop tab (test): Join (list) pressed", max(entry, 0)),
         "plugged in at %d, picked at %d, entry at %d" % (vp, real, entry))
     picks = re.findall(r"coop tab \(test\): picked (.*)", guest)
     row("the second time, the test action picked it, with the host's level", len(picks) == 1 and
         picks[0].startswith("Host (Windows, ") and ", not in a level," not in picks[0], "; ".join(picks))
-    row("a controller typed on the code pad: A on 0, right, A on 1, down, A on 9, B deleted it (2 left)",
-        vp >= 0 and "presses are done; the code reads 2 characters" in guest[vp:], "")
+    done = re.search(r"presses are done; the code reads (\d+) characters; keys it pressed on the pads: (\w+)",
+                     guest[max(vp, 0):])
+    row("a controller typed on the QWERTY code pad: A on 1, right, A on 2, down, A on W, B deleted it (2 left)",
+        vp >= 0 and done is not None and done.groups() == ("2", "12W"), done.group(0) if done else "")
     closed = guest.find("coop tab: no longer shown; no more searching")
     row("closing the overlay ended the search; opening it again searched again",
         0 <= closed < guest.find("searching for games on this network (the tab opened)", closed), "at %d" % closed)
@@ -3166,8 +3439,8 @@ def lan_checks(row, host, guest, host_dir, guest_dir, port, lan_port, tab_secret
     row("with the search stopped and the list empty, the open code entry still joined",
         0 <= e2 < off < j2 < guest.find("coop: connected (joined)", max(j2, 0)) and
         "that game is no longer in the list" not in guest, "entry %d, stopped %d, join %d" % (e2, off, j2))
-    row("the code pad's keys typed the rest (10, then 12)",
-        "coop tab (test): 10 code pad keys pressed" in guest and "coop tab (test): 12 code pad keys pressed" in guest)
+    row("the code pad's keys typed the rest (6, then the host's 8)",
+        "coop tab (test): 6 code pad keys pressed" in guest and "coop tab (test): 8 code pad keys pressed" in guest)
     st = guest.find("coop tab (test): a virtual controller plugged in, 1 presses")
     jn = guest.find("coop tab: joining Host's game from the list", max(st, 0))
     row("the controller's Start on the pad joined with the right code",
@@ -3202,8 +3475,10 @@ def lan_checks(row, host, guest, host_dir, guest_dir, port, lan_port, tab_secret
     row("a good question: one answer, smaller than the question (%s bytes)" % (len(good[0]) if good else "-"),
         o is not None and len(good[0]) < 128, "%d answers" % len(good))
     if o:
-        row("the answer: protocol 9, the question's nonce, the game port, the host's co-op version and name",
-            o["proto"] == 9 and o["nonce"] == probed["nonce"] and o["port"] == port and o["instance"] != 0 and
+        pv = proto_version()
+        row("the answer: protocol %d (the code's), the question's nonce, the game port, the host's co-op version "
+            "and name" % pv,
+            o["proto"] == pv and o["nonce"] == probed["nonce"] and o["port"] == port and o["instance"] != 0 and
             bool(hv) and o["build"][:4].hex() == hv[0] and o["name"] == "Host" and o["platform"] == 1,
             "proto %d port %d build %s name %s" % (o["proto"], o["port"], o["build"].hex(), o["name"]))
         row("the answer says the game has a player now, and its level", o["state"] == 1 and
@@ -3305,6 +3580,27 @@ def lan_short_checks(row, variant, host, guest, third, host_dir, guest_dir, thir
             guest.count("coop: connected (joined)") == 1, "")
         miss = shots(guest_dir, ("lan_retry_refused", "lan_retry_pad"))
         row("pictures of the refusal and the pad after Try again", not miss, "missing %s" % miss if miss else "")
+    elif variant == "lan-pads":
+        opened = guest.find("coop tab: the name pad opened (a controller's A on Your name)")
+        done = re.search(r"presses are done; the code reads \d+ characters; keys it pressed on the pads: (\w+)", guest)
+        closed = guest.find("coop tab: the name pad closed; the name reads 8 characters")
+        row("a controller's A on Your name opened the QWERTY name pad; down, right four times and A typed a small "
+            "t (1, Q, W, E, R, T), Start closed it",
+            0 <= opened < closed and done is not None and done.group(1) == "t",
+            "opened at %d, closed at %d, keys %s" % (opened, closed, done.group(1) if done else "-"))
+        row("the host knows the guest by the name finished on the pad", "coop: the other player's name: LanGuest" in host)
+        tap = guest.find("coop tab (test): a tap on the row of Host")
+        pick = guest.find("coop tab: picked Host's game in the list", max(tap, 0))
+        entry = guest.find("coop tab: the code entry for Host's game, with the code pad", max(pick, 0))
+        row("a tap on the Ready row opened the code entry with its pad at once (no Join press)",
+            0 <= tap < pick < entry and "Join (list) pressed" not in guest, "tap %d, pick %d, entry %d" % (tap, pick, entry))
+        view = re.search(r"padview: the code pad (is all in view|is NOT all in view|no code pad shown)", guest)
+        row("the QWERTY code pad was all on screen", view is not None and view.group(1) == "is all in view",
+            view.group(0) if view else "")
+        row("the host's 8-symbol code, typed on the pad, joined",
+            "coop tab (test): 8 code pad keys pressed" in guest and guest.count("coop: connected (joined)") == 1, "")
+        miss = shots(guest_dir, ("lan_pads_namepad", "lan_pads_name", "lan_pads_code"))
+        row("pictures of the name pad, its result and the code pad", not miss, "missing %s" % miss if miss else "")
     elif variant == "lan-hidden":
         row("Host over the internet: hosting, not visible on this network",
             re.search(r"coop tab \(test\): Host pressed\s*$", host, re.M) is not None and
@@ -3530,6 +3826,205 @@ def join_title_checks(row, host, guest, host_dir, guest_dir):
     for role, log in (("host", host), ("join", guest)):
         bad = [l for l in log.splitlines() if "unknown animation state" in l or "protocol errors" in l]
         row("%s: no unknown animation or protocol error" % role, not bad, bad[0].strip() if bad else "")
+
+
+def thing_hit_checks(row, host, guest):
+    """thing-hit: the guest's Bash on the host's flip platform runs its links
+    on the host, and the platform turns on both screens."""
+    asked = re.search(r"coop: hit: shared thing (\d+) \(%s\) hit here \(event \d+\); asked of the host" %
+                      THING_HIT_ID, guest)
+    applied = re.search(r"coop: hit: the guest's hit on shared thing (\d+) \(%s, event \d+, (\S+) away\) "
+                        r"applied in DE01: (\d+) events ran in its scope" % THING_HIT_ID, host)
+    row("the guest's Bash on the flip platform was asked of the host, and the host's ran it",
+        asked is not None and applied is not None and asked.group(1) == applied.group(1),
+        "asked: %s; applied: %s" % (asked.group(0)[11:] if asked else "no", applied.group(0)[11:] if applied else "no"))
+    plain = re.search(r"coop: hit: state table thing (\d+) \(%s\) hit here \(event \d+\); asked of the host" %
+                      THING_HIT_PLAIN_ID, guest)
+    ran = re.search(r"coop: hit: the guest's hit on state table thing (\d+) \(%s, event \d+, (\S+) away\) "
+                    r"applied in DE01" % THING_HIT_PLAIN_ID, host)
+    answer = re.search(r"coop: press: the host's answer for button (\d+): (.*)", guest)
+    row("then its Bash on the wood platform (the state table's): asked, run on the host, answered",
+        plain is not None and ran is not None and answer is not None and
+        plain.group(1) == ran.group(1) == answer.group(1) and answer.group(2) == "pressed",
+        "asked: %s; applied: %s; answer: %s" % (plain.group(0)[11:] if plain else "no",
+                                                ran.group(0)[11:] if ran else "no",
+                                                answer.group(0)[11:] if answer else "no"))
+    row("no hit of the guest's refused", "coop: hit: the guest's hit on" not in host or
+        " refused: " not in "".join(re.findall(r"coop: hit: the guest's hit on .*", host)),
+        "; ".join(re.findall(r"coop: hit: the guest's hit on .* refused: .*", host))[:200])
+
+    def hidden(log):
+        v = [(int(m.group(1)), int(m.group(2))) for m in re.finditer(
+            r"tssm: watch: frame (\d+) %s type \d+ enabled \d+ visible (\d+)" % THING_HIT_PLAIN_ID, log)]
+        before = [s for f, s in v if f <= THING_HIT_FRAME + 100]
+        after = [s for f, s in v if f > THING_HIT_PLAIN_FRAME + 100]
+        return bool(before) and before[-1] == 1 and bool(after) and after[-1] == 0, \
+            "shown %s before, %s at the end" % (before[-1:] or "?", after[-1:] or "?")
+    ok, detail = hidden(host)
+    row("the wood platform is gone on the host", ok, detail)
+
+    def turned(log):
+        ups = [(int(m.group(1)), tuple(float(m.group(k)) for k in (2, 3, 4))) for m in re.finditer(
+            r"tssm: watch: frame (\d+) %s .* up (\S+) (\S+) (\S+)" % THING_HIT_ID, log)]
+        before = [u for f, u in ups if f <= THING_HIT_FRAME]
+        after = [(f, u) for f, u in ups if f > THING_HIT_FRAME]
+        if not before or not after:
+            return None, "no watch lines"
+        u0 = before[-1]
+        most = max(after, key=lambda fu: math.dist(fu[1], u0))
+        return math.dist(most[1], u0), "up %s, then %s at frame %d" % (u0, most[1], most[0])
+
+    h, hd = turned(host)
+    g, gd = turned(guest)
+    row("the flip platform turned on the host", h is not None and h > 0.5, hd)
+    row("and on the guest (the host's snapshots)", g is not None and g > 0.5, gd)
+
+
+def movie_checks(row, host, guest):
+    """movie (item 12): the host's story movies play on the guest, only the
+    host skips them, and the guest's copy ends with the host's (within a
+    second): movie 20, which only the host's script starts, and BB02's opening
+    movie 50, which both games start by themselves."""
+    sent = re.findall(r"coop: movie: movie (\d+) sent to the guest", host)
+    over = {int(m.group(1)): int(m.group(2)) for m in re.finditer(
+        r"coop: movie: movie (\d+) is over; the guest is told \(clock ms (\d+)\)", host)}
+    ends = {int(m.group(1)): int(m.group(2)) for m in re.finditer(
+        r"coop: movie: the host's movie (\d+) ended there \(played out or skipped\); it ends here too "
+        r"\(clock ms (\d+)\)", guest)}
+    for m in re.finditer(r"coop: movie: the host's movie (\d+) is over here \(clock ms (\d+)\)", guest):
+        ends.setdefault(int(m.group(1)), int(m.group(2)))
+    own_skip = re.findall(r"tssm: movie skipped \(buttons", guest)
+    refused = guest.count("coop: movie: a skip by this player was not taken")
+    plays = re.search(r"coop: movie: the host's movie 20 \(\S+\) plays here too", guest)
+    row("the host's movie 20 (its script only) played on the guest too",
+        "20" in sent and plays is not None, "sent %s; %s" % (sent, plays.group(0)[6:] if plays else "not played"))
+    row("the guest's presses of A did not skip the host's movies", refused >= 1 and not own_skip,
+        "%d refusals logged, %d skips of its own" % (refused, len(own_skip)))
+    for movie in (20, MOVIE_BB02_ID):
+        h, g = over.get(movie), ends.get(movie)
+        row("the guest's movie %d ended with the host's (within a second)" % movie,
+            h is not None and g is not None and abs(g - h) <= 1000,
+            "host's end at clock ms %s, the guest's at %s" % (h, g))
+    adopted = re.search(r"coop: movie: movie %d playing here is the host's too" % MOVIE_BB02_ID, guest)
+    again = re.search(r"coop: movie: the host's movie %d (?:already played here|ended there before)" % MOVIE_BB02_ID,
+                      guest)
+    row("BB02's opening movie, started by both: the guest's own was taken for the host's and not played twice",
+        adopted is not None and again is not None and guest.count("(%s) plays here too" % "FMV\\bb02") == 0,
+        "%s; %s" % (adopted.group(0)[6:] if adopted else "not taken", again.group(0)[6:] if again else "-"))
+
+
+def talk_checks(row, host, guest):
+    """talk (items 9 and 11): Mindy's opening talk in DE01 runs at the host's
+    pace on the guest: the guest's early B presses do not move it on, it stays
+    frozen in it (its walk does nothing) while the host reads, and its talk ends
+    with the host's (the same steps, within a second)."""
+    own = states(guest, "self")
+    a = [p for f, (p, _) in sorted(own.items()) if TALK_GUEST_WALK - 60 <= f < TALK_GUEST_WALK]
+    b = [p for f, (p, _) in sorted(own.items()) if TALK_GUEST_WALK + 70 <= f < TALK_GUEST_WALK + 120]
+    d = math.dist(a[-1], b[-1]) if a and b else None
+    row("the guest stays in the talk while the host reads (its early B and its walk do nothing)",
+        d is not None and d < 0.2, "moved %s units" % ("%.2f" % d if d is not None else "?"))
+    sent = re.findall(r"coop: talk: talk (\d+) \((\w+)\) sent to the guest", host)
+    follows = re.findall(r"coop: talk: the host's talk (\d+) \((\w+)\) (plays here too|started here too|"
+                         r"started here late; it catches up)", guest)
+    row("the host told the guest of its talk, and the guest's same talk followed it",
+        bool(sent) and bool(follows) and follows[0][1] == sent[0][1],
+        "sent %s; followed %s" % (sent[:3], follows[:3]))
+    stops = [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in re.finditer(
+        r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)]
+    ends = []
+    for m in re.finditer(r"coop: talk: the host's talk (\d+) ended here after (\d+) steps \(clock ms (\d+)\)", guest):
+        ends.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    for m in re.finditer(r"coop: talk: the host's talk (\d+) stopped after (\d+) steps; it stops here too "
+                         r"\(clock ms (\d+)\)", guest):
+        ends.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    pairs = []
+    for t, n, ms in stops:
+        mine = [e for e in ends if e[0] == t and abs(e[2] - ms) <= 1000]
+        pairs.append((t, n, ms, mine[0] if mine else None))
+    first = pairs[0] if pairs else None
+    row("the guest's talk ended with the host's (the same steps, within a second)",
+        first is not None and first[3] is not None and first[3][1] == first[1],
+        ("host: talk %s, %s steps, at clock ms %s; guest: %s" % first) if first else "the host's talk never stopped")
+    row("the guest never went on alone (the host stayed)", "coop: talk: the host is gone" not in guest, "")
+
+
+TALK_FULL_TRIES = 40
+
+
+def talk_full_checks(row, host):
+    """talk-full (the review of 2026-12-07): the host's first tries to send a
+    talk step find its queue to the guest full; the step is kept, goes out
+    once there is room, and the talk still ends with the host's on the guest
+    (talk_checks)."""
+    full = len(re.findall(r"coop: talk \(test\): the queue to the guest is full", host))
+    kept = host.find("coop: talk: an event for the guest did not fit; it is kept and sent again next frame")
+    out = host.find("coop: talk: the kept talk events reached the queue to the guest", max(kept, 0))
+    row("the host's talk steps waited while its queue was full (%d tries), then went out" % TALK_FULL_TRIES,
+        full == TALK_FULL_TRIES and 0 <= kept < out, "full %d times; kept at %d, out at %d" % (full, kept, out))
+
+
+def rejoin_checks(row, host, guest):
+    """rejoin (item 13): the guest, stuck (its control taken), presses Rejoin:
+    it leaves, joins the same host again, loads the level from the host's
+    block, is put beside the host and walks again; the host sees it leave and
+    join again, and nothing timed out."""
+    own = states(guest, "self")
+
+    def walked(first, last):
+        a = [p for f, (p, _) in sorted(own.items()) if first - 60 <= f < first]
+        b = [p for f, (p, _) in sorted(own.items()) if first + 70 <= f < last]
+        return (math.dist(a[-1], b[-1]) if a and b else None), a[-1:], b[-1:]
+
+    d0, a0, b0 = walked(REJOIN_STUCK_WALK, REJOIN_STUCK_WALK + 150)
+    row("the guest was stuck before the Rejoin (its control taken: its walk did nothing)",
+        d0 is not None and d0 < 0.2, "moved %s units (%s to %s)" % ("%.2f" % d0 if d0 is not None else "?", a0, b0))
+    left = guest.find("coop: rejoin: left the host's game; joining it again")
+    back = guest.find("coop: rejoin: back in the host's game", max(left, 0))
+    reload = guest.find("coop: DE01 loads again to take the host's level block", max(back, 0))
+    placed = re.search(r"coop: rejoined the host's game; placed (.*?) at (\S+) (\S+) (\S+) \(the host at (\S+) (\S+) (\S+)\)",
+                       guest[max(reload, 0):]) if reload >= 0 else None
+    d = math.dist([float(placed.group(i)) for i in (2, 3, 4)], [float(placed.group(i)) for i in (5, 6, 7)])         if placed else 0.0
+    row("Rejoin: the guest left, joined again, loaded the level from the host's block and was put beside the host",
+        0 <= left < back < reload and placed is not None and 1.0 <= d <= 3.0,
+        "left at %d, back at %d, loaded at %d, %s" % (left, back, reload,
+                                                      ("placed %.2f units from the host" % d) if placed else "not placed"))
+    d1, a1, b1 = walked(REJOIN_WALK_FRAME, REJOIN_WALK_FRAME + 200)
+    row("after the Rejoin the guest walks again", d1 is not None and d1 > 1.0,
+        "moved %s units" % ("%.2f" % d1 if d1 is not None else "?"))
+    row("the host saw the guest leave and join again (two joins, no timeout)",
+        host.count("coop: connected (hosting)") == 2 and "the other player left" in host and
+        "timed out" not in host and "connection was lost" not in host,
+        "%d joins" % host.count("coop: connected (hosting)"))
+    row("the guest kept the session: no own-level reset, no save, the host's level not left",
+        "the session is over" not in guest and "own game's first" not in guest and
+        "could not join the host's game again" not in guest and "going to " not in guest[max(left, 0):], "")
+
+
+def pad_checks(row, host, guest):
+    """pad (item 8): the guest's R on DE01's floating-block challenge pad is
+    not taken (the host starts other levels), and the guest still walks."""
+    refused = re.search(r"coop: a press on %s \(event \d+\) that leads to FB01 was not taken" % PAD_TALK_ID, guest)
+    ran = guest.find("%s (TSSM_TEST_EVENT)" % PAD_TIMER_ID)
+    trip = re.search(r"coop: a portal to FB01 was not taken", guest[:ran] if ran >= 0 else guest)
+    row("the guest's R on the challenge pad was not taken (the host starts other levels)",
+        refused is not None and trip is None,
+        "%s; the warp's portal %s" % (refused.group(0)[6:] if refused else "no refusal",
+                                      "reached" if trip else "never reached"))
+    own = states(guest, "self")
+    before = [p for f, (p, _) in sorted(own.items()) if PAD_PRESS_FRAME + 150 <= f < PAD_WALK_FRAME]
+    after = [p for f, (p, _) in sorted(own.items()) if PAD_WALK_FRAME + 90 <= f < PAD_WALK_FRAME + 200]
+    moved = math.dist(before[-1], after[-1]) if before and after else 0.0
+    row("the guest walks after the press (not left frozen)", moved > 1.0,
+        "%.2f units from %s to %s" % (moved, before[-1] if before else "?", after[-1] if after else "?"))
+    timer = guest.find("coop: a portal to FB01 was not taken", max(ran, 0)) if ran >= 0 else -1
+    back = guest.find("coop: the control the trip took is given back", max(timer, 0))
+    before = [p for f, (p, _) in sorted(own.items()) if PAD_TIMER_FRAME + 60 <= f < PAD_TIMER_FRAME + 150]
+    after = [p for f, (p, _) in sorted(own.items()) if PAD_TIMER_FRAME + 240 <= f < PAD_TIMER_FRAME + 350]
+    moved = math.dist(before[-1], after[-1]) if before and after else 0.0
+    row("the warp's timer run by itself: its portal refused, the control it took given back, the guest walks",
+        0 <= timer < back and moved > 1.0, "refused at %d, given back at %d; walked %.2f units" % (timer, back, moved))
+    row("the guest stays in DE01", "scene DE01" in guest[-20000:] and "going to FB01" not in guest, "")
 
 
 def press_checks(row, variant, host, guest):
@@ -3779,7 +4274,7 @@ FIGHTS = {"combat": "combat", "respawn": "respawn", "host-death": "host-death", 
           "host-paused": "host-paused", "levels": "levels"}
 # Protocol 7's fixes (docs/MULTIPLAYER.md 13): each a fight of its own.
 FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "zap", "tokens",
-              "maintoken", "given", "upgrade", "own-level", "maintoken-death", "keep-reset", "arena-waves",
+              "maintoken", "given", "upgrade", "upgrade-health", "own-level", "maintoken-death", "keep-reset", "arena-waves",
               "maintoken-stop", "car-wreck", "oob", "car-health")
 FIGHTS.update({k: k for k in FIX_FIGHTS})
 
@@ -4028,12 +4523,26 @@ FIGHT_SETUPS = {
     # DE01, both saves with an upgrade point: the guest's pause menu (START
     # at 1350, closed at 1500) buys the Karate Spin's upgrade (move 0); a
     # second purchase (move 1) at 1700, with the menu closed, is refused.
+    # Since the owner's test of 2026-12-06 (item 3) the purchase plays the
+    # Karate Spin's level-2 film (before, the level-1 entry: no film), whose
+    # frames take the START at 1500 as its skip: a second START at 1550
+    # closes the menu.
     "upgrade": {
         "exit": 2100,
         "ini": {"G.UnusedSkillPoints": "1"},
         "host_script_more": ",1100:b/1",
-        "guest_script_more": ",1100:b/1,1350:start/1,1500:start/1",
+        "guest_script_more": ",1100:b/1,1350:start/1,1500:start/1,1550:start/1",
         "guest_extra": {"TSSM_TEST_UPGRADE": "1400:0,1700:1"},
+    },
+    # Owner's test 2026-12-06, item 3: as upgrade, both saves with two points:
+    # the guest's pause menu buys SpongeBob's first health upgrade (move 8,
+    # 0 to 1: the purchase that crashed the phone) and then Patrick's (9).
+    "upgrade-health": {
+        "exit": 2100,
+        "ini": {"G.UnusedSkillPoints": "2"},
+        "host_script_more": ",1100:b/1",
+        "guest_script_more": ",1100:b/1,1350:start/1,1500:start/1",
+        "guest_extra": {"TSSM_TEST_UPGRADE": "1400:8,1450:9"},
     },
     # BB02, following off: the host goes to DE01 at 1000; the guest stays.
     # Once the host has been gone 3 s the guest's own progress is back; it
@@ -4161,6 +4670,45 @@ GHOST_DRAWING = re.compile(r"tssm: ghost: drawing (the partner's|this player's) 
 # out of the button's camera show) and where the button is pressed from
 # (SPIKEWALL_BUTTON_01 is at -5, 8, 37: 14 units off, within a throw's reach).
 PRESS_VARIANTS = ("press", "press-pressed", "press-refused")
+# Protocol 15 (docs/MULTIPLAYER.md 15.12): the guest's Bash on DE01's first flip
+# platform (FLIPPLAT_MECH_03, by the start), a mover the host owns. Owner's
+# test 2026-12-06: the guest's bash flipped nothing.
+THING_HIT_ID = "ae65fcfa"
+THING_HIT_FRAME = 1400
+# Then on WOODPLAT_SIMP_01, a plain object of the state table whose Bash links
+# hide it (and blow it up): the guest is put on it first.
+THING_HIT_PLAIN_ID = "c20a4288"
+THING_HIT_PLAIN_FRAME = 1850
+THING_HIT_VARIANTS = ("thing-hit",)
+# Owner's test 2026-12-06 (item 8): DE01's floating-block challenge pad
+# (WARP_FLOATINGBLOCK_TRIG_01 opens FLOATINGBLOCK_WARP_TALKBOX_01, whose R runs
+# FB_WARP_TIMER_01: ControlOff, then TeleportPlayer to FB01_PORTAL_01).
+PAD_TALK_ID = "7c6525a8"
+# Owner's test 2026-12-06 (items 9 and 11): DE01's opening talk; the host's B
+# from TALK_HOST_B, the guest's walk at TALK_GUEST_WALK (while the host reads).
+TALK_HOST_B = 1250
+# Owner's test 2026-12-06 (item 12): DE01's GIVE_POWERUP_SCRIPT (its
+# dispatcher's movie 20), run on the host at MOVIE_RUN_FRAME and skipped there at
+# MOVIE_HOST_SKIP; then BB02, whose SceneBegin plays movie 50 on both.
+MOVIE_SCRIPT_ID = "c0a26a30"
+MOVIE_RUN_FRAME = 1300
+MOVIE_HOST_SKIP = 1700
+MOVIE_BB02_FRAME = 2000
+MOVIE_BB02_ID = 50
+TALK_GUEST_WALK = 1050
+# Owner's test 2026-12-06 (item 13): the guest's Rejoin; HERO is the player
+# object of every level.
+HERO_ID = "09b80f4a"
+REJOIN_STUCK_FRAME = 1250
+REJOIN_STUCK_WALK = 1350
+REJOIN_FRAME = 1550
+REJOIN_WALK_FRAME = 2400
+PAD_PLACE = "191.9:9.0:-46.6"
+PAD_PLACE_FRAME = 1100
+PAD_PRESS_FRAME = 1300
+PAD_WALK_FRAME = 1600
+PAD_TIMER_ID = "983d8fdb"
+PAD_TIMER_FRAME = 1800
 
 # The settings variant (protocol 12): each copy's own Developer switches and gameplay
 # changes, and the record's port word each gives (iCheats.h's ICHEATS_SHARED_*). Protocol 13:
@@ -4793,7 +5341,7 @@ def main():
                                           "look-flood", "replay-show", "title", "tab", "join-title", "settings",
                                           "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
-                    LOCAL_VARIANTS + PRESS_VARIANTS,
+                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie"),
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")

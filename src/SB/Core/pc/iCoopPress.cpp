@@ -43,6 +43,8 @@
 #include "iCoopWorldInternal.h"
 
 #include "xBase.h"
+#include "xBound.h"
+#include "xEnt.h"
 #include "xEvent.h"
 #include "xSnd.h"
 #include "xString.h"
@@ -60,6 +62,7 @@
 using namespace iNet;
 
 bool gCoopEventScope;
+bool gCoopGuestHits;
 
 namespace
 {
@@ -320,7 +323,94 @@ namespace
         }
     };
 
-    Bucket sPressBucket; // host: the guest's presses believed
+    Bucket sPressBucket; // host: the guest's presses believed (and its hits on things, 15.12)
+
+    // --- the hits on things (protocol 15, 15.12) ------------------------------------------------
+
+    const U64 kThingHitEvery = 250000000ull; // ns: one claim per thing and hit event, and one hit on the host
+    const S32 kThingHitsKept = 8;
+    struct ThingHitAt
+    {
+        const xBase* b;
+        U8 kind;
+        U64 at;
+    };
+    ThingHitAt sGuestThingHits[kThingHitsKept]; // guest: its last claims
+    ThingHitAt sHostThingHits[kThingHitsKept]; // host: the last hits it ran
+    U32 sThingClaims, sThingHitsDone, sThingHitsRefused;
+
+    U8 HitKindOf(U32 ev)
+    {
+        switch (ev)
+        {
+        case eEventHit: return HE_HIT;
+        case eEventHit_Melee: return HE_MELEE;
+        case eEventHit_BubbleBounce: return HE_BOUNCE;
+        case eEventHit_BubbleBash: return HE_BASH;
+        case eEventHit_BubbleBowl: return HE_BOWL;
+        case eEventHit_PatrickSlam: return HE_SLAM;
+        case eEventHit_Throw: return HE_THROW;
+        case eEventHit_Cruise: return HE_CRUISE;
+        case eEventHit_Cartwheel: return HE_CARTWHEEL;
+        default: return 0;
+        }
+    }
+
+    U32 HitEventOf(U8 kind)
+    {
+        switch (kind)
+        {
+        case HE_MELEE: return eEventHit_Melee;
+        case HE_BOUNCE: return eEventHit_BubbleBounce;
+        case HE_BASH: return eEventHit_BubbleBash;
+        case HE_BOWL: return eEventHit_BubbleBowl;
+        case HE_SLAM: return eEventHit_PatrickSlam;
+        case HE_THROW: return eEventHit_Throw;
+        case HE_CRUISE: return eEventHit_Cruise;
+        case HE_CARTWHEEL: return eEventHit_Cartwheel;
+        default: return eEventHit;
+        }
+    }
+
+    // A link of `b`'s that a sender-less `ev` starts (the game's own hit).
+    bool LinkedOn(const xBase* b, U32 ev)
+    {
+        for (S32 i = 0; i < b->linkCount; i++)
+        {
+            if (b->link[i].srcEvent == ev && b->link[i].chkAssetID == 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Within kThingHitEvery of the last one for this thing and hit: TRUE;
+    // otherwise it is kept as the last one.
+    bool TooSoon(ThingHitAt* list, const xBase* b, U8 kind, U64 now)
+    {
+        S32 oldest = 0;
+        for (S32 i = 0; i < kThingHitsKept; i++)
+        {
+            if (list[i].b == b && list[i].kind == kind)
+            {
+                if (now - list[i].at < kThingHitEvery)
+                {
+                    return true;
+                }
+                oldest = i;
+                break;
+            }
+            if (list[i].at < list[oldest].at)
+            {
+                oldest = i;
+            }
+        }
+        list[oldest].b = b;
+        list[oldest].kind = kind;
+        list[oldest].at = now;
+        return false;
+    }
     U32 sPressesDone, sPressesRefused; // host, this session
     U32 sClaims, sAnswersDone, sAnswersRefused; // guest, this session
     S32 sPressLogged; // this level, each side
@@ -422,6 +512,71 @@ namespace
 } // namespace
 
 // --- iCoop.h: the hooks ------------------------------------------------------------------------
+
+void iCoopGuestThingHit(xBase* to, U32 toEvent)
+{
+    U8 kind = HitKindOf(toEvent);
+    if (kind == 0 || to == NULL || !(to->baseFlags & 0x20) || !xBaseIsEnabled(to) || !LinkedOn(to, toEvent) ||
+        !iCoopRunning() || iCoopLocalSlot() != 1 || !iCoopConnected() || globals.sceneCur == NULL)
+    {
+        return;
+    }
+    xEnt* self = xglobals->___player_ent_dont_use_directly;
+    if (self == NULL || self->model == NULL || self->model->Mat == NULL)
+    {
+        return;
+    }
+    GameEvent e;
+    memset(&e, 0, sizeof(e));
+    e.type = EV_THING_HIT;
+    e.scene = globals.sceneCur->sceneID;
+    e.kind = kind;
+    U32 scene, hash;
+    S32 count;
+    S32 id = iCoopWorldLookup(to);
+    if (id >= 0)
+    {
+        // A shared thing: only a mover the host's snapshots pose here.
+        if (!iCoopWorldGuestSynced() || iCoopWorldMover(id) == NULL || !iCoopWorldTable(&scene, &hash, &count))
+        {
+            return;
+        }
+        e.level = THT_WORLD;
+        e.table = hash;
+        e.id = (U16)id;
+    }
+    else
+    {
+        U16 index;
+        if (!iCoopStateGuestThing(to, &index, &hash))
+        {
+            return;
+        }
+        e.level = THT_STATE;
+        e.table = hash;
+        e.id = index;
+    }
+    U64 now = iCoopNowNs();
+    if (TooSoon(sGuestThingHits, to, kind, now))
+    {
+        return;
+    }
+    const F32* at = (const F32*)&self->model->Mat->pos;
+    e.pos[0] = at[0];
+    e.pos[1] = at[1];
+    e.pos[2] = at[2];
+    if (!event_valid(e, Role::Client) || !iCoopPushEvent(e))
+    {
+        return;
+    }
+    sThingClaims++;
+    if (PressLogOk())
+    {
+        printf("tssm: coop: hit: %s thing %d (%08x) hit here (event %u); asked of the host\n",
+               e.level == THT_WORLD ? "shared" : "state table", (int)e.id, (unsigned)to->id, (unsigned)toEvent);
+        fflush(stdout);
+    }
+}
 
 void iCoopButtonPress(xBase* b, U32 mask)
 {
@@ -611,6 +766,125 @@ void iCoopPressHostEvent(const GameEvent& e, const PlayerState* partner, U64 now
     Answer(e, PRA_DONE);
 }
 
+void iCoopPressHostThingHit(const GameEvent& e, const PlayerState* partner, U64 now)
+{
+    if (e.type != EV_THING_HIT)
+    {
+        return;
+    }
+    ThingHitFacts f;
+    memset(&f, 0, sizeof(f));
+    xEnt* ent = NULL;
+    if (e.level == THT_WORLD)
+    {
+        U32 scene, hash;
+        S32 count;
+        f.level = iCoopWorldTable(&scene, &hash, &count) && scene == e.scene && hash == e.table;
+        f.in_table = f.level && (S32)e.id < count;
+        ent = f.in_table ? iCoopWorldMover(e.id) : NULL;
+    }
+    else
+    {
+        xBase* b = NULL;
+        bool button = false;
+        S32 found = iCoopStateHostThing(e.scene, e.table, e.id, &b, &button);
+        f.level = found >= 0;
+        f.in_table = found > 0;
+        // A plain object or platform of each game's own (not a shared thing,
+        // whose own claims those are).
+        if (found > 0 && b != NULL && !button && (b->baseFlags & 0x20) &&
+            (b->baseType == eBaseTypeStatic || b->baseType == eBaseTypePlatform) && iCoopWorldLookup(b) < 0)
+        {
+            ent = (xEnt*)b;
+        }
+    }
+    f.level = f.level && partner != NULL && partner->scene == e.scene;
+    f.hittable = ent != NULL && ent->model != NULL && ent->model->Mat != NULL;
+    U32 ev = HitEventOf(e.kind);
+    if (f.hittable)
+    {
+        f.linked = LinkedOn(ent, ev);
+        f.on = xBaseIsEnabled(ent) != 0;
+        // Shown as zEntPlayer's attacks take it, but drawn or not on the host's
+        // own screen (0x4: culled from the host's camera).
+        f.shown = (ent->flags & 0x81) == 0x1;
+        f.solid = (ent->moreFlags & 0x10) != 0 || ent->baseType == eBaseTypeStatic;
+        xSphere s;
+        if (ent->bound.type == XBOUND_TYPE_SPHERE || ent->bound.type == XBOUND_TYPE_BOX ||
+            (ent->bound.type == XBOUND_TYPE_OBB && ent->bound.mat != NULL))
+        {
+            xBoundGetSphere(s, ent->bound);
+        }
+        else
+        {
+            s.center = *(const xVec3*)&ent->model->Mat->pos;
+            s.r = 0.0f;
+        }
+        F32 d = Dist(e.pos, (const F32*)&s.center) - s.r;
+        f.reach = d > 0.0f ? d : 0.0f;
+    }
+    f.placed = iCoopWorldPartnerSaid(e.pos, now, &f.said);
+    if (partner != NULL && (partner->flags & (PS_DEAD | PS_PAUSED | PS_CUTSCENE)))
+    {
+        f.placed = false; // defeated, paused or in a cutscene: no hit of its
+    }
+    f.rate = true;
+    U8 answer = thing_hit_answer(e, f);
+    if (answer == PRA_DONE)
+    {
+        f.rate = sPressBucket.take(now, (F32)kPressesPerSecond) && !TooSoon(sHostThingHits, ent, e.kind, now);
+        answer = thing_hit_answer(e, f);
+    }
+    if (answer != PRA_DONE)
+    {
+        sThingHitsRefused++;
+        if (PressLogOk())
+        {
+            printf("tssm: coop: hit: the guest's hit on %s thing %d (event kind %d) refused: %s\n",
+                   e.level == THT_WORLD ? "shared" : "state table", (int)e.id, (int)e.kind,
+                   thing_hit_answer_text(answer));
+            fflush(stdout);
+        }
+        if (e.level == THT_STATE)
+        {
+            Answer(e, answer); // its own copy and what its links changed go back to the host's
+        }
+        return;
+    }
+    // The hit, in the partner's scope, as the game's own sends it ({ 1, 9 }):
+    // the thing's handler and its links run here, once; the snapshots and the
+    // state table bring what they did to the guest.
+    U32 droppedBefore = sDropped, scopedBefore = sScoped;
+    sDepth++;
+    if (sDepth <= kWasDepth)
+    {
+        sWasRunning[sDepth - 1] = false;
+    }
+    gCoopEventScope = true;
+    F32 param[4] = { 1.0f, 9.0f, 0.0f, 0.0f };
+    zEntEvent(ent, ev, param);
+    if (sDepth > 0)
+    {
+        sDepth--;
+    }
+    Arm();
+    sThingHitsDone++;
+    if (PressLogOk())
+    {
+        char t[5];
+        SceneText(e.scene, t);
+        printf("tssm: coop: hit: the guest's hit on %s thing %d (%08x, event %u, %.1f away) applied in %s: %u "
+               "events ran in its scope, %u of them not handled here\n",
+               e.level == THT_WORLD ? "shared" : "state table", (int)e.id, (unsigned)ent->id, (unsigned)ev, f.reach,
+               t, (unsigned)(sScoped - scopedBefore), (unsigned)(sDropped - droppedBefore));
+        fflush(stdout);
+    }
+    if (e.level == THT_STATE)
+    {
+        Answer(e, PRA_DONE);
+    }
+}
+
 void iCoopPressGuestAnswer(const GameEvent& e)
 {
     if (e.type != EV_PRESS_ACK)
@@ -660,4 +934,7 @@ void iCoopPressReset()
     sPressBucket.last = 0;
     sPressesDone = sPressesRefused = 0;
     sClaims = sAnswersDone = sAnswersRefused = 0;
+    sThingClaims = sThingHitsDone = sThingHitsRefused = 0;
+    memset(sGuestThingHits, 0, sizeof(sGuestThingHits));
+    memset(sHostThingHits, 0, sizeof(sHostThingHits));
 }

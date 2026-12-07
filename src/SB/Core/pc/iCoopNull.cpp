@@ -7,6 +7,7 @@
 // tab's half is gui/iGuiCoopNull.cpp.
 
 bool gCoopEventScope = false;
+bool gCoopGuestHits = false;
 
 // --- the game's hooks (iCoop.h) ---
 
@@ -18,7 +19,7 @@ void iCoopRenderPartner()
 {
 }
 
-bool iCoopWorldGuestPose(xBase*, F32)
+bool iCoopWorldGuestPose(xBase*, F32, bool)
 {
     return false;
 }
@@ -169,6 +170,10 @@ void iCoopScopeLeave(xBase*, U32)
 {
 }
 
+void iCoopGuestThingHit(xBase*, U32)
+{
+}
+
 void iCoopMenuFrame()
 {
 }
@@ -192,6 +197,47 @@ void iCoopLevelStartBarrier(U32)
 }
 
 bool iCoopRefusePortal(U32)
+{
+    return false;
+}
+
+bool iCoopRefusePadPress(xBase*, U32)
+{
+    return false;
+}
+
+void iCoopTalkStarted(xBase*)
+{
+}
+
+void iCoopTalkStopped(xBase*)
+{
+}
+
+S32 iCoopTalkHold(xBase*, U8*)
+{
+    return 0;
+}
+
+void iCoopTalkStepped(xBase*, bool, bool)
+{
+}
+
+bool iCoopMovieSkipStart(U32)
+{
+    return false;
+}
+
+void iCoopMovieStopped(U32)
+{
+}
+
+bool iCoopMovieSkipRefused()
+{
+    return false;
+}
+
+bool iCoopMovieCut()
 {
     return false;
 }
@@ -256,6 +302,10 @@ void iCoopMovieBusy(bool)
 }
 
 void iCoopKick()
+{
+}
+
+void iCoopRejoin()
 {
 }
 

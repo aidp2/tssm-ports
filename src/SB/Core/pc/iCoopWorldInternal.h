@@ -27,6 +27,8 @@ xEnt* iCoopWorldEnemy(S32 id);
 // Net ID `id` as a breakable (a static or a platform with a destructible), or NULL.
 struct zDestructible;
 xEnt* iCoopWorldBreakable(S32 id, zDestructible** dest);
+// Net ID `id` as a mover with no destructible (protocol 15's hits), or NULL.
+xEnt* iCoopWorldMover(S32 id);
 
 // This level's table: its scene, hash and length. FALSE when this level has
 // none (or the game is between levels).
@@ -116,6 +118,10 @@ bool iCoopStateGuestButton(const xBase* b, U16* index, U32* hash);
 // whose presses the table takes; 0 for an index past the table; -1 for
 // another level or table.
 S32 iCoopStateHostThing(U32 scene, U32 hash, U32 index, xBase** out, bool* button);
+// Guest: `b`'s place in the state table and the table's hash, when it is a
+// plain object or a platform of it (protocol 15's hits) and the host's state
+// for the table has come.
+bool iCoopStateGuestThing(const xBase* b, U16* index, U32* hash);
 // Join level (15.6). The menu's task counters (zMenuSB's TASK COUNTER GROUP)
 // as both games list them: how many, and layout_hash of their IDs in order.
 // FALSE when the scene has no such group.
@@ -158,6 +164,8 @@ void iCoopJoinGameFrame();
 // and, when it passes, its button pressed here in the partner's scope;
 // answered with EV_PRESS_ACK. Guest: the host's answer, logged.
 void iCoopPressHostEvent(const iNet::GameEvent& e, const iNet::PlayerState* partner, U64 now);
+// Host: the guest's EV_THING_HIT (protocol 15, 15.12).
+void iCoopPressHostThingHit(const iNet::GameEvent& e, const iNet::PlayerState* partner, U64 now);
 void iCoopPressGuestAnswer(const iNet::GameEvent& e);
 // Leaving a level; the level reset (zSceneReset): the scripts and timers
 // the partner's presses started are forgotten. A new session or the end of
@@ -310,6 +318,11 @@ U32 iCoopFlowHostReloads(U64 now);
 // Guest: this game is going to `scene` to follow the host; `lead`: because
 // the host just went there (EV_LEVEL), so the level's start waits for it.
 void iCoopFlowFollowIssued(U32 scene, bool lead);
+
+// Protocol 16 (docs/MULTIPLAYER.md 21.3): TRUE while a talk box runs here, or
+// (a guest) while the host's talk runs there: placing a guest beside the host,
+// a reload to match its level and the automatic character switch wait.
+bool iCoopFlowTalkBusy(U64 now);
 
 // --- iCoopPuppet.cpp: co-op's own cost (M5) --------------------------------------------------
 

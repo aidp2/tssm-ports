@@ -463,23 +463,31 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   each row the host's name, device, level, "waiting" or "has a player", and **Ready** or why not
   ("Different version" and "Different game files" with both codes, "Full"); after 5 s with nothing
   found, a checklist, with **Join by address** opened beside it the first time; when a search that
-  listed games ends, a line saying so. A click, a tap or A on a controller picks a row (the
-  headers are not cursor stops); **Join** (on a controller, Start; or a double click) opens the
-  code entry, which keeps working after the search ends: the code
-  large, a field for a keyboard, and the **code pad** (32 keys in 4 rows of 8, **Delete**,
-  **Clear**, **Keyboard**, **Join**), which opens by itself when the row was picked with a
-  controller or a finger; on a controller the d-pad moves, A types, B deletes (on an empty code it
-  closes the pad), Y opens the keyboard, Start joins. After a refused join from the list, **Try
+  listed games ends, a line saying so. A tap or A on a controller on a **Ready** row opens its code
+  entry and code pad at once; a mouse click picks the row (the headers are not cursor stops), and
+  **Join** (or a double click) opens the code entry, which keeps working after the search ends: the
+  code large, a field for a keyboard, and the **code pad**, a QWERTY keyboard in straight columns
+  (`1234567890`, `QWERTYUIOP`, `ASDFGHJKL`, `ZXCVBNM`; I, L, O and U, which a code never has, are
+  greyed and skipped by the cursor) with **Delete**, **Clear**, **Keyboard**, **Join**; on a
+  controller the d-pad moves, A types, B deletes (on an empty code it closes the pad), Y opens the
+  keyboard, Start joins. After a refused join from the list, **Try
   again** opens the code entry again, empty. The search stops once the tab is no longer shown.
+  **Name pad** beside "Your name" opens the same QWERTY layout for the name, with **Shift**,
+  **Space**, **Delete**, **Done** and `. - _` (on a controller Y is Shift and Start is Done); on
+  Windows, Linux and macOS a controller's A on "Your name" opens it by itself, while the phone and
+  the Switch keep their own keyboard there.
   The code field asks the system keyboard for a
   visible password, capitals and no autocorrect. **Join by address** (folded) is the internet's
   form: the host's numeric address and the code, **Join**. **Host a game**: **Host on this
-  network** (one press: a new code, visible on the network) or **Host over the internet** (the
+  network** (one press: a new 8-symbol code such as K7QX-M2PD, visible on the network) or
+  **Host over the internet** (a 12-symbol code such as K7QX-M2PD-9TRW; the
   port, join code or your own password, **Start hosting**; not visible until ticked). While
   hosting: the join code in large letters, who others on the network see ("NAME (Windows)"),
   **Visible on this network**, this device's addresses on its networks with the port, the address
   to forward on the router (internet hosting), wrong code attempts, **Kick**, **Stop hosting**.
-  While joining: **Leave**. Below: the status in plain words (a refusal or failure says what to
+  While joining: **Leave**, and once joined **Rejoin** beside it (leaves and joins the same host
+  again in one step, then loads the level again beside the host: for a stuck camera, a frozen
+  player or another glitch; `docs/MULTIPLAYER.md` 21.2). Below: the status in plain words (a refusal or failure says what to
   check; after a dropped connection, "joining again by itself (N s left)"), the partner (name, ping,
   the connection's quality and lost packets, character, level, whether they are in yours), whether
   the level's enemies and objects are shared right now, the traffic, **Go to the host's level** when
@@ -506,7 +514,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   partner's game has stopped for 2 seconds or more (its window held, a hitch, a load) "waiting for
   NAME's game" until it runs again (the tab's partner line says so from 1 second;
   `docs/MULTIPLAYER.md` 5.11), and while a host on the home network waits for a player, "Join
-  code: K7QX-M2PD-9TRW" large at the bottom right, to be read off the TV (`[coop] show_code`; only
+  code: K7QX-M2PD" (12 symbols for a host over the internet) large at the bottom right, to be read off the TV (`[coop] show_code`; only
   while "Visible on this network" is ticked; never for local co-op or a host only this PC can join,
   never a typed password; hidden while the overlay is open). The notices go at the bottom of the picture while the overlay is
   open, so they are not drawn over its window. It takes no input.
