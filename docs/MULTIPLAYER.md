@@ -1803,7 +1803,8 @@ the middle of a level is worn from the next level (7.4).
 - **Talk boxes** (Mindy, the task screen, hints) were each player's own: each
   read at their own pace, while the other played on; the host's world goes on
   for both. Since protocol 16 a talk box that runs on both follows the host's
-  pace on the guest (21.3). This was chosen over pausing both: in this game a talk box opens
+  pace on the guest (21.3), and since protocol 17 a host's talk that does
+  something is shown on the guest whatever the distance (21.6). This was chosen over pausing both: in this game a talk box opens
   from the player's own position and buttons, and pausing the other player
   for someone else's reading would be worse than each reading their own.
 
@@ -5371,7 +5372,7 @@ Three more 0.9.9 options:
 | `[game] bash_momentum` | the host's | bit 22 of the record's port word (`ICHEATS_SHARED_GP_BASH_MOMENTUM`, in `kCheatsPortGameplay`), read through `iGameplayShared.h` as the other Gameplay changes (17.1); a joiner's Bash row shows the host's, greyed |
 | `[game] patrick_smash_cancel` | the host's | bit 23 of the record's port word (`ICHEATS_SHARED_GP_SMASH_CANCEL`, in `kCheatsPortGameplay`), the same way; a joiner's Patrick's smash row shows the host's, greyed. Protocol 14 was never published, so the bit joined it in place; the co-op version (the build ID) tells the builds apart |
 | `[game] spongebob_air_bash` | the host's | bit 30 of the record's port word (`ICHEATS_SHARED_GP_AIR_BASH`, `kCheatsPortAirBash`: bits 18 to 23 were taken and 24 to 29 are the springboard's percent, so it sits above them), the same way; a joiner's SpongeBob's bash row shows the host's, greyed. It joined protocol 14 in place as the smash cancel did |
-| `[game] skip_all_movies` | each player's own | a movie plays inside each game's own `iFMVPlay` (a level script's PlayMovie runs in the game whose script it is; 15.5), and the session rides out the other game being inside one (`STALL`, 5.11), so a skipped movie is the same as a player pressing X |
+| `[game] skip_all_movies` | each player's own | a movie plays inside each game's own `iFMVPlay` (a level script's PlayMovie runs in the game whose script it is; 15.5), and the session rides out the other game being inside one (`STALL`, 5.11), so a skipped movie is the same as a player pressing X. Since protocol 17 a guest's setting does not skip the host's story movies (21.6) |
 | `[ghost] time_trial` | each player's own | each records and keeps their own runs, beside their own save |
 | `[ghost] coop` | the host's | the host's MODE says it at the start of every session and whenever it changes, ghost on or off (and its BEST, `kBestMine`); a guest's row is greyed from the moment it joins and shows it (`docs/GHOST.md`, "Co-op") |
 
@@ -5569,7 +5570,8 @@ The owner's test (phone as guest, Switch as host) listed 13 problems. Where each
 - A guest on a challenge pad froze: its press is dropped, and a refused portal gives control back
   (7.2).
 - Talks, story movies, music after a defeat and Rejoin: 21.1 to 21.4 (protocol 16); review fixes
-  in 21.5.
+  in 21.5; the talks the guest sees whatever the distance, and Skip all movies, in 21.6
+  (protocol 17).
 - Not reproduced, no change: the host's camera stuck after hitting a target, and crates stopping
   the host's slide (the owner was asked which target and which slide).
 
@@ -5637,6 +5639,8 @@ middle of the talk. Until now talk boxes were each player's own (7.3).
   of the guest's own that starts while the host is in its level waits 1.5 s for the host's word
   (the host's start may still be coming); then it is the guest's own, at its own pace. The guest
   never starts a talk only the host has (a talk the host walks up to alone stays the host's).
+  Since protocol 17 (21.6) only a talk that does something is sent, and the guest shows it even
+  where no copy of its own runs; a talk that only chats is each game's own.
 - **Placing and the rest wait for a talk** (`iCoopFlowTalkBusy`): putting an arriving guest beside
   the host (also while something holds the guest's control, such as a talk's countdown), the
   reload that matches the host's level (15.4) and the automatic character switch wait while a talk
@@ -5667,7 +5671,8 @@ end, a power-up's) never played on the guest, and the guest skipped its own copy
   `iFMVPlay`). A start of the guest's own script for the movie it just played as the host's is not
   played again, and the host's start of one the guest already played with it is not either.
 - A guest with **Skip all movies** on skips them as before (its own setting wins); a host with it
-  on ends the guest's copy at once.
+  on ends the guest's copy at once. Since protocol 17 (21.6) the guest's setting no longer skips
+  the host's movies (the owner: "Follow host always").
 - The upgrade film and the title movies are not the dispatcher's and are never shared.
 
 Test: `coop_test.py --variant movie` (DE01: the host's GIVE_POWERUP_SCRIPT plays movie 20 on both,
@@ -5734,3 +5739,259 @@ the reward. Two of those runs show a lead worth a look: a host defeated after th
 signal but before the level's end (its talk 8 had started) never left DE01; the reset undid the
 end and nothing sent it again. Not fixed here (it is outside the review's findings, and it is
 not yet known whether the single-player game behaves the same if its player is defeated then).
+
+### 21.6 Which talks the guest sees, and Skip all movies (protocol version 17)
+
+The owner was asked whether the guest should also see talks the host starts alone (21.3 shared
+only a talk both games ran). The answer (2026-12-07): "No, just the mandatory ones at the
+beginning. In I'm ready depression though, the Mindy talk there should be synced. Any talks that
+actually do anything should be synced even at far distances." And for a guest with Skip all
+movies on: "Follow host always."
+
+**The rule** (`TalkDoesSomething` in `iCoopFlow.cpp`, decided by the game that starts the talk, at
+its start, from the talk's own data; `tools/coop_talks.py` has a copy and lists every level):
+
+- A task box's talk whose end moves the task on does something: its **description** (the task
+  starts), **success** or **failure** stage. Its begin, reminder and end stages are judged by
+  their links, below.
+- Else it does something when one of the links its text can send leads to something that is not
+  the talk's own look, sound or framing. The links taken: the talk box's own on its start and
+  stop, on a yes-or-no's answers (only when its text asks one), and on the signals its text has
+  (`{signal:N}`; a talk with no text of its own: every signal). A pad's press on a prompt is not
+  taken: the one who presses decides what follows (a level's challenge pad leads away, 7.2; a
+  ring challenge's pad starts its own task talk, judged when it starts).
+- Followed through a few steps (four, 32 things at most, as `LeadsAway`): a script or timer it
+  runs, a condition it evaluates, a group's members, and what a trigger, timer, script, counter,
+  condition or group does when the talk switches it on or off, resets or stops it (its own links
+  and events); a dispatcher switched on or off likewise.
+- The talk's **look and sound** (what a guest's copy of it sends, `TalkLooks`): cameras, sounds,
+  text boxes and HUD texts, an NPC's talk moves (MindyStart, MindyEnd, its StartConversation and
+  EndConversation, shown or hidden), the world's geometry hidden around it (JSPVisibility) and
+  the dispatcher's music. Its **framing** (chat too, but not sent by a guest's copy,
+  `TalkFrames`): the player's control, a teleport within the level, a screen fade, another talk
+  box (it is judged when it starts) and a task box's talk, the pause and task screen, the HUD
+  shown or hidden, a camera shake, particles, and a thing shown or hidden.
+- Anything else does something: a move given (GivePowerUp), a gate run, a movie, a cutscene
+  preloaded, a race or ring challenge started, a trigger or dispatcher switched that does
+  something, a level reset, the Patty Wagon's engine, an arena's enemies let go.
+
+So the level-start talks the owner called mandatory (a level's opening Mindy talk, an arena's
+start) are all task descriptions or let something go, and are synced; a level's tutorial hints,
+the challenge pads' prompts, the fly-throughs' captions, the boss's taunts and a task's reminder
+that only repeats it are chat. No per-level list was needed: the rule decides every talk of every
+level. In BB03 (I'm Ready... Depression), Mindy's talk, which her trigger forces on whoever
+walks up, does something the first time (its description gives the Cartwheel task) and when the
+tokens are there (its success opens the gate, gives the move and plays the movie); her reminder
+and her end talk only repeat it.
+
+**The host** (`iCoopTalkStarted`, hooked at the end of `start_talk` with the start's text and
+callback): a talk that does something is sent (`TALK_START` with its text's asset ID, found by
+the text's place among the loaded text assets) while the guest is in its level or arriving, then
+its steps and its stop as in 21.3; one that only chats is not sent at all (logged: "only chats;
+it stays this game's own"). Each frame (`HostTalkFrame`): a talk that ended without its stop (a
+level reset after the host's defeat ends a talk past the stop's hook) sends its stop now; a talk
+that runs when the guest comes into the level (or back into it, after a reconnect or a Rejoin) is
+told again, its start and its steps so far. The host's `PLAYER_STATE` carries **PS_TALK** while
+the talk the guest sees runs.
+
+**The guest:**
+
+- Its own copy of the same talk with the same text runs (a level's opening starts it on both):
+  it follows the host's pace as in 21.3, and its links run as they always did there.
+- Else, after 0.5 s (its own copy may still start), the host's talk is **shown**: the guest's
+  game starts the same talk box with the host's text. A talk of its own that runs closes first
+  (`stop_talk`, its own stop links run): the host's wins. The shown copy waits for the host's
+  steps and answers (21.3), so its pages, voice lines and camera shots come in step; it takes the
+  guest's control as a trap talk does (unless the host's talk_control cheat is on), and does not
+  move the guest's player (`{teleport}` does nothing on it). Its links send only the talk's look
+  and sound (`iCoopTalkShownEvent`, called by `zTalkBox`'s `trigger`): what the talk does comes
+  from the host (the world through the state table, 15.4; moves, tokens and chests through the
+  one progress, 13.3; its movies, 21.4; cutscenes, 7.3; a level change, 7.2). Each link held back
+  is logged ("the host's talk shown here does not send event N to ID here").
+- A talk of the guest's own that does something waits 1.5 s for the host's word (21.3); one that
+  only chats is the guest's own at once.
+- A movie of the guest's own (its own script's) ends when the host's talk that does something, or
+  another movie of the host's, starts after it (`iCoopMovieCut`, from the I/O thread's count of
+  the host's talk starts); a talk of the guest's own closes when the host's movie plays on it.
+
+**A guest is never left frozen.** The shown copy ends, and what it opened is closed (the cameras'
+talk, Mindy's, the hidden geometry: `CloseOpened`), when the host's stop comes and its steps are
+taken (or 3 s after the stop came, if they are not); when the host leaves the level or is not
+heard for 3 s; when the session goes (`iCoopFlowOffline`, also for a guest joining again: a copy
+of its own that followed goes on at its own pace) or co-op stops; at a level change (the talks
+are the level's); after a Rejoin (the reload). A stop that never came (a lost one, or one the host
+could not send) ends it too: once the host's own state, fresh and in this level, has said for
+1.5 s that it runs no talk the guest sees (no PS_TALK). The host's defeat ends its talk with the
+level reset, and its stop is sent then (above).
+
+**Skip all movies.** A guest with `[game] skip_all_movies` on still plays the host's story movies,
+which the host's start and skip lead (21.4): `iFMVPlay` skips a movie by the setting only when it
+is not the host's (`iCoopMovieFollowsHost`). The setting still skips the movies the guest plays
+alone (its own script's start of a movie the host does not play, the upgrade film, the title's),
+and a host with it on skips its own movie at once, which ends the guest's copy at once (21.4).
+
+**On the wire (protocol 17).** `EV_TALK`'s `TALK_START` carries the text's asset ID in `bits`
+(0: the box's own text; any value is taken, the guest looks it up in its own files and shows
+nothing for one it lacks); `level` stays 0. `PLAYER_STATE`'s flags bit 6 is `PS_TALK`, refused
+from the guest by the parser and never written by the guest's encoder; bit 7 stays reserved.
+`tests/netfuzzcore.cpp`'s `validate_payload` checks both, and its talk seed has a start with a
+text and a host's state with PS_TALK.
+
+**Tests.** `tssm_nettest` ([2] reserved bit 7, [2e] protocol 17's IDs, [2h3] a start with its text,
+PS_TALK from the host only). `coop_test.py`:
+
+- `--variant talk-depression` (BB03): the host's game runs Mindy's trigger script
+  (MINDY_FORCE_SCRIPT, `TSSM_TEST_EVENT`): her description talk teleports the host to her, about
+  110 units from the guest at the level's start. The guest shows it (no copy of its own), stays
+  frozen and in place while it presses A and walks, its copy holds back the talk's teleport and
+  scripts, ends with the host's (the same steps, within a second), and the guest walks after it.
+- `--variant talk-far` (TT01): the host, put at the ring challenge's pad 120 units away, starts its
+  task talk (`TSSM_TEST_EVENT`'s new `talk`: StartConversation) and answers yes; the guest shows
+  it as above, takes the yes but holds back the challenge's start (RingChallengeStart on OnYes);
+  then the host opens the combat arena pad's prompt, which only chats: not sent, and the guest
+  walks meanwhile.
+- `--variant movie-skipall` (DE01): as `movie`'s first part with the guest's Skip all movies on:
+  the host's movie 20 plays on the guest and ends with the host's skip; the guest's own start of
+  the same script later is skipped by its setting.
+
+**The list** (`tools/coop_talks.py <game files> --summary`, the same for the Xbox and GameCube
+files; `--all` gives one row per text with the link that decides). "The guest sees it" names each
+text that does something with the stage that moves its task on, or the first link that does
+something; the rest stay the game's own that starts them.
+
+| Level | Talk box (what starts it) | The guest sees it with the host | Stays the starter's own |
+| --- | --- | --- | --- |
+| AM01 | ENDING_TALKBOX_01: no starter in the data | - | its current text |
+| AM01 | START_TALKBOX_01 (level start): task START_TASKBOX_01 (script WAVE1_START_SCRIPT_01) | challenge_start_text (description) | - |
+| AM02 | ENDING_TALKBOX_01: no starter in the data | - | its current text |
+| AM02 | START_TALKBOX_01 (level start): task START_TASKBOX_01 (script WAVE1_START_SCRIPT_01) | challenge_start_text (description) | - |
+| AM03 | ENDING_TALKBOX_01: no starter in the data | - | its current text |
+| AM03 | START_TALKBOX_01 (level start): task START_TASKBOX_01 (script WAVE1_START_SCRIPT_01) | challenge_start_text (description) | - |
+| AM04 | ENDING_TALKBOX_01: no starter in the data | - | its current text |
+| AM04 | START_TALKBOX_01 (level start): task START_TASKBOX_01 (script WAVE1_START_SCRIPT_01) | challenge_start_text (description) | - |
+| B401 | HINT_TALKBOX: script BOSS_TAUNT_01_SCRIPT; script BOSS_NEP_TAUNT_03_SCRIPT; script BOSS_NEP_TAUNT_01_SCRIPT; script BOSS_HIT_03_SCRIPT; script PAT_HINT_02_SCRIPT; script SB_HIT_02_SCRIPT; script BOSS_HIT_01_SCRIPT; script BOSS_TAUNT_02_SCRIPT; script BOSS_NEP_TAUNT_04_SCRIPT; script BOSS_NEP_TAUNT_02_SCRIPT; script PAT_HINT_03_SCRIPT; script SB_HIT_03_SCRIPT; script BOSS_HIT_02_SCRIPT; script PAT_HINT_01_SCRIPT; script SB_HIT_01_SCRIPT; script BOSS_TAUNT_03_SCRIPT | - | boss_taunt_01_text; boss_nep_taunt_03_text; boss_nep_taunt_01_text; boss_hit_03_text; pat_hint_02_text; sb_hit_02_text; boss_hit_01_text; boss_taunt_02_text; boss_nep_taunt_04_text; boss_nep_taunt_02_text; pat_hint_03_text; sb_hit_03_text; boss_hit_02_text; pat_hint_01_text; sb_hit_01_text; boss_taunt_03_text |
+| BB01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| BB01 | LAPCOUNTER_TALKBOX: no starter in the data | - | its current text |
+| BB01 | MINDY_1_MAINCHAL_TALKBOX (level start): task MINDY_1_MAINCHAL_TASKBOX (CameraFly FLYTHROUGH_WIDGET, Dispatcher MINDY_CONVER_DISP, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; mainchallenge_success_text (success) | - |
+| BB01 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT) | time_description_text (description); time_reminder_text (reminder): RaceTimerReset to RaceTimer TIMERACE_TIMER; time_success_text (success) | - |
+| BB01 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): RingChallengeStart to RingControl RING_CONTROL; ring_success_text (success) | - |
+| BB01 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT) | manlytime_description_text (description); manlytime_reminder_text (reminder): RaceTimerReset to RaceTimer MANTIME_TIMER; manlytime_success_text (success) | - |
+| BB01 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT) | beattime_description_text (description); beattime_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; beattime_success_text (success) | - |
+| BB02 | PLAT_CAM_TALKBOX_01: no starter in the data | - | its current text |
+| BB02 | TUTORIAL_TALKBOX_LARGE: Timer TUTORIAL_WOODCRATES_TIMER_01 on Expired; Timer TUTORIAL_CHECKPOINT_TIMER_01 on Expired; Timer TUTORIAL_SBWALLJUMP_TIMER_01 on Expired; Timer TUTORIAL_EXTRAREWARD_TIMER_01 on Expired | - | tutorial_woodcrates_text; tutorial_checkpoint_text; tutorial_sbwalljump_text; tutorial_extrareward_text |
+| BB02 | TUTORIAL_TALKBOX_SMALL: Timer TUTORIAL_JUMP_TIMER_01 on Expired; Timer TUTORIAL_GOO_TIMER_01 on Expired; Timer TUTORIAL_DESTRUCTIBLEWALL_TIMER on Expired; Timer TUTORIAL_TELEPORT_TIMER_01 on Expired; Timer TUTORIAL_KRABBYPATTY_TIMER_01 on Expired; Timer TUTORIAL_SPRINGBOARD_TIMER_01 on Expired; Timer TUTORIAL_TREASURECHEST_TIMER_01 on Expired; Timer TUTORIAL_DOUBLEJUMP_TIMER_01 on Expired; Timer TUTORIAL_KARATESPIN_TIMER_01 on Expired; Timer TUTORIAL_MANLINESSPOINTS_TIMER_ on Expired | - | tutorial_jump_text; tutorial_goo_text; tutorial_destructiblewall_text; tutorial_teleportbox_text; tutorial_krabbypatty_text; tutorial_springboard_text; tutorial_treasurechest_text; tutorial_doublejump_text; tutorial_karatespin_text; tutorial_manlinesspoints_text |
+| BB03 | ABILITY_TALKBOX: task ABILITY_TASKBOX (script MINDY_FORCE_SCRIPT, talking to MINDY_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder); ability_end_text (end) |
+| BB03 | AMBUSH_WARP_TALKBOX_01: Trigger AMBUSH_WARP_TRIG_01 on EnterPlayer | - | AmbushText |
+| BB03 | MAINCHALLENGE_TALKBOX: no starter in the data | - | its current text |
+| BB03 | RING_PROMPT_TALKBOX: RingControl RING_CONTROL_01 on RingChallengeFailed; RingControl RING_CONTROL_01 on RingChallengeSuccess; TalkBox RING_TALKBOX on TalkBox_OnStop; Cond RING_CHALLENGE_COND on True | - | its current text; ChallengePadText |
+| BB03 | RING_TALKBOX: task RING_TASKBOX (TalkBox RING_PROMPT_TALKBOX) | RingDescriptionText (description); RingReminderText (reminder): RingChallengeStart to RingControl RING_CONTROL_01; RingSuccessText (success); RingFailureText (failure) | RingEndText (end) |
+| BB03 | SECONDARY_TALKBOX: no starter in the data | - | its current text |
+| BB03 | WRONGCHAR_TALKBOX: task WRONGCHAR_TASKBOX (talking to MINDY_NPC) | - | mindy_wrongchar_text (begin) |
+| DE01 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script FLYTHROUGH_END_SCRIPT, talking to MINDY_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder) |
+| DE01 | FLOATINGBLOCK_WARP_TALKBOX_01: Trigger WARP_FLOATINGBLOCK_TRIG_01 on EnterPlayer | - | FloatingBlockText |
+| DE01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| DE01 | MAINTASK_TALKBOX: task MAINTASK_TASKBOX (after task ABILITY_TASKBOX, script MINDY_TRANSITION_SCRIPT) | mainchallenge_description_text (description); mainchallenge_success_text (success) | mainchallenge_reminder_text (reminder); mainchallenge_success_text (end) |
+| DE01 | SECONDARY_TALKBOX: task SECONDARY_TASKBOX (no starter in the data) | secondary_description_text (description); secondary_success_text (success) | secondary_reminder_text (reminder); secondary_end_text (end) |
+| DE01 | SPONGEBALL_WARP_TALKBOX_01: Trigger WARP_SPONGEBALL_TRIG_01 on EnterPlayer | - | SpongeBallText |
+| DE01 | TUTORIAL_TALKBOX: Timer TUTORIAL_BASHBUTTON_TIMER_01 on Expired; Timer TUTORIAL_BASHMOVE_TIMER_01 on Expired; Timer TUTORIAL_DJUMP_TIMER_01 on Expired; Timer TUTORIAL_FLINGER_TIMER_01 on Expired; Timer TUTORIAL_BUNGEE_TIMER_01 on Expired; Timer TUTORIAL_BUNGEE_TIMER_02 on Expired; Timer TUTORIAL_HAZARD_TIMER_01 on Run; Timer TUTORIAL_BASHPLAT_TIMER_01 on Expired; Timer TUTORIAL_FLOATCRATE_TIMER_01 on Expired | - | bashbuttontutorial_description_; helmetbashtutorial_description_; doublejumptutorial_description_; hazardtutorial_description_text; bungeetutorial_description_text; bungeechallengetutorial_descrip; flipplatformtutorial_descriptio; hovercrate_description_text |
+| DE01 | WRONGCHAR_TALKBOX: task WRONGCHAR_TASKBOX (talking to MINDY_NPC) | - | mindy_wrongchar_text (begin) |
+| DE02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| DE02 | MINDY_1_MAINCHAL_TALKBOX: task MINDY_1_MAINCHAL_TASKBOX (Dispatcher MINDY_CONVER_DISP, ScreenFade FLYTHOUGH_SCREEN_FADE, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; mainchallenge_success_text (success); mainFailureText (failure) | - |
+| DE02 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT_L, script RACE_2_END_SCRIPT_W) | time_description_text (description); time_reminder_text (reminder): ForceSceneReset to Dispatcher DE02_DISP; time_success_text (success) | - |
+| DE02 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; ring_success_text (success) | - |
+| DE02 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT_L, script RACE_4_END_SCRIPT_W) | manlytime_description_text (description); manlytime_reminder_text (reminder): ForceSceneReset to Dispatcher DE02_DISP; manlytime_success_text (success) | - |
+| DE02 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT_L, script RACE_5_END_SCRIPT_W) | beattime_description_text (description); beattime_reminder_text (reminder): ForceSceneReset to Dispatcher DE02_DISP; beattime_success_text (success) | - |
+| GG02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| GG02 | LAPCOUNTER_TALKBOX: no starter in the data | - | its current text |
+| GG02 | MINDY_1_MAINCHAL_TALKBOX: task MINDY_1_MAINCHAL_TASKBOX (Dispatcher MINDY_CONVER_DISP, ScreenFade FLYTHOUGH_SCREEN_FADE, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): Collision_Visible_On to Platform GOOFY_PLAT_01; mainchallenge_success_text (success) | - |
+| GG02 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT_01) | time_description_text (description); time_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; time_success_text (success) | - |
+| GG02 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): RingChallengeStart to RingControl RING_CONTROL; ring_success_text (success) | - |
+| GG02 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT) | manlytime_description_text (description); manlytime_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; manlytime_success_text (success) | - |
+| GG02 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT) | beattime_description_text (description); beattime_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; beattime_success_text (success) | - |
+| JK01 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script FLYTHROUGH_END_SCRIPT, talking to MINDY_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder) |
+| JK01 | BL03_TALKBOX: Trigger BL03_SPONGEBALL_TRIG on EnterPlayer | - | SpongeBallChallengeText |
+| JK01 | FB03_TALKBOX: no starter in the data | - | its current text |
+| JK01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| JK01 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| JK01 | MAINTASK_TALKBOX: task MAINTASK_TASKBOX (after task ABILITY_TASKBOX, script ABILITY_END_SCRIPT, script MAINCHALLENGE_START_SCRIPT, script MINDY_TRANSITION_SCRIPT) | mainchallenge_description_text (description); mainchallenge_success_text (success) | mainchallenge_reminder_text (reminder) |
+| JK01 | RING_PROMPT_TALKBOX: RingControl RING_CONTROL_01 on RingChallengeFailed; RingControl RING_CONTROL_01 on RingChallengeSuccess; TalkBox RING_TALKBOX on TalkBox_OnStop; Cond RING_CHALLENGE_COND on True | - | its current text; ChallengePadText |
+| JK01 | RING_TALKBOX: task RING_TASKBOX (TalkBox RING_PROMPT_TALKBOX) | RingDescriptionText (description); RingDescriptionText (reminder): RingChallengeStart to RingControl RING_CONTROL_01; RingSuccessText (success); RingFailureText (failure) | - |
+| JK01 | SECONDARY_TALKBOX: task SECONDARY_TASKBOX (after task MAINTASK_TASKBOX) | secondary_description_text (description); secondary_success_text (success) | secondary_reminder_text (reminder); secondary_end_text (end) |
+| JK01 | TUTORIAL_TALKBOX: Timer TUTORIAL_STEELCRATE_TIMER on Expired; Timer TUTORIAL_THROWBUTTON_TIMER on Expired; Timer TUTORIAL_THROWFRUIT_TIMER on Expired; Timer TUTORIAL_MINIMERV_TIMER on Expired | - | TutorialMetalCrateText; TutorialThrowButtonText; TutorialThrowText; TutorialMiniMervText |
+| JK01 | WRONGCHAR_TALKBOX: task WRONGCHAR_TASKBOX (talking to MINDY_NPC) | - | mindy_wrongchar_text (begin) |
+| JK02 | BL03_TALKBOX: no starter in the data | - | its current text |
+| JK02 | FB03_TALKBOX: Trigger FB03_FLOATINGBLOCK_TRIG on EnterPlayer | - | FloatingBlockChallengeText |
+| JK02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| JK02 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| PT01 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script FLYTHROUGH_END_SCRIPT, talking to MINDY_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder) |
+| PT01 | AMBUSH_WARP_TALKBOX_01: Trigger AMBUSH_WARP_TRIG_01 on EnterPlayer | - | AmbushText |
+| PT01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| PT01 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| PT01 | MAINTASK_TALKBOX: task MAINTASK_TASKBOX (after task ABILITY_TASKBOX, script MAINCHALLENGE_START_SCRIPT, script MINDY_TRANSITION_SCRIPT) | mainchallenge_description_text (description); mainchallenge_success_text (success) | mainchallenge_reminder_text (reminder) |
+| PT01 | MINDY_NPC_TALKBOX_01: no starter in the data | - | its current text |
+| PT01 | SECONDARY_TALKBOX: task SECONDARY_TASKBOX (after task MAINTASK_TASKBOX) | secondary_description_text (description); secondary_success_text (success) | secondary_reminder_text (reminder); secondary_end_text (end) |
+| PT01 | TUTORIAL_TALKBOX: Cond HIBEST_TEXT_COND_01 on True; Timer TUTORIAL_SONICWAVE_TIMER_01 on Expired; Timer TUTORIAL_SONICWAVEBUTTON_TIMER_ on Expired | - | pt01_hibesttimes_text; tutorial_sonicwave_text; tutorial_sonicwavebutton_text |
+| PT02 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script ABILITY_FAIL_SCRIPT, script ABILITY_START_SCRIPT) | newability_description_text (description); newability_success_text (success) | newability_reminder_text (reminder) |
+| PT02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| PT02 | LAPCOUNTER_TALKBOX: no starter in the data | - | its current text |
+| PT02 | MINDY_1_MAINCHAL_TALKBOX: task MINDY_1_MAINCHAL_TASKBOX (Dispatcher MINDY_CONVER_DISP, after task ABILITY_TASKBOX, script MAINCHALLENGE_START_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC, talking to SPONGEBOB_NPC0) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET | - |
+| PT02 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script MINDY_1_END_SCRIPT(NOT USED), script RACE_2_END_SCRIPT) | time_description_text (description); time_reminder_text (reminder): RaceTimerReset to RaceTimer TIMERACE_TIMER; time_success_text (success) | - |
+| PT02 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): RingChallengeStart to RingControl RING_CONTROL; ring_success_text (success) | - |
+| PT02 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT) | manlytime_description_text (description); manlytime_reminder_text (reminder): RaceTimerReset to RaceTimer MANTIME_TIMER; manlytime_success_text (success) | - |
+| PT02 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT) | beattime_description_text (description); beattime_reminder_text (reminder): RaceTimerReset to RaceTimer BESTTIME_TIMER; beattime_success_text (success) | - |
+| PT03 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| PT03 | SPONGEBALL_WARP_TALKBOX_01: Trigger SPONGEBALL_WARP_TRIG_01 on EnterPlayer | - | SpongeBallText |
+| SC02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| SC02 | MINDY_1_MAINCHAL_TALKBOX: task MINDY_1_MAINCHAL_TASKBOX (Dispatcher MINDY_CONVER_DISP, ScreenFade FLYTHOUGH_SCREEN_FADE, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; mainchallenge_success_text (success) | - |
+| SC02 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT_L, script RACE_2_END_SCRIPT_W) | time_description_text (description); time_reminder_text (reminder): ForceSceneReset to Dispatcher SC02_DISP; time_success_text (success) | - |
+| SC02 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; ring_success_text (success) | - |
+| SC02 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT_L, script RACE_4_END_SCRIPT_W) | manlytime_description_text (description); manlytime_reminder_text (reminder): ForceSceneReset to Dispatcher SC02_DISP; manlytime_success_text (success) | - |
+| SC02 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT_L, script RACE_5_END_SCRIPT_W) | beattime_description_text (description); beattime_reminder_text (reminder): ForceSceneReset to Dispatcher SC02_DISP; beattime_success_text (success) | - |
+| TR01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| TR01 | MINDY_1_MAINCHAL_TALKBOX: task MINDY_1_MAINCHAL_TASKBOX (Dispatcher MINDY_CONVER_DISP, ScreenFade FLYTHOUGH_SCREEN_FADE, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; mainchallenge_success_text (success); mainFailureText (failure) | - |
+| TR01 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT_L, script RACE_2_END_SCRIPT_W) | time_description_text (description); time_reminder_text (reminder): ForceSceneReset to Dispatcher TR01_DISP; time_success_text (success) | - |
+| TR01 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; ring_success_text (success) | - |
+| TR01 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT_L, script RACE_4_END_SCRIPT_W) | manlytime_description_text (description); manlytime_reminder_text (reminder): ForceSceneReset to Dispatcher TR01_DISP; manlytime_success_text (success) | - |
+| TR01 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT_L, script RACE_5_END_SCRIPT_W) | beattime_description_text (description); beattime_reminder_text (reminder): ForceSceneReset to Dispatcher TR01_DISP; beattime_success_text (success) | - |
+| TR02 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script ABILITY_START_SCRIPT, script FLYTHROUGH_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder) |
+| TR02 | AM03_TALKBOX: Trigger AM03_COMBATARENA_TRIG on EnterPlayer | - | CombatArenaChallegeText |
+| TR02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| TR02 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| TR02 | MAINCHALLENGE_TALKBOX: task MAINCHALLENGE_TASKBOX (after task ABILITY_TASKBOX, script MAINCHALLENGE_START_SCRIPT, script MINDY_TRANSITION_SCRIPT) | mainchallenge_description_text (description); mainchallenge_success_text (success) | mainchallenge_reminder_text (reminder) |
+| TR02 | SECONDARY_TALKBOX: task SECONDARY_TASKBOX (after task MAINCHALLENGE_TASKBOX) | secondary_description_text (description); secondary_success_text (success) | secondary_reminder_text (reminder); secondary_success_text (end) |
+| TR02 | TUTORIAL_TALKBOX: Timer TUTORIAL_SHRINKCRATE_TIMER on Expired; Timer TUTORIAL_POPPER_TIMER on Expired; Timer TUTORIAL_PADDLEWHEEL_TIMER on Expired; Timer TUTORIAL_VERTWALLJUMP_TIMER on Expired; Timer TUTORIAL_HORIZWALLJUMP_TIMER on Expired; Timer TUTORIAL_BOWL_TIMER on Expired; Timer TUTORIAL_MONSTER_BOWL_TIMER on Expired | - | TutorialShrinkCratesText; TutorialPopperText; TutorialPaddleText; TutorialVertWallJumpText; TutorialHorizWallJumpText; TutorialBowlText; GenericBowlText |
+| TR02 | WRONGCHAR_TALKBOX: task WRONGCHAR_TASKBOX (talking to MINDY_NPC) | - | mindy_wrongchar_text (begin) |
+| TR03 | FB02_TALKBOX: Trigger FB02_FLOATINGBLOCK_TRIG on EnterPlayer | - | FloatingBlockChallengeText |
+| TR03 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| TR03 | TUTORIAL_TALKBOX: Timer TUTORIAL_FREEZYFRUIT_TIMER on Expired; Timer TUTORIAL_MONSTER_BOWL_TIMER on Expired | - | TutorialFreezeFruitText; GenericBowlText |
+| TT01 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script FLYTHROUGH_END_SCRIPT, talking to MINDY_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder) |
+| TT01 | AM02_TALKBOX: Trigger AM02_COMBATARENA_TRIG on EnterPlayer | - | CombatArenaChallegeText |
+| TT01 | BL02_TALKBOX: Trigger BL02_SPONGEBALL_TRIG on EnterPlayer | - | SpongeBallChallengeText |
+| TT01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| TT01 | MAINCHALLENGE_TALKBOX: task MAINCHALLENGE_TASKBOX (after task ABILITY_TASKBOX, script MINDY_TRANSITION_SCRIPT) | mainchallenge_description_text (description); mainchallenge_success_text (success) | mainchallenge_reminder_text (reminder) |
+| TT01 | RING_PROMPT_TALKBOX: RingControl RING_CONTROL_01 on RingChallengeFailed; RingControl RING_CONTROL_01 on RingChallengeSuccess; TalkBox RING_TALKBOX on TalkBox_OnStop; Cond RING_CHALLENGE_COND on True | - | its current text; ChallengePadText |
+| TT01 | RING_TALKBOX: task RING_TASKBOX (TalkBox RING_PROMPT_TALKBOX) | RingDescriptionText (description); RingDescriptionText (reminder): RingChallengeStart to RingControl RING_CONTROL_01; RingSuccessText (success); RingFailureText (failure) | - |
+| TT01 | SECONDARY_TALKBOX: task SECONDARY_TASKBOX (after task MAINCHALLENGE_TASKBOX) | secondary_description_text (description); secondary_success_text (success) | secondary_reminder_text (reminder); secondary_success_text (end) |
+| TT01 | TUTORIAL_TALKBOX: Timer TUTORIAL_BOOMCRATE_TIMER on Expired; Timer TUTORIAL_SPINNER_TIMER on Expired; Timer TUTORIAL_BELLYFLOP_TIMER on Expired; Timer TUTORIAL_DESTRUCTFLOOR_TIMER on Expired; Timer TUTORIAL_SWING_TIMER on Expired | - | TutorialExplodingCrateText; TutorialSpinnerText; TutorialBellyFlopText; TutorialDestructFloorText; TutorialSwingText |
+| TT01 | WRONGCHAR_TALKBOX: task WRONGCHAR_TASKBOX (talking to MINDY_NPC) | - | mindy_wrongchar_text (begin) |
+| TT02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| TT02 | LAPCOUNTER_TALKBOX: no starter in the data | - | its current text |
+| TT02 | MINDY_1_MAINCHAL_TALKBOX (level start): task MINDY_1_MAINCHAL_TASKBOX (CameraFly FLYTHOUGH_WIDGET, Dispatcher MINDY_CONVER_DISP, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; mainchallenge_success_text (success) | - |
+| TT02 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT) | time_description_text (description); time_reminder_text (reminder): RaceTimerReset to RaceTimer TIMERACE_TIMER; time_success_text (success) | - |
+| TT02 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): RingChallengeStart to RingControl RING_CONTROL; ring_success_text (success) | - |
+| TT02 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT) | manlytime_description_text (description); manlytime_reminder_text (reminder): RaceTimerReset to RaceTimer MANTIME_TIMER; manlytime_success_text (success) | - |
+| TT02 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT) | beattime_description_text (description); beattime_reminder_text (reminder): RaceTimerReset to RaceTimer BESTTIME_TIMER; beattime_success_text (success) | - |
+
+**Left as they are:**
+
+- Task boxes stay each game's own (15.4's state table has none): after the host's Mindy
+  description, the guest's own talk with Mindy still starts at the description, which does
+  something, so it waits 1.5 s for the host's word and then runs at the guest's own pace with its
+  own links (as any talk of the guest's own did before).
+- A talk the guest's own game starts that does something runs its own links on the guest, as
+  before 21.6 (a move it teaches is asked of the host, 13.3; a gate it opens stays open there
+  until the host's state table changes it).
+- A host's talk that starts while the guest is paused, in a cutscene or fly-through of its own, or
+  still loading waits to be shown (or is told again when the guest comes into the level); one
+  that ends meanwhile is never shown there.
+- A host's text the guest's files lack (another region's or a mod's) is not shown.
