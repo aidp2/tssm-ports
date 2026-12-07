@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""The overlay's on-screen keyboard (the pad) in every text field (docs/GUI.md, "Typing").
+
+    python tools/pad_test.py --exe build-pc/tssm.exe --assets DIR --out DIR [--runs LIST] [--lock DIR]
+
+Owner's test 2026-12-06: "Phone and switch need to have an on screen keyboard for everything,
+with a small button for opening the system keyboard." Each run boots tssm.exe into BB02 with a
+config.ini, save folder and log of its own in --out, opens the overlay on one tab and drives it
+through TSSM_GUI_PAD_TEST (gui/iGuiPad.cpp): taps are SDL's touch-mouse events at the field or
+the pad's key, as a finger sends them; a virtual SDL controller presses the buttons. The runs
+marked "phone" start with TSSM_GUI_TOUCH=1 and a phone's window (--phone, 1200x540 at 1.5 by
+default): the layout Android and the Switch have, where every field opens the pad.
+
+  coop_touch   phone, Co-op tab: a tap on Your name opens the name pad under it (Shift on for the
+               first letter); "Pad Tester" typed by taps (Shift, Space); Done closes it. A tap on
+               Host's address opens the address pad (only 0-9, a-f, . : [ ] lit): 127.0.0.1:2171
+               typed (: from the symbols' page). A tap on Join code or password moves the pad
+               there: "Sp0nge Bob!x" typed (Shift, symbols, Space) and matched without logging it;
+               the host form's Password the same. UDP port: its number pad, Clear, 2290, Done:
+               the port reads 2290. The system keyboard stays off throughout; each pad and its
+               field are all in view. The Keyboard button beside Your name: the pad closes, the
+               field is typed in with the system keyboard on.
+  coop_pad     phone, Co-op tab, a controller: A on Your name opens the name pad with the cursor
+               on 1; down, right four times and A type t; Y (Shift) and A type T; B deletes it;
+               Start is done: the name reads Padt.
+  codes_touch  phone, Codes tab, the code box (Add a code): a tap opens the pad; two lines of a
+               code typed with Enter, a capital by Shift; Delete takes the last character; Done.
+               The name field and the list's filter the same; the box's Keyboard button opens the
+               system keyboard in it.
+  codes_pad    phone, Codes tab, a controller: the code box's pad opened by a tap, then the
+               d-pad and A type 1, 2 and Enter, B deletes, Start is done.
+  desktop      a computer's layout (no TSSM_GUI_TOUCH): a tap on Host's address and on the code
+               box puts the real keyboard in them (the system's text input on), no pad opens and
+               no Keyboard button is drawn: nothing changes on Windows, Linux and macOS.
+
+Run it under the GPU lock when other jobs use the GPU (--lock: a folder made while a run holds
+it). Exits 0 when every row passed. Only the Python standard library is used.
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import time
+
+PHONE = "1200x540:1.5"
+PASSWORD = "Sp0nge Bob!x"
+HOST_PASSWORD = "Host Pass 7"
+CODE_TEXT = "04123456 0000000A|04000010 00000001"
+CODES_ON = "[codes]\nenabled = on\n"  # the Codes tab shows My codes only with codes on
+
+
+def take_lock(lock):
+    if not lock:
+        return 0.0
+    t0 = time.time()
+    while True:
+        try:
+            os.mkdir(lock)
+            with open(os.path.join(lock, "owner.txt"), "w") as f:
+                f.write("pad_test.py pid %d %s\n" % (os.getpid(), time.ctime()))
+            return time.time() - t0
+        except FileExistsError:
+            time.sleep(0.02)
+
+
+def drop_lock(lock):
+    if not lock:
+        return
+    try:
+        os.remove(os.path.join(lock, "owner.txt"))
+    except OSError:
+        pass
+    os.rmdir(lock)
+
+
+def steps(*items):
+    """'present:action' items, joined for TSSM_GUI_PAD_TEST."""
+    return ";".join(items)
+
+
+RUNS = {
+    "coop_touch": dict(phone=True, tab="coop", exit=1500,
+                       coop="60:name=,hostform,byaddress",
+                       pad=steps("150:tap=Your name", "175:type=Pad Tester", "330:check=Your name", "331:view",
+                                 "332:shot=coop_name", "340:tap=key:Done", "360:check=Your name",
+                                 "370:tap=Host's address", "395:view", "396:type=127.0.0.1:2171",
+                                 "600:check=Host's address", "601:shot=coop_address",
+                                 "610:tap=Join code or password", "635:view",
+                                 "636:type=" + PASSWORD, "830:match=Join code or password|" + PASSWORD,
+                                 "831:check=Join code or password", "832:shot=coop_password",
+                                 "840:tap=key:Done",
+                                 "860:tap=Password", "885:view", "886:type=" + HOST_PASSWORD,
+                                 "1060:match=Password|" + HOST_PASSWORD, "1070:tap=key:Done",
+                                 "1090:tap=##UDP port", "1115:view", "1116:tap=key:Clear", "1130:type=2290",
+                                 "1180:tap=key:Done", "1200:check=##UDP port",
+                                 "1210:tap=kbd:Your name", "1240:check=Your name", "1241:shot=coop_keyboard")),
+    "coop_pad": dict(phone=True, tab="coop", exit=700,
+                     coop="60:name=Pad",
+                     pad=steps("150:vpad=down.a.down.right*4.a.y.a.b.start", "400:check=Your name",
+                               "401:typed")),
+    "codes_touch": dict(phone=True, tab="codes", exit=1300, click="110:Add a code", config=CODES_ON,
+                        pad=steps("150:tap=##code", "175:view", "176:shot=codes_box", "177:type=" + CODE_TEXT,
+                                  "700:check=##code", "701:view", "702:shot=codes_typed",
+                                  "710:tap=key:Delete", "730:check=##code", "740:tap=key:Done",
+                                  "760:check=##code", "770:tap=##name", "795:type=Two lines",
+                                  "900:check=##name", "910:tap=key:Done",
+                                  "930:tap=##filter", "955:type=health", "1040:check=##filter", "1050:tap=key:Done",
+                                  "1070:tap=kbd:##code", "1100:check=##code", "1101:shot=codes_keyboard")),
+    "codes_pad": dict(phone=True, tab="codes", exit=800, click="110:Add a code", config=CODES_ON,
+                      pad=steps("150:tap=##code", "180:vpad=down.a.right.a.down*4.right*5.a.b.start",
+                                "500:check=##code", "501:typed")),
+    "desktop": dict(phone=False, tab="coop", exit=500, coop="60:name=Desk,byaddress",
+                    pad=steps("150:tap=Host's address", "180:check=Host's address", "190:tap=kbd:Host's address",
+                              "330:check=Host's address", "331:view")),
+}
+
+
+def run(exe, assets, out, name, spec, lock, timeout):
+    folder = os.path.join(out, name)
+    for sub in ("save", "mods-none", "frames"):
+        os.makedirs(os.path.join(folder, sub), exist_ok=True)
+    if spec["phone"]:
+        size, scale = PHONE.split(":")
+        w, h = size.split("x")
+        video = ("[video]\nmode = windowed\naspect = custom\nwidth = %s\nheight = %s\nbackend = d3d9\n"
+                 "[gui]\nscale = %s\n" % (w, h, scale))
+    else:
+        video = "[video]\nmode = windowed\naspect = 4:3\nwidth = 640\nheight = 480\nbackend = d3d9\n"
+    with open(os.path.join(folder, "config.ini"), "w", newline="\r\n") as f:
+        f.write(video + "[game]\nintro_movies = off\nboot = BB02\n" + spec.get("config", ""))
+    log = os.path.join(folder, "tssm.log")
+    if os.path.exists(log):
+        os.remove(log)
+    env = dict(os.environ)
+    for k in [k for k in env if k.upper().startswith("TSSM_")]:
+        del env[k]
+    env.update({
+        "TSSM_ASSETS": assets,
+        "TSSM_CONFIG": os.path.join(folder, "config.ini"),
+        "TSSM_SAVE_DIR": os.path.join(folder, "save"),
+        "TSSM_MODS_DIR": os.path.join(folder, "mods-none"),
+        "TSSM_LOG": log,
+        "TSSM_CAPTURE_DIR": os.path.join(folder, "frames"),
+        "TSSM_EXIT_AFTER": str(spec["exit"]),
+        "TSSM_AUDIO": "0",
+        "SDL_AUDIO_DRIVER": "dummy",
+        "TSSM_GUI_OPEN_AT": "100",
+        "TSSM_GUI_TAB": spec["tab"],
+        "TSSM_GUI_PAD_TEST": spec["pad"],
+        # The Co-op tab's search stays on 127.0.0.1 (no socket the network sees).
+        "TSSM_COOP_LAN_PORT": "2391",
+        "TSSM_COOP_BIND": "loopback",
+    })
+    if spec["phone"]:
+        env["TSSM_GUI_TOUCH"] = "1"
+    if spec.get("coop"):
+        env["TSSM_TEST_COOP_TAB"] = spec["coop"]
+    if spec.get("click"):
+        env["TSSM_GUI_CLICK"] = spec["click"]
+    waited = take_lock(lock)
+    try:
+        t0 = time.time()
+        with open(os.path.join(folder, "stdout.txt"), "wb") as o:
+            p = subprocess.Popen([exe], cwd=folder, env=env, stdout=o, stderr=subprocess.STDOUT)
+            try:
+                code = p.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+                code = "timeout"
+    finally:
+        drop_lock(lock)
+    # The log (stdout has the same lines).
+    text = open(log, "rb").read().decode("utf-8", "replace") if os.path.exists(log) else ""
+    return code, text, time.time() - t0, waited
+
+
+CHECK = re.compile(r"pad test: present \d+: check '([^']*)': (\d+) characters(?:: \"([^\"]*)\")?; the pad is ([^;]+); "
+                   r"the field (is being typed in|is not being typed in); the system keyboard is (on|off)")
+
+
+def checks(text):
+    """The check lines in order: (label, length, text or None, pad, typed in, system keyboard)."""
+    return [(m.group(1), int(m.group(2)), m.group(3), m.group(4), m.group(5) == "is being typed in",
+             m.group(6) == "on") for m in CHECK.finditer(text)]
+
+
+def views(text):
+    return re.findall(r"view: the pad for '([^']*)' and its field (are all in view, the pad under the field|"
+                      r"are NOT all in view)", text)
+
+
+def judge(name, code, text, folder):
+    rows = []
+
+    def row(what, ok, detail=""):
+        rows.append((ok, what, detail))
+
+    row("the game ran to its exit frame", code == 0 and "TSSM_EXIT_AFTER reached" in text,
+        "exit %s" % code)
+    if name != "desktop":
+        row("every tap found its target", "; no tap" not in text and "typing stopped" not in text)
+    c = checks(text)
+    v = views(text)
+    if name == "coop_touch":
+        opened = re.search(r"pad: open for 'Your name' \(a tap on Your name\)", text)
+        row("a tap on Your name opened the name pad (the coop tab logs it as the name pad)",
+            opened is not None and "coop tab: the name pad opened (a tap on Your name)" in text)
+        row("Pad Tester typed on the name pad (Shift by itself first, then by its key); Done closed it",
+            len(c) >= 2 and c[0][:3] == ("Your name", 10, "Pad Tester") and c[0][3] == "open for it" and
+            c[1][3] == "closed" and "pad: closed for 'Your name' (Done)" in text,
+            str(c[:2]))
+        row("127.0.0.1:2171 typed on the address pad (the colon from the symbols' page)",
+            len(c) >= 3 and c[2][:3] == ("Host's address", 14, "127.0.0.1:2171"), str(c[2:3]))
+        row("a tap on another field moved the pad there",
+            "pad: closed for 'Host's address' (another field's pad opened)" in text)
+        row("the join password typed on the pad (Shift, Space, symbols): the field reads it",
+            "match 'Join code or password': the field reads the text" in text and len(c) >= 4 and
+            c[3][0] == "Join code or password" and c[3][1] == len(PASSWORD) and c[3][2] is None, str(c[3:4]))
+        row("the host form's Password typed on the pad: the field reads it",
+            "match 'Password': the field reads the text" in text)
+        row("UDP port: Clear, 2290 and Done on its number pad: the port reads 2290",
+            len(c) >= 5 and c[4][:3] == ("##UDP port", 4, "2290"), str(c[4:5]))
+        row("the system keyboard stayed off while the pads typed",
+            len(c) >= 5 and not any(x[5] for x in c[:5]) and not any(x[4] for x in c[:5]))
+        row("each pad and its field were all in view, the pad under the field (5 fields)",
+            len(v) == 5 and all(x[1].startswith("are all") for x in v), str(v))
+        row("the Keyboard button beside Your name: the pad closed, the field typed in, the system keyboard on",
+            len(c) >= 6 and c[5][0] == "Your name" and c[5][3] == "closed" and c[5][4] and c[5][5] and
+            "pad: the system keyboard for 'Your name' (its Keyboard button)" in text, str(c[5:6]))
+        row("no password reached the log", PASSWORD not in text and HOST_PASSWORD not in text)
+    elif name == "coop_pad":
+        row("a controller's A on Your name opened the name pad",
+            "pad: open for 'Your name' (a controller's A on Your name)" in text)
+        typed = re.search(r"keys typed on the pad: (\S+)", text)
+        row("down, right four times and A typed t from the cursor's start on 1; Y and A typed T",
+            typed is not None and typed.group(1) == "tT", typed.group(1) if typed else "-")
+        row("B deleted the T and Start was done: the name reads Padt, the pad closed",
+            len(c) >= 1 and c[0][:3] == ("Your name", 4, "Padt") and c[0][3] == "closed" and
+            "pad: closed for 'Your name' (Done)" in text, str(c[:1]))
+    elif name == "codes_touch":
+        want = CODE_TEXT
+        row("a tap on the code box opened its pad", "pad: open for '##code' (a tap on ##code)" in text)
+        row("two lines typed with Enter and Shift: the box reads them",
+            len(c) >= 1 and c[0][:3] == ("##code", len(want), want), str(c[:1]))
+        row("Delete took the last character", len(c) >= 2 and c[1][2] == want[:-1], str(c[1:2]))
+        row("Done closed the pad, the text kept", len(c) >= 3 and c[2][3] == "closed" and c[2][2] == want[:-1],
+            str(c[2:3]))
+        row("the name field and the filter typed on the pad",
+            len(c) >= 5 and c[3][:3] == ("##name", 9, "Two lines") and c[4][:3] == ("##filter", 6, "health"),
+            str(c[3:5]))
+        row("the system keyboard stayed off while the pads typed", len(c) >= 5 and not any(x[5] for x in c[:5]))
+        row("the box and its pad were all in view (twice)", len(v) == 2 and all(x[1].startswith("are all") for x in v),
+            str(v))
+        row("the box's Keyboard button: the pad closed, the box typed in with the system keyboard",
+            len(c) >= 6 and c[5][0] == "##code" and c[5][3] == "closed" and c[5][4] and c[5][5], str(c[5:6]))
+    elif name == "codes_pad":
+        typed = re.search(r"keys typed on the pad: (\S+)", text)
+        row("the d-pad and A typed 1, 2 and Enter, then B deleted the Enter",
+            typed is not None and typed.group(1) == "12|", typed.group(1) if typed else "-")
+        row("Start was done: the box reads 12, the pad closed",
+            len(c) >= 1 and c[0][:3] == ("##code", 2, "12") and c[0][3] == "closed", str(c[:1]))
+    elif name == "desktop":
+        row("a tap on Host's address put the real keyboard in it: no pad, no Keyboard button",
+            len(c) >= 1 and c[0][0] == "Host's address" and c[0][3] == "closed" and c[0][4] and c[0][5] and
+            "pad: open for" not in text and "no 'kbd:Host's address' shown; no tap" in text, str(c[:1]))
+        row("no pad was drawn", "view: no pad shown" in text)
+    return rows
+
+
+def main():
+    global PHONE
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--exe", required=True)
+    ap.add_argument("--assets", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--runs", default=",".join(RUNS))
+    ap.add_argument("--lock", default=None)
+    ap.add_argument("--phone", default=PHONE)
+    ap.add_argument("--timeout", type=int, default=240)
+    a = ap.parse_args()
+    PHONE = a.phone
+    total = passed = 0
+    for name in a.runs.split(","):
+        spec = RUNS[name]
+        code, text, secs, waited = run(a.exe, a.assets, a.out, name, spec, a.lock, a.timeout)
+        rows = judge(name, code, text, os.path.join(a.out, name))
+        print("== %s (%.0f s, lock wait %.0f s)" % (name, secs, waited))
+        for ok, what, detail in rows:
+            total += 1
+            passed += ok
+            print("  %s  %s%s" % ("PASS" if ok else "FAIL", what, ("  [%s]" % detail) if detail and not ok else ""))
+    print("%d of %d rows passed" % (passed, total))
+    sys.exit(0 if passed == total else 1)
+
+
+if __name__ == "__main__":
+    main()
