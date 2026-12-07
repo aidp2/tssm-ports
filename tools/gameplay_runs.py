@@ -181,12 +181,40 @@ Nothing looks for how many balls the game can hold.
                            ball leaves within two frames of the button's release; off and multi:
                            each from the end of the toss, as the original. Against the same fps's
                            off run, instant releases more bowls in the same time.
-  bowlup_<variant>_<fps>   the same with the upgraded SpongeBowl (power-up level 2): off, multi
-                           and both (with multi the button bowls again instead of setting the
-                           ball off).
+  bowlup_<variant>_<fps>   the same with the upgraded SpongeBowl (power-up level 2): off,
+                           instant, multi and both (with multi the button bowls again instead of
+                           setting the ball off).
   bowlnocopy_60            both, with TSSM_TEST_BOWL_NOCOPY: no copy of a ball can be made (as
                            with no memory left), so no bowl starts while a ball is rolling; one
                            ball at a time, and nothing stuck.
+  bowlhold_<variant>_<fps> off or instant: a press every 3 s, held 3, 18, 30 and 60 frames, twice:
+                           one bowl a press; a longer press gives more power (TSSM_TEST_BOWLLOG's
+                           power at each release) and one held past the wind-up (0.75 s) the
+                           most, 1.85; instant: each ball leaves within two frames of the release
+                           (held past the wind-up, when it is full); off: at the end of the toss.
+                           Against the same fps's off run, instant gives each press the same
+                           power, give or take a frame of the wind-up (against the off run's
+                           powers for that hold: the wind-up adds up measured frame times, which
+                           vary a little from run to run).
+  bowlaim_<variant>_60     the same with the bowl-aim cheat, held 90 and 150 frames (a press every
+                           5 s): the most power; off: the wind-up lasts while the button is held
+                           (each ball leaves after the release); instant: within two frames of it.
+  bowlscene_60             both, the spam, and 3 s in, once two balls are out
+                           (TSSM_TEST_BOWL_GATE), the level is left for itself (TSSM_TEST_SCENE
+                           PT01): no crash, every ball over after, and in the level loaded again
+                           he bowls (several out at once, and they hit things); 4 s after the
+                           last press every ball is over.
+  bowldefeat_60            the same with SpongeBob defeated then (TSSM_TEST_HEALTH 0; no
+                           no_damage cheat): every ball ends with him, and after his reset he
+                           bowls as before.
+  bowlmerv_<variant>_60    off or both: PT01's Mervyn 47C9E046 (the flying robot that pushes the
+                           ball away) told to pop out (TSSM_TEST_EVENT scare, as its trigger
+                           does) with SpongeBob put down by it, then SpongeBob put facing it
+                           every 2 s and bowling as fast as he can for 20 s: with both, several
+                           balls out and Mervyn pushes the older ones too (the log's deflects);
+                           off, one ball at a time and none older.
+  bowlspin_<variant>_60    the same at TT01's Spinner from 13 units (SpongeBob through the
+                           character switch), which smacks the ball aside in its battle.
   With --base-exe, bowl_off and bowlup_off are run with that build too. bowl_off is compared as
   airfall_off is: the same states in the same order, within a few frames, in the same places.
   bowlup_off by its bowls: a press on the frame the upgraded ball ends sets it off or bowls, so
@@ -503,6 +531,9 @@ NME = re.compile(r"tssm: test: frame (\d+): t ([\d.]+) (popper|spinner) ([0-9A-F
 QUIT_KEYS = ",".join("%d:backspace/3" % f for f in range(650, 1360, 25))
 POPPER = "24D4CEB9"
 SPINNER = "A1462DBC"
+MERVYN = "47c9e046"
+MERVYN_DIST = 8.0
+MERVYN_PLACE = "1450:46.35:12.0:1.55:180"
 
 
 def nme_env(place, hold, keys):
@@ -1235,7 +1266,7 @@ BOWL_CONFIG = {"off": "", "instant": "spongebowl_instant = on\n",
                "multi": "spongebowl_multiple = on\n",
                "both": "spongebowl_instant = on\nspongebowl_multiple = on\n"}
 BOWLLOG = re.compile(r"tssm: test: frame (\d+): bowl rolling (\d+) older (\d+) released (\d+) "
-                     r"hits (\d+) farthest ([\d.]+)")
+                     r"hits (\d+) farthest ([\d.]+)(?: power ([\d.]+) deflects (\d+) any (\d+))?")
 BOWL_STATES = ("Bbowl01", "BbowlStart01", "BbowlWindup01", "BbowlToss01", "BbowlRecover01")
 
 
@@ -1251,15 +1282,22 @@ def bowl_presses(fps):
     return [(f, "backspace", BOWL_HOLD) for f in range(BOWL_START, bowl_end(fps), BOWL_EVERY)]
 
 
-def bowl_run(fps, variant, level=1, nocopy=False):
-    last = bowl_end(fps) + BOWL_AFTER + 20
+def bowl_run(fps, variant, level=1, nocopy=False, presses=None, last=None, more_env=None,
+             config="", scene="PT01", damage=False, patrick=False):
+    """presses: (60 fps frame, key, frames held); the spam by default. more_env's frames are the
+    run's own (scaled already)."""
+    if last is None:
+        last = bowl_end(fps) + BOWL_AFTER + 20
     logs = "%d-%d" % (scaled(1470, fps), scaled(last - 10, fps))
     env = {"TSSM_TEST_PLAYERLOG": logs, "TSSM_TEST_BOWLLOG": logs,
            "TSSM_TEST_POWERUP": "%d:%d" % (scaled(1440, fps), level),
-           "TSSM_TEST_KEYS": airbash_keys(bowl_presses(fps), fps)}
+           "TSSM_TEST_KEYS": airbash_keys(bowl_presses(fps) if presses is None else presses, fps,
+                                          patrick)}
     if nocopy:
         env["TSSM_TEST_BOWL_NOCOPY"] = "1"
-    return ("PT01", BOWL_CONFIG[variant] + "[cheats]\nno_damage = on\n"
+    env.update(more_env or {})
+    return (scene, BOWL_CONFIG[variant] + "[cheats]\n" + ("" if damage else "no_damage = on\n") +
+            ("character_switch = on\n" if patrick else "") + config +
             "[video]\nframerate = %d\nvsync = off\n" % fps, [], scaled(last, fps), "", env)
 
 
@@ -1294,7 +1332,9 @@ def compare_bowl_starts(mine, base, rows, fps):
 
 def bowl_log(text):
     return [(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)),
-             float(m.group(6))) for m in BOWLLOG.finditer(text)]
+             float(m.group(6)), float(m.group(7) or 0), int(m.group(8) or 0),
+             int(m.group(9) or 0))
+            for m in BOWLLOG.finditer(text)]
 
 
 def check_bowl(text, rows, fps, variant, code, nocopy=False):
@@ -1355,6 +1395,167 @@ def check_bowl(text, rows, fps, variant, code, nocopy=False):
         rows.add("no copy to be had: no bowl starts while a ball rolls", not busy,
                  "%d of %d bowls started with one rolling: %s" % (len(busy), len(starts), busy[:5]))
     return released, plog
+
+
+# Held presses: one every 2 s, held 3, 18, 30 and 60 frames (0.05 to 1 s; the wind-up is full at
+# the game's BubbleBowlTimeDelay, 0.75 s, the most power, 1.85), twice. With the bowl-aim cheat,
+# held 90 and 150 frames (the wind-up lasts while the button is held).
+BOWL_HOLDS = [3, 18, 30, 60] * 2
+BOWL_AIM_HOLDS = [90, 150] * 2
+BOWL_FULL = 1.85
+
+
+def bowl_hold_every(holds):
+    """Frames between presses: room for the longest hold, the toss and the follow-through."""
+    return 180 if max(holds) <= 60 else 300
+
+
+def bowl_hold_presses(holds):
+    return [(BOWL_START + bowl_hold_every(holds) * i, "backspace", h) for i, h in enumerate(holds)]
+
+
+def bowl_hold_last(holds):
+    return BOWL_START + bowl_hold_every(holds) * len(holds) + 120
+
+
+def bowl_releases(log):
+    """(frame, power) of each bowl released."""
+    return [(log[i][0], log[i][6]) for i in range(1, len(log)) if log[i][3] > log[i - 1][3]]
+
+
+def press_ups(presses, fps):
+    """The frame each press's button is let go (airbash_keys' timing)."""
+    return [scaled(f, fps) + max(2, scaled(n, fps)) for f, _, n in presses]
+
+
+def check_bowl_hold(text, rows, fps, instant, code, holds, aim):
+    """bowlhold_* and bowlaim_*: one bowl a press, its power from the time held; returns the
+    powers, for the comparison of instant with off."""
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    log = bowl_log(text)
+    rows.add("the balls logged", bool(log), "%d rows" % len(log))
+    if not log:
+        return []
+    presses = bowl_hold_presses(holds)
+    rel = bowl_releases(log)
+    rows.add("one bowl for each press", len(rel) == len(presses),
+             "%d bowls for %d presses" % (len(rel), len(presses)))
+    ups = press_ups(presses, fps)
+    if instant:
+        # Held past the wind-up (without the bowl-aim cheat) it is full first: the ball leaves
+        # then, at the most power, as the original's wind-up ends there.
+        late = [f for (f, p), u, (at, _, _) in zip(rel, ups, presses)
+                if not (0 <= f - u <= 2 or
+                        (not aim and scaled(at, fps) < f < u and abs(p - BOWL_FULL) < 1e-3))]
+        rows.add("each ball leaves within two frames of the button's release (or, held past "
+                 "the wind-up, when it is full)", not late,
+                 "%d of %d late: %s" % (len(late), len(rel), late[:5]))
+    else:
+        anims = dict((r[0], r[6]) for r in player_log(text))
+        tossed = [f for f, _ in rel if any(anims.get(f - k) == "BbowlToss01" for k in (0, 1, 2))]
+        rows.add("each ball leaves at the end of the toss, as the original",
+                 bool(rel) and len(tossed) == len(rel), "%d of %d" % (len(tossed), len(rel)))
+        if aim:
+            early = [(f, u) for (f, _), u in zip(rel, ups) if f < u]
+            rows.add("with the bowl-aim cheat the wind-up lasts while the button is held: each "
+                     "ball leaves after it is let go", not early, "before: %s" % early[:4])
+    powers = [p for _, p in rel]
+    if aim:
+        rows.add("held past the wind-up with the bowl-aim cheat: the most power (%.2f)" % BOWL_FULL,
+                 bool(powers) and all(abs(p - BOWL_FULL) < 1e-3 for p in powers),
+                 "powers %s" % ["%.3f" % p for p in powers])
+    else:
+        rounds = [powers[i:i + 4] for i in range(0, len(powers), 4)]
+        rows.add("a longer press, more power; held past the wind-up, the most (%.2f)" % BOWL_FULL,
+                 bool(rounds) and all(len(r) == 4 and r[0] < r[1] < r[2] < r[3] and
+                                      abs(r[3] - BOWL_FULL) < 1e-3 for r in rounds),
+                 "powers %s" % ["%.3f" % p for p in powers])
+    return powers
+
+
+def compare_bowl_powers(off, on, rows, fps, holds):
+    """Instant bowling's power against the original's for the same presses: the same, give or take
+    a frame of the wind-up's timer each way (0.85 / 0.75 of a frame's time). The timer adds up the
+    frames' measured times, which vary a little from run to run (at 120 fps two presses held as long
+    in one run measured 1.425 and 1.484), so each is held against the original's range for that
+    hold in the run."""
+    slack = 2 * 0.85 / 0.75 / fps + 1e-3
+    apart = []
+    for i, b in enumerate(on):
+        same = [a for a, h in zip(off, holds) if h == holds[i % len(holds)]]
+        if not same or not min(same) - slack <= b <= max(same) + slack:
+            apart.append((i, b, same))
+    rows.add("instant bowling gives each press the original's power (within %.3f)" % slack,
+             bool(off) and len(off) == len(on) and not apart,
+             "%d and %d bowls; apart: %s" % (len(off), len(on), [
+                 "%d: %.3f against %s" % (i, b, ["%.3f" % x for x in same]) for i, b, same in apart[:4]]))
+
+
+# Every ball ended where the game ends the scene's (finding the kill and free paths with balls
+# out): both options on, the spam from BOWL_START, and from BOWL_CUT (3 s in) once two balls are
+# out (TSSM_TEST_BOWL_GATE) the
+# level is left for itself again (TSSM_TEST_SCENE, PT01: the copies are freed at its exit) or
+# SpongeBob is defeated (TSSM_TEST_HEALTH 0: the game's own kill; every ball ends, then his
+# reset). The spam goes on after, for the next level's bowls.
+BOWL_CUT = BOWL_START + 180
+BOWL_CUT_LAST = BOWL_START + 60 * 14
+
+
+GATE = re.compile(r"tssm: test: frame (\d+): (\d+) SpongeBowl balls rolling \(TSSM_TEST_BOWL_GATE\)")
+
+
+def check_bowl_cut(text, rows, fps, code, what):
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    log = bowl_log(text)
+    rows.add("the balls logged", bool(log), "%d rows" % len(log))
+    if not log:
+        return
+    gate = GATE.search(text)
+    rows.add("two or more balls out when the %s comes" % what,
+             gate is not None and int(gate.group(2)) >= 2,
+             "%s balls at frame %s" % (gate.group(2), gate.group(1)) if gate else "no gate line")
+    cut = int(gate.group(1)) if gate else scaled(BOWL_CUT, fps)
+    marker = {"level change": "going to another level (TSSM_TEST_SCENE)",
+              "defeat": "TSSM_TEST_HEALTH"}[what]
+    at = next((i for i, l in enumerate(text.splitlines()) if marker in l), None)
+    rows.add("the %s came" % what, at is not None)
+    after = [r for r in log if r[0] >= cut]
+    # The first frame back in play with nothing of the old balls left.
+    clear = next((r for r in after if r[1] == 0 and r[2] == 0), None)
+    rows.add("then every ball over (none rolling, no older one left)", clear is not None,
+             "first rows after: %s" % (after[:2],))
+    if clear is None:
+        return
+    rel_cut = clear[3]
+    later = [r for r in after if r[0] > clear[0]]
+    rows.add("then he bowls again: balls released, several out at once, and they hit things",
+             bool(later) and later[-1][3] >= rel_cut + 3 and max(r[1] for r in later) >= 2 and
+             later[-1][4] > clear[4],
+             "released %d after, at most %d out, hits %d after" % (
+                 later[-1][3] - rel_cut if later else 0, max([r[1] for r in later] or [0]),
+                 later[-1][4] - clear[4] if later else 0))
+    tail = [r for r in log if r[0] >= scaled(BOWL_CUT_LAST + BOWL_AFTER - 20, fps)]
+    rows.add("4 s after the last press every ball is over", bool(tail) and
+             all(r[1] == 0 and r[2] == 0 for r in tail), "last row %s" % (log[-1],))
+
+
+def check_bowl_deflect(text, rows, code, on, who):
+    """bowlmerv_* and bowlspin_*: older balls come at an enemy that deflects the ball; with the
+    option on it deflects them too (TSSM_TEST_BOWLLOG's deflects), with it off there are none."""
+    rows.add("exited by itself", code == 0, "exit %s" % code)
+    log = bowl_log(text)
+    rows.add("the balls logged", bool(log), "%d rows" % len(log))
+    if not log:
+        return
+    most = max(r[1] for r in log)
+    deflects = log[-1][7]
+    if on:
+        rows.add("several balls out at once", most >= 2, "at most %d" % most)
+        rows.add("%s deflected older balls too, as the newest" % who, deflects > 0,
+                 "%d frames of it" % deflects)
+    else:
+        rows.add("one ball at a time and no older ball to deflect", most <= 1 and deflects == 0,
+                 "at most %d, deflects %d" % (most, deflects))
 
 
 RUNS = {
@@ -1433,9 +1634,44 @@ for _fps in (30, 60, 120):
 for _fps in (30, 60, 120):
     for _variant in ("off", "instant", "multi", "both"):
         RUNS["bowl_%s_%d" % (_variant, _fps)] = bowl_run(_fps, _variant)
-    for _variant in ("off", "multi", "both"):
+    for _variant in ("off", "instant", "multi", "both"):
         RUNS["bowlup_%s_%d" % (_variant, _fps)] = bowl_run(_fps, _variant, level=2)
+    for _variant in ("off", "instant"):
+        RUNS["bowlhold_%s_%d" % (_variant, _fps)] = bowl_run(
+            _fps, _variant, presses=bowl_hold_presses(BOWL_HOLDS), last=bowl_hold_last(BOWL_HOLDS))
 RUNS["bowlnocopy_60"] = bowl_run(60, "both", nocopy=True)
+for _variant in ("off", "instant"):
+    RUNS["bowlaim_%s_60" % _variant] = bowl_run(
+        60, _variant, presses=bowl_hold_presses(BOWL_AIM_HOLDS),
+        last=bowl_hold_last(BOWL_AIM_HOLDS), config="bowl_aim = on\n")
+BOWL_CUT_PRESSES = [(f, "backspace", BOWL_HOLD) for f in range(BOWL_START, BOWL_CUT_LAST, BOWL_EVERY)]
+RUNS["bowlscene_60"] = bowl_run(60, "both", presses=BOWL_CUT_PRESSES,
+                                last=BOWL_CUT_LAST + BOWL_AFTER + 20,
+                                more_env={"TSSM_TEST_SCENE": "%d:PT01" % BOWL_CUT,
+                                          "TSSM_TEST_BOWL_GATE": "2"})
+RUNS["bowldefeat_60"] = bowl_run(60, "both", presses=BOWL_CUT_PRESSES,
+                                 last=BOWL_CUT_LAST + BOWL_AFTER + 20, damage=True,
+                                 more_env={"TSSM_TEST_HEALTH": "%d:0" % BOWL_CUT,
+                                           "TSSM_TEST_BOWL_GATE": "2"})
+# The deflecting enemies: SpongeBob put facing it every 2 s (TSSM_TEST_FACE), the spam meanwhile.
+# PT01's Mervyn 47C9E046 waits hidden for its trigger: told to pop out (TSSM_TEST_EVENT scare)
+# with SpongeBob put down by it; the bowling starts 2 s later, when it hovers. The Spinner from 13
+# units (the balls roll longer, so more are out when one reaches it).
+BOWL_FACE_FIRST = 1600
+BOWL_FACE_LAST = BOWL_FACE_FIRST + 60 * 20
+BOWL_FACE_PRESSES = [(f, "backspace", BOWL_HOLD) for f in range(BOWL_FACE_FIRST, BOWL_FACE_LAST,
+                                                                 BOWL_EVERY)]
+for _variant in ("off", "both"):
+    RUNS["bowlmerv_%s_60" % _variant] = bowl_run(
+        60, _variant, presses=BOWL_FACE_PRESSES, last=BOWL_FACE_LAST + 60,
+        more_env={"TSSM_TEST_PLACE": MERVYN_PLACE, "TSSM_TEST_EVENT": "1455:%s:scare" % MERVYN,
+                  "TSSM_TEST_FACE": "%d-%d/120:%s:%.1f" % (BOWL_FACE_FIRST, BOWL_FACE_LAST,
+                                                          MERVYN, MERVYN_DIST)})
+    RUNS["bowlspin_%s_60" % _variant] = bowl_run(
+        60, _variant, presses=BOWL_FACE_PRESSES, last=BOWL_FACE_LAST + 60, scene="TT01",
+        patrick=True,
+        more_env={"TSSM_TEST_FACE": "%d-%d/120:%s:13.0" % (BOWL_FACE_FIRST - 10, BOWL_FACE_LAST,
+                                                          SPINNER.lower())})
 for _fps in (30, 60, 120):
     RUNS["smash_off_%d" % _fps] = smash_run(_fps, False)
     RUNS["smash_on_%d" % _fps] = smash_run(_fps, True)
@@ -1523,6 +1759,17 @@ def main():
         elif name.startswith("airbash"):
             fps = int(name.rsplit("_", 1)[1])
             air[name] = check_airbash(text, rows, "_on_" in name, fps, code)
+        elif name.startswith("bowlhold") or name.startswith("bowlaim"):
+            fps = int(name.rsplit("_", 1)[1])
+            aim = name.startswith("bowlaim")
+            bowl[name] = (check_bowl_hold(text, rows, fps, "_instant_" in name, code,
+                                          BOWL_AIM_HOLDS if aim else BOWL_HOLDS, aim), None)
+        elif name in ("bowlscene_60", "bowldefeat_60"):
+            check_bowl_cut(text, rows, 60, code,
+                           "level change" if name == "bowlscene_60" else "defeat")
+        elif name.startswith("bowlmerv") or name.startswith("bowlspin"):
+            check_bowl_deflect(text, rows, code, "_both_" in name,
+                               "Mervyn" if name.startswith("bowlmerv") else "the Spinner")
         elif name.startswith("bowl"):
             fps = int(name.rsplit("_", 1)[1])
             variant = "both" if name.startswith("bowlnocopy") else name.split("_")[1]
@@ -1646,6 +1893,18 @@ def main():
                     print("  %s  %s%s" % ("PASS" if ok else "FAIL", what,
                                           " (%s)" % detail if detail else ""))
                 all_rows += rows.rows
+    for off, on in [("bowlhold_off_%d" % f, "bowlhold_instant_%d" % f) for f in (30, 60, 120)] + \
+            [("bowlaim_off_60", "bowlaim_instant_60")]:
+        if off in bowl and on in bowl:
+            fps = int(off.rsplit("_", 1)[1])
+            rows = Rows("%s/%s" % (off, on))
+            compare_bowl_powers(bowl[off][0], bowl[on][0], rows, fps,
+                                BOWL_AIM_HOLDS if off.startswith("bowlaim") else BOWL_HOLDS)
+            print("%s/%s:" % (off, on))
+            for run, what, ok, detail in rows.rows:
+                print("  %s  %s%s" % ("PASS" if ok else "FAIL", what,
+                                      " (%s)" % detail if detail else ""))
+            all_rows += rows.rows
     if "give_click" in sound and "give_pickup" in sound:
         rows = Rows("give_click/give_pickup")
         compare_give(sound["give_click"], sound["give_pickup"], counter, rows)

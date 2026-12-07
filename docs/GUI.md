@@ -332,6 +332,10 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       some of them without a check for none left; the original never takes more than one
       ball's, so only the newest ball has it: an older one keeps the zaps it had picked, which
       land when due without their bolts, picks no new ones and still explodes where it ends.
+      Each explosion plays its own sound; the see-through blast sphere is the game's one, drawn
+      while any ball's explosion lasts. The enemies that turn the ball aside do so to every
+      ball: Mervyn pushes away each one coming at him (he turns to the nearest), and a
+      Spinner in battle smacks aside each one in reach. His balls do not knock each other out.
       Taking control from him (a cutscene), defeat and goo end every ball, as they end the
       ball. The 0.6 s between bowls is the original's. Applies to the next bowl; balls out when
       it is turned off roll on to their end. In co-op the host decides (bit 14, protocol 14); a

@@ -1422,6 +1422,7 @@ S32 zNMEGoalMervBowl::RepelBowlBall(F32 dt)
     zNMEMervyn* npc = (zNMEMervyn*)psyche->clt_owner;
     xEntBoulder* bowl = npc->PcBowlToRepel();
     S32 rc = PcRepelBowlBall(dt, bowl, TRUE);
+    gPcBowlDeflectsAny++; // TSSM_TEST_BOWLLOG
     xEntBoulder* other[2] = { zEntPlayerGetBBowl(), zEntPlayerPcBowlOlder(NULL) };
     for (S32 i = 0; i < 2; i++)
     {
@@ -1430,6 +1431,7 @@ S32 zNMEGoalMervBowl::RepelBowlBall(F32 dt)
             if (b != bowl && npc->PcChkBowlingBall(b, NULL, NULL))
             {
                 PcRepelBowlBall(dt, b, FALSE);
+                gPcBowlDeflectsAny++;
                 if (i != 0)
                 {
                     gPcBowlDeflects++; // TSSM_TEST_BOWLLOG

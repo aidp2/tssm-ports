@@ -493,9 +493,10 @@ bool zEntPlayerPcBowlInOlder();
 // xEntBoulder_Update does not let one of his balls knock out another.
 bool zEntPlayerPcBowlOwnPair(const struct xEnt* a, const struct xEnt* b);
 // TSSM_TEST_BOWLLOG: the last bowl's power (sBubbleBowlMultiplier), and the times Mervyn or a
-// Spinner deflected an older ball.
+// Spinner deflected an older ball, and any ball (the newest too).
 extern F32 gPcBowlLastPower;
 extern U32 gPcBowlDeflects;
+extern U32 gPcBowlDeflectsAny;
 #endif
 void zEntPlayerReset(xEnt* ent);
 void zEntPlayer_LoadSounds();

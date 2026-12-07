@@ -140,7 +140,8 @@ namespace
     // TSSM_TEST_EVENT=frame:id:what[,...]: at that frame, the game's own event
     // to the level's object with that asset ID (hex): "teleport" (a portal's
     // eEventTeleportPlayer, as walking into it), "cutscene" (a cutscene
-    // manager's start, as a trigger sends it) or "run" (a fly-through's).
+    // manager's start, as a trigger sends it), "run" (a fly-through's) or
+    // "scare" (an enemy waiting to pop out does, as its trigger tells it).
     // For tools/coop_test.py's level change and cutscene tests (M4).
     const S32 kMaxGameEvents = 8;
     S32 sEventFrames[kMaxGameEvents];
@@ -324,6 +325,10 @@ namespace
     // TSSM_TEST_BOWLLOG=first-last: from first to last, log the SpongeBowl's balls every frame.
     S32 sBowlLogFirst;
     S32 sBowlLogLast;
+
+    // TSSM_TEST_BOWL_GATE=n: TSSM_TEST_SCENE and TSSM_TEST_HEALTH, when due, wait until n of the
+    // SpongeBowl's balls are rolling (10 s at most), for the runs that end balls out.
+    S32 sBowlGate;
 
     // TSSM_TEST_SPOTLOG=n: every n frames, log the scene's spotlights (which are on, which are
     // drawn, whether the camera is inside a beam), for the spotlight checks (docs/EXTRAS.md).
@@ -995,6 +1000,33 @@ namespace
     }
 } // namespace
 
+// TSSM_TEST_BOWL_GATE: an event due on this frame (*due) moves to the next while fewer of the
+// SpongeBowl's balls than the gate are rolling, up to 10 s past the frame it was asked for.
+static void BowlGateHold(S32 frame, S32* due, S32* asked)
+{
+    if (sBowlGate <= 0 || *due == 0 || frame != *due)
+    {
+        return;
+    }
+    if (*asked == 0)
+    {
+        *asked = *due;
+    }
+    S32 rolling, older;
+    U32 released, hits;
+    F32 farthest;
+    zEntPlayerPcBowlCounts(&rolling, &older, &released, &hits, &farthest);
+    if (rolling < sBowlGate && frame < *asked + 600)
+    {
+        *due = frame + 1;
+    }
+    else
+    {
+        printf("tssm: test: frame %d: %d SpongeBowl balls rolling (TSSM_TEST_BOWL_GATE)\n",
+               (int)frame, (int)rolling);
+    }
+}
+
 void iTestEventsFrame(S32 frame)
 {
     WatchFrame(frame);
@@ -1114,7 +1146,11 @@ void iTestEventsFrame(S32 frame)
                     ev = strcmp(what, "teleport") == 0 ? (U32)eEventTeleportPlayer
                                                        : (strcmp(what, "cutscene") == 0
                                                               ? 0xbeu
-                                                              : (strcmp(what, "run") == 0 ? (U32)eEventRun : 0u));
+                                                              : (strcmp(what, "run") == 0
+                                                                     ? (U32)eEventRun
+                                                                     : (strcmp(what, "scare") == 0
+                                                                            ? (U32)eEventNMEScareBegin
+                                                                            : 0u)));
                 }
                 if (ev != 0)
                 {
@@ -1238,6 +1274,8 @@ void iTestEventsFrame(S32 frame)
         {
             sPlayerLogFirst = sPlayerLogLast = 0;
         }
+        const char* bowlGate = getenv("TSSM_TEST_BOWL_GATE");
+        sBowlGate = bowlGate != NULL ? atoi(bowlGate) : 0;
         const char* bowlLog = getenv("TSSM_TEST_BOWLLOG");
         if (bowlLog != NULL && sscanf(bowlLog, "%d-%d", &sBowlLogFirst, &sBowlLogLast) != 2)
         {
@@ -1333,9 +1371,10 @@ void iTestEventsFrame(S32 frame)
         F32 farthest;
         zEntPlayerPcBowlCounts(&rolling, &older, &released, &hits, &farthest);
         printf("tssm: test: frame %d: bowl rolling %d older %d released %u hits %u farthest "
-               "%.2f power %.3f deflects %u\n",
+               "%.2f power %.3f deflects %u any %u\n",
                (int)frame, (int)rolling, (int)older, (unsigned)released, (unsigned)hits,
-               farthest, gPcBowlLastPower, (unsigned)gPcBowlDeflects);
+               farthest, gPcBowlLastPower, (unsigned)gPcBowlDeflects,
+               (unsigned)gPcBowlDeflectsAny);
         static bool sBowlFlagsLogged;
         xEntBoulder* const* balls = globals.player.bubblebowl;
         if (!sBowlFlagsLogged && balls[0] != NULL && balls[0]->basset != NULL &&
@@ -1371,6 +1410,8 @@ void iTestEventsFrame(S32 frame)
     // play (zMenuLoop): tools/coop_test.py's join-title host goes from its
     // title into a level so.
     bool title = gGameMode == eGameMode_Title && globals.sceneCur != NULL && globals.sceneCur->pendingPortal == NULL;
+    static S32 sSceneAsked;
+    BowlGateHold(frame, &sSceneFrame, &sSceneAsked);
     if (sSceneFrame != 0 && frame >= sSceneFrame && (InPlainPlay() || title))
     {
         sSceneFrame = 0;
@@ -1573,6 +1614,8 @@ void iTestEventsFrame(S32 frame)
         fflush(stdout);
     }
 
+    static S32 sHealthAsked;
+    BowlGateHold(frame, &sHealthFrame, &sHealthAsked);
     if (sHealthFrame != 0 && frame == sHealthFrame && globals.player.s != NULL &&
         gCurrentPlayer == eCurrentPlayerCar && xglobals->___player_ent_dont_use_directly != NULL)
     {

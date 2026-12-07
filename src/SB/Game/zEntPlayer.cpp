@@ -469,6 +469,7 @@ static U32 gPcBowlReleased;
 U32 gPcBowlHits;
 F32 gPcBowlLastPower;
 U32 gPcBowlDeflects;
+U32 gPcBowlDeflectsAny;
 
 static bool PcSmashCancelHolds()
 {
