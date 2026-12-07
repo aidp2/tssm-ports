@@ -34,6 +34,7 @@
 #include "xModel.h"
 #include "xRay3.h"
 #include "xScene.h"
+#include "xUpdateCull.h"
 #include "zCam.h"
 #include "zCamera.h"
 #include "zCutsceneMgr.h"
@@ -3696,6 +3697,15 @@ void iCoopWorldSceneReset()
     {
         iCoopCombatSceneReset();
         iCoopStateSceneReset();
+        if (sCarriersAwake && TableCurrent() && globals.updateMgr != NULL)
+        {
+            // The reset gave the carriers the asset's flags back and its cull
+            // pass put their far groups to sleep: awake again now, so the next
+            // update poses them (and moves what they carry) instead of holding
+            // them at the level's start for the frames the next passes take.
+            KeepCarriersAwake(true);
+            xUpdateCull_Update(globals.updateMgr, 100);
+        }
     }
 }
 
