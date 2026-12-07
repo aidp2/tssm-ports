@@ -1434,23 +1434,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 16: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 16, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 17: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 17, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 16[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 17[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "956dd9682d56af047c2a491534b458db",
+    EXPECT(hex(id, kBuildIdSize) == "7d6f7c4dc94af699825053fb91dab929",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "3316e5191ebcba68637269c9b9610bc9", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "8e5e285d60245c9296f3c93b71a5c1f2", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "cd84c7ec1b0d028e3d5a338d356db7d9", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "b417431568a04e602f2b2f43546e7713", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "cd84c7ec") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "b4174315") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
@@ -2429,6 +2429,43 @@ static void test_talk_movie()
                "a movie's kind: start or stop");
         EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Host, &q), "a movie cut short refused");
     }
+}
+
+// Protocol 17 (docs/MULTIPLAYER.md 21.6): the host's answer to the guest's
+// hit on a crate.
+static void test_hit_answer()
+{
+    printf("[2h4] protocol 17: the host's answer to the guest's hit on a crate (EV_HIT_ANSWER)\n");
+    uint8_t buf[kMaxPayload];
+    static Payload q;
+    GameEvent e;
+    memset(&e, 0, sizeof e);
+    e.type = EV_HIT_ANSWER;
+    e.scene = kBB02;
+    e.table = 0x11223344;
+    e.id = 1023;
+    e.kind = HA_WHOLE;
+    size_t n = encode_events(&e, 1, Role::Host, buf, sizeof buf);
+    uint8_t again[kMaxPayload];
+    bool ok = n == 3 + kEventHeaderSize + 12 && event_size(EV_HIT_ANSWER) == 12 &&
+              parse_payload(buf, n, Role::Host, &q) && q.ev_count == 1 && q.ev[0].type == EV_HIT_ANSWER &&
+              q.ev[0].scene == kBB02 && q.ev[0].table == e.table && q.ev[0].id == 1023 &&
+              q.ev[0].kind == HA_WHOLE && encode_payload(q, Role::Host, again, sizeof again) == n &&
+              !memcmp(again, buf, n);
+    EXPECT(ok, "an answer round trip from the host (%zu bytes)", n);
+    const uint8_t* ev = buf + 3 + kEventHeaderSize;
+    EXPECT(ev[0] == EV_HIT_ANSWER && ev[1] == 'B' && ev[5] == 0x44 && ev[8] == 0x11 && ev[9] == 0xFF &&
+               ev[10] == 0x03 && ev[11] == HA_WHOLE,
+           "an answer's wire layout: type, scene, table, crate, answer");
+    EXPECT(!parse_payload(buf, n, Role::Client, &q) && encode_events(&e, 1, Role::Client, buf, sizeof buf) == 0,
+           "an answer refused from the guest (parser and encoder)");
+    n = encode_events(&e, 1, Role::Host, buf, sizeof buf);
+    EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Host, &q), "an answer cut short refused");
+    EXPECT(!event_patched(e, Role::Host, 10, 0x04) && event_patched(e, Role::Host, 9, 0x00),
+           "an answer's crate within the shared things (1,024 refused)");
+    EXPECT(!event_patched(e, Role::Host, 11, 0) && !event_patched(e, Role::Host, 11, HA_END) &&
+               event_patched(e, Role::Host, 11, HA_BROKEN),
+           "an answer: broken or whole, nothing else");
 }
 
 static void test_thing_hit()
@@ -6254,6 +6291,7 @@ int main(int argc, char** argv)
     test_press();
     test_thing_hit();
     test_talk_movie();
+    test_hit_answer();
     test_join();
     test_inboxes();
     test_discovery();

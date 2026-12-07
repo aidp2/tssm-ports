@@ -91,6 +91,18 @@ namespace
     // thing (the first snapshots carry the whole table in a few packets), or
     // this long after the first one, whatever is missing (5.5).
     const U64 kFullWait = 2000 * kNsPerMs;
+    // Protocol 17 (21.6): a crate this player's slide went into lets it
+    // through while the host decides, this long at most without an answer;
+    // after a "broken" answer, until the host's shown world has it broken (its
+    // own break, about the interpolation's delay later), this long at most;
+    // after a "whole" one, no new pass through it for this long (the slide
+    // stops at it, as at a crate that stays, while its claims go on).
+    const U64 kPassWait = 1500 * kNsPerMs;
+    const U64 kPassShow = 1000 * kNsPerMs;
+    const U64 kPassAgain = 1000 * kNsPerMs;
+    // A "whole" answer puts this player back where its slide hit the crate,
+    // unless it is further from there than this (it was put elsewhere since).
+    const F32 kPassBackMax = 40.0f;
     const U64 kTargetFresh = 500 * kNsPerMs;  // the guest is a target only with a state this new
     const F32 kMaxSpeed = 60.0f;       // units a second; faster is a teleport (5.4)
     const U64 kTeleportEvery = 2000 * kNsPerMs;
@@ -193,6 +205,22 @@ namespace
         // arrival).
         S8 hostShown;
         S8 hostSolid;
+        // Protocol 17 (21.6): a crate this player's slide went into. PASS_WAIT:
+        // the players' bit of its chkby is off until the host answers;
+        // PASS_BROKEN: the host broke it, off until its shown world has it
+        // broken. passAt: when that began; passFrom: where this player was at
+        // the hit; passAgainAt: no new pass before this (after a "whole").
+        U8 pass;
+        U64 passAt;
+        U64 passAgainAt;
+        xVec3 passFrom;
+    };
+
+    enum : U8
+    {
+        PASS_NONE = 0,
+        PASS_WAIT = 1,
+        PASS_BROKEN = 2,
     };
 
     struct HostThing
@@ -2151,6 +2179,26 @@ namespace
     void MatchPlayers(const Thing& th, GuestThing& g, bool hostSolid)
     {
         xEnt* e = th.ent;
+        if (g.pass != PASS_NONE)
+        {
+            // A crate this player's slide goes through (21.6): its bit stays
+            // off. Once the host's shown world has the broken one broken, the
+            // bit is the host's again, as for any copy (back when the host's
+            // is solid again: a level reset).
+            if (g.pass == PASS_BROKEN && !hostSolid)
+            {
+                g.pass = PASS_NONE;
+                g.tookPlayers = true;
+                if (iCoopLogEvery() > 0)
+                {
+                    printf("tssm: coop: thing %d: the crate this player's slide went through is broken in the "
+                           "host's world shown here (%d ms after the answer)\n",
+                           (int)(&th - &sThings[0]), (int)((iCoopNowNs() - g.passAt) / kNsPerMs));
+                    fflush(stdout);
+                }
+            }
+            return;
+        }
         if (!hostSolid && (e->chkby & XENT_COLLTYPE_PLYR))
         {
             e->chkby &= (U8)~XENT_COLLTYPE_PLYR;
@@ -2165,6 +2213,60 @@ namespace
         {
             e->chkby |= XENT_COLLTYPE_PLYR;
             g.tookPlayers = false;
+        }
+    }
+
+    // Protocol 17 (21.6): a pass that ends without the host's breaking it
+    // gives the crate's players' bit back (the copy is solid again).
+    void PassEnd(S32 i, const char* why)
+    {
+        GuestThing& g = sGuest[i];
+        xEnt* e = sThings[i].ent;
+        g.pass = PASS_NONE;
+        g.tookPlayers = false;
+        if (e->flags & 0x1)
+        {
+            e->chkby |= XENT_COLLTYPE_PLYR;
+        }
+        if (iCoopLogEvery() > 0)
+        {
+            printf("tssm: coop: thing %d: the crate is solid for this player again: %s\n", (int)i, why);
+            fflush(stdout);
+        }
+    }
+
+    // Every frame: passes with no answer for too long (a lost link: the
+    // crate is solid again; the player stays where it is), broken ones whose
+    // break the shown world has not caught up with, and all of them when the
+    // host's world stops being shown (this game's own crates again).
+    void GuestPasses(U64 now)
+    {
+        if (!TableCurrent() || sGuest.size() != sThings.size())
+        {
+            return;
+        }
+        for (size_t i = 0; i < sGuest.size(); i++)
+        {
+            GuestThing& g = sGuest[i];
+            if (g.pass == PASS_NONE)
+            {
+                continue;
+            }
+            if (!sGuestSync)
+            {
+                PassEnd((S32)i, "the host's world is no longer shown");
+            }
+            else if (g.pass == PASS_WAIT && now - g.passAt >= kPassWait)
+            {
+                PassEnd((S32)i, "no answer from the host");
+            }
+            else if (g.pass == PASS_BROKEN && now - g.passAt >= kPassShow)
+            {
+                // Broken on the host, but its shown world still has it solid:
+                // the host's world decides from here, as for any copy.
+                g.pass = PASS_NONE;
+                g.tookPlayers = true;
+            }
         }
     }
 
@@ -3132,6 +3234,7 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
                (unsigned)sFrameNo);
         fflush(stdout);
     }
+    GuestPasses(now);
     if (sGuestSync)
     {
         GuestBreakables();
@@ -3514,6 +3617,103 @@ bool iCoopWorldTable(U32* scene, U32* hash, S32* count)
 bool iCoopWorldGuestSynced()
 {
     return sGuestSync;
+}
+
+void iCoopWorldPassStart(S32 id)
+{
+    if (!sGuestSync || !TableCurrent() || id < 0 || id >= (S32)sThings.size() ||
+        sGuest.size() != sThings.size() || sThings[id].kind != K_ENEMY || !TikiType(sThings[id].ent))
+    {
+        return;
+    }
+    zPlayer* pl = xglobals->___player_ent_dont_use_directly;
+    if (pl == NULL || pl->frame == NULL)
+    {
+        return;
+    }
+    xEnt* e = sThings[id].ent;
+    GuestThing& g = sGuest[id];
+    U64 now = iCoopNowNs();
+    if (g.pass == PASS_NONE && (now < g.passAgainAt || !(e->chkby & XENT_COLLTYPE_PLYR)))
+    {
+        // Kept whole by the host a moment ago (the slide stops at it), or not
+        // in the players' way here anyway.
+        return;
+    }
+    if (g.pass == PASS_NONE)
+    {
+        g.passFrom = pl->frame->mat.pos;
+    }
+    g.pass = PASS_WAIT;
+    g.passAt = now;
+    e->chkby &= (U8)~XENT_COLLTYPE_PLYR;
+    if (iCoopLogEvery() > 0)
+    {
+        printf("tssm: coop: thing %d: this player's slide went into the crate; it goes on through while the host "
+               "decides (at %.2f %.2f %.2f)\n",
+               (int)id, g.passFrom.x, g.passFrom.y, g.passFrom.z);
+        fflush(stdout);
+    }
+}
+
+void iCoopWorldPassAnswer(S32 id, bool broken)
+{
+    if (!TableCurrent() || id < 0 || id >= (S32)sThings.size() || sGuest.size() != sThings.size() ||
+        sGuest[id].pass != PASS_WAIT)
+    {
+        if (iCoopLogEvery() > 0)
+        {
+            printf("tssm: coop: the host's answer for thing %d (%s) is for no slide of this player's; nothing to do\n",
+                   (int)id, broken ? "broken" : "whole");
+            fflush(stdout);
+        }
+        return;
+    }
+    GuestThing& g = sGuest[id];
+    U64 now = iCoopNowNs();
+    S32 waited = (S32)((now - g.passAt) / kNsPerMs);
+    if (broken)
+    {
+        g.pass = PASS_BROKEN;
+        g.passAt = now;
+        if (iCoopLogEvery() > 0)
+        {
+            printf("tssm: coop: thing %d: the host broke the crate this player's slide went into (answer after %d "
+                   "ms); the slide goes on\n",
+                   (int)id, (int)waited);
+            fflush(stdout);
+        }
+        return;
+    }
+    // Whole on the host: the slide does not go through it. This player goes
+    // back where it hit the crate, stopped there as by a crate that stays.
+    g.passAgainAt = now + kPassAgain;
+    PassEnd(id, "the host keeps it whole");
+    zPlayer* pl = xglobals->___player_ent_dont_use_directly;
+    if (pl == NULL || pl->frame == NULL || pl->model == NULL)
+    {
+        return;
+    }
+    xEntFrame* f = pl->frame;
+    F32 away = sqrtf(Dist2(f->mat.pos, g.passFrom));
+    if (away > kPassBackMax)
+    {
+        printf("tssm: coop: thing %d: this player is %.1f units from where its slide hit the crate; not put back\n",
+               (int)id, away);
+        fflush(stdout);
+        return;
+    }
+    f->mat.pos = g.passFrom;
+    ((xMat4x3*)pl->model->Mat)->pos = g.passFrom;
+    f->oldmat.pos = g.passFrom;
+    f->vel.x = f->vel.y = f->vel.z = 0.0f;
+    globals.player.SlideTrackVel.x = 0.0f;
+    globals.player.SlideTrackVel.y = 0.0f;
+    globals.player.SlideTrackVel.z = 0.0f;
+    printf("tssm: coop: thing %d: the host keeps the crate whole (answer after %d ms); this player is put back where "
+           "its slide hit it (%.2f away), stopped\n",
+           (int)id, (int)waited, away);
+    fflush(stdout);
 }
 
 bool iCoopWorldPartnerSaid(const F32 pos[3], U64 now, F32* nearest)

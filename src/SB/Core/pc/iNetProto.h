@@ -60,10 +60,12 @@ namespace iNet {
 // on the state table's plain objects and platforms that do something when hit (EV_THING_HIT,
 // docs/MULTIPLAYER.md 15.12), answered for the state table's with EV_PRESS_ACK; 16: the host's talk
 // boxes (EV_TALK: start, each step with its answer, end) and story movies (EV_MOVIE: start, end) for
-// the guest to follow (docs/MULTIPLAYER.md 21.3, 21.4).
+// the guest to follow (docs/MULTIPLAYER.md 21.3, 21.4); 17: the host's answer to the guest's hit on a
+// crate (EV_HIT_ANSWER), so the guest's slide goes on through a crate the host breaks and stops at one
+// it keeps (docs/MULTIPLAYER.md 21.6).
 enum : uint16_t
 {
-    kProtoVersion = 16
+    kProtoVersion = 17
 };
 extern const uint8_t kMagic[4]; // "TSCP"
 
@@ -427,6 +429,9 @@ enum EventType : uint8_t
     EV_TALK = 20,  // host to guest: talk box `id` of the level's talk table (hash `table`) started, moved on
                    // (`bits`: the step's number from 1, `level`: TALKF_*) or stopped (`kind`: TALK_*)
     EV_MOVIE = 21, // host to guest: story movie `id` (the game's movie number) started or ended (`kind`: MOVIE_*)
+    // Protocol 17
+    EV_HIT_ANSWER = 22, // host to guest: after the guest's EV_HIT on crate `id` of the table `table`, whether the
+                        // crate is broken or whole on the host now (`kind`: HA_*)
     EV_END
 };
 
@@ -652,6 +657,14 @@ enum GrantResult : uint8_t
     GR_YOURS = 1, // the guest took it: its game plays the pickup (and gets the health)
     GR_NO = 2,    // not taken (gone already, too far, too fast, another level)
     GR_END
+};
+
+// EV_HIT_ANSWER (protocol 17): the host's crate after the guest's hit on it.
+enum HitAnswer : uint8_t
+{
+    HA_BROKEN = 1, // broken by this hit or before it, or breaking (no longer in the players' way)
+    HA_WHOLE = 2,  // whole: the hit was refused or did not break it
+    HA_END
 };
 
 // EV_PICKUP's `kind`: how the guest's game came to take it (protocol 7).

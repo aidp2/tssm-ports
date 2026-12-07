@@ -572,6 +572,7 @@ size_t event_size(uint8_t type)
     case EV_EXTRAS: return 1 + 4 + 1 + 1 + sizeof(GameEvent::cheats) + 4;
     case EV_TALK: return 1 + 4 + 4 + 2 + 1 + 1 + 4;
     case EV_MOVIE: return 1 + 4 + 2 + 1;
+    case EV_HIT_ANSWER: return 1 + 4 + 4 + 2 + 1;
     default: return 0;
     }
 }
@@ -609,7 +610,7 @@ static bool in_limit(const float v[3], float limit)
 // block and says it came, claims its button presses, which the host answers,
 // and asks for the host's save parts to join it from its title and says they
 // came (protocol 9); the host says which Xbox extras its game runs with
-// (protocol 10).
+// (protocol 10); the host answers the guest's hits on crates (protocol 17).
 static bool event_from_ok(uint8_t type, Role from)
 {
     switch (type)
@@ -633,6 +634,7 @@ static bool event_from_ok(uint8_t type, Role from)
     case EV_EXTRAS:
     case EV_TALK:
     case EV_MOVIE:
+    case EV_HIT_ANSWER:
     case EV_SHOW: return from == Role::Host;
     case EV_LOOK: return true;
     default: return false;
@@ -677,6 +679,7 @@ bool event_valid(const GameEvent& e, Role from)
         if (e.kind == TALK_STEP) return e.bits >= 1 && e.bits <= kMaxTalkSteps && (e.level & ~TALKF_MASK) == 0;
         return e.bits <= kMaxTalkSteps && e.level == 0;
     case EV_MOVIE: return e.id != 0 && e.id < kMaxMovies && e.kind >= MOVIE_START && e.kind < MOVIE_END;
+    case EV_HIT_ANSWER: return e.id < kMaxNetIds && e.kind >= HA_BROKEN && e.kind < HA_END;
     case EV_LEVEL_STATE_REQ: return e.id != 0;
     case EV_LEVEL_STATE_ACK: return e.id != 0 && e.kind >= LBA_TAKEN && e.kind < LBA_END;
     case EV_PRESS:
@@ -1116,6 +1119,11 @@ static void put_event(Writer& w, const GameEvent& e)
         w.u16(e.id);
         w.u8(e.kind);
         break;
+    case EV_HIT_ANSWER:
+        w.u32(e.table);
+        w.u16(e.id);
+        w.u8(e.kind);
+        break;
     case EV_LOOK:
         w.u8(e.kind);
         w.u8(e.level);
@@ -1222,6 +1230,11 @@ static void get_event(Reader& r, Role from, GameEvent* e)
         e->bits = r.u32();
         break;
     case EV_MOVIE:
+        e->id = r.u16();
+        e->kind = r.u8();
+        break;
+    case EV_HIT_ANSWER:
+        e->table = r.u32();
         e->id = r.u16();
         e->kind = r.u8();
         break;
