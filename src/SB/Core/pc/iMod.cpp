@@ -1472,7 +1472,20 @@ S32 iModRescan()
                 }
                 std::string v = Lower(ini[i].value);
                 S32 on = !(v == "0" || v == "off" || v == "false" || v == "no");
-                listed.push_back(std::make_pair(ini[i].key, on));
+                // Folder names as the listing gave them, which before the
+                // manifest made it UTF-8 (iHost.h) was the system's code page:
+                // read so, an older mods.ini still names its accented folders.
+                std::string key = ini[i].key;
+                char buf[1024];
+                if (key.size() < sizeof(buf))
+                {
+                    memcpy(buf, key.c_str(), key.size() + 1);
+                    if (iHostFromSystemCodePage(buf, sizeof(buf)))
+                    {
+                        key = buf;
+                    }
+                }
+                listed.push_back(std::make_pair(key, on));
             }
         }
 

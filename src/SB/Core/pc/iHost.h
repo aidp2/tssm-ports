@@ -312,8 +312,8 @@ bool iHostCommandLine(S32* argc, char*** argv);
 
 // Text typed into a file in the system's own code page, as UTF-8, in place.
 // Windows only, and only while the program's code page is UTF-8 (tssm.exe's
-// manifest): a config.ini path saved as ANSI by hand, from before the manifest,
-// still names the same folder. False, and `s` as it was, when it is already
+// manifest): a config.ini path saved as ANSI by hand, or a mods.ini written
+// from the folder listing, from before the manifest, still names the same folder. False, and `s` as it was, when it is already
 // UTF-8, will not fit in `size`, or there is nothing to do (every other host).
 bool iHostFromSystemCodePage(char* s, size_t size);
 
