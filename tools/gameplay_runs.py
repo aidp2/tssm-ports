@@ -187,8 +187,11 @@ Nothing looks for how many balls the game can hold.
   bowlnocopy_60            both, with TSSM_TEST_BOWL_NOCOPY: no copy of a ball can be made (as
                            with no memory left), so no bowl starts while a ball is rolling; one
                            ball at a time, and nothing stuck.
-  With --base-exe, bowl_off and bowlup_off are run with that build too and compared as airfall_off
-  is: the same states in the same order, within a few frames, in the same places.
+  With --base-exe, bowl_off and bowlup_off are run with that build too. bowl_off is compared as
+  airfall_off is: the same states in the same order, within a few frames, in the same places.
+  bowlup_off by its bowls: a press on the frame the upgraded ball ends sets it off or bowls, so
+  runs of the unmodified build differ from each other by a press; as many bowls give or take one,
+  each within a press of the other's, the bowl's states in the same order.
 
 Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
 Python standard library is used.
@@ -1260,6 +1263,35 @@ def bowl_run(fps, variant, level=1, nocopy=False):
             "[video]\nframerate = %d\nvsync = off\n" % fps, [], scaled(last, fps), "", env)
 
 
+def compare_bowl_starts(mine, base, rows, fps):
+    """bowlup_off against the build without the settings. With the upgraded ball, a press while
+    it rolls sets it off and the next bowls, so a press that lands on the frame the ball ends
+    either sets it off or bowls: runs of the unmodified build differ from each other by a press
+    (12 frames at 60 fps; measured, three runs of it). So: as many bowls, give or take one, each
+    within a press of the other build's, and the same states between them."""
+    def starts(log):
+        return [b[0] for a, b in zip(log, log[1:]) if b[6] == "BbowlStart01" and
+                a[6] != "BbowlStart01"]
+    a, b = starts(mine), starts(base)
+    rows.add("the same bowls as the build without the settings, give or take one",
+             bool(a) and abs(len(a) - len(b)) <= 1, "%d against %d" % (len(a), len(b)))
+    slack = scaled(BOWL_EVERY, fps) + max(2, scaled(2, fps))
+    off = [(x, y) for x, y in zip(a, b) if abs(x - y) > slack]
+    rows.add("each within a press (%d frames) of the other build's" % slack, not off,
+             "apart: %s" % off[:4])
+    seq = lambda log: [s for s in (r[6] for r in log) if s.startswith("Bbowl")]
+    def runs(log):
+        out = []
+        for s in seq(log):
+            if not out or out[-1] != s:
+                out.append(s)
+        return out
+    ra, rb = runs(mine), runs(base)
+    n = min(len(ra), len(rb))
+    rows.add("the bowl's states in the same order (start, wind-up, toss, follow-through)",
+             ra[:n] == rb[:n], "%s against %s" % (ra[:8], rb[:8]))
+
+
 def bowl_log(text):
     return [(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)),
              float(m.group(6))) for m in BOWLLOG.finditer(text)]
@@ -1503,7 +1535,10 @@ def main():
                 rows.add("the build without the settings exited by itself", bcode == 0,
                          "exit %s" % bcode)
                 base = [r for r in player_log(btext) if r[0] >= scaled(1470, fps)]
-                compare_base(bowl[name][1], base, rows, fps)
+                if name.startswith("bowlup"):
+                    compare_bowl_starts(bowl[name][1], base, rows, fps)
+                else:
+                    compare_base(bowl[name][1], base, rows, fps)
         elif name.startswith("airfall"):
             fps = int(name.rsplit("_", 1)[1])
             mine = check_air_fall(text, rows, fps, code)
