@@ -14,6 +14,7 @@
 #include "iFile.h"
 #include "iWindow.h"
 
+#include <float.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -212,6 +213,7 @@ void iGui::SettingsBanner()
                      "men!\" (from \"Of course we did, we're men.\" when the Trench's challenge is "
                      "won). Both come from your own game files. A change is used the next time you "
                      "press Make my banner.");
+    ImGui::SetNextItemWidth(-FLT_MIN); // the whole line, so the quote is not cut
     if (ImGui::BeginCombo("##banner_sound", kSounds[st.sound == 1 ? 1 : 0]))
     {
         for (int i = 0; i < 2; i++)

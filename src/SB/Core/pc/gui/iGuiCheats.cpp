@@ -103,7 +103,14 @@ namespace
         ImGui::Spacing();
         ImGui::TextUnformatted("Button codes");
         iGui::Note("%s", Named("On the pause screen, hold {lt} and {rt} and press the eight "
-                               "buttons ({x} and {y}). That works as it always has; a click here "
+                               "buttons ({x} and {y}). That works as it always has; "
+#if defined(__SWITCH__) || defined(__3DS__)
+                               "choosing a code here "
+#elif defined(__ANDROID__)
+                               "a tap here "
+#else
+                               "a click here "
+#endif
                                "does the same thing without the buttons. A code that cannot be "
                                "undone asks once more first."));
 
