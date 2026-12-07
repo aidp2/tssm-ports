@@ -2431,6 +2431,12 @@ def fight_checks(row, fight, host, guest, timing):
             down >= 1 and len(back) == down and m is not None and 1.0 <= d <= 3.0 and all(int(h) > 1 for _, h in back),
             "defeated %d, back %s, %s" % (down, back, ("placed %s, %.2f units from the host" % (m.group(2), d))
                                           if m else "never placed"))
+        # Owner's test 2026-12-06 (item 10): the defeat turns the music down to
+        # a tenth, and single-player's level reset (skipped here) brings it back.
+        music = re.findall(r"coop: the music comes back after the respawn: target (\S+) \(was (\S+)\)", guest)
+        row("the guest's music came back up after each respawn (the defeat left it at 0.10)",
+            len(music) == len(back) >= 1 and all(t == "1.00" and w == "0.10" for t, w in music),
+            "; ".join("target %s, was %s" % m for m in music) or "no music line")
         row("nothing was reset: no lost life, the guest's level not loaded again, the host never defeated",
             "loses a life as in single-player" not in guest and len(re.findall(r"coop: level DE01 shares", guest)) == 1
             and not any(f & 16 for f in own_flags(host)) and "the guest was defeated; its own game brings it back"

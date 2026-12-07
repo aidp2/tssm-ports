@@ -5551,3 +5551,21 @@ the fuzz target's invariant, `tssm_tweaktest` (the word as config.ini gives it, 
 the host's, a bad one taken as all off, its own back after) and `tools/coop_test.py --variant
 settings` (the host's Fogger 2x, dash and Karate Spin off; the guest's 0.5x, SpongeBowl and Throw
 off: the guest's log shows the host's word while joined and its own after the kick).
+
+## 21. The owner's test of 2026-12-06: music, rejoining, shared talks and movies
+
+### 21.1 The guest's music after a defeat
+
+A defeat turns the music down to a tenth at once (`zEntPlayerFX::SFX::PlayFailure`, called while the
+player's health is 0; Hans's out-of-bounds grab and the car's wreck go the same way). In single
+player the lost chance that follows resets the level, and `zSceneReset`'s `zMusicKill` starts the
+song again at full volume. A guest in the host's level comes back beside the host instead (6.4),
+with nothing reset, so its music stayed at a tenth until a talk or a level change: near silence on
+a phone's speaker. `GuestRespawnNow` (`iCoopCombat.cpp`) now brings the song that plays back up
+over half a second, to full or, with a talk box open, to the talk's dialogue level; only the
+defeat's own level (0.1) is undone, so a temporary song's slot is left alone. Logged: "the music
+comes back after the respawn: target 1.00 (was 0.10)". Test: `coop_test.py --fight respawn`.
+
+A cutscene the host started that does not start on the guest (`zCutsceneMgrEventCB` pauses the
+music before it finds it cannot create the cutscene, original behaviour) no longer leaves the
+guest's music paused: the co-op start that asked for it unpauses it again.

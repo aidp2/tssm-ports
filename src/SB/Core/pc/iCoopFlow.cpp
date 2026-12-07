@@ -44,6 +44,7 @@
 #include "zGame.h"
 #include "zGameState.h"
 #include "zGlobals.h"
+#include "zMusic.h"
 #include "zPortal.h"
 #include "zScene.h"
 #include "zScript.h"
@@ -511,6 +512,14 @@ void iCoopFlowEvent(const GameEvent& e, U64 now)
             else
             {
                 printf("tssm: coop: the host's cutscene %d did not start here\n", (int)e.id);
+                // Its start event paused the music before it found it could
+                // not play (zCutsceneMgrEventCB), and no end will unpause it.
+                if (((zCutsceneMgr*)b)->pausedMusic && globals.cmgr == NULL)
+                {
+                    ((zCutsceneMgr*)b)->pausedMusic = 0;
+                    zMusicUnpause();
+                    printf("tssm: coop: the music its start paused plays again\n");
+                }
             }
         }
         break;

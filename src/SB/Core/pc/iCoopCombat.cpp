@@ -56,12 +56,14 @@
 #include "zConditional.h"
 #include "zDestructible.h"
 #include "zMenuSB.h"
+#include "zMusic.h"
 #include "zNMECommon.h"
 #include "zNMENPCWrapper.h"
 #include "zPickupTable.h"
 #include "zRewards.h"
 #include "zSaveLoad.h"
 #include "zScene.h"
+#include "zTalkBox.h"
 #include "zScript.h"
 #include "zUICustom.h"
 #include "zVar.h"
@@ -84,6 +86,9 @@
 #include <vector>
 
 using namespace iNet;
+
+// zMusic.cpp (WAD_STATIC: extern on the PC): the song's slot, for its target volume.
+extern zMusicTrackInfo sMusicTrack[2];
 
 namespace
 {
@@ -2287,6 +2292,23 @@ namespace
         iCoopWorldPlaceBeside(*host, "respawned in a bubble beside the host");
         globals.player.DamageTimer = kRespawnSafe;
         BubbleBurst(pl);
+        // The defeat turned the music down to a tenth (the player's failure
+        // sound); single-player's level reset brings it back (zSceneReset's
+        // zMusicKill: the song starts again). There is no reset here, so the
+        // song playing comes back up as the reset would have it: full, or the
+        // talk's dialogue level while a talk box is open. Only the failure's
+        // own level is undone (a temporary song may have this slot at 0).
+        F32 was = sMusicTrack[0].targetVolume;
+        if (was > 0.099f && was < 0.101f)
+        {
+            F32 to = ztalkbox::get_active() != NULL ? gDialogueMusicLevel : 1.0f;
+            zMusicSetVolume(to, 0.5f);
+            printf("tssm: coop: the music comes back after the respawn: target %.2f (was %.2f)\n", to, was);
+        }
+        else
+        {
+            printf("tssm: coop: the music stays at %.2f after the respawn (not the defeat's level)\n", was);
+        }
         sRespawns++;
         printf("tssm: coop: this player is back (respawn %u), health %u; nothing was reset\n", (unsigned)sRespawns,
                (unsigned)globals.player.s->Health);
