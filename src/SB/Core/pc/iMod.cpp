@@ -710,49 +710,72 @@ namespace
                               0xD9, 0xDB, 0xDC, 0xDF, 0xE0, 0xE2, 0xE4, 0xE7, 0xE8, 0xE9,
                               0xEA, 0xEE, 0xF4, 0xF6, 0xF9, 0xFB, 0xFC, 0xA9, 0xAE, 0x99 };
 
-    // UTF-8 into code points. A byte that does not start a well-formed UTF-8
-    // character is read as Windows-1252, so a file an older editor saved as ANSI
-    // still reads as it looks.
+    // One UTF-8 character at s[i]: its length, or 0 when it is not well formed.
+    size_t Utf8Char(const U8* s, size_t n, size_t i, U32* cp)
+    {
+        U8 c = s[i];
+        if (c < 0x80)
+        {
+            *cp = c;
+            return 1;
+        }
+        if (c < 0xC2 || c > 0xF4)
+        {
+            return 0;
+        }
+        size_t len = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        U32 v = c & (len == 2 ? 0x1F : len == 3 ? 0x0F : 0x07);
+        for (size_t k = 1; k < len; k++)
+        {
+            if (i + k >= n || (s[i + k] & 0xC0) != 0x80)
+            {
+                return 0;
+            }
+            v = (v << 6) | (s[i + k] & 0x3F);
+        }
+        if (len == 3 && (v < 0x800 || (v >= 0xD800 && v <= 0xDFFF)))
+        {
+            return 0;
+        }
+        if (len == 4 && (v < 0x10000 || v > 0x10FFFF))
+        {
+            return 0;
+        }
+        *cp = v;
+        return len;
+    }
+
+    // A file's text as code points: UTF-8 when the whole file is well-formed
+    // UTF-8, otherwise every byte as Windows-1252, so a file an older editor
+    // saved as ANSI reads as it looks. Guessing per character would read an
+    // ANSI capital letter and the curly quote after it (bytes C9 94) as one
+    // UTF-8 letter.
     void DecodeUtf8(const U8* s, size_t n, std::vector<U32>* out)
     {
+        bool utf8 = true;
+        U32 cp = 0;
         for (size_t i = 0; i < n;)
         {
-            U8 c = s[i];
-            U32 cp = c;
-            size_t len = 1;
-            if (c >= 0xC2 && c <= 0xF4)
-            {
-                len = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
-                cp = c & (len == 2 ? 0x1F : len == 3 ? 0x0F : 0x07);
-                for (size_t k = 1; k < len; k++)
-                {
-                    if (i + k >= n || (s[i + k] & 0xC0) != 0x80)
-                    {
-                        len = 0;
-                        break;
-                    }
-                    cp = (cp << 6) | (s[i + k] & 0x3F);
-                }
-                if (len == 3 && (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF)))
-                {
-                    len = 0;
-                }
-                if (len == 4 && (cp < 0x10000 || cp > 0x10FFFF))
-                {
-                    len = 0;
-                }
-            }
-            else if (c >= 0x80)
-            {
-                len = 0;
-            }
+            size_t len = Utf8Char(s, n, i, &cp);
             if (len == 0)
             {
+                utf8 = false;
+                break;
+            }
+            i += len;
+        }
+        for (size_t i = 0; i < n;)
+        {
+            if (utf8)
+            {
+                i += Utf8Char(s, n, i, &cp);
+            }
+            else
+            {
+                U8 c = s[i++];
                 cp = (c >= 0x80 && c < 0xA0) ? kCp1252High[c - 0x80] : c;
-                len = 1;
             }
             out->push_back(cp);
-            i += len;
         }
     }
 

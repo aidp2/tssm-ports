@@ -1192,6 +1192,12 @@ static void TestText()
     // A file saved as Windows-1252 rather than UTF-8 reads as it looks.
     v = Encode("Caf\xE9 \x99");
     CHECK(v == TextAsset("Caf\x81\xE9 \x81\x99"), "Windows-1252 file: %s", Hex(v).c_str());
+    // Even where a capital and the curly quote after it look like one UTF-8
+    // letter (C9 94 would be U+0254, C7 AA U+01EA): the file as a whole is
+    // not UTF-8.
+    v = Encode("\x93\xC9\x94 \xC7\xAA");
+    CHECK(v == TextAsset("\"\x81\xC9\" \x81\xC7\x81\xAA"), "Windows-1252 capital, quote: %s",
+          Hex(v).c_str());
 
     // Editors' punctuation becomes ASCII.
     v = Encode("\xE2\x80\x9CIt\xE2\x80\x99s\xE2\x80\x9D \xE2\x80\x93 ok\xE2\x80\xA6");

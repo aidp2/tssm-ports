@@ -192,7 +192,8 @@ The file names work like this:
 
 The file's bytes replace the asset's bytes exactly. There is one exception: a `.txt` file that
 replaces a TEXT asset is converted into a TEXT asset for you. Write UTF-8 (a file saved as
-Windows-1252 also works); a trailing newline is dropped. The game's markup, such as
+Windows-1252 also works: a file that is not valid UTF-8 as a whole is read as Windows-1252, so
+keep each file in one encoding); a trailing newline is dropped. The game's markup, such as
 `{i:text_button_center_01}`, works as it does in the original text.
 
 **Accented letters.** The game stores each letter above plain ASCII as two bytes, and the port
