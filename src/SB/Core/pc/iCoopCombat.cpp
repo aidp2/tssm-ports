@@ -2797,6 +2797,13 @@ void iCoopCombatFrame(U64 now, const PlayerState* partner, U64 partnerAt)
                 iCoopPressGuestAnswer(e);
             }
             break;
+        // Protocol 15: the guest's hits on movers and plain objects (15.12).
+        case EV_THING_HIT:
+            if (!guest)
+            {
+                iCoopPressHostThingHit(e, partner, now);
+            }
+            break;
         // M4: the host's level changes and shows, and either side's look.
         case EV_LEVEL:
         case EV_SHOW:

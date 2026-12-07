@@ -1434,23 +1434,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 14: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 14, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 15: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 15, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 14[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 15[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "869d777d52d5483870288566567baa97",
+    EXPECT(hex(id, kBuildIdSize) == "fe4f341d5469ad0b44c859a50e925032",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "7ec2982bc9d3ee935f043bebd02ddecd", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "069320e7c5c031446ac996a51c2fc9f2", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "21f4d6a2e558dde0d2d3fa886b5cc92a", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "e59378c9af5e812de880bbddafc60146", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "21f4d6a2") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "e59378c9") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
@@ -2344,6 +2344,115 @@ static void test_press()
         m.bits = PB_MELEE;
         g = f, g.takes = 0x281DF, g.reach = 7.0f + kPressSlack + 0.5f;
         EXPECT(press_answer(m, g) == PRA_REACH, "a melee hit reaches 7 (and the slack)");
+    }
+}
+
+// Protocol 15 (docs/MULTIPLAYER.md 15.12): the guest's hits on the host's
+// movers and on the state table's plain objects, and the host's rule.
+static void test_thing_hit()
+{
+    printf("[2h2] protocol 15: the guest's hits on things (EV_THING_HIT), the host's rule\n");
+    uint8_t buf[kMaxPayload];
+    static Payload q;
+    GameEvent e;
+    memset(&e, 0, sizeof e);
+    e.type = EV_THING_HIT;
+    e.scene = kBB02;
+    e.table = 0x54262255;
+    e.id = 1023;
+    e.kind = HE_BASH;
+    e.level = THT_WORLD;
+    e.pos[0] = -5.0f;
+    e.pos[1] = 8.25f;
+    e.pos[2] = 37.5f;
+    {
+        size_t n = encode_events(&e, 1, Role::Client, buf, sizeof buf);
+        uint8_t again[kMaxPayload];
+        bool ok = n == 3 + kEventHeaderSize + 25 && event_size(EV_THING_HIT) == 25 &&
+                  parse_payload(buf, n, Role::Client, &q) && q.ev_count == 1 && q.ev[0].type == EV_THING_HIT &&
+                  q.ev[0].scene == kBB02 && q.ev[0].table == e.table && q.ev[0].id == 1023 &&
+                  q.ev[0].kind == HE_BASH && q.ev[0].level == THT_WORLD && q.ev[0].pos[0] == -5.0f &&
+                  q.ev[0].pos[1] == 8.25f && q.ev[0].pos[2] == 37.5f &&
+                  encode_payload(q, Role::Client, again, sizeof again) == n && !memcmp(again, buf, n);
+        EXPECT(ok, "a thing's hit round trip from the guest (%zu bytes)", n);
+        const uint8_t* ev = buf + 3 + kEventHeaderSize;
+        EXPECT(ev[0] == EV_THING_HIT && ev[1] == 'B' && ev[5] == 0x55 && ev[8] == 0x54 && ev[9] == 0xFF &&
+                   ev[10] == 0x03 && ev[11] == HE_BASH && ev[12] == THT_WORLD,
+               "a thing's hit's wire layout: type, scene, table, place, hit event, table kind, place");
+        EXPECT(!parse_payload(buf, n, Role::Host, &q) && encode_events(&e, 1, Role::Host, buf, sizeof buf) == 0,
+               "a thing's hit refused from the host (parser and encoder)");
+        n = encode_events(&e, 1, Role::Client, buf, sizeof buf);
+        EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Client, &q), "a thing's hit cut short refused");
+        EXPECT(!event_patched(e, Role::Client, 11, 0) && !event_patched(e, Role::Client, 11, HE_END) &&
+                   event_patched(e, Role::Client, 11, HE_HIT) && event_patched(e, Role::Client, 11, HE_CARTWHEEL),
+               "a thing's hit event: one of the game's hits, nothing else");
+        EXPECT(!event_patched(e, Role::Client, 12, THT_END) && event_patched(e, Role::Client, 12, THT_STATE),
+               "a thing's table: the shared one or the state table");
+        EXPECT(!event_patched(e, Role::Client, 10, 0x04) && event_patched(e, Role::Client, 10, 0x03),
+               "a shared thing's place within the shared table (1024 refused)");
+        GameEvent s = e;
+        s.level = THT_STATE;
+        s.id = 2047;
+        EXPECT(encode_events(&s, 1, Role::Client, buf, sizeof buf) > 0 &&
+                   !event_patched(s, Role::Client, 10, 0x08) && event_patched(s, Role::Client, 10, 0x07),
+               "a state table thing's place within the state table (2048 refused)");
+        GameEvent far = e;
+        far.pos[0] = 1e9f;
+        EXPECT(encode_events(&far, 1, Role::Client, buf, sizeof buf) == 0, "a place past the world's limit refused");
+        for (unsigned k = PRA_DONE; k < PRA_END; k++)
+        {
+            EXPECT(thing_hit_answer_text((uint8_t)k) != NULL, "answer %u has a text", k);
+        }
+        EXPECT(thing_hit_answer_text(0) != NULL && thing_hit_answer_text(0xFF) != NULL, "any answer has a text");
+    }
+    // The host's rule.
+    {
+        ThingHitFacts f;
+        memset(&f, 0, sizeof f);
+        f.level = f.in_table = f.hittable = f.linked = true;
+        f.on = f.shown = f.solid = true;
+        f.placed = true;
+        f.said = 1.0f;
+        f.reach = 2.0f;
+        f.rate = true;
+        EXPECT(thing_hit_answer(e, f) == PRA_DONE, "a good hit is taken");
+        EXPECT(thing_hit_reach(HE_BASH) == 7.0f && thing_hit_reach(HE_HIT) == 7.0f &&
+                   thing_hit_reach(HE_THROW) == 45.0f && thing_hit_reach(HE_BOWL) == 60.0f &&
+                   thing_hit_reach(HE_CRUISE) == 150.0f,
+               "each hit's reach");
+        ThingHitFacts g;
+        g = f, g.level = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_LEVEL, "another level or table");
+        g = f, g.in_table = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_NOT_BUTTON, "a place past the table");
+        g = f, g.hittable = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_NOT_BUTTON, "an enemy, a button or a breakable: not this claim's");
+        g = f, g.linked = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_ATTACK, "nothing starts on that hit");
+        g = f, g.on = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_OFF, "switched off");
+        g = f, g.shown = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_OFF, "hidden");
+        g = f, g.solid = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_OFF, "not solid");
+        g = f, g.placed = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_PLACE, "the guest's place not believed now");
+        g = f, g.said = kPressSaidSlack + 0.5f;
+        EXPECT(thing_hit_answer(e, g) == PRA_PLACE, "the hit's place not one the guest was seen at");
+        g = f, g.said = kPressSaidSlack;
+        EXPECT(thing_hit_answer(e, g) == PRA_DONE, "the hit's place at the slack");
+        g = f, g.reach = 7.0f + kPressSlack + 0.5f;
+        EXPECT(thing_hit_answer(e, g) == PRA_REACH, "a bash reaches 7 (and the slack)");
+        g = f, g.reach = 7.0f + kPressSlack;
+        EXPECT(thing_hit_answer(e, g) == PRA_DONE, "a bash at its reach and the slack");
+        g = f, g.reach = NAN;
+        EXPECT(thing_hit_answer(e, g) == PRA_REACH, "a reach that is not a number");
+        g = f, g.rate = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_RATE, "too many a second");
+        g = f, g.level = false, g.rate = false, g.on = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_LEVEL, "the level first");
+        g = f, g.on = false, g.reach = 1000.0f;
+        EXPECT(thing_hit_answer(e, g) == PRA_OFF, "off before the reach");
     }
 }
 
@@ -6061,6 +6170,7 @@ int main(int argc, char** argv)
     test_level_block();
     test_level_state();
     test_press();
+    test_thing_hit();
     test_join();
     test_inboxes();
     test_discovery();

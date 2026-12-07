@@ -56,10 +56,12 @@ namespace iNet {
 // port word (kCheatsPortGameplay, kCheatsPortAirBash), the time trial ghost's bests and ghosts
 // (GHOST, docs/GHOST.md), the record's version 3, eight bytes longer: the 0.9.9 port cheats (kCheatsSwitchBits, kCheatsValueBits), and EV_EXTRAS's player options
 // word (kPlayerOpts*, docs/MULTIPLAYER.md 20). 14 was never published, so it changed in place; the
-// build ID (tools/coop_id.cmake) tells the builds apart.
+// build ID (tools/coop_id.cmake) tells the builds apart; 15: the guest's hits on the host's movers and
+// on the state table's plain objects and platforms that do something when hit (EV_THING_HIT,
+// docs/MULTIPLAYER.md 15.12), answered for the state table's with EV_PRESS_ACK.
 enum : uint16_t
 {
-    kProtoVersion = 14
+    kProtoVersion = 15
 };
 extern const uint8_t kMagic[4]; // "TSCP"
 
@@ -412,6 +414,9 @@ enum EventType : uint8_t
     // Protocol 10
     EV_EXTRAS = 18, // host to guest: the host's Xbox extras that change what a level does or when (`kind`: its
                     // settings now, XB_*; `level`: the ones its level `scene` loaded with; `scene` 0 at its title)
+    // Protocol 15
+    EV_THING_HIT = 19, // guest to host: the guest's attack hit thing `id` of the table `level` says (THT_*),
+                       // whose hash is `table`, with the game's hit event `kind` (HE_*): a claim the host checks
     EV_END
 };
 
@@ -521,6 +526,31 @@ enum PressAnswer : uint8_t
     PRA_END
 };
 
+// EV_THING_HIT's `kind` (protocol 15): the game's hit event the thing got,
+// one of those its links can start on. Paddles take their own hits (not in
+// either table).
+enum HitEvent : uint8_t
+{
+    HE_HIT = 1,       // eEventHit, any attack's (zEntPlayer sends it with { 1, 9 } before the attack's own)
+    HE_MELEE = 2,     // eEventHit_Melee: SpongeBob's Karate Spin, Patrick's belly, a slide
+    HE_BOUNCE = 3,    // eEventHit_BubbleBounce
+    HE_BASH = 4,      // eEventHit_BubbleBash
+    HE_BOWL = 5,      // eEventHit_BubbleBowl
+    HE_SLAM = 6,      // eEventHit_PatrickSlam
+    HE_THROW = 7,     // eEventHit_Throw
+    HE_CRUISE = 8,    // eEventHit_Cruise
+    HE_CARTWHEEL = 9, // eEventHit_Cartwheel
+    HE_END
+};
+
+// EV_THING_HIT's `level`: which of the level's tables `id` is a place in.
+enum : uint8_t
+{
+    THT_WORLD = 0, // the shared table (a mover the host owns; < kMaxNetIds)
+    THT_STATE = 1, // the state table (a plain object or platform of each game's own; < kMaxStateThings)
+    THT_END
+};
+
 // EV_LEVEL_STATE_ACK's `kind`: what the guest's game did with the block (and
 // EV_JOIN_ACK's: with the save parts).
 enum : uint8_t
@@ -627,8 +657,8 @@ struct GameEvent
     // the request's number, not 0; PRESS, PRESS_ACK: a thing of the state table, < kMaxStateThings
     uint8_t
         kind; // HIT: ATK_*; DAMAGE: DK_*; PICKUP: PW_*; GRANT: GR_*; SHOW: SHOW_*; LOOK: the character,
-    // CHAR_*; UPGRADE, UPGRADE_ACK: UPG_*; LEVEL_STATE_ACK, JOIN_ACK: LBA_*; PRESS_ACK: PRA_*
-    uint8_t level;    // HIT: kPowerupMin..kPowerupMax; DAMAGE: health taken, 1..kPlayerHealthMax; SHOW:
+    // CHAR_*; UPGRADE, UPGRADE_ACK: UPG_*; LEVEL_STATE_ACK, JOIN_ACK: LBA_*; PRESS_ACK: PRA_*; THING_HIT: HE_*
+    uint8_t level;    // HIT: kPowerupMin..kPowerupMax; THING_HIT: THT_*; DAMAGE: health taken, 1..kPlayerHealthMax; SHOW:
                       // SHOWF_* (SHOW_CUTSCENE_START only, 0 otherwise); LOOK: SpongeBob's costume,
     // < kCostumeChoices; UPGRADE_ACK: GR_YOURS (given) or GR_NO
     uint8_t sub; // DAMAGE: below kDamageSubEnd with DK_FROM, 0 otherwise; LOOK: Patrick's costume;
@@ -636,8 +666,8 @@ struct GameEvent
     // UPG_BOUGHT)
     int16_t dir[3];   // HIT: the hit's direction scaled to 32767 (no -32768), or all zero
     float pos[3];     // HIT: where the guest drew the target; DAMAGE: DK_FROM the point, DK_PUSH the
-                      // velocity (each within kPushLimit), DK_PLAIN all zero; PRESS: where the guest's player
-                      // was
+                      // velocity (each within kPushLimit), DK_PLAIN all zero; PRESS, THING_HIT: where the
+                      // guest's player was
     uint32_t bits;    // PRESS: the attack bits it pressed with, PB_* (within kPressBits, not 0);
                       // EXTRAS: the host's player options (kPlayerOptsBits, player_opts_valid)
     uint8_t cheats[36]; // EV_EXTRAS: iCheatsSharedPack's little-endian record
@@ -679,6 +709,32 @@ float press_reach(uint32_t bits);
 // that passed event_valid.
 uint8_t press_answer(const GameEvent& e, const PressFacts& f);
 const char* press_answer_text(uint8_t answer); // constant text, for the log
+
+// The host's checks of an EV_THING_HIT, pure (protocol 15, docs/MULTIPLAYER.md
+// 15.12), with PRA_* answers. `placed` and `said` as for a press (the event's
+// `pos` is where the guest's player was); `reach`: how far that place is from
+// the host's thing's bound.
+struct ThingHitFacts
+{
+    bool level;    // the event's scene is the host's level, and its table the host's
+    bool in_table; // the event's id is a thing of that table
+    bool hittable; // a mover the host owns (THT_WORLD), or a plain object or platform (THT_STATE)
+    bool linked;   // one of its links starts on that hit event
+    bool on, shown;
+    bool solid; // the player's attacks find it (moreFlags 0x10, or a plain object: zEntPlayer's own test)
+    bool placed;
+    float said, reach;
+    bool rate; // within kPressesPerSecond (asked last, only of a hit that passed the rest)
+};
+// How far from a thing's bound the attacks behind hit event `kind` reach it
+// (the farthest), as press_reach.
+float thing_hit_reach(uint8_t kind);
+// The answer, in this order: PRA_LEVEL, PRA_NOT_BUTTON (not a thing that
+// takes hits), PRA_ATTACK (nothing of its starts on this hit), PRA_OFF,
+// PRA_PLACE, PRA_REACH, PRA_RATE, PRA_DONE. `e` is an EV_THING_HIT that
+// passed event_valid.
+uint8_t thing_hit_answer(const GameEvent& e, const ThingHitFacts& f);
+const char* thing_hit_answer_text(uint8_t answer); // constant text, for the log
 
 // PICKUPS: bit i of `bits` set while the host's pickup i is taken (on its
 // way to a player, or collected); bit i of `avail` (protocol 7) while it is

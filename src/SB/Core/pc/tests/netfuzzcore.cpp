@@ -181,6 +181,13 @@ void validate_payload(const Payload& p, Role from)
                 CHECK(from == Role::Host && scene_valid(e.scene) && e.id < kMaxStateThings);
                 CHECK(e.kind >= PRA_DONE && e.kind < PRA_END);
                 break;
+            // Protocol 15
+            case EV_THING_HIT:
+                CHECK(from == Role::Client && scene_valid(e.scene) && e.kind >= HE_HIT && e.kind < HE_END);
+                CHECK(e.level == THT_WORLD ? e.id < kMaxNetIds : (e.level == THT_STATE && e.id < kMaxStateThings));
+                for (int k = 0; k < 3; k++)
+                    check_float(e.pos[k], kWorldLimit);
+                break;
             case EV_JOIN_REQ:
                 CHECK(from == Role::Client && e.id != 0 && scene_valid(e.scene));
                 break;

@@ -138,8 +138,10 @@ namespace
     // TSSM_TEST_EVENT=frame:id:what[,...]: at that frame, the game's own event
     // to the level's object with that asset ID (hex): "teleport" (a portal's
     // eEventTeleportPlayer, as walking into it), "cutscene" (a cutscene
-    // manager's start, as a trigger sends it) or "run" (a fly-through's).
-    // For tools/coop_test.py's level change and cutscene tests (M4).
+    // manager's start, as a trigger sends it), "run" (a fly-through's) or
+    // "bash" (SpongeBob's Bash from below, as zEntPlayer sends it: its hit
+    // event with { 1, 9 }). For tools/coop_test.py's level change, cutscene
+    // and hit tests (M4, protocol 15).
     const S32 kMaxGameEvents = 8;
     S32 sEventFrames[kMaxGameEvents];
     U32 sEventIds[kMaxGameEvents];
@@ -965,9 +967,16 @@ namespace
             }
             xEnt* e = (xEnt*)b;
             xVec3 p = { 0, 0, 0 };
+            xVec3 up = { 0, 0, 0 };
             if (e->model != NULL && e->model->Mat != NULL)
             {
                 p = *(const xVec3*)&e->model->Mat->pos;
+                const xVec3& u = *(const xVec3*)&e->model->Mat->up;
+                F32 l = sqrtf(u.x * u.x + u.y * u.y + u.z * u.z);
+                if (l > 1e-4f)
+                {
+                    up.assign(u.x / l, u.y / l, u.z / l);
+                }
             }
             else
             {
@@ -979,11 +988,11 @@ namespace
                 bstate = (S32)((_zEntButton*)e)->state;
             }
             printf("tssm: watch: frame %d %08x type %u enabled %d visible %d coll %u chkby %02x penby %02x misc %02x "
-                   "pos %.2f %.2f %.2f driver %08x button %d\n",
+                   "pos %.2f %.2f %.2f driver %08x button %d up %.2f %.2f %.2f\n",
                    (int)frame, (unsigned)sWatchIds[i], (unsigned)b->baseType, (int)(b->baseFlags & 1),
                    (int)(e->flags & 1), (unsigned)e->collType, (unsigned)e->chkby, (unsigned)e->penby,
                    (unsigned)e->miscflags, p.x, p.y, p.z, e->driver != NULL ? (unsigned)e->driver->id : 0u,
-                   (int)bstate);
+                   (int)bstate, up.x, up.y, up.z);
         }
         fflush(stdout);
     }
@@ -1109,6 +1118,10 @@ void iTestEventsFrame(S32 frame)
                                                        : (strcmp(what, "cutscene") == 0
                                                               ? 0xbeu
                                                               : (strcmp(what, "run") == 0 ? (U32)eEventRun : 0u));
+                    if (strcmp(what, "bash") == 0)
+                    {
+                        ev = eEventHit_BubbleBash;
+                    }
                 }
                 if (ev != 0)
                 {
@@ -1119,7 +1132,8 @@ void iTestEventsFrame(S32 frame)
                 }
                 else
                 {
-                    printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not frame:id:teleport|cutscene|run; ignored\n",
+                    printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not frame:id:teleport|cutscene|run|bash; "
+                           "ignored\n",
                            entry);
                 }
             }
@@ -1483,7 +1497,12 @@ void iTestEventsFrame(S32 frame)
                (unsigned)sEventWhat[i], (unsigned)sEventIds[i],
                b != NULL ? "" : ": no such object in this level");
         fflush(stdout);
-        if (b != NULL)
+        if (b != NULL && sEventWhat[i] == (U32)eEventHit_BubbleBash)
+        {
+            F32 hitParams[4] = { 1.0f, 9.0f, 0.0f, 0.0f };
+            zEntEvent(b, sEventWhat[i], hitParams);
+        }
+        else if (b != NULL)
         {
             zEntEvent(b, sEventWhat[i]);
         }

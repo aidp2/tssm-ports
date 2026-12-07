@@ -1397,6 +1397,29 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [1150, 1330, 2350, 2650], "hud": exit_frame - 100,
                      "gui": exit_frame - 60},
         }
+    elif variant in THING_HIT_VARIANTS:
+        # DE01 after its opening: the host stays at the start, the guest is put
+        # by the first flip platform and bashes it (the Bash's own hit event,
+        # TSSM_TEST_EVENT); both watch the platform turn.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = 2300
+        sc["exit"] = exit_frame
+        watch = "%d-%d/10:%s,%s" % (THING_HIT_FRAME - 100, exit_frame - 50, THING_HIT_ID, THING_HIT_PLAIN_ID)
+        host_place = ""
+        guest_place = "1060:60.4:1.9:97.5:180,1650:181.2:8.6:-81.5:180"
+        host_extra = {"TSSM_TEST_WATCH": watch, "TSSM_TEST_HEALTH_KEEP": "3"}
+        guest_extra = {"TSSM_TEST_WATCH": watch, "TSSM_TEST_HEALTH_KEEP": "3",
+                       "TSSM_TEST_EVENT": "%d:%s:bash,%d:%s:bash" % (THING_HIT_FRAME, THING_HIT_ID,
+                                                                    THING_HIT_PLAIN_FRAME, THING_HIT_PLAIN_ID)}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [THING_HIT_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [THING_HIT_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant in PRESS_VARIANTS:
         # Protocol 9 (docs/MULTIPLAYER.md 15.5): the guest's button presses,
         # in PT01 by SPIKEWALL_BUTTON_01 (a SpongeBowl, a cruise bubble or a
@@ -2199,6 +2222,8 @@ def run(a, scene, variant):
             save_checks(row, host, guest, host_dir, guest_dir)
         elif variant in PRESS_VARIANTS:
             press_checks(row, variant, host, guest)
+        elif variant in THING_HIT_VARIANTS:
+            thing_hit_checks(row, host, guest)
         elif variant == "own-show":
             started = guest.find("event 190 to de0789d3 (TSSM_TEST_EVENT)")
             taken = guest.find("coop: a skip by this player was taken: the show is this game's own")
@@ -3639,6 +3664,58 @@ def join_title_checks(row, host, guest, host_dir, guest_dir):
         row("%s: no unknown animation or protocol error" % role, not bad, bad[0].strip() if bad else "")
 
 
+def thing_hit_checks(row, host, guest):
+    """thing-hit: the guest's Bash on the host's flip platform runs its links
+    on the host, and the platform turns on both screens."""
+    asked = re.search(r"coop: hit: shared thing (\d+) \(%s\) hit here \(event \d+\); asked of the host" %
+                      THING_HIT_ID, guest)
+    applied = re.search(r"coop: hit: the guest's hit on shared thing (\d+) \(%s, event \d+, (\S+) away\) "
+                        r"applied in DE01: (\d+) events ran in its scope" % THING_HIT_ID, host)
+    row("the guest's Bash on the flip platform was asked of the host, and the host's ran it",
+        asked is not None and applied is not None and asked.group(1) == applied.group(1),
+        "asked: %s; applied: %s" % (asked.group(0)[11:] if asked else "no", applied.group(0)[11:] if applied else "no"))
+    plain = re.search(r"coop: hit: state table thing (\d+) \(%s\) hit here \(event \d+\); asked of the host" %
+                      THING_HIT_PLAIN_ID, guest)
+    ran = re.search(r"coop: hit: the guest's hit on state table thing (\d+) \(%s, event \d+, (\S+) away\) "
+                    r"applied in DE01" % THING_HIT_PLAIN_ID, host)
+    answer = re.search(r"coop: press: the host's answer for button (\d+): (.*)", guest)
+    row("then its Bash on the wood platform (the state table's): asked, run on the host, answered",
+        plain is not None and ran is not None and answer is not None and
+        plain.group(1) == ran.group(1) == answer.group(1) and answer.group(2) == "pressed",
+        "asked: %s; applied: %s; answer: %s" % (plain.group(0)[11:] if plain else "no",
+                                                ran.group(0)[11:] if ran else "no",
+                                                answer.group(0)[11:] if answer else "no"))
+    row("no hit of the guest's refused", "coop: hit: the guest's hit on" not in host or
+        " refused: " not in "".join(re.findall(r"coop: hit: the guest's hit on .*", host)),
+        "; ".join(re.findall(r"coop: hit: the guest's hit on .* refused: .*", host))[:200])
+
+    def hidden(log):
+        v = [(int(m.group(1)), int(m.group(2))) for m in re.finditer(
+            r"tssm: watch: frame (\d+) %s type \d+ enabled \d+ visible (\d+)" % THING_HIT_PLAIN_ID, log)]
+        before = [s for f, s in v if f <= THING_HIT_FRAME + 100]
+        after = [s for f, s in v if f > THING_HIT_PLAIN_FRAME + 100]
+        return bool(before) and before[-1] == 1 and bool(after) and after[-1] == 0, \
+            "shown %s before, %s at the end" % (before[-1:] or "?", after[-1:] or "?")
+    ok, detail = hidden(host)
+    row("the wood platform is gone on the host", ok, detail)
+
+    def turned(log):
+        ups = [(int(m.group(1)), tuple(float(m.group(k)) for k in (2, 3, 4))) for m in re.finditer(
+            r"tssm: watch: frame (\d+) %s .* up (\S+) (\S+) (\S+)" % THING_HIT_ID, log)]
+        before = [u for f, u in ups if f <= THING_HIT_FRAME]
+        after = [(f, u) for f, u in ups if f > THING_HIT_FRAME]
+        if not before or not after:
+            return None, "no watch lines"
+        u0 = before[-1]
+        most = max(after, key=lambda fu: math.dist(fu[1], u0))
+        return math.dist(most[1], u0), "up %s, then %s at frame %d" % (u0, most[1], most[0])
+
+    h, hd = turned(host)
+    g, gd = turned(guest)
+    row("the flip platform turned on the host", h is not None and h > 0.5, hd)
+    row("and on the guest (the host's snapshots)", g is not None and g > 0.5, gd)
+
+
 def press_checks(row, variant, host, guest):
     """Protocol 9 (docs/MULTIPLAYER.md 15.5): the guest's button presses."""
     def watched(log, what):
@@ -4282,6 +4359,16 @@ GHOST_DRAWING = re.compile(r"tssm: ghost: drawing (the partner's|this player's) 
 # out of the button's camera show) and where the button is pressed from
 # (SPIKEWALL_BUTTON_01 is at -5, 8, 37: 14 units off, within a throw's reach).
 PRESS_VARIANTS = ("press", "press-pressed", "press-refused")
+# Protocol 15 (docs/MULTIPLAYER.md 15.12): the guest's Bash on DE01's first flip
+# platform (FLIPPLAT_MECH_03, by the start), a mover the host owns. Owner's
+# test 2026-12-06: the guest's bash flipped nothing.
+THING_HIT_ID = "ae65fcfa"
+THING_HIT_FRAME = 1400
+# Then on WOODPLAT_SIMP_01, a plain object of the state table whose Bash links
+# hide it (and blow it up): the guest is put on it first.
+THING_HIT_PLAIN_ID = "c20a4288"
+THING_HIT_PLAIN_FRAME = 1850
+THING_HIT_VARIANTS = ("thing-hit",)
 
 # The settings variant (protocol 12): each copy's own Developer switches and gameplay
 # changes, and the record's port word each gives (iCheats.h's ICHEATS_SHARED_*). Protocol 13:
@@ -4914,7 +5001,7 @@ def main():
                                           "look-flood", "replay-show", "title", "tab", "join-title", "settings",
                                           "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
-                    LOCAL_VARIANTS + PRESS_VARIANTS,
+                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS,
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")

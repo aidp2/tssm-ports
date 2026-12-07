@@ -7,6 +7,7 @@
 // tab's half is gui/iGuiCoopNull.cpp.
 
 bool gCoopEventScope = false;
+bool gCoopGuestHits = false;
 
 // --- the game's hooks (iCoop.h) ---
 
@@ -166,6 +167,10 @@ S32 iCoopScopeEnter(xBase*, xBase*, U32)
 }
 
 void iCoopScopeLeave(xBase*, U32)
+{
+}
+
+void iCoopGuestThingHit(xBase*, U32)
 {
 }
 

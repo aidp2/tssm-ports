@@ -2915,6 +2915,7 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         BuildTable();
     }
     sPartnerStalled = iCoopPartnerStalled(NULL);
+    gCoopGuestHits = iCoopConnected() && iCoopLocalSlot() == 1;
     if (!iCoopConnected())
     {
         if (sGuestSync)
@@ -3360,6 +3361,16 @@ S32 iCoopWorldLookup(const xBase* b)
 xEnt* iCoopWorldEnemy(S32 id)
 {
     if (!TableCurrent() || id < 0 || id >= (S32)sThings.size() || sThings[id].kind != K_ENEMY)
+    {
+        return NULL;
+    }
+    return sThings[id].ent;
+}
+
+xEnt* iCoopWorldMover(S32 id)
+{
+    if (!TableCurrent() || id < 0 || id >= (S32)sThings.size() || sThings[id].kind != K_MOVER ||
+        sThings[id].dest != NULL)
     {
         return NULL;
     }

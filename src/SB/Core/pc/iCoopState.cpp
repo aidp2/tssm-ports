@@ -1685,6 +1685,38 @@ bool iCoopStateGuestButton(const xBase* b, U16* index, U32* hash)
     return false;
 }
 
+bool iCoopStateGuestThing(const xBase* b, U16* index, U32* hash)
+{
+    if (!StateTableCurrent() || !sTHeard || b == NULL ||
+        (b->baseType != eBaseTypeStatic && b->baseType != eBaseTypePlatform))
+    {
+        return false;
+    }
+    size_t lo = 0, hi = sT.size();
+    while (lo < hi)
+    {
+        size_t mid = (lo + hi) / 2;
+        if (sT[mid].id < b->id)
+        {
+            lo = mid + 1;
+        }
+        else
+        {
+            hi = mid;
+        }
+    }
+    for (size_t i = lo; i < sT.size() && sT[i].id == b->id; i++)
+    {
+        if (sT[i].b == b)
+        {
+            *index = (U16)i;
+            *hash = sTHash;
+            return true;
+        }
+    }
+    return false;
+}
+
 S32 iCoopStateHostThing(U32 scene, U32 hash, U32 index, xBase** out, bool* button)
 {
     *out = NULL;

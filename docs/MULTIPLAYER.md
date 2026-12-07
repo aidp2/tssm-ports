@@ -5125,6 +5125,54 @@ the sections named):
   guest keeps its health; both-hit takes the host's own landed hit and
   either order (15.9).
 
+### 15.12 A guest's hit on a mover or a plain object (protocol version 15)
+
+Owner's test 2026-12-06: the guest's Bash did not flip DE01's flip platforms
+(`FLIPPLAT_MECH_01..06`, platforms of subtype 4 whose Bash links run
+themselves and their pillar). The guest's copy of a mover is posed from the
+host's snapshots (5.5), so its own links ran but moved nothing, and only
+enemies, breakables (13.2) and buttons (15.5) were claimed. The same held
+for every mover or plain object a hit starts, by the level data:
+`WOODPLAT_SIMP_01/02` and `TOWER_1_COLLAPSE_SIMP` (DE01), DE02's sign
+platforms, BB01's motorist platform, BB03's door and organ platform, JK01's
+toaster, PT01/PT03's eye and paddle wheels, PT02's domino statue, TR02/TR03's
+sea-monster heads, the eyestalk boss and the bridge paddle, B401's table.
+
+- **Guest.** `zEntEvent` (a `PLATFORM_PC` block in `xEvent.cpp`, one flag
+  test while co-op is off): an event with no sender (the game's own code
+  sent it: an attack's hit, a throw's, the cruise bubble's) that is one of
+  the game's hit events (`HE_*`: the plain hit, melee, bounce, Bash, bowl,
+  slam, throw, cruise bubble, cartwheel), to an enabled entity with a link
+  that starts on it, is also asked of the host when the thing is a mover of
+  the shared table the host's snapshots pose (`THT_WORLD`), or a plain
+  object or platform of the state table (`THT_STATE`). One claim per thing
+  and hit event in 250 ms. The guest's own event goes on, as a button press
+  does.
+- **EV_THING_HIT** (guest to host, 25 bytes): the scene, the table's hash,
+  the thing's place in it, the hit event, the table kind, and the guest
+  player's place.
+- **Host** (`thing_hit_answer`, pure, with `tssm_nettest` cases): its level
+  and table; a mover with no destructible (`THT_WORLD`) or a plain object or
+  platform that is no shared thing (`THT_STATE`); a link of the thing's
+  starts on that hit; enabled, shown (the host's own camera's cull does not
+  count) and taking attacks (`moreFlags` 0x10, or a plain object:
+  `zEntPlayer`'s own test); the guest's place one it was believed at in the
+  last few seconds and the guest not defeated, paused or in a cutscene;
+  within the hit's reach of the thing's bound (as a press's: 7, a throw 45,
+  the bowl 60, the cruise bubble 150, and 3 of slack); four claims a second
+  with the presses, and one per thing and hit event in 250 ms. Then the
+  host's own thing gets the hit (with zEntPlayer's `{ 1, 9 }`) in the
+  partner's scope (15.5), so its links run once and nothing meant for the
+  host's player, camera or screen is handled. The snapshots and the state
+  table bring the result to the guest. A state table thing's claim is
+  answered with EV_PRESS_ACK (its place, a `PRA_*`), and a refused one makes
+  the guest apply the host's state in full for 10 s, as a refused press.
+- **Tests**: `coop_test.py --variant thing-hit` (DE01): the guest bashes
+  `FLIPPLAT_MECH_03` (`TSSM_TEST_EVENT`'s `bash`, the Bash's own hit event
+  from below) and then `WOODPLAT_SIMP_01` standing on it; the platform turns
+  on both games (`TSSM_TEST_WATCH` now logs each object's up axis) and the
+  wood platform is gone on the host.
+
 ## 16. On the 0.9.4 base: one set of Xbox extras for both games (protocol version 10)
 
 Co-op now runs on the port's 0.9.4 game (`port/lan.094`): the Xbox extras, the
