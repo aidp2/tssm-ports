@@ -96,7 +96,7 @@ bool MakerSettings::write(const std::string& path, std::string& why) const
              "# animation: a Patty Wagon animation of the car's package\n"
              "# icon:      auto, xbox, gamecube-save or gamecube-banner\n"
              "# name:      short (the build's own name), full (the whole game name) or own (name_text)\n"
-             "# sound:     patrick (\"How much of a man do I have to be?\") or spongebob (\"We're men!\")\n"
+             "# sound:     patrick (\"How much of a man do I have to be?\") or spongebob (\"We're meeen!\")\n"
           << "animation=" << anim << "\n"
           << "icon=" << icon << "\n"
           << "name=" << nm << "\n"

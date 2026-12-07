@@ -24,7 +24,7 @@ struct MakerSettings
     int iconSource = 0;  // BannerOptions::IconSource: 0 automatic, 1 Xbox life ring, 2 GameCube save icon, 3 disc banner
     int nameKind = 0;    // 0 the build's own name (TSSM Dehydrated), 1 the full name, 2 nameText
     std::string nameText;  // UTF-8
-    int sound = 0;         // BannerOptions::Sound: 0 Patrick's "How much of a man...", 1 SpongeBob's "We're men!"
+    int sound = 0;         // BannerOptions::Sound: 0 Patrick's "How much of a man...", 1 SpongeBob's "We're meeen!"
     // What the last run recorded: the game version it made the title for, and the SHA-256
     // (hex) of the icon and banner it installed, which the updater compares with the installed
     // title's own before it replaces a title that has the player's own art.

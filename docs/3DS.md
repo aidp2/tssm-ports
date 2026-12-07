@@ -297,9 +297,10 @@ or its banner picture `opening.bnr`); a name too long for one line is broken bet
 its middle. **Banner sound** (since 0.9.9, with a (?) note) picks what the HOME Menu plays:
 **Patrick: How much of a man...** (the default and the only sound before 0.9.9: Patrick's "How
 much of a man do I have to be?", the Macho Sound Pack's first clip, `Extra_PSGLO_099a`, 2.94 s
-trimmed to 2.80 s) or **SpongeBob: We're men!** (the end of his "Of course we did, we're men."
-when the Trench's challenge is won: `TR/tr01.HIP`'s sound group `SBTRS_003_SFX_GROUP`, the same
-in all three releases, cut at the line's last pause to 1.07 s). Like the name and the icon, a
+trimmed to 2.80 s) or **SpongeBob: We're meeen!** (one of the five lines he says at random when
+he picks up Manliness Points in a fight: `PL/plsx.HIP`'s sound group `ONEL_SB_GOT_MANLINESS_SG`,
+its sound `SBGLO_102a`, the same group, order and sound in all three releases; 1.31 s, its
+trailing silence trimmed to 1.23 s). Like the name and the icon, a
 change is used at the next **Make my banner**; the choice is kept in `banner-maker.ini`
 (`sound=patrick` or `spongebob`; a file without it is `patrick`), so the run after an update
 makes the same banner. The PlayStation 2 disc has no such picture, so with its files the icon list has only
@@ -676,7 +677,7 @@ because nothing from the game can be in this repository. If you want the HOME Me
 the game instead, `tools/3ds/banner_from_game_files.py` makes a banner from **your own copy**
 of the game files: the Patty Wagon with SpongeBob and Patrick, moving in 3D on the top
 screen, with the first clip of the Extras menu's Macho Sound Pack (trimmed to under 3
-seconds; `--sound spongebob` takes SpongeBob's "We're men!" instead, as the game's Banner
+seconds; `--sound spongebob` takes SpongeBob's "We're meeen!" instead, as the game's Banner
 sound choice does). It also makes a flat version, a still picture of the car with the same sound, to
 use if the 3D one does not show. The icon is made separately (next section).
 

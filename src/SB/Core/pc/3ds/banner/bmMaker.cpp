@@ -263,8 +263,7 @@ void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep)
     const Endian en = endianOf(release);
     // ---- sound ----
     Clip clip;
-    const bool men = opt.sound == BannerOptions::kSoundSpongeBob;
-    if (men)
+    if (opt.sound == BannerOptions::kSoundSpongeBob)
         findMenClip(game, release, clip, rep);
     else
         findMachoClip(game, release, clip, rep);
@@ -291,7 +290,7 @@ void makeBanner(const BannerOptions& opt, BannerResult& res, Report& rep)
             }
         }
         SoundFit sf;
-        fitted = fitSound(mono, clip.rate, rep, sf, men);
+        fitted = fitSound(mono, clip.rate, rep, sf);
         rep.log("  banner_sound: 16-bit stereo %d Hz, %.3f s, %d bytes of samples (limit: stereo, %.1f s)", clip.rate,
                 (double)fitted.size() / clip.rate, (int)(fitted.size() * 4), kSoundLimitSec);
         if ((double)fitted.size() / clip.rate > kSoundLimitSec)

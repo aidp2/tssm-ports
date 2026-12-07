@@ -4,8 +4,8 @@
 The banner shows the Patty Wagon with SpongeBob and Patrick in one of the car's animations (by
 default its nitro pose, the "Boosting" state; --anim picks another, such as
 patty_wagon_drive.anm) and plays the first clip of the Extras menu's Macho Sound Pack, Patrick's
-"How much of a man do I have to be?" (or, with --sound spongebob, SpongeBob's "We're men!", the end
-of his "Of course we did, we're men." when the Trench's challenge is won). Nothing of
+"How much of a man do I have to be?" (or, with --sound spongebob, SpongeBob's "We're meeen!", one
+of the lines he says at random when he picks up Manliness Points). Nothing of
 the game is in this script or in the repository: it reads the player's extracted Xbox disc and
 writes the banner's parts into a folder of their choosing. Keep that folder (and any .cia made
 from it) to yourself: it holds the game's model, textures and voice. The script refuses an
@@ -64,7 +64,6 @@ import copy
 import json
 import math
 import os
-import re
 import shutil
 import struct
 import subprocess
@@ -178,36 +177,40 @@ def find_macho_clip(game, report):
     return read_clip(game, owner(snd_id), snd, snd_id, title, report)
 
 
-MEN_SOUND_GROUP = "SBTRS_003_SFX_GROUP"
+MEN_SOUND_GROUP = "ONEL_SB_GOT_MANLINESS_SG"
+MEN_SOUND = "SBGLO_102a.WAV"
 
 
 def find_men_clip(game, report):
-    """SpongeBob's "Of course we did, we're men." when the Trench's challenge is won (--sound
-    spongebob; fit_sound's last_phrase keeps its "We're men!"), found the way its talk box plays
-    it: the sound group in TR/tr01.HIP names the stream in TR/tr01.HOP."""
-    hip = Package(find_file(game, "TR/tr01.HIP"))
-    hop = Package(find_file(game, "TR/tr01.HOP"))
-    text = Package(find_file(game, "TR/tr01_US.hip"))
-    line = None
-    t = text_asset(text, "mainchallenge_success_text")
-    if t is not None:
-        m = re.search(r"\{sound:" + MEN_SOUND_GROUP + r"[^}]*\}([^{]*)", t)
-        if m:
-            line = m.group(1).strip()
-    sgrp = hip.byname.get(MEN_SOUND_GROUP.lower()) or hop.byname.get(MEN_SOUND_GROUP.lower())
+    """SpongeBob's "We're meeen!" (--sound spongebob), one of the five lines he says at random
+    when he picks up Manliness Points in a fight (zEntPickup.cpp's ePlayerStreamSnd_GotManliness),
+    found the way the player's one-liner table plays it: PL/plsx.HIP's sound group
+    onel_sb_got_manliness_sg, its sound SBGLO_102a (the same group, order and sound in all three
+    releases)."""
+    pkg = Package(find_file(game, "PL/plsx.HIP"))
+    sgrp = pkg.byname.get(MEN_SOUND_GROUP.lower())
     if sgrp is None or sgrp.type != "SGRP":
-        raise SystemExit("no sound group %s in TR/tr01" % MEN_SOUND_GROUP)
-    gpkg = hip if sgrp.id in hip.byid else hop
-    snd_id = struct.unpack_from("<I", gpkg.bytes(sgrp), 32)[0]
-    spkg = hip if snd_id in hip.byid else hop
-    snd = spkg.byid.get(snd_id)
-    if snd is None:
-        raise SystemExit("no sound %08X" % snd_id)
-    log(report, "sound: SpongeBob, the Trench's challenge won: \"%s\"" % (
-        line if line else "(its text was not found)"))
+        raise SystemExit("no sound group %s in PL/plsx.HIP" % MEN_SOUND_GROUP)
+    d = pkg.bytes(sgrp)
+    # xSndGroupHeader (32 bytes, its uInfoCount at 12), then 16 bytes per sound, its id first.
+    if len(d) < 32 or len(d) < 32 + 16 * d[12]:
+        raise SystemExit("sound group %s is cut short" % MEN_SOUND_GROUP)
+    count = d[12]
+    found = None
+    for i in range(count):
+        sid = struct.unpack_from("<I", d, 32 + 16 * i)[0]
+        a = pkg.byid.get(sid)
+        if a is not None and a.name.lower() == MEN_SOUND.lower():
+            found = (i, sid, a)
+            break
+    if found is None:
+        raise SystemExit("sound group %s has no %s" % (MEN_SOUND_GROUP, MEN_SOUND))
+    at, snd_id, snd = found
+    log(report, "sound: SpongeBob's \"We're meeen!\", line %d of the %d he says at random on picking "
+        "up Manliness Points" % (at + 1, count))
     log(report, "  SGRP %08X %s -> %s %08X %s (%d bytes, %s)" % (
-        sgrp.id, sgrp.name, snd.type, snd_id, snd.name, snd.size, os.path.relpath(spkg.path, game)))
-    return read_clip(game, spkg, snd, snd_id, line or "We're men!", report)
+        sgrp.id, sgrp.name, snd.type, snd_id, snd.name, snd.size, os.path.relpath(pkg.path, game)))
+    return read_clip(game, pkg, snd, snd_id, "We're meeen!", report)
 
 
 def read_clip(game, spkg, snd, snd_id, title, report):
@@ -297,11 +300,10 @@ def envelope(x, rate, win_ms=10):
             for i in range(0, len(x), w)], w
 
 
-def fit_sound(mono, rate, report, last_phrase=False):
+def fit_sound(mono, rate, report):
     """Trims the clip for a banner: leading silence off, then, if it is longer than the
     limit, the cut goes in the last pause between words before the limit (so no word is cut in
-    half) with a short fade; stereo by doubling the channel. last_phrase: only the words after
-    the clip's last pause (at least a fifth of a second), from 20 ms before them."""
+    half) with a short fade; stereo by doubling the channel."""
     env, w = envelope(mono, rate)
     peak = max(env) or 1.0
     quiet = peak * 0.03
@@ -310,21 +312,6 @@ def fit_sound(mono, rate, report, last_phrase=False):
     last = len(env) - 1 - next(i for i, e in enumerate(reversed(env)) if e > quiet)
     end = min(len(mono), (last + 1) * w + rate // 10)
     cut_note = "nothing cut but silence"
-    if last_phrase:
-        run = 0
-        frm = None
-        for i in range(last, first, -1):
-            if env[i] <= quiet * 2:
-                run += 1
-                if run * w >= rate // 5:
-                    frm = i + run  # the first window of the words after the pause
-                    break
-            else:
-                run = 0
-        if frm is None:
-            raise SystemExit("the line has no pause before its last words")
-        start = max(start, frm * w - rate // 50)
-        cut_note = "its last words, from %.2f s of the clip (after a pause)" % (start / rate)
     limit = int(SOUND_LIMIT_SEC * rate) - rate // 100  # a hair under 3 s
     if end - start > limit:
         # The last pause (>= 60 ms under the quiet level) that ends before the limit.
@@ -1780,7 +1767,7 @@ def main():
                     help="--fit: share of the visible height kept clear below (default %(default)s)")
     ap.add_argument("--sound", choices=("patrick", "spongebob"), default="patrick",
                     help="the banner's sound: patrick (\"How much of a man do I have to be?\", the "
-                         "Macho Sound Pack's first clip) or spongebob (\"We're men!\"); default "
+                         "Macho Sound Pack's first clip) or spongebob (\"We're meeen!\"); default "
                          "%(default)s")
     args = ap.parse_args()
     args.offset = tuple(float(v) for v in args.offset.split(","))
@@ -1805,8 +1792,8 @@ def main():
     report = []
 
     # Sound
-    men = args.sound == "spongebob"
-    entry, data, names = (find_men_clip if men else find_macho_clip)(args.game_files, report)
+    find_clip = find_men_clip if args.sound == "spongebob" else find_macho_clip
+    entry, data, names = find_clip(args.game_files, report)
     if entry["format"] == 0x69:
         chans = decode_xbox_adpcm(data, entry["channels"], entry["block_align"])
     else:
@@ -1815,7 +1802,7 @@ def main():
     rate = entry["rate"]
     write_wav(out("banner_sound_full.wav"), chans, rate)
     mono = chans[0] if len(chans) == 1 else [sum(v) // len(v) for v in zip(*chans)]
-    fitted, fit = fit_sound(mono, rate, report, last_phrase=men)
+    fitted, fit = fit_sound(mono, rate, report)
     write_wav(out("banner_sound.wav"), [fitted, fitted], rate)
     log(report, "  banner_sound.wav: 16-bit stereo %d Hz, %.3f s, %d bytes of samples "
         "(limit: stereo, %.1f s)" % (rate, len(fitted) / rate, len(fitted) * 4, SOUND_LIMIT_SEC))

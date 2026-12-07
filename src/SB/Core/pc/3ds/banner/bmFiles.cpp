@@ -352,55 +352,38 @@ void findMachoClip(const std::string& game, Release release, Clip& clip, Report&
 void findMenClip(const std::string& game, Release release, Clip& clip, Report& rep)
 {
     const Endian en = endianOf(release);
-    Package hip(findFile(game, "TR/tr01.HIP"));
-    Package hop(findFile(game, "TR/tr01.HOP"));
-    auto find = [&](uint32_t id, const Package*& owner) -> const Asset* {
-        if (const Asset* a = hip.byId(id))
-        {
-            owner = &hip;
-            return a;
-        }
-        owner = &hop;
-        return hop.byId(id);
-    };
-    // The line's own words, from the talk box text that plays it: {sound:<group>;...}<words>.
-    std::string line;
-    {
-        Package text(findFile(game, "TR/tr01_US.hip"));
-        std::string t;
-        if (textAsset(text, en, "mainchallenge_success_text", t))
-        {
-            const std::string tag = std::string("{sound:") + kMenSoundGroup;
-            size_t at = t.find(tag);
-            if (at != std::string::npos && (at = t.find('}', at)) != std::string::npos)
-            {
-                size_t to = t.find('{', at + 1);
-                line = t.substr(at + 1, to == std::string::npos ? std::string::npos : to - at - 1);
-                while (!line.empty() && (line.back() == ' ' || line.back() == '\n' || line.back() == '\r'))
-                    line.pop_back();
-            }
-        }
-    }
-    const Asset* sgrp = hip.byName(lowerStr(kMenSoundGroup));
-    const Package* o = &hip;
-    if (!sgrp)
-    {
-        sgrp = hop.byName(lowerStr(kMenSoundGroup));
-        o = &hop;
-    }
+    Package pkg(findFile(game, "PL/plsx.HIP"));
+    const Asset* sgrp = pkg.byName(lowerStr(kMenSoundGroup));
     if (!sgrp || std::strcmp(sgrp->type, "SGRP") != 0)
-        fail("no sound group %s in TR/tr01", kMenSoundGroup);
-    uint32_t sndId = en.u32(&o->readPrefix(*sgrp, 36)[32]);
-    const Package* spkg;
-    const Asset* snd = find(sndId, spkg);
+        fail("no sound group %s in PL/plsx.HIP", kMenSoundGroup);
+    // xSndGroupHeader (32 bytes, its uInfoCount at 12), then 16 bytes per sound, its id first.
+    Bytes g = pkg.read(*sgrp);
+    if (g.size() < 32 || g.size() < 32 + 16 * (size_t)g[12])
+        fail("sound group %s is cut short", kMenSoundGroup);
+    const size_t count = g[12];
+    const Asset* snd = nullptr;
+    uint32_t sndId = 0;
+    size_t at = 0;
+    for (size_t i = 0; i < count && !snd; ++i)
+    {
+        uint32_t id = en.u32(&g[32 + 16 * i]);
+        const Asset* a = pkg.byId(id);
+        if (a && lowerStr(a->name) == lowerStr(kMenSound))
+        {
+            snd = a;
+            sndId = id;
+            at = i;
+        }
+    }
     if (!snd)
-        fail("no sound %08X", sndId);
-    rep.log("sound: SpongeBob, the Trench's challenge won: \"%s\"",
-            line.empty() ? "(its text was not found)" : line.c_str());
+        fail("sound group %s has no %s", kMenSoundGroup, kMenSound);
+    rep.log("sound: SpongeBob's \"We're meeen!\", line %d of the %d he says at random on picking up Manliness "
+            "Points",
+            (int)at + 1, (int)count);
     rep.log("  SGRP %08X %s -> %s %08X %s (%d bytes, %s)", sgrp->id, sgrp->name.c_str(), snd->type, sndId,
-            snd->name.c_str(), snd->size, relPath(spkg->path(), game).c_str());
-    readClip(game, release, *spkg, *snd, sndId, clip, rep);
-    clip.title = line.empty() ? "We're men!" : line;
+            snd->name.c_str(), snd->size, relPath(pkg.path(), game).c_str());
+    readClip(game, release, pkg, *snd, sndId, clip, rep);
+    clip.title = "We're meeen!";
 }
 
 namespace
@@ -531,8 +514,7 @@ std::vector<std::vector<int16_t>> decodeClip(const Clip& clip)
     return out;
 }
 
-std::vector<int16_t> fitSound(const std::vector<int16_t>& mono, int rate, Report& rep, SoundFit& fit,
-                              bool lastPhrase)
+std::vector<int16_t> fitSound(const std::vector<int16_t>& mono, int rate, Report& rep, SoundFit& fit)
 {
     int w = std::max(1, rate * 10 / 1000);
     std::vector<double> env;
@@ -559,33 +541,6 @@ std::vector<int16_t> fitSound(const std::vector<int16_t>& mono, int rate, Report
         --last;
     int64_t end = std::min<int64_t>((int64_t)mono.size(), ((int64_t)last + 1) * w + rate / 10);
     std::string note = "nothing cut but silence";
-    if (lastPhrase)
-    {
-        // The words after the line's last pause (at least a fifth of a second as quiet as the
-        // cut below asks), from 20 ms before them.
-        int64_t run = 0;
-        int64_t from = -1;
-        for (int64_t i = (int64_t)last; i > (int64_t)first; --i)
-        {
-            if (env[(size_t)i] <= quiet * 2)
-            {
-                ++run;
-                if (run * w >= (int64_t)rate / 5)
-                {
-                    from = i + run;  // the first window of the words after the pause
-                    break;
-                }
-            }
-            else
-                run = 0;
-        }
-        if (from < 0)
-            fail("the line has no pause before its last words");
-        start = std::max<int64_t>(start, from * w - rate / 50);
-        char b[96];
-        std::snprintf(b, sizeof b, "its last words, from %.2f s of the clip (after a pause)", (double)start / rate);
-        note = b;
-    }
     int64_t limit = (int64_t)(kSoundLimitSec * rate) - rate / 100;
     bool atLimit = false;
     if (end - start > limit)
