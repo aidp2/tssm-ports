@@ -5781,9 +5781,16 @@ slide goes on as in single player. The host still decides:
 - **Whole:** the copy is solid again and this player is put back where its slide hit the crate,
   with the slide's speed at 0, as a crate that stays stops the sled; for a second its later hits
   on that crate do not let it through again (they are still sent, so the crate breaks once the
-  host takes one). Not put back from more than 40 units away (it was moved since).
+  host takes one). Not put back from more than 40 units away (it was moved since). The crates its
+  slide went into after this one and still waiting for their answers end there too (solid again,
+  no new pass for a second): they are behind it now, and their own "whole" answers would otherwise
+  move it on to where it met them, past this crate or inside it (`passSeq`, the order passes began
+  in). Their answers, when they come, find no pass and are only logged.
 - **No answer** in 1.5 s (a broken link): the copy is solid again; this player is left where it is.
-  When the host's world stops being shown, every such crate is solid again at once.
+  When the host's world stops being shown, every such crate is solid again at once, this player
+  left where it is: the host's states gone stale, the link dropped (Rejoin's retries included) or
+  the session over (`GiveBackPlayers`, which all three call; `GuestPasses` does not run while the
+  link is down or after the session).
 
 Only the slide does this (the attack that carries the player on through what it breaks); the
 other attacks stop where they hit, as before. The Patty Wagon's crashes (`ATK_CAR`) and Patrick's
@@ -5815,6 +5822,23 @@ Tests:
   player's on the same path: 11.4, 12.0, 12.5). The same under `--variant netsim --fight slide`
   (answers after 200 to 233 ms; the stack's put-backs 0.25 to 1.65 units) and with a 32-bit guest
   (`--guest-exe`).
+- `coop_test.py --variant slide-late` (DE02, review fixes): the host's answers come 600 ms late
+  (`TSSM_COOP_NETSIM=600,0,0` on the host only, so the claims still arrive at once; 800 ms made the
+  join's 10 s handshake fail now and then) and its game is paused while the guest is at the line,
+  so every answer is "whole". The guest's sled is placed before crate 102, held 1.7 s and sent into
+  the line: it goes into 102 and 101 before 102's answer. Rows: two or more passes before the first
+  put-back; the first put-back is at the first crate met, and no later crate's answer puts the guest
+  back again before its next pass; no jump over 1.5 units between frames in that time. (The sled's
+  own speed is then held at 0 so it only creeps back into 102: a placing and a put-back of several
+  units within 2 s look like a teleport to the host, which then ignores the guest's place for 2 s.)
+  Then the same slide again, and the guest presses Stop (`TSSM_TEST_COOP_TAB`) about 16 frames
+  after going into 102, with no answer yet: the crate log's next state of 102 must be solid, within
+  3 frames, with the player still by it (not the sled's own hit a frame later, which breaks it as
+  this game's own crate now, nor the level's reset to the checkpoint that follows a session's end
+  when the level is not as the guest's game had it: both would hide a crate left passable). Before
+  these fixes the last three rows fail (a later crate's answer moved the guest 4.8 units in a frame;
+  after the Stop crate 102 stayed passable until the reset); after them all pass, also with a 32-bit
+  guest.
 - `TSSM_TEST_PLAYERLOG`'s line ends with the slide's speed, its sliding bits and the frame's time;
   `TSSM_TEST_CRATELOG=first-last` logs the crates near the player when they change (shown, solid,
   open to hits); `TSSM_TEST_HOLD` and `TSSM_TEST_SLIDE` take up to four windows.

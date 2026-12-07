@@ -178,6 +178,14 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             host's game is paused, the guest slides into the
                             stack: the host keeps it whole, and the guest is
                             put back and does not go through.
+  --variant slide-late      DE02 (21.6), the host's answers 600 ms late
+                            (TSSM_COOP_NETSIM on the host) and its game
+                            paused: the guest's sled goes into the line's
+                            crates before the first "whole" answer; it is put
+                            back at the first crate and stays short of it
+                            (the later crates' answers do not move it on).
+                            Then its session ends (Stop) while a pass waits:
+                            that crate is solid for its player again at once.
   --variant zap             BB02: the guest's upgraded SpongeBowl: its
                             lightning (attack 10) is applied.
   --variant tokens          DE01, both with 3 tokens: a token only the guest's
@@ -2679,6 +2687,78 @@ def slide_checks(row, host, guest):
             STACK_Z))
 
 
+PLAYER_AT = re.compile(r"tssm: test: frame (\d+): player at \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)")
+CRATE_LOG = re.compile(r"tssm: test: frame (\d+): crate (\w+) at \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\) "
+                       r"shown (\d) solid (\d) vuln \d, (-?[\d.]+) from the player")
+SLIDE_LATE_SECOND = 1700  # the slide-late fight's second slide (its Stop 44 frames later)
+WENT_INTO = re.compile(r"coop: thing (\d+): this player's slide went into the crate")
+PUT_BACK = re.compile(r"coop: thing (\d+): the host keeps the crate whole \(answer after (\d+) ms\); this player is "
+                      r"put back")
+
+
+def slide_late_checks(row, host, guest):
+    """The slide-late fight (21.6): two "whole" answers in a row, and a session that ends during a pass."""
+    name, cx, cz = SLIDE_LINE[0]
+    start = re.search(r"tssm: test: frame 900: player at", guest)
+    end = re.search(r"tssm: test: frame 1100: player at", guest)
+    s0 = start.start() if start else len(guest)
+    s1 = end.start() if end else len(guest)
+    went = [(m.start(), m.group(1)) for m in WENT_INTO.finditer(guest, s0, s1)]
+    backs = [(m.start(), m.group(1), int(m.group(2))) for m in PUT_BACK.finditer(guest, s0, s1)]
+    first = backs[0] if backs else None
+    before = [t for o, t in went if first and o < first[0]]
+    row("while the host's game was paused, the guest's sled went into two or more of the line's crates before the "
+        "first \"whole\" answer came", "answered: whole" in host and first is not None and len(set(before)) >= 2,
+        "%d passes before the first put-back (things %s); %d put-backs in all" % (
+            len(before), ", ".join(before), len(backs)))
+    nxt = next((o for o, t in went if first and o > first[0]), s1)
+    more = [b for b in backs if first and first[0] < b[0] < nxt]
+    row("the first \"whole\" answer put the guest back at the first crate it met, and the later crates' answers did "
+        "not move it on", first is not None and bool(before) and first[1] == before[0] and not more,
+        "put back at thing %s (first met: %s); later put-backs before its next pass: %s" % (
+            first[1] if first else "-", before[0] if before else "-",
+            ", ".join("thing %s after %d ms" % (b[1], b[2]) for b in more) or "none"))
+    # After the put-back the sled may slide on past the crate's side (the
+    # slope's pull, the crate solid): only a jump shows a put-back elsewhere.
+    pos = [(int(m.group(1)), float(m.group(2)), float(m.group(4)))
+           for m in PLAYER_AT.finditer(guest, first[0] if first else s1, nxt)]
+    jumps = [(b[0], math.hypot(b[1] - a[1], b[2] - a[2])) for a, b in zip(pos, pos[1:])]
+    big = max(jumps, key=lambda j: j[1]) if jumps else None
+    row("after that put-back the guest was not moved again until its next pass (no jump over 1.5 units "
+        "between frames)", big is not None and big[1] <= 1.5,
+        "%d frames, largest step %s" % (len(pos), "%.2f at frame %d" % (big[1], big[0]) if big else "-"))
+
+    # The session ends (the Co-op tab's Stop) while the guest's second slide
+    # waits for the host's answer on the line's first crate.
+    stop = guest.find("coop tab (test): Stop pressed")
+    tabs = [int(m.group(1)) for m in re.compile(r"tssm: test: frame (\d+): the Co-op tab \(TSSM_TEST_COOP_TAB\)")
+            .finditer(guest, 0, max(stop, 0))]
+    sf = tabs[-1] if stop >= 0 and tabs else -1
+    crate = [(int(m.group(1)), int(m.group(6)), int(m.group(7)), float(m.group(8))) for m in CRATE_LOG.finditer(guest)
+             if abs(float(m.group(3)) - cx) < 0.1 and abs(float(m.group(5)) - cz) < 0.1]
+    passing = [f for f, shown, solid, _ in crate if SLIDE_LATE_SECOND <= f < sf and shown == 1 and solid == 0]
+    # The second slide's pass, and any answer for that thing between it and the Stop.
+    m2 = re.search(r"tssm: test: frame %d: player at" % SLIDE_LATE_SECOND, guest)
+    second = WENT_INTO.search(guest, m2.start(), stop) if stop >= 0 and m2 else None
+    answered = second is not None and bool(re.search(
+        r"coop: (?:thing %s: the (?:host broke|crate is solid)|the host's answer for thing %s )" % (
+            second.group(1), second.group(1)), guest[second.end():stop]))
+    # Its next state after the Stop: solid again at once, with the player still
+    # by it. Not the sled's own hit on it a frame later (this game's own now:
+    # it breaks), nor the level's reset to the checkpoint once the session is
+    # over (EndInPlaceFrame, when the level is not as this game had it), which
+    # come after and would hide a crate left passable.
+    nxt_state = next((c for c in crate if c[0] >= sf), None) if sf >= 0 else None
+    back = (nxt_state is not None and nxt_state[0] <= sf + 3 and nxt_state[1] == 1 and nxt_state[2] == 1 and
+            nxt_state[3] < 10.0)
+    row("the guest's session ended (Stop) while its slide went through %s waiting for the host's answer: the crate "
+        "was solid for its player again at once" % name,
+        second is not None and bool(passing) and not answered and back,
+        "Stop at frame %d; the crate passable from frame %s; an answer before the Stop: %s; its next state: %s" % (
+            sf, passing[0] if passing else "-", "yes" if answered else "no",
+            "frame %d shown %d solid %d, %.2f from the player" % nxt_state if nxt_state else "-"))
+
+
 def fix_checks(row, fight, host, guest, host_dir, guest_dir):
     """Protocol 7's fixes (docs/MULTIPLAYER.md 13): each fight's own rows."""
     claims = [m.groups() for m in CLAIM.finditer(guest)]
@@ -2780,6 +2860,8 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
                 whole, len(late), len(applied), sum(1 for a in applied if a[4])))
     elif fight == "slide":
         slide_checks(row, host, guest)
+    elif fight == "slide-late":
+        slide_late_checks(row, host, guest)
     elif fight == "breakables":
         broke = set(b[0] for b in breaks if b[2])
         here = set(re.findall(r"coop: the host broke thing (\d+); broken here too", guest))
@@ -4358,7 +4440,8 @@ def journey_stall_checks(row, host, guest, stall_side, stall, stall_frame, c):
 FIGHTS = {"combat": "combat", "respawn": "respawn", "host-death": "host-death", "bowl": "bowl",
           "host-paused": "host-paused", "levels": "levels"}
 # Protocol 7's fixes (docs/MULTIPLAYER.md 13): each a fight of its own.
-FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "slide", "zap", "tokens",
+FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "slide", "slide-late",
+              "zap", "tokens",
               "maintoken", "given", "upgrade", "upgrade-health", "own-level", "maintoken-death", "keep-reset", "arena-waves",
               "maintoken-stop", "car-wreck", "oob", "car-health")
 FIGHTS.update({k: k for k in FIX_FIGHTS})
@@ -4578,6 +4661,46 @@ FIGHT_SETUPS = {
         "host_extra": {"TSSM_TEST_HOLD": "640-1799,1950-2300", "TSSM_TEST_RESET": "1600",
                        "TSSM_TEST_SLIDE": "1800-1808:-8.618:-8.350", "TSSM_TEST_PLAYERLOG": "1780-1950",
                        "TSSM_TEST_CRATELOG": "1780-1950"},
+    },
+    # DE02 (21.6): the host's answers come 600 ms late (TSSM_COOP_NETSIM on the
+    # host, so the guest's claims still arrive at once; 800 ms made the join's
+    # handshake miss its 10 s now and then), and the host's game is paused
+    # (start) while the guest is at the line: its frames 850 to 1300 (the
+    # guest's 800 to 1150) and 1600 to 2000 (the guest's 1700 to its Stop),
+    # so it answers every claim "whole" and the line stays whole. The guest's
+    # sled is put 7 units before crate 102 at its 800, held there and sent
+    # into the line at 900 as in the slide fight: it goes into 102 and 101
+    # (about 0.45 s apart) before 102's answer, which puts it back short of
+    # 102; the later crates' answers must not move it on. (Placed 1.7 s
+    # before the slide, and the sled's own speed held at 0 from its 1000 on,
+    # so it only creeps back into 102: a placing and a put-back of more than
+    # a few units within 2 s look like a teleport to the host, which then
+    # ignores the guest's place for 2 s.) At its 1150 it is put back at the
+    # start; at 1700 the same slide again, and at 1744 (about 16 frames after
+    # it goes into 102, well inside the 600 ms) the guest presses Stop: its
+    # session ends with that pass waiting, and its own copy of 102 must be
+    # solid for its player again at once (TSSM_TEST_CRATELOG). Its HUD and
+    # Co-op tab are written before (exit 1740 for those; the guest itself
+    # exits at 1900, the host at 2100).
+    "slide-late": {
+        "scene": "DE02",
+        "exit": 1740,
+        "guest_exit": 1900,
+        "host_exit": 2100,
+        "one_char": "SpongeBob",
+        "host_script_more": "," + ",".join("%d:a/2" % f for f in range(300, 580, 60)) + "," +
+                            ",".join("%d:b/1" % f for f in range(330, 610, 60)) + ",850:start/1,1300:start/1,1600:start/1,2000:start/1",
+        "guest_script_more": "," + ",".join("%d:a/2" % f for f in range(300, 580, 60)) + "," +
+                             ",".join("%d:b/1" % f for f in range(330, 610, 60)),
+        "guest_place": "640:100.85:45.2:-5.35:0,800:%s,1150:100.85:45.2:-5.35:0,%d:%s" % (
+            "162.60:26.67:-101.65:-134.1", SLIDE_LATE_SECOND, "162.60:26.67:-101.65:-134.1"),
+        "guest_extra": {"TSSM_TEST_HOLD": "640-899,1150-%d" % (SLIDE_LATE_SECOND - 1),
+                        "TSSM_TEST_SLIDE": "900-908:-8.618:-8.350,1000-1149:0:0,%d-%d:-8.618:-8.350" % (
+                            SLIDE_LATE_SECOND, SLIDE_LATE_SECOND + 8),
+                        "TSSM_TEST_PLAYERLOG": "880-1800", "TSSM_TEST_CRATELOG": "880-1800",
+                        "TSSM_TEST_COOP_TAB": "%d:stop" % (SLIDE_LATE_SECOND + 44)},
+        "host_place": "640:100.85:45.2:-5.35:0",
+        "host_extra": {"TSSM_TEST_HOLD": "640-2100", "TSSM_COOP_NETSIM": "600,0,0"},
     },
     # TT01: the guest's karate at the barrels by the start (breakables).
     "breakables": {
