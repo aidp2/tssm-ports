@@ -21,7 +21,7 @@ def fingerprint(repo):
         ["cmake", f"-DSRC={repo}", "-DVERBOSE=ON", "-P", str(SCRIPT)],
         check=True, capture_output=True, text=True,
     )
-    match = re.search(r"protocol 15, id ([0-9a-f]{64})", result.stdout)
+    match = re.search(r"protocol 14, id ([0-9a-f]{64})", result.stdout)
     if not match:
         raise AssertionError(result.stdout + result.stderr)
     return match.group(1), result.stdout
