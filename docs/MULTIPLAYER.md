@@ -5709,7 +5709,10 @@ wire change: still protocol 16.
 - Also found there: after the guest's own level reset (a lost chance), the reset gave 5.5's
   carriers the asset's flags back and its cull pass put the far ones to sleep, so the guest held
   them at the level's start until later passes woke them (the `keep-reset` variant's pose check: up
-  to 4.6 off). `iCoopWorldSceneReset` now wakes them again at once (the flag and one cull pass).
+  to 4.6 off), and the same when posing came back after the host was not heard (`blackout`: 3.7
+  off). `KeepCarriersAwake` now runs one cull pass whenever it sets a carrier's flag (a level's
+  start, after a reset, posing back after a gap), so their groups wake before the next update;
+  `iCoopWorldSceneReset` calls it.
 
 Left as they are: after a respawn the guest's song comes back at full volume even where a level's
 script had set it lower (rare; an owner question), and a host's talk or movie start that reaches a
