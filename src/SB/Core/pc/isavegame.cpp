@@ -271,8 +271,9 @@ S32 iSGStartup()
     //
     // A folder that cannot be made is said so here: the game itself only
     // finds out when it tries to save, and a start that cannot save can end up
-    // back at the title screen with nothing said at all. Said once: the second
-    // folder is inside the first.
+    // back at the title screen with nothing said at all. Said once: folder B
+    // is inside folder A, and when only B fails (a file named like it in the
+    // way), folder A still saves.
     bool said = false;
     for (S32 i = 0; i < ISG_HOST_TARGETS; i++)
     {
@@ -281,9 +282,18 @@ S32 iSGStartup()
         if (!iSG_mkdir_p(root) && !said)
         {
             said = true;
-            printf("tssm: saves: cannot make the save folder %s; saving will not work until it "
-                   "can be made, or [game] save_folder in config.ini names another\n",
-                   root);
+            if (i == 0)
+            {
+                printf("tssm: saves: cannot make the save folder %s; saving will not work until "
+                       "it can be made, or [game] save_folder in config.ini names another\n",
+                       root);
+            }
+            else
+            {
+                printf("tssm: saves: cannot make the save folder %s; saves in folder %c (Memory "
+                       "Card Slot %d) will not work until it can be made\n",
+                       root, 'A' + i, (int)i + 1);
+            }
         }
     }
 

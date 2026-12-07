@@ -218,7 +218,8 @@ leaves the CRC to the load.
 `tssm/mods/<name>/saves` while a mod is in use. A folder that
 cannot be made (a drive that is not there, a name already taken by a file, no
 permission) is said in the log at start-up: `tssm: saves: cannot make the save
-folder <root>; ...`.
+folder <root>; ...`. When only `<root>/second` cannot be made, the line says that
+saves in folder B will not work; folder A still saves.
 
 Every write goes to a temporary file that is renamed over the old one, so a
 crash leaves the old save or the new one, never half of one. The temporary is
