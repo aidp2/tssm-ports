@@ -193,9 +193,8 @@ Nothing looks for how many balls the game can hold.
                            most, 1.85; instant: each ball leaves within two frames of the release
                            (held past the wind-up, when it is full); off: at the end of the toss.
                            Against the same fps's off run, instant gives each press the same
-                           power, give or take a frame of the wind-up (against the off run's
-                           powers for that hold: the wind-up adds up measured frame times, which
-                           vary a little from run to run).
+                           power, give or take a frame of the wind-up (each hold's least: the
+                           wind-up adds up measured frame times, so a slow frame adds to it).
   bowlaim_<variant>_60     the same with the bowl-aim cheat, held 90 and 150 frames (a press every
                            5 s): the most power; off: the wind-up lasts while the button is held
                            (each ball leaves after the release); instant: within two frames of it.
@@ -1390,8 +1389,10 @@ def check_bowl(text, rows, fps, variant, code, nocopy=False):
     if nocopy:
         starts = [r[0] for a, r in zip(plog, plog[1:]) if r[6] == "BbowlStart01" and
                   a[6] != "BbowlStart01"]
+        # The log's row is taken after the frame's updates: a ball over on the frame a bowl starts
+        # (its end and the bowl's start in the same frame) is not one rolling then.
         rolling = dict((r[0], r[1]) for r in log)
-        busy = [f for f in starts if rolling.get(f - 1, 0) > 0]
+        busy = [f for f in starts if rolling.get(f, 0) > 0]
         rows.add("no copy to be had: no bowl starts while a ball rolls", not busy,
                  "%d of %d bowls started with one rolling: %s" % (len(busy), len(starts), busy[:5]))
     return released, plog
@@ -1476,19 +1477,21 @@ def check_bowl_hold(text, rows, fps, instant, code, holds, aim):
 def compare_bowl_powers(off, on, rows, fps, holds):
     """Instant bowling's power against the original's for the same presses: the same, give or take
     a frame of the wind-up's timer each way (0.85 / 0.75 of a frame's time). The timer adds up the
-    frames' measured times, which vary a little from run to run (at 120 fps two presses held as long
-    in one run measured 1.425 and 1.484), so each is held against the original's range for that
-    hold in the run."""
+    frames' measured times, so a slow frame during a press (another program busy) adds to it: at
+    120 fps two presses held as long in one run measured 1.425 and 1.484. A slow frame only ever
+    adds, so for each hold the least power of each run's presses is compared."""
     slack = 2 * 0.85 / 0.75 / fps + 1e-3
     apart = []
-    for i, b in enumerate(on):
-        same = [a for a, h in zip(off, holds) if h == holds[i % len(holds)]]
-        if not same or not min(same) - slack <= b <= max(same) + slack:
-            apart.append((i, b, same))
-    rows.add("instant bowling gives each press the original's power (within %.3f)" % slack,
-             bool(off) and len(off) == len(on) and not apart,
+    for h in sorted(set(holds)):
+        a = [p for p, x in zip(off, holds) if x == h]
+        b = [p for p, x in zip(on, holds) if x == h]
+        if not a or not b or abs(min(a) - min(b)) > slack:
+            apart.append((h, a, b))
+    rows.add("instant bowling gives each press the original's power (each hold's least within "
+             "%.3f)" % slack, bool(off) and len(off) == len(on) and not apart,
              "%d and %d bowls; apart: %s" % (len(off), len(on), [
-                 "%d: %.3f against %s" % (i, b, ["%.3f" % x for x in same]) for i, b, same in apart[:4]]))
+                 "held %d: %s against %s" % (h, ["%.3f" % x for x in b], ["%.3f" % x for x in a])
+                 for h, a, b in apart[:4]]))
 
 
 # Every ball ended where the game ends the scene's (finding the kill and free paths with balls
