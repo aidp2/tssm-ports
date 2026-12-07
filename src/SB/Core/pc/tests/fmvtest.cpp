@@ -4,8 +4,9 @@
 //     tssm_fmvtest <scratch folder> <FMV folder>...
 //
 // Each FMV folder is a disc's FMV/ (the Xbox's, the GameCube's); every .bik in
-// it is played the way iFMV.cpp pulls it -- a picture, then the sound up to
-// that picture's time -- to the end. What it checks:
+// it is played the way iFMV.cpp pulls it -- the sound first, 8192 samples
+// at a time and as far ahead as the player's audio queue, then a picture --
+// to the end. What it checks:
 //
 //   * every movie opens with a believable size and frame rate, and decodes to
 //     its end: pictures with times that never go back, and its sound;
@@ -84,16 +85,39 @@ static Played Play(const std::string& path, int maxFrames = -1)
         return p;
     }
 
-    std::vector<S16> buf(1024 * (p.info.channels != 0 ? p.info.channels : 2));
+    // iFMV.cpp reads the sound 8192 samples at a time, before each picture,
+    // for as long as the device takes it: the device queue (160 ms,
+    // iFMVAudioSDL.cpp's kQueueMs) ahead of the picture clock, plus the read
+    // it is still holding.
+    const U32 kChunk = 8192;
+    const double kQueue = 0.160;
+    std::vector<S16> buf(kChunk * (p.info.channels != 0 ? p.info.channels : 2));
     U64 samples = 0;
     const void* pixels = NULL;
     U32 pitch = 0;
     F32 pts = 0.0f;
     // A cap on the loop, in case a damaged file never says it has ended.
     const int kMostFrames = 200000;
-    while (p.frames < kMostFrames && (maxFrames < 0 || p.frames < maxFrames) &&
-           iFMVDecoderNextFrame(d, &pixels, &pitch, &pts))
+    while (p.frames < kMostFrames && (maxFrames < 0 || p.frames < maxFrames))
     {
+        // The sound first, as the player keeps it ahead of the picture.
+        if (p.info.sample_rate != 0)
+        {
+            double clock = p.frames * (double)p.info.frame_time;
+            while ((double)samples / p.info.sample_rate < clock + kQueue)
+            {
+                U32 got = iFMVDecoderReadAudio(d, &buf[0], kChunk);
+                if (got == 0)
+                {
+                    break;
+                }
+                samples += got;
+            }
+        }
+        if (!iFMVDecoderNextFrame(d, &pixels, &pitch, &pts))
+        {
+            break;
+        }
         if (p.frames == 0)
         {
             p.firstPts = pts;
@@ -113,30 +137,18 @@ static Played Play(const std::string& path, int maxFrames = -1)
                 }
             }
         }
-        // The sound up to this picture's end, as the player keeps it ahead.
-        if (p.info.sample_rate != 0)
-        {
-            F32 until = pts + p.info.frame_time;
-            while ((double)samples / p.info.sample_rate < until)
-            {
-                U32 got = iFMVDecoderReadAudio(d, &buf[0], 1024);
-                if (got == 0)
-                {
-                    break;
-                }
-                samples += got;
-            }
-        }
     }
 
     if (maxFrames < 0)
     {
-        // The rest of the sound, then nothing more of either.
+        // The rest of the sound, which the player leaves once the picture
+        // has ended: read here only to measure the sound's length. Then
+        // nothing more of either.
         if (p.info.sample_rate != 0)
         {
             for (;;)
             {
-                U32 got = iFMVDecoderReadAudio(d, &buf[0], 1024);
+                U32 got = iFMVDecoderReadAudio(d, &buf[0], kChunk);
                 if (got == 0)
                 {
                     break;
