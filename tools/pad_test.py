@@ -278,14 +278,24 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--runs", default=",".join(RUNS))
     ap.add_argument("--lock", default=None)
+    ap.add_argument("--hold", action="store_true", help="hold --lock across all the runs (one locked set)")
     ap.add_argument("--phone", default=PHONE)
     ap.add_argument("--timeout", type=int, default=240)
     a = ap.parse_args()
     PHONE = a.phone
     total = passed = 0
-    for name in a.runs.split(","):
-        spec = RUNS[name]
-        code, text, secs, waited = run(a.exe, a.assets, a.out, name, spec, a.lock, a.timeout)
+    held = take_lock(a.lock) if a.hold else 0.0
+    if a.hold:
+        print("(the lock held for the whole set after %.0f s)" % held)
+    try:
+        results = []
+        for name in a.runs.split(","):
+            spec = RUNS[name]
+            results.append((name, run(a.exe, a.assets, a.out, name, spec, None if a.hold else a.lock, a.timeout)))
+    finally:
+        if a.hold:
+            drop_lock(a.lock)
+    for name, (code, text, secs, waited) in results:
         rows = judge(name, code, text, os.path.join(a.out, name))
         print("== %s (%.0f s, lock wait %.0f s)" % (name, secs, waited))
         for ok, what, detail in rows:
