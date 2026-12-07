@@ -137,9 +137,11 @@ game.
 WHILE YOU PLAY
 --------------
 - The host leads: when the host goes to another level, your game comes
-  along, and both of you start it together. The host's cutscenes play on
-  your game too, and only the host can skip them. Walking into a door to
-  another level yourself does nothing while you are in the host's level.
+  along, and both of you start it together. The host's cutscenes and
+  movies play on your game too, and only the host can skip them. When the
+  host talks to Mindy at a level's start, your talk follows the host's: the
+  host moves the text on for both. Walking into a door or a challenge pad
+  to another level yourself does nothing while you are in the host's level.
 - Every level you go to starts as the host has it, whatever your own save
   says: what the host already opened, pressed or knocked down is so for you
   too (your game asks the host's game for the level as it loads). If you
