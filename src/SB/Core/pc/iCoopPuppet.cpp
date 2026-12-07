@@ -508,6 +508,7 @@ namespace
         iCoopWorldReset();
         iCoopLookReset();
         iCoopExtrasReset();
+        iCoopBowlReset();
     }
 
     // The partner's states that arrived since the last call, into the
@@ -692,6 +693,7 @@ void iCoopFrame(F32 dt, S32 paused)
         sPuppet = NULL;
         iCoopWorldReset(); // nothing to do when it already is
         iCoopExtrasReset();
+        iCoopBowlReset(); // protocol 18: the partner's balls and bolts go (nothing when none)
         return;
     }
     GhostPump();
@@ -764,8 +766,11 @@ void iCoopFrame(F32 dt, S32 paused)
         const iNet::Pickups* pick = NULL;
         const iNet::Progress* prog = NULL;
         const iNet::Counters* cnt = NULL;
+        // Protocol 18: this player's SpongeBowl balls, before the snapshot is
+        // built (it leaves room for them).
+        const iNet::Bowls* bowls = iCoopBowlOutgoing(now, s.frame, logEvery > 0);
         iCoopWorldOutgoing(now, &snap, &ack, &pick, &prog, &cnt);
-        iCoopPostLocal(s, snap, ack, pick, prog, cnt);
+        iCoopPostLocal(s, snap, ack, pick, prog, cnt, bowls);
         sLastSend = now;
         if (logFrame)
         {
@@ -789,6 +794,7 @@ void iCoopFrame(F32 dt, S32 paused)
         iCoopSetPartnerView(false, 0, 0, false, "");
         iCoopSetNameTag(false, 0.0f, 0.0f, false);
         sPuppet = NULL;
+        iCoopBowlFrame(now, dt, false, false, logFrame); // protocol 18: nothing of the partner's
         return;
     }
 
@@ -811,6 +817,10 @@ void iCoopFrame(F32 dt, S32 paused)
     // The partner's own model (built here, in the update, not while drawing).
     sPuppet = hidden ? NULL : iCoopLookPuppetModel(s.model, s.character, &sPuppetModel);
     sView.body = sPuppet != NULL;
+    // Protocol 18: the partner's SpongeBowl balls, while it is drawn in this level and no
+    // cutscene plays on either side (its own balls end there anyway).
+    iCoopBowlFrame(now, dt, sView.fresh && sView.sameLevel && !(s.flags & iNet::PS_CUTSCENE) && globals.cmgr == NULL,
+                   sPartnerStalled, logFrame);
     // The tag's place is worked out where the scene is drawn (the camera is
     // set up there); until then, and on a frame that draws no scene, the last
     // one stands.

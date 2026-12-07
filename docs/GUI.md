@@ -343,9 +343,12 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       Spinner in battle smacks aside each one in reach. His balls do not knock each other out.
       Taking control from him (a cutscene), defeat and goo end every ball, as they end the
       ball. The 0.6 s between bowls is the original's. Applies to the next bowl; balls out when
-      it is turned off roll on to their end. In co-op the host decides (bit 14, protocol 14); a
+      it is turned off roll on to their end. In co-op the host decides (bit 14, protocol 17); a
       guest's balls are its own game's, and each of their hits on the host's enemies is a claim
-      as the first ball's (`docs/MULTIPLAYER.md` 6.2).
+      as the first ball's (`docs/MULTIPLAYER.md` 6.2). Each player sees the other's balls, the
+      first and every older one, where they roll, their pops, an upgraded ball's explosion and
+      the newest upgraded ball's lightning and zaps (`docs/MULTIPLAYER.md` 22); what a game
+      draws of the other's balls hits nothing.
     - **Poppers: Don't notice sneaking from behind** (`[gameplay] popper_sneak`; on the 3DS
       **Sneak past**): a Popper that has not noticed you yet does not notice SpongeBob while he
       sneaks behind it. Sneaking is the game's own: the slow walk (a slight push of the stick, the
@@ -697,7 +700,7 @@ saves then, so they are changed there.
 | `[game] bash_momentum` | `off` | **Bash: Keep momentum into bash** in Enhancements > Gameplay changes: `on` and SpongeBob's bash keeps his speed while it rises, instead of stopping dead. In co-op the host decides. |
 | `[game] spongebob_air_bash` | `off` | **SpongeBob's bash: Bash in midair** in Enhancements > Gameplay changes: `on` and the bash starts in the air too (after a jump, a double jump, a fall or a springboard), the same bash, once until he lands; his double jump, if unused, still follows it; a springboard's sideways throw stops with it unless `bash_momentum` is on. In co-op the host decides. |
 | `[game] spongebowl_instant` | `off` | **SpongeBowl: Instant bowling** in Enhancements > Gameplay changes: `on` and the ball leaves the moment the button is let go (or the wind-up is full), with that moment's power and aim, the rest of the wind-up and the toss skipped. In co-op the host decides. |
-| `[game] spongebowl_multiple` | `off` | **SpongeBowl: Multiple bowling balls** in Enhancements > Gameplay changes: `on` and SpongeBob can bowl while a ball is out; the one out rolls on to its own end, with no limit of the port's (none can be copied, no memory: no bowl while one is out). The button follows the upgrade: with the upgraded SpongeBowl it still sets the rolling ball off, as in the original (`kMultiBowlUpgradedPressThrows`, `iPlayerMoves.h`); only the newest ball has its lightning. In co-op the host decides. |
+| `[game] spongebowl_multiple` | `off` | **SpongeBowl: Multiple bowling balls** in Enhancements > Gameplay changes: `on` and SpongeBob can bowl while a ball is out; the one out rolls on to its own end, with no limit of the port's (none can be copied, no memory: no bowl while one is out). The button follows the upgrade: with the upgraded SpongeBowl it still sets the rolling ball off, as in the original (`kMultiBowlUpgradedPressThrows`, `iPlayerMoves.h`); only the newest ball has its lightning. In co-op the host decides, and each player sees the other's balls (`docs/MULTIPLAYER.md` 22). |
 | `[game] patrick_smash_cancel` | `off` | **Patrick's smash: Cancel Patrick's smash with jump** in Enhancements > Gameplay changes: `on` and jump during Patrick's smash, before it lands, stops it; he falls on with air control, with no jump from the press, his double jump if he had not used it before the smash, one Star Spin on the way down, and no second smash until he lands. In co-op the host decides. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[cheats]` 0.9.9: `infinite_health` ... `teleport_box`, `no_hans`, `player_speed` (`off`, `double`), `spin_stall`, `nitro_limit`, `character_switch` | `off` (`nitro_limit` `0`) | **More port cheats** in the Cheats tab, under seven folding headings, one row and a (?) note each (`docs/CHEATS.md`); `quick_death_button` (`lrz`) and `character_switch_button` (`lb`) choose their buttons, the D-pad only while `[input] dpad_move_off` is on |

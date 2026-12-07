@@ -1182,6 +1182,7 @@ set(TSSM_COOP_GAME_SOURCES)
 if(TSSM_COOP)
   set(TSSM_COOP_GAME_SOURCES
     ${PC_DIR}/iCoopPuppet.cpp
+    ${PC_DIR}/iCoopBowl.cpp
     ${PC_DIR}/iCoopWorld.cpp
     ${PC_DIR}/iCoopCombat.cpp
     ${PC_DIR}/iCoopFlow.cpp

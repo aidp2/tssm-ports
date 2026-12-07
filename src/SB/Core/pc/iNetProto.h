@@ -23,7 +23,7 @@
 // the button press events (EV_PRESS from the guest, EV_PRESS_ACK from the
 // host), and Join level's SAVE_PART (host to guest), EV_JOIN_REQ and
 // EV_JOIN_ACK (from the guest) and PS_TITLE; protocol 10 adds EV_EXTRAS (from
-// the host); protocol 14 adds GHOST (either side). INPUT, reserved for later, is a
+// the host); protocol 14 adds GHOST (either side); protocol 18 adds BOWLS (either side). INPUT, reserved for later, is a
 // protocol violation until its parser, tests and fuzz targets exist.
 #ifndef INETPROTO_H
 #define INETPROTO_H
@@ -61,10 +61,11 @@ namespace iNet {
 // docs/MULTIPLAYER.md 15.12), answered for the state table's with EV_PRESS_ACK; 16: the host's talk
 // boxes (EV_TALK: start, each step with its answer, end) and story movies (EV_MOVIE: start, end) for
 // the guest to follow (docs/MULTIPLAYER.md 21.3, 21.4); 17: the SpongeBowl's instant bowling and
-// multiple balls in the record's port word (kCheatsPortBowl, bits 13 and 14; docs/MULTIPLAYER.md 19).
+// multiple balls in the record's port word (kCheatsPortBowl, bits 13 and 14; docs/MULTIPLAYER.md 19);
+// 18: each player's SpongeBowl balls for the other's screen (BOWLS, docs/MULTIPLAYER.md 22).
 enum : uint16_t
 {
-    kProtoVersion = 17
+    kProtoVersion = 18
 };
 extern const uint8_t kMagic[4]; // "TSCP"
 
@@ -182,6 +183,7 @@ enum MsgType : uint8_t
     MSG_LEVEL_STATE = 15, // host to guest (protocol 9): one part of the level's state table as the host has it
     MSG_SAVE_PART = 16, // host to guest (protocol 9, Join level): a part of the host's save the guest asked for
     MSG_GHOST = 17, // both (protocol 14): one message of the time trial ghost's exchange, and how far the partner's came
+    MSG_BOWLS = 18, // both (protocol 18): the sender's SpongeBowl balls, with its PLAYER_STATE
     MSG_END
 };
 
@@ -1136,6 +1138,57 @@ void ghost_in_reset(GhostIn* in);
 // (the sender sends it again); either way an acknowledgement is due.
 bool ghost_in_offer(GhostIn* in, const GhostMsg& g);
 
+// BOWLS (protocol 18, either side; docs/MULTIPLAYER.md 22): the sender's
+// SpongeBowl balls, so the other screen draws them. Newest wins: it goes in the
+// datagram of the sender's PLAYER_STATE and is taken only with a newer one; a
+// PLAYER_STATE without a BOWLS says the sender has none. Each ball is the
+// sender's number for that bowl (`serial`, one a release, the same while it
+// rolls; ascending in a message, no repeats), BB_* flags, its model's place and
+// its turn (a quaternion scaled to 32767, as SE_ROT). A ball that popped at
+// the sender (a hit, its time up, set off) comes with BB_POPPED for half a
+// second, so a lost datagram does not lose its pop; the receiver plays it
+// once. The lightning ball (BB_LIGHTNING: the newest upgraded ball, whose 16
+// bolts are about it; at most one, upgraded, not popped) brings its zaps not
+// landed yet: where each bolt ends, in hundredths of a unit from that ball.
+// The receiver only draws: nothing it shows hits anything (the host decides
+// its enemies' damage: a guest's own balls claim their hits, 6.2).
+enum : size_t
+{
+    kMaxBowlBalls = 32,   // balls in one BOWLS
+    kMaxBowlZaps = 16,    // the lightning ball's zaps (the game's own most)
+    kBowlsHeaderSize = 6, // scene u32, count u8, zaps u8
+    kBowlBallSize = 23,   // serial u16, flags u8, pos f32 x 3, rot i16 x 4
+    kBowlZapSize = 6,     // i16 x 3
+};
+enum : uint8_t
+{
+    BB_UPGRADED = 1 << 0,  // the upgraded SpongeBowl's ball
+    BB_LIGHTNING = 1 << 1, // its 16 bolts are about it: upgraded, not popped, one ball at most
+    BB_POPPED = 1 << 2,    // it popped where it is
+    BB_MASK = 0x07,        // bits 3-7 reserved, zero
+};
+struct BowlBall
+{
+    uint16_t serial;
+    uint8_t flags;  // BB_*
+    float pos[3];   // finite, |v| <= kWorldLimit
+    int16_t rot[4]; // x y z w, each in [-32767, 32767], not all zero
+};
+struct Bowls
+{
+    uint32_t scene; // scene_valid: the sender's level
+    uint8_t count;  // 1..kMaxBowlBalls
+    uint8_t zaps;   // 0..kMaxBowlZaps; more than 0 only with a lightning ball
+    BowlBall b[kMaxBowlBalls];
+    int16_t zap[kMaxBowlZaps][3]; // hundredths of a unit from the lightning ball; not -32768
+};
+bool bowls_valid(const Bowls& b);
+// The bytes the BOWLS message (with its 3-byte message header) takes.
+inline size_t bowls_msg_size(const Bowls& b)
+{
+    return 3 + kBowlsHeaderSize + kBowlBallSize * (size_t)b.count + kBowlZapSize * (size_t)b.zaps;
+}
+
 // The checks the guest's game makes of the host's parts before its game reads
 // a bit of them, pure (no game types), as zSceneLoad reads them (the game's
 // own bit order, as block_check's). PLYR: the progress, each value within the
@@ -1189,10 +1242,11 @@ enum : uint32_t
     HAS_LEVEL_STATE = 1u << MSG_LEVEL_STATE,
     HAS_SAVE_PART = 1u << MSG_SAVE_PART,
     HAS_GHOST = 1u << MSG_GHOST,
+    HAS_BOWLS = 1u << MSG_BOWLS,
     HAS_M1_ALL = HAS_PSTATE | HAS_PING | HAS_PONG | HAS_DISCONNECT,
     HAS_ALL = HAS_M1_ALL | HAS_SNAPSHOT | HAS_SNAP_ACK | HAS_STALL | HAS_EVENT | HAS_REL_ACK |
         HAS_PICKUPS | HAS_PROGRESS | HAS_COUNTERS | HAS_LEVEL_BLOCK | HAS_LEVEL_STATE | HAS_SAVE_PART |
-        HAS_GHOST,
+        HAS_GHOST | HAS_BOWLS,
     // only the host sends these
     HAS_HOST_ONLY = HAS_SNAPSHOT | HAS_PICKUPS | HAS_PROGRESS | HAS_COUNTERS | HAS_LEVEL_BLOCK |
         HAS_LEVEL_STATE | HAS_SAVE_PART,
@@ -1232,13 +1286,15 @@ struct Payload
     SavePart part;
     // GHOST (protocol 14, either side): one a datagram.
     GhostMsg ghost;
+    // BOWLS (protocol 18, either side): with the sender's PLAYER_STATE.
+    Bowls bowls;
 };
 
 void payload_clear(Payload* p);
 
 // Message framing is [type u8][len u16][body], types in strictly ascending
 // order (each at most once), no trailing bytes. `from` is who sent it: M1's
-// four types, STALL, EVENT, REL_ACK and GHOST come from either side (EV_HIT and
+// four types, STALL, EVENT, REL_ACK, GHOST and BOWLS come from either side (EV_HIT and
 // EV_PICKUP only from the guest, EV_DAMAGE and EV_GRANT only from the host),
 // SNAPSHOT, PICKUPS, PROGRESS, COUNTERS, LEVEL_BLOCK, LEVEL_STATE and
 // SAVE_PART only from the host and SNAP_ACK only from the guest.

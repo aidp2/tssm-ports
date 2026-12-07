@@ -499,6 +499,25 @@ extern U32 gPcBowlDeflects;
 extern U32 gPcBowlDeflectsAny;
 // TSSM_TEST_BOWLLOG: the upgraded ball set off with the button.
 extern U32 gPcBowlSetOffs;
+// Online co-op (iCoopBowl.cpp, docs/MULTIPLAYER.md 22): his SpongeBowl balls as the partner's
+// screen draws them. `serial` is the bowl's number (one a release), the same while it rolls;
+// `upgraded` the upgraded ball; `lightning` its 16 bolts are about it (the newest upgraded ball's;
+// for a pop, it had them); `pos` and `rot` its model's place and turn.
+struct zEntPlayerPcBall
+{
+    U16 serial;
+    U8 upgraded;
+    U8 lightning;
+    xVec3 pos;
+    xMat3x3 rot;
+};
+// The balls rolling, newest first, at most `max` (the scene's ball and the older ones).
+S32 zEntPlayerPcBowlBalls(zEntPlayerPcBall* out, S32 max);
+// The newest ball's zaps not landed yet (where their bolts end), at most `max`.
+S32 zEntPlayerPcBowlZaps(xVec3* out, S32 max);
+// A ball that popped (its kill, with the upgraded ball's explosion) since `*cursor`, oldest
+// first; the last 16 are kept. FALSE when none.
+bool zEntPlayerPcBowlTakePop(U32* cursor, zEntPlayerPcBall* out);
 #endif
 void zEntPlayerReset(xEnt* ent);
 void zEntPlayer_LoadSounds();

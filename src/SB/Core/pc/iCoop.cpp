@@ -287,6 +287,15 @@ namespace
     iCoopSample sQueue[kSampleQueue];
     S32 sQueueCount;
     U32 sQueueSeq;
+    // Protocol 18 (docs/MULTIPLAYER.md 22): this player's SpongeBowl balls going out with sOut
+    // (none: no BOWLS), and the partner's with each of its newest states (count 0: it had none),
+    // for the game thread (iCoopBowl.cpp).
+    Bowls sOutBowls;
+    bool sOutBowlsPending;
+    const S32 kBowlsQueue = 8;
+    iCoopBowlsSample sBowlsQ[kBowlsQueue];
+    S32 sBowlsQCount;
+    U32 sBowlsQSeq;
     U32 sLastFrame;
     bool sHaveFrame;
     U32 sEpoch;
@@ -820,6 +829,26 @@ namespace
         s.s = p.pstate;
         s.at = NowNs();
         s.seq = ++sQueueSeq;
+        // Protocol 18: the partner's balls with this state (none without a BOWLS), newest wins
+        // with it. Already checked by the parser (bowls_valid); the game thread draws them only
+        // in its own level.
+        if (sBowlsQCount == kBowlsQueue)
+        {
+            memmove(sBowlsQ, sBowlsQ + 1, sizeof(iCoopBowlsSample) * (kBowlsQueue - 1));
+            sBowlsQCount--;
+        }
+        iCoopBowlsSample& bs = sBowlsQ[sBowlsQCount++];
+        if (p.has & HAS_BOWLS)
+        {
+            bs.b = p.bowls;
+        }
+        else
+        {
+            memset(&bs.b, 0, sizeof(bs.b));
+        }
+        bs.frame = p.pstate.frame;
+        bs.at = s.at;
+        bs.seq = ++sBowlsQSeq;
     }
 
     void IoOnLog(void*, const char* msg) { Log(msg); }
@@ -1327,6 +1356,8 @@ namespace
     void ResetPartnerLocked()
     {
         sQueueCount = 0;
+        sBowlsQCount = 0;
+        sOutBowlsPending = false;
         sSnapQCount = 0;
         sOutSnapPending = false;
         sOutAck = 0;
@@ -2078,6 +2109,8 @@ namespace
             bool haveCmd = false;
             PlayerState out;
             bool haveOut = false;
+            static Bowls outBowls; // protocol 18: this thread's own
+            bool haveBowls = false;
             static Snapshot outSnap; // this thread's own copy (3.5 KB)
             bool haveSnap = false;
             U32 outAck = 0;
@@ -2144,6 +2177,12 @@ namespace
                     out = sOut;
                     sOutPending = false;
                     haveOut = true;
+                    if (sOutBowlsPending)
+                    {
+                        outBowls = sOutBowls;
+                        sOutBowlsPending = false;
+                        haveBowls = true;
+                    }
                     if (sOutSnapPending)
                     {
                         memcpy(&outSnap, &sOutSnap, offsetof(Snapshot, e) + sizeof(SnapEntry) * sOutSnap.count);
@@ -2475,14 +2514,27 @@ namespace
                     p.has |= HAS_COUNTERS;
                     p.cnt = outCnt;
                 }
+                if (haveBowls && haveOut)
+                {
+                    p.has |= HAS_BOWLS; // protocol 18
+                    p.bowls = outBowls;
+                }
                 AddEvents(p, io->role, s->pong_due, relAckDue, relAck, evs, evCount, evFirst);
                 bool sent = io->role == ICOOP_ROLE_HOST ? io->host.send(p, now) : io->client.send(p, now);
-                if (!sent && (p.has & HAS_SNAPSHOT))
+                if (!sent && (p.has & (HAS_SNAPSHOT | HAS_BOWLS)))
                 {
-                    // The builder keeps a snapshot within its budget, so this
-                    // does not happen; if it did, the state still goes out.
-                    p.has &= ~HAS_SNAPSHOT;
-                    io->host.send(p, now);
+                    // The builder keeps a snapshot within its budget, with room
+                    // for the balls, so this does not happen; if it did, the
+                    // state still goes out (the balls come again with the next).
+                    p.has &= ~(HAS_SNAPSHOT | HAS_BOWLS);
+                    if (io->role == ICOOP_ROLE_HOST)
+                    {
+                        io->host.send(p, now);
+                    }
+                    else
+                    {
+                        io->client.send(p, now);
+                    }
                 }
             }
 
@@ -2690,7 +2742,7 @@ void iCoopNoteScene(U32 scene)
 }
 
 void iCoopPostLocal(const PlayerState& s, const Snapshot* snap, U32 snapAck, const Pickups* pick,
-                    const Progress* prog, const Counters* cnt)
+                    const Progress* prog, const Counters* cnt, const Bowls* bowls)
 {
     if (!sRunning)
     {
@@ -2699,6 +2751,12 @@ void iCoopPostLocal(const PlayerState& s, const Snapshot* snap, U32 snapAck, con
     std::lock_guard<std::mutex> hold(sLock);
     sOut = s;
     sOutPending = true;
+    // Protocol 18: the balls go with this state, or none does (no BOWLS: none).
+    sOutBowlsPending = bowls != NULL && bowls_valid(*bowls);
+    if (sOutBowlsPending)
+    {
+        sOutBowls = *bowls;
+    }
     if (snap != NULL)
     {
         memcpy(&sOutSnap, snap, offsetof(Snapshot, e) + sizeof(SnapEntry) * snap->count);
@@ -3040,6 +3098,31 @@ bool iCoopTakeGoToHost()
     bool v = sGoToHost;
     sGoToHost = false;
     return v;
+}
+
+S32 iCoopTakeBowls(iCoopBowlsSample* out, S32 max, U32* sinceSeq)
+{
+    std::lock_guard<std::mutex> hold(sLock);
+    S32 first = 0;
+    while (first < sBowlsQCount && (S32)(sBowlsQ[first].seq - *sinceSeq) <= 0)
+    {
+        first++;
+    }
+    S32 n = sBowlsQCount - first;
+    if (n > max)
+    {
+        first += n - max;
+        n = max;
+    }
+    for (S32 i = 0; i < n; i++)
+    {
+        out[i] = sBowlsQ[first + i];
+    }
+    if (n > 0)
+    {
+        *sinceSeq = out[n - 1].seq;
+    }
+    return n;
 }
 
 S32 iCoopTakeSamples(iCoopSample* out, S32 max, U32* sinceSeq)

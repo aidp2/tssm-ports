@@ -52,6 +52,11 @@ void iCoopFrame(F32 dt, S32 paused);
 // player's light kit on): draws the partner's puppet.
 void iCoopRenderPartner();
 
+// zSceneRenderPreFX, after the scene's own entities and the player's older
+// SpongeBowl balls (model buckets on): draws the partner's SpongeBowl balls and
+// its explosion's sphere (protocol 18, iCoopBowl.cpp, docs/MULTIPLAYER.md 22).
+void iCoopRenderPartnerBalls();
+
 // --- M2's hooks (docs/MULTIPLAYER.md 5.8) ------------------------------------------------
 //
 // Each returns at once (FALSE, or nothing done) unless a session is up and

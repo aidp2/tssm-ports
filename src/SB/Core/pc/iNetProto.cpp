@@ -1905,7 +1905,7 @@ uint8_t cntr_check(uint32_t w[kCntrWords], size_t counters, size_t* at, size_t* 
     return PF_OK;
 }
 
-// M1's four types, STALL, EVENT, REL_ACK and GHOST from either side;
+// M1's four types, STALL, EVENT, REL_ACK, GHOST and BOWLS from either side;
 // SNAPSHOT, PICKUPS, PROGRESS, COUNTERS, LEVEL_BLOCK, LEVEL_STATE and SAVE_PART
 // only from the host and SNAP_ACK only from the guest (M2, M3, protocol 7,
 // protocol 9, protocol 14). Everything else, INPUT (reserved) included, is a
@@ -2029,6 +2029,89 @@ bool ghost_in_offer(GhostIn* in, const GhostMsg& g)
     return true;
 }
 
+// --- BOWLS (protocol 18) ---------------------------------------------------------------
+
+static bool bowl_ball_valid(const BowlBall& b)
+{
+    if (b.flags & ~BB_MASK) return false;
+    if ((b.flags & BB_LIGHTNING) && (!(b.flags & BB_UPGRADED) || (b.flags & BB_POPPED))) return false;
+    for (int i = 0; i < 3; i++)
+        if (!(b.pos[i] >= -kWorldLimit && b.pos[i] <= kWorldLimit)) return false; // NaN fails too
+    return rot_valid(b.rot);
+}
+
+bool bowls_valid(const Bowls& b)
+{
+    if (!scene_valid(b.scene) || b.count < 1 || b.count > kMaxBowlBalls || b.zaps > kMaxBowlZaps) return false;
+    unsigned lightning = 0;
+    for (unsigned i = 0; i < b.count; i++)
+    {
+        if (!bowl_ball_valid(b.b[i])) return false;
+        if (i > 0 && b.b[i].serial <= b.b[i - 1].serial) return false; // ascending, no repeats
+        if (b.b[i].flags & BB_LIGHTNING) lightning++;
+    }
+    if (lightning > 1 || (b.zaps > 0 && lightning != 1)) return false;
+    for (unsigned i = 0; i < b.zaps; i++)
+        for (int k = 0; k < 3; k++)
+            if (b.zap[i][k] == -32768) return false; // so +-32767 is the only full scale (canonical)
+    return true;
+}
+
+static void put_bowls(Writer& w, const Bowls& b)
+{
+    w.u32(b.scene);
+    w.u8(b.count);
+    w.u8(b.zaps);
+    for (unsigned i = 0; i < b.count; i++)
+    {
+        const BowlBall& e = b.b[i];
+        w.u16(e.serial);
+        w.u8(e.flags);
+        for (int k = 0; k < 3; k++) w.f32(e.pos[k]);
+        for (int k = 0; k < 4; k++) w.i16(e.rot[k]);
+    }
+    for (unsigned i = 0; i < b.zaps; i++)
+        for (int k = 0; k < 3; k++) w.i16(b.zap[i][k]);
+}
+
+// Reads a whole BOWLS body of `len` bytes: the counts are checked against their
+// limits and against `len` before any ball is read, then every rule as it is.
+static void get_bowls(Reader& r, size_t len, Bowls* b)
+{
+    memset(b, 0, offsetof(Bowls, b));
+    b->scene = r.u32();
+    if (!scene_valid(b->scene)) r.fail();
+    b->count = r.u8();
+    b->zaps = r.u8();
+    if (b->count < 1 || b->count > kMaxBowlBalls || b->zaps > kMaxBowlZaps) r.fail();
+    if (!r.ok || len != kBowlsHeaderSize + kBowlBallSize * (size_t)b->count + kBowlZapSize * (size_t)b->zaps)
+    {
+        r.fail();
+        b->count = 0;
+        b->zaps = 0;
+        return;
+    }
+    unsigned lightning = 0;
+    for (unsigned i = 0; i < b->count && r.ok; i++)
+    {
+        BowlBall& e = b->b[i];
+        e.serial = r.u16();
+        if (i > 0 && e.serial <= b->b[i - 1].serial) r.fail();
+        e.flags = r.u8();
+        for (int k = 0; k < 3; k++) e.pos[k] = r.f32(kWorldLimit);
+        for (int k = 0; k < 4; k++) e.rot[k] = r.i16();
+        if (r.ok && !bowl_ball_valid(e)) r.fail();
+        if (e.flags & BB_LIGHTNING) lightning++;
+    }
+    if (lightning > 1 || (b->zaps > 0 && lightning != 1)) r.fail();
+    for (unsigned i = 0; i < b->zaps && r.ok; i++)
+        for (int k = 0; k < 3; k++)
+        {
+            b->zap[i][k] = r.i16();
+            if (b->zap[i][k] == -32768) r.fail();
+        }
+}
+
 static bool msg_allowed(uint8_t type, Role from)
 {
     switch (type)
@@ -2040,7 +2123,8 @@ static bool msg_allowed(uint8_t type, Role from)
     case MSG_STALL:
     case MSG_EVENT:
     case MSG_REL_ACK:
-    case MSG_GHOST: return true;
+    case MSG_GHOST:
+    case MSG_BOWLS: return true;
     case MSG_SNAPSHOT:
     case MSG_PICKUPS:
     case MSG_PROGRESS:
@@ -2125,6 +2209,9 @@ bool parse_payload(const uint8_t* d, size_t n, Role from, Payload* p)
             break;
         case MSG_GHOST:
             get_ghost(b, len, &p->ghost);
+            break;
+        case MSG_BOWLS:
+            get_bowls(b, len, &p->bowls);
             break;
         }
         if (!b.done()) return false; // short, malformed, or trailing bytes
@@ -2271,6 +2358,14 @@ size_t encode_payload(const Payload& p, Role from, uint8_t* out, size_t cap)
         w.u16(p.ghost.id);
         w.u16(p.ghost.ack);
         w.bytes(p.ghost.data, p.ghost.len);
+        end_msg(w, at);
+    }
+    if (p.has & HAS_BOWLS)
+    {
+        if (!bowls_valid(p.bowls))
+            return 0;
+        at = begin_msg(w, MSG_BOWLS);
+        put_bowls(w, p.bowls);
         end_msg(w, at);
     }
     return w.ok ? w.len : 0;

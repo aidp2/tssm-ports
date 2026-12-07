@@ -469,6 +469,11 @@ static U32 gPcBowlReleased;
 U32 gPcBowlHits;
 // PLATFORM_PC: for TSSM_TEST_BOWLLOG: the upgraded ball set off with the button (zEntPlayer_Update).
 U32 gPcBowlSetOffs;
+// PLATFORM_PC: online co-op (zEntPlayerPcBowlBalls): each bowl's number (the release's, from
+// gPcBowlReleased), kept by the scene's two balls and, once it rolls on as a copy, by the copy.
+static U16 sPcBowlSerial[2];
+static void PcBowlNumberNew();
+static void PcBowlNotePop();
 F32 gPcBowlLastPower;
 U32 gPcBowlDeflects;
 U32 gPcBowlDeflectsAny;
@@ -2908,6 +2913,9 @@ static U32 BbowlTossEndCB(xAnimTransition*, xAnimSingle*, void*)
     gPcBowlLastPower = sBubbleBowlMultiplier;
 #endif
     xEntBoulder_BubbleBowl(sBubbleBowlMultiplier);
+#ifdef PLATFORM_PC
+    PcBowlNumberNew(); // online co-op: the new ball's number, for the partner's screen
+#endif
 
     zEntPlayerFX::SuperMachoBowlLightning::Start(zEntPlayerGetBBowl()->frame->mat.pos);
 
@@ -7123,6 +7131,9 @@ void zEntPlayerExplodeHammerThrow(xVec3* pos)
 void zEntPlayerExplodeBowl()
 {
 #ifdef PLATFORM_PC
+    // Online co-op: its only caller is the ball's kill (xEntBoulderEventCB) as the ball pops,
+    // which the partner's screen plays too (zEntPlayerPcBowlTakePop).
+    PcBowlNotePop();
     if (zEntPlayerGetBBowl() && zEntPlayer_PcPowerUp(2) > 1 && sBowlBlastRadius == 0.0f)
 #else
     if (zEntPlayerGetBBowl() && globals.player.g.PowerUp[2] > 1 && sBowlBlastRadius == 0.0f)
@@ -7181,6 +7192,7 @@ struct PcBowlBall
     xEntBoulder* source; // the scene's ball it copies (plain or upgraded)
     U8* modelMem;        // its model instances and their matrices
     S32 out;             // rolling, or its zaps and explosion not over yet
+    U16 serial;          // its bowl's number (sPcBowlSerial), for online co-op
     PcBowlCtx ctx;
     PcBowlBall* next;
 };
@@ -7188,6 +7200,12 @@ struct PcBowlBall
 static PcBowlBall* sPcBowlBalls;
 static PcBowlBall* sPcBowlIn;
 static xEntBoulder* sPcBowlSaved[2];
+
+// The scene's plain (0) or upgraded (1) ball, also while an older ball is in.
+static xEntBoulder* sPcBowlSceneBall(S32 i)
+{
+    return (sPcBowlIn != NULL ? sPcBowlSaved : globals.player.bubblebowl)[i];
+}
 
 template <class T> static inline void PcBowlSwapOne(T& a, T& b)
 {
@@ -7448,6 +7466,7 @@ static void PcBowlHandOff()
     }
     e->currSndFX = (iSndHandle)0;
     cur->update = NULL; // xEntBoulder_BubbleBowl starts the new ball without popping this one
+    b->serial = sPcBowlSerial[cur == sPcBowlSceneBall(1) ? 1 : 0];
 
     // The zaps it picked, its blast and its lightning's state go with it; the new ball starts
     // with none. Its bolts end (see above): the zaps land without them.
@@ -7691,6 +7710,166 @@ static bool PcBowlIsOwn(const xEnt* e)
 bool zEntPlayerPcBowlOwnPair(const xEnt* a, const xEnt* b)
 {
     return sPcBowlBalls != NULL && PcBowlIsOwn(a) && PcBowlIsOwn(b);
+}
+
+// --- Online co-op (iCoopBowl.cpp, docs/MULTIPLAYER.md 22): his balls for the partner's screen ---
+//
+// Each bowl gets a number as it leaves his hand (BbowlTossEndCB: the release's count), which the
+// ball keeps while it rolls, as the scene's ball and then as a copy. Read only: nothing here
+// changes what the balls do.
+
+// BbowlTossEndCB, once xEntBoulder_BubbleBowl has started the scene's ball: its number.
+static void PcBowlNumberNew()
+{
+    xEntBoulder* ball = zEntPlayerGetBBowl();
+    sPcBowlSerial[ball != NULL && ball == sPcBowlSceneBall(1) ? 1 : 0] = (U16)gPcBowlReleased;
+}
+
+// The upgraded ball (BUBBLEBOWL2), or a copy of it.
+static bool PcBowlIsUpgraded(const xEntBoulder* e)
+{
+    xEntBoulder* plain = sPcBowlSceneBall(0);
+    xEntBoulder* macho = sPcBowlSceneBall(1);
+    if (macho == NULL || macho == plain)
+    {
+        return false;
+    }
+    if (e == macho)
+    {
+        return true;
+    }
+    for (PcBowlBall* b = sPcBowlBalls; b != NULL; b = b->next)
+    {
+        if (e == &b->ent)
+        {
+            return b->source == macho;
+        }
+    }
+    return false;
+}
+
+// The newest upgraded ball's 16 bolts are about it (SuperMachoBowlLightning::Start).
+static bool PcBowlBoltsOut()
+{
+    for (S32 i = 0; i < 16; i++)
+    {
+        if (zEntPlayerFX::SuperMachoBowlLightning::Lightning[i].lightning != NULL)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void PcBowlFill(zEntPlayerPcBall* out, const xEntBoulder* e, U16 serial, bool upgraded,
+                       bool lightning)
+{
+    const xMat4x3* m = (const xMat4x3*)e->model->Mat;
+    out->serial = serial;
+    out->upgraded = upgraded ? 1 : 0;
+    out->lightning = lightning ? 1 : 0;
+    out->pos = m->pos;
+    out->rot = *(const xMat3x3*)m;
+}
+
+S32 zEntPlayerPcBowlBalls(zEntPlayerPcBall* out, S32 max)
+{
+    S32 n = 0;
+    if (sPcBowlIn != NULL || max <= 0)
+    {
+        return 0;
+    }
+    for (S32 i = 0; i < 2 && n < max; i++)
+    {
+        xEntBoulder* e = globals.player.bubblebowl[i];
+        if (e == NULL || (i == 1 && e == globals.player.bubblebowl[0]) || e->update == NULL ||
+            !xEntIsVisible(e) || e->model == NULL)
+        {
+            continue;
+        }
+        const bool upgraded = PcBowlIsUpgraded(e);
+        const bool bolts = upgraded && e == zEntPlayerGetBBowl() && PcBowlBoltsOut() &&
+                           !zEntPlayerFX::SuperMachoBowlLightning::Exploding;
+        PcBowlFill(&out[n++], e, sPcBowlSerial[i], upgraded, bolts);
+    }
+    for (PcBowlBall* b = sPcBowlBalls; b != NULL && n < max; b = b->next)
+    {
+        if (b->out && b->ent.update != NULL && xEntIsVisible(&b->ent) && b->ent.model != NULL)
+        {
+            PcBowlFill(&out[n++], &b->ent, b->serial, PcBowlIsUpgraded(&b->ent), false);
+        }
+    }
+    // Newest first (the numbers go round at 65536: the later of two is the one less than half
+    // way round ahead).
+    for (S32 i = 1; i < n; i++)
+    {
+        for (S32 j = i; j > 0 && (S16)(U16)(out[j].serial - out[j - 1].serial) > 0; j--)
+        {
+            zEntPlayerPcBall t = out[j];
+            out[j] = out[j - 1];
+            out[j - 1] = t;
+        }
+    }
+    return n;
+}
+
+S32 zEntPlayerPcBowlZaps(xVec3* out, S32 max)
+{
+    S32 n = 0;
+    if (sPcBowlIn != NULL)
+    {
+        return 0;
+    }
+    for (zEntPlayerBowlTarget* t = sBowlTargetTail; t != NULL && n < max; t = t->next)
+    {
+        if (t->ent == NULL || t->lightning == NULL)
+        {
+            continue;
+        }
+        if (t->ent->baseType == eBaseTypeNPC)
+        {
+            out[n++] = t->ent->bound.sph.center;
+        }
+        else if (t->ent->model != NULL)
+        {
+            out[n++] = *(xVec3*)&t->ent->model->Mat->pos;
+        }
+    }
+    return n;
+}
+
+// The balls that popped (zEntPlayerExplodeBowl), the last 16.
+static zEntPlayerPcBall sPcBowlPops[16];
+static U32 sPcBowlPopCount;
+
+static void PcBowlNotePop()
+{
+    xEntBoulder* e = zEntPlayerGetBBowl();
+    if (e == NULL || e->model == NULL)
+    {
+        return;
+    }
+    const U16 serial = sPcBowlIn != NULL ? sPcBowlIn->serial
+                                          : sPcBowlSerial[e == sPcBowlSceneBall(1) ? 1 : 0];
+    const bool upgraded = PcBowlIsUpgraded(e);
+    PcBowlFill(&sPcBowlPops[sPcBowlPopCount % 16], e, serial, upgraded,
+               upgraded && sPcBowlIn == NULL && PcBowlBoltsOut());
+    sPcBowlPopCount++;
+}
+
+bool zEntPlayerPcBowlTakePop(U32* cursor, zEntPlayerPcBall* out)
+{
+    if (*cursor == sPcBowlPopCount)
+    {
+        return false;
+    }
+    if (sPcBowlPopCount - *cursor > 16)
+    {
+        *cursor = sPcBowlPopCount - 16;
+    }
+    *out = sPcBowlPops[*cursor % 16];
+    (*cursor)++;
+    return true;
 }
 #endif
 

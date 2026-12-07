@@ -19,6 +19,10 @@ void iCoopRenderPartner()
 {
 }
 
+void iCoopRenderPartnerBalls()
+{
+}
+
 bool iCoopWorldGuestPose(xBase*, F32, bool)
 {
     return false;

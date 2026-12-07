@@ -331,6 +331,38 @@ void validate_payload(const Payload& p, Role from)
         CHECK(g.len <= kGhostMsgMax && ghost_msg_valid(g));
         CHECK(g.len > 0 ? ghost_body_valid(g.data, g.len) : g.id == 0);
     }
+    if (p.has & HAS_BOWLS)
+    {
+        // Protocol 18: either side's; 1 to 32 balls in ascending numbers, the flags' rules (the
+        // lightning ball upgraded and not popped, one at most), places within the world, turns
+        // not all zero and without -32768, zaps only with the lightning ball, none -32768.
+        const Bowls& b = p.bowls;
+        CHECK(scene_valid(b.scene) && b.count >= 1 && b.count <= kMaxBowlBalls && b.zaps <= kMaxBowlZaps);
+        unsigned lightning = 0;
+        for (unsigned i = 0; i < b.count; i++)
+        {
+            const BowlBall& e = b.b[i];
+            CHECK((e.flags & ~BB_MASK) == 0);
+            if (e.flags & BB_LIGHTNING)
+            {
+                CHECK((e.flags & BB_UPGRADED) && !(e.flags & BB_POPPED));
+                lightning++;
+            }
+            if (i > 0) CHECK(e.serial > b.b[i - 1].serial);
+            for (int k = 0; k < 3; k++) check_float(e.pos[k], kWorldLimit);
+            bool any = false;
+            for (int k = 0; k < 4; k++)
+            {
+                CHECK(e.rot[k] != -32768);
+                any = any || e.rot[k] != 0;
+            }
+            CHECK(any);
+        }
+        CHECK(lightning <= 1 && (b.zaps == 0 || lightning == 1));
+        for (unsigned i = 0; i < b.zaps; i++)
+            for (int k = 0; k < 3; k++) CHECK(b.zap[i][k] != -32768);
+        CHECK(bowls_msg_size(b) <= kMaxPayload);
+    }
     if (p.has & HAS_SAVE_PART)
     {
         // Protocol 9: only the host's, for a request and a level; the progress
@@ -2004,6 +2036,63 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
                 if (n)
                     s.emplace_back(b, b + n);
             }
+    }
+    // Protocol 18: BOWLS from either side, alone and with a PLAYER_STATE: a plain ball, one that
+    // popped, the upgraded lightning ball with its zaps; and the most there can be.
+    {
+        static Payload bp;
+        for (int role = 0; role < 2; role++)
+        {
+            payload_clear(&bp);
+            bp.has = HAS_BOWLS;
+            Bowls& w = bp.bowls;
+            w.scene = 'B' | 'B' << 8 | '0' << 16 | '2' << 24;
+            w.count = 3;
+            w.zaps = 2;
+            const uint16_t serials[3] = { 4, 5, 9 };
+            const uint8_t flags[3] = { 0, BB_UPGRADED | BB_POPPED, BB_UPGRADED | BB_LIGHTNING };
+            for (int i = 0; i < 3; i++)
+            {
+                w.b[i].serial = serials[i];
+                w.b[i].flags = flags[i];
+                w.b[i].pos[0] = 10.0f * i;
+                w.b[i].pos[1] = -3.5f;
+                w.b[i].pos[2] = 52.0f + i;
+                w.b[i].rot[i] = 32767;
+            }
+            w.zap[0][0] = 250;
+            w.zap[1][2] = -400;
+            n = encode_payload(bp, role ? Role::Client : Role::Host, b, sizeof b);
+            if (n)
+                s.emplace_back(b, b + n);
+            bp.has = HAS_PSTATE | HAS_BOWLS;
+            bp.pstate.slot = (uint8_t)role;
+            bp.pstate.frame = 4321;
+            bp.pstate.scene = w.scene;
+            bp.pstate.flags = PS_VISIBLE;
+            bp.pstate.model = kModelUnknown;
+            n = encode_payload(bp, role ? Role::Client : Role::Host, b, sizeof b);
+            if (n)
+                s.emplace_back(b, b + n);
+        }
+        payload_clear(&bp);
+        bp.has = HAS_BOWLS;
+        Bowls& w = bp.bowls;
+        w.scene = 'T' | 'T' << 8 | '0' << 16 | '1' << 24;
+        w.count = kMaxBowlBalls;
+        w.zaps = kMaxBowlZaps;
+        for (unsigned i = 0; i < kMaxBowlBalls; i++)
+        {
+            w.b[i].serial = (uint16_t)(65000 + 10 * i);
+            w.b[i].flags = i == 0 ? (BB_UPGRADED | BB_LIGHTNING) : BB_UPGRADED;
+            w.b[i].pos[1] = (float)i;
+            w.b[i].rot[3] = -32767;
+        }
+        for (unsigned i = 0; i < kMaxBowlZaps; i++)
+            w.zap[i][1] = (int16_t)(32767 - (int)i);
+        n = encode_payload(bp, Role::Client, b, sizeof b);
+        if (n)
+            s.emplace_back(b, b + n);
     }
     // A reserved later-milestone message, so the loop keeps knocking on it.
     uint8_t ev[8] = { MSG_INPUT, 4, 0, 1, 0, 0, 0, 0 };

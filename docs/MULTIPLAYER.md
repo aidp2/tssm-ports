@@ -5382,7 +5382,7 @@ Three more 0.9.9 options:
 | `[game] bash_momentum` | the host's | bit 22 of the record's port word (`ICHEATS_SHARED_GP_BASH_MOMENTUM`, in `kCheatsPortGameplay`), read through `iGameplayShared.h` as the other Gameplay changes (17.1); a joiner's Bash row shows the host's, greyed |
 | `[game] patrick_smash_cancel` | the host's | bit 23 of the record's port word (`ICHEATS_SHARED_GP_SMASH_CANCEL`, in `kCheatsPortGameplay`), the same way; a joiner's Patrick's smash row shows the host's, greyed. Protocol 14 was never published, so the bit joined it in place; the co-op version (the build ID) tells the builds apart |
 | `[game] spongebob_air_bash` | the host's | bit 30 of the record's port word (`ICHEATS_SHARED_GP_AIR_BASH`, `kCheatsPortAirBash`: bits 18 to 23 were taken and 24 to 29 are the springboard's percent, so it sits above them), the same way; a joiner's SpongeBob's bash row shows the host's, greyed. It joined protocol 14 in place as the smash cancel did |
-| `[game] spongebowl_instant`, `[game] spongebowl_multiple` | the host's | bits 13 and 14 of the record's port word (`ICHEATS_SHARED_GP_BOWL_INSTANT`, `ICHEATS_SHARED_GP_BOWL_MULTIPLE`, `kCheatsPortBowl`): above bit 18 only bit 31 was left, and the tests keep it as the bit no host may send, so the two sit in the room below 16 that the port's three cheats (bits 0 to 2) leave; the same way. They came in protocol 17: they were made beside 21's protocol 15 and 16 and joined it after, so a protocol 16 build, which refuses these bits, says the other game is a different version at the handshake instead. A joiner's SpongeBowl rows show the host's, greyed. Each game bowls its own balls: a guest's older balls are its own game's, as its first one is, and each hit of theirs on a host's enemy is a claim (`EV_HIT`, `ATK_BOWL`; the upgraded ball's zap `ATK_ZAP`) checked and applied as in 6.2, with its limits (one claim per enemy per 0.3 s on the guest, 12 claims a second on the host): those are claims, not balls, and the balls are never in a message. Neither game draws the other's SpongeBowl balls (the partner is its puppet, 5.4), the first one included, so the host's older balls are not on the guest's screen, as its first is not |
+| `[game] spongebowl_instant`, `[game] spongebowl_multiple` | the host's | bits 13 and 14 of the record's port word (`ICHEATS_SHARED_GP_BOWL_INSTANT`, `ICHEATS_SHARED_GP_BOWL_MULTIPLE`, `kCheatsPortBowl`): above bit 18 only bit 31 was left, and the tests keep it as the bit no host may send, so the two sit in the room below 16 that the port's three cheats (bits 0 to 2) leave; the same way. They came in protocol 17: they were made beside 21's protocol 15 and 16 and joined it after, so a protocol 16 build, which refuses these bits, says the other game is a different version at the handshake instead. A joiner's SpongeBowl rows show the host's, greyed. Each game bowls its own balls: a guest's older balls are its own game's, as its first one is, and each hit of theirs on a host's enemy is a claim (`EV_HIT`, `ATK_BOWL`; the upgraded ball's zap `ATK_ZAP`) checked and applied as in 6.2, with its limits (one claim per enemy per 0.3 s on the guest, 12 claims a second on the host): those are claims, not balls. From protocol 18 each game draws the other's balls, the first one and every older one, and their pops, explosions, lightning and zaps (`BOWLS`, section 22); what it draws hits nothing |
 | `[game] skip_all_movies` | each player's own | a movie plays inside each game's own `iFMVPlay` (a level script's PlayMovie runs in the game whose script it is; 15.5), and the session rides out the other game being inside one (`STALL`, 5.11), so a skipped movie is the same as a player pressing X |
 | `[ghost] time_trial` | each player's own | each records and keeps their own runs, beside their own save |
 | `[ghost] coop` | the host's | the host's MODE says it at the start of every session and whenever it changes, ghost on or off (and its BEST, `kBestMine`); a guest's row is greyed from the moment it joins and shows it (`docs/GHOST.md`, "Co-op") |
@@ -5746,3 +5746,135 @@ the reward. Two of those runs show a lead worth a look: a host defeated after th
 signal but before the level's end (its talk 8 had started) never left DE01; the reset undid the
 end and nothing sent it again. Not fixed here (it is outside the review's findings, and it is
 not yet known whether the single-player game behaves the same if its player is defeated then).
+
+## 22. Each player sees the other's SpongeBowl balls (protocol version 18)
+
+The owner asked "Should co-op show the partner's balls?" and answered "Yes". Before this, each
+game bowled its own balls and drew only its own: the partner is a puppet (2.3), so the partner's
+SpongeBowl, the first ball included, was not on the other screen at all. Now each player sees the
+other's balls, the first one and, with "Multiple bowling balls" on, every older one: where they
+roll, when they pop (a hit, a wall, their time, set off), an upgraded ball's explosion, and the
+newest upgraded ball's lightning and zaps, each with the thrower's look (the plain ball or the
+upgraded one).
+
+### 22.1 One source of truth: what a game draws of the other's balls hits nothing
+
+Nothing about who hurts what changes. The host's own balls hurt the host's enemies on the host's
+game; a guest's own balls run on the guest's game and each of their hits on a host's enemy is a
+claim the host checks (6.2, 19), as before. What either game draws of the partner's balls is only
+drawn: a copy of this game's own scene ball (`BUBBLEBOWL`, or `BUBBLEBOWL2` for an upgraded one)
+with a frame and model of its own, drawn by the game's own `xEntBoulder_Render` (its shadow too)
+and never updated, in no grid, colliding with nothing and sending no event, so a host's enemy is
+never hit twice (once by the guest's claim and once by what the host draws). The `bowl-many`
+fight checks it: the host bowls none, draws the guest's balls, and its own balls' counters
+(`TSSM_TEST_BOWLLOG`'s rolling, released and hits) stay at 0.
+
+### 22.2 On the wire: BOWLS (type 18, either side)
+
+`BOWLS` goes in the datagram of the sender's `PLAYER_STATE` (30 a second) and is taken only with a
+newer one (newest wins, as the state); a `PLAYER_STATE` without a `BOWLS` says the sender has no
+ball out, so the receiver's balls end with the sender's (whatever ended them there) within one
+state. It is sent only while the sender has a ball rolling or a pop to tell.
+
+| Offset | Field | Type | Rule (otherwise the datagram is refused) |
+|---|---|---|---|
+| 0 | scene | u32 | `scene_valid`: the sender's level (the receiver draws only its own level's) |
+| 4 | count | u8 | 1 to 32 (`kMaxBowlBalls`); none is said by leaving `BOWLS` out |
+| 5 | zaps | u8 | 0 to 16 (`kMaxBowlZaps`, the game's own most); more than 0 only with a lightning ball |
+| 6 | balls | 23 bytes each | `serial` u16 (the sender's number for that bowl, one a release, the same while it rolls; strictly ascending, so no repeats), `flags` u8 (`BB_UPGRADED` 1, `BB_LIGHTNING` 2, `BB_POPPED` 4; bits 3 to 7 zero; lightning only on an upgraded ball that has not popped, and on one ball at most), place f32 x 3 (finite, within 100,000), turn i16 x 4 (a quaternion scaled to 32767 as `SE_ROT`: not all zero, no -32768) |
+| 6 + 23 x count | zaps | 6 bytes each | where each of the lightning ball's zap bolts ends, i16 x 3 in hundredths of a unit from that ball (no -32768) |
+
+The message's length must be exactly what its counts say. `bowls_valid` holds the rules for the
+encoder, `get_bowls` checks them while parsing (the counts against their limits and against the
+length before a ball is read), and `tests/netfuzzcore.cpp`'s `validate_payload` checks every
+accepted one again with seeds from both sides (a plain ball, a popped one, the lightning ball and
+its zaps, with and without a `PLAYER_STATE`, and the largest: 32 balls and 16 zaps, 841 bytes).
+
+Room: the sender takes at most 400 bytes (`kBowlsBudget`): its pops first (newest first), then the
+balls rolling, newest first, while they fit (about 17 balls, 12 with 16 zaps). The host's snapshot
+leaves that much room in its datagram (`iCoopWorldOutgoing` adds `iCoopBowlOutBytes` to its
+reserve), so it carries fewer things while many balls are out; what it leaves out comes in the
+next ones (5.3). A datagram that still does not fit (it does not happen) goes without its snapshot
+and its balls.
+
+A pop goes along for half a second (`kPopKeep`) with `BB_POPPED`, so one lost datagram does not
+lose it; the receiver plays each number's pop once. The game numbers each bowl as it leaves his
+hand (`BbowlTossEndCB`, the release count); the scene's ball keeps it while it rolls and a copy of
+"Multiple bowling balls" takes it with the ball (`zEntPlayer.cpp`: `zEntPlayerPcBowlBalls`,
+`zEntPlayerPcBowlZaps`, `zEntPlayerPcBowlTakePop`, read only). A ball's pop is the game's own kill
+of it (`xEntBoulderEventCB`'s `eEventKill`, whose only call of `zEntPlayerExplodeBowl` notes it):
+its time, a hit, a wall, set off with the button, a newer bowl popping it. A ball ended without
+its pop (a level reset, the level's end) just goes.
+
+Protocol 17 to 18: `BOWLS` is a new message, so a protocol 17 build would refuse a datagram with
+one (an unknown type is a protocol error); the two refuse each other at the handshake by version.
+
+### 22.3 What the receiver draws (`iCoopBowl.cpp`)
+
+- **Where.** 100 ms in the past, as the partner itself (`iCoopPuppet.cpp`): each ball between the
+  two states around that moment (place in a line, turn by slerp), not slid across a gap of 400 ms
+  or a jump of 10 units, the newest held while the partner's game stalls (5.11). A ball appears
+  when its first state is reached and goes when a state no longer has it.
+- **The look.** The upgraded ball is this game's `BUBBLEBOWL2`, the plain one `BUBBLEBOWL` (both
+  levels' players load them; a level with neither draws none). The lightning ball goes red while
+  it has zaps, as the game's `UpdateFlashing` does.
+- **Pops.** Each where it popped, once: the game's pop (`zFX_SpawnBubbleHit` at the ball's middle);
+  an upgraded ball's also its explosion (`zEntPlayerFX`'s `PcPartnerExplode`: the game's rings,
+  sparks, shock wave and its sound on a handle of its own) and the see-through sphere for the
+  explosion's second (a copy of the game's `ExplosionSphere`, drawn as his own). A pop that comes
+  more than 1.5 s late is not played. No rumble: the partner's ball does not shake this player's
+  controller.
+- **Lightning.** The lightning ball (the newest upgraded one, as on the thrower's screen; 21's
+  answer: only the newest upgraded ball shows it) gets the game's 16 bolts about it, a new random
+  spread every half second, and one bolt to each zap, with the game's own looks
+  (`SuperMachoBowlLightning::LightningInfo`; a zap's thicker, as `sBowlLightningAddInfo`). After
+  its pop they spread to 4 units for the explosion's second, as his own do. The bolts come from the
+  game's 80, which bosses, hazards, enemies and this player's own ball share, so the partner's take
+  one only while more than 40 (`kBoltReserve`: one ball's 32 and more) stay free; a ball that gets
+  none says so in the log. A level's reset or load frees every bolt at once (`zLightningReset`,
+  `zLightningInit`): `gPcLightningResets` tells `iCoopBowl.cpp` its bolts are no longer its own.
+- **No sound but the explosion's.** The partner's rolling loop is not played (the partner's puppet
+  plays none of its sounds either, 2.3).
+
+### 22.4 The balls end as the thrower's do
+
+On the thrower's game they end as before (19, "Multiple bowling balls"): control taken (a
+cutscene), defeat, goo, a level reset, the level's end. The other screen then has a state without
+them and draws none. On the receiver: a cutscene on either side (`PS_CUTSCENE`, or its own
+`globals.cmgr`), the partner in another level or not heard for 3 s, and no partner hide them and
+let their pops go unplayed; a new session (Rejoin, a join, a kick, the session's end) forgets them
+(`iCoopBowlReset` from the puppet's new-session check); leaving the level frees the copies and the
+bolts (`iCoopBowlSceneExit`, from `iCoopWorldSceneExit`, first thing in `zSceneExit`).
+
+### 22.5 "Multiple bowling balls": the button follows the upgrade
+
+The owner's answer to "Should setting off the upgraded ball move to another button?" was "It
+should follow your current upgrade status. No button." Read as: no extra button; with the upgraded
+SpongeBowl (bought, and not turned off in Player options) a press while his ball rolls sets it off,
+as in the original, and without the upgrade the press throws another ball. So "Multiple bowling
+balls" leaves older balls rolling only from the plain SpongeBowl. The choice is one line,
+`kMultiBowlUpgradedPressThrows` in `src/SB/Core/pc/iPlayerMoves.h` (`false`); `true` is the other
+reading (the press always throws, and upgraded balls go off only by themselves), which is how
+v099-bowl first had it. With the option off everything is the original's. In co-op the host's
+option decides, and the upgrade is the host's save's (13), so both players' buttons do the same.
+The SpongeBowl suite's `bowlup_multi` and `bowlup_both` rows now check one ball at a time and that
+presses set balls off (`TSSM_TEST_BOWLLOG`'s new `setoff`), and the plain rows that none is.
+
+### 22.6 Tests
+
+- `tssm_nettest` [2h4]: `BOWLS` is type 18 from either side; a `PLAYER_STATE` with three balls
+  and two zaps round trips from each side, byte layout included; the largest (32 balls, 16 zaps)
+  fits a datagram with a `PLAYER_STATE`; each rule refused by the encoder and by the parser
+  (patched bytes): no balls, 33 balls, 17 zaps, counts that do not match the length, a bad level, a
+  number twice or out of order, reserved flags, lightning on a plain or popped ball, two lightning
+  balls, zaps without one, a place past the limit or not a number, a turn of zeros or -32768, a
+  zap of -32768. [2e]: the build ID's known answers at protocol 18.
+- `tools/coop_test.py`: `--fight bowl-see` (TT01, both SpongeBob, both options on, both bowl down
+  one lane by the spinning robot, each put back on its place every 400 frames) and `--fight bowl-see-up` (the same upgraded): each copy's balls reach the other as
+  sent (every `bowls partner` line equal to the sender's `bowls self` line of that frame), the
+  other draws as many as rolled 100 ms before (90% of its drawn frames, the rest at the edges of a
+  ball's life) and each within 0.25 units of the sender's own way, several at once with the plain
+  ball, and plays each pop once where it popped; upgraded: one ball at a time and set-offs on both
+  (the button rule in co-op), each pop an explosion on the other screen, the lightning drawn
+  there, and its zaps when the thrower had some. The `bowl` and `bowl-many` fights check the
+  host's view of the guest's balls the same way, and `bowl-many` the one source of truth (22.1).

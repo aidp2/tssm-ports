@@ -49,6 +49,10 @@ namespace zEntPlayerFX
 
         void Init();
         void Explode(xVec3& pos);
+#ifdef PLATFORM_PC
+        // Online co-op: the partner's ball's explosion (zEntPlayerFX.cpp), its sound on *snd.
+        void PcPartnerExplode(xVec3& pos, iSndHandle* snd);
+#endif
 
         // No symbol in either build (inlined into zEntPlayer_SceneExit); the name is a guess.
         inline void SceneExit()

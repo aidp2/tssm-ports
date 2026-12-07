@@ -3202,9 +3202,11 @@ void iCoopWorldOutgoing(U64 now, const Snapshot** snap, U32* ack, const Pickups*
         return;
     }
     // M3: the PICKUPS, PROGRESS, COUNTERS and the events waiting go in the
-    // same datagram, so the snapshot leaves room for them.
+    // same datagram, so the snapshot leaves room for them; so do the BOWLS
+    // (protocol 18, iCoopBowlOutgoing, called just before).
     *pick = iCoopCombatOutgoing(now, sPartnerInLevel, &sSnapReserve, prog);
     *cnt = iCoopHudOutgoing(now, sPartnerInLevel, &sSnapReserve);
+    sSnapReserve += iCoopBowlOutBytes(); // protocol 18: this player's SpongeBowl balls
     *snap = HostSnapshot(now, sPartnerInLevel, sPartnerSending);
     sSnapReserve = 0;
 }
@@ -3791,6 +3793,7 @@ void iCoopWorldSceneExit()
     iCoopPressSceneExit();
     iCoopStateSceneExit();
     iCoopPuppetSceneExit();
+    iCoopBowlSceneExit();
     iCoopLookSceneExit();
     zScene* sc = globals.sceneCur;
     sKeepSaveScene = 0;

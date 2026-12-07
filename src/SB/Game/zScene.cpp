@@ -3323,6 +3323,9 @@ void zSceneRenderPreFX()
 #ifdef PLATFORM_PC
         // "Multiple bowling balls": the older SpongeBowl balls, drawn as the scene's is.
         zEntPlayerPcBowlRender();
+        // Online co-op (docs/MULTIPLAYER.md 22): the partner's SpongeBowl balls, drawn the same
+        // way. Returns at once when co-op is off.
+        iCoopRenderPartnerBalls();
 #endif
         z::lightweight_manager::render();
         zNMECentral_RenderToBuckets();

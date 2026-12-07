@@ -1434,23 +1434,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 17: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 17, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 18: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 18, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 17[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 18[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "7d6f7c4dc94af699825053fb91dab929",
+    EXPECT(hex(id, kBuildIdSize) == "47a1800f9ab9de9a3bf0066c98908fa1",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "8e5e285d60245c9296f3c93b71a5c1f2", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "9855e0c4a75e3033fc6fbaacf869e266", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "b417431568a04e602f2b2f43546e7713", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "1e1ec7f88c3c9067e5d5dcc1eed3194d", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "b4174315") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "1e1ec7f8") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
@@ -2428,6 +2428,207 @@ static void test_talk_movie()
                    event_patched(e, Role::Host, 7, MOVIE_STOP),
                "a movie's kind: start or stop");
         EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Host, &q), "a movie cut short refused");
+    }
+}
+
+// --- BOWLS (protocol 18, docs/MULTIPLAYER.md 22) ------------------------------------------
+
+// Three balls: an older plain one, one that popped (upgraded), the newest upgraded one with its
+// lightning and two zaps.
+static Bowls good_bowls()
+{
+    Bowls b;
+    memset(&b, 0, sizeof b);
+    b.scene = kBB02;
+    b.count = 3;
+    b.zaps = 2;
+    b.b[0].serial = 7;
+    b.b[0].flags = 0;
+    b.b[0].pos[0] = 1.5f;
+    b.b[0].pos[1] = -2.25f;
+    b.b[0].pos[2] = 100000.0f;
+    b.b[0].rot[3] = 32767;
+    b.b[1].serial = 8;
+    b.b[1].flags = BB_UPGRADED | BB_POPPED;
+    b.b[1].pos[0] = -100000.0f;
+    b.b[1].rot[0] = -32767;
+    b.b[2].serial = 65535;
+    b.b[2].flags = BB_UPGRADED | BB_LIGHTNING;
+    b.b[2].pos[2] = 3.0f;
+    b.b[2].rot[0] = 16384;
+    b.b[2].rot[3] = 28377;
+    b.zap[0][0] = 300;
+    b.zap[0][1] = -32767;
+    b.zap[1][2] = 32767;
+    return b;
+}
+
+// `b` as a BOWLS alone from `from`, with byte `at` of its body (after the 3-byte message header)
+// set to `v`, parsed back from the same side.
+static bool bowls_patched(const Bowls& b, Role from, size_t at, uint8_t v)
+{
+    static Payload p, q;
+    payload_clear(&p);
+    p.has = HAS_BOWLS;
+    p.bowls = b;
+    uint8_t buf[kMaxPayload];
+    size_t n = encode_payload(p, from, buf, sizeof buf);
+    if (n == 0 || 3 + at >= n) return false;
+    buf[3 + at] = v;
+    return parse_payload(buf, n, from, &q);
+}
+
+static bool bowls_encodes(const Bowls& b)
+{
+    static Payload p;
+    payload_clear(&p);
+    p.has = HAS_BOWLS;
+    p.bowls = b;
+    uint8_t buf[kMaxPayload];
+    return encode_payload(p, Role::Client, buf, sizeof buf) > 0 && encode_payload(p, Role::Host, buf, sizeof buf) > 0;
+}
+
+static void test_bowls()
+{
+    printf("[2h4] protocol 18: BOWLS (each player's SpongeBowl balls for the other's screen)\n");
+    EXPECT(MSG_BOWLS == 18 && HAS_BOWLS == (1u << 18) && (HAS_ALL & HAS_BOWLS) && !(HAS_HOST_ONLY & HAS_BOWLS) &&
+               !(HAS_GUEST_ONLY & HAS_BOWLS),
+           "BOWLS is type 18, from either side");
+    EXPECT(3 + kBowlsHeaderSize + kBowlBallSize * kMaxBowlBalls + kBowlZapSize * kMaxBowlZaps + 3 + kPlayerStateSize <=
+               kMaxPayload,
+           "the largest BOWLS fits a datagram with a PLAYER_STATE");
+    uint8_t buf[kMaxPayload], again[kMaxPayload];
+    static Payload p, q;
+    const Bowls b = good_bowls();
+    EXPECT(bowls_valid(b) && bowls_msg_size(b) == 3 + 6 + 3 * 23 + 2 * 6, "three balls and two zaps: valid, 90 bytes");
+    for (int role = 0; role < 2; role++)
+    {
+        Role from = role ? Role::Client : Role::Host;
+        payload_clear(&p);
+        p.has = HAS_PSTATE | HAS_BOWLS;
+        memset(&p.pstate, 0, sizeof p.pstate);
+        p.pstate.slot = (uint8_t)role;
+        p.pstate.frame = 1234;
+        p.pstate.scene = kBB02;
+        p.pstate.flags = PS_VISIBLE;
+        p.pstate.model = kModelUnknown;
+        p.bowls = b;
+        size_t n = encode_payload(p, from, buf, sizeof buf);
+        bool ok = n == 3 + kPlayerStateSize + bowls_msg_size(b) && parse_payload(buf, n, from, &q) &&
+                  q.has == (HAS_PSTATE | HAS_BOWLS) && q.bowls.scene == kBB02 && q.bowls.count == 3 &&
+                  q.bowls.zaps == 2 && q.bowls.b[2].serial == 65535 &&
+                  q.bowls.b[2].flags == (BB_UPGRADED | BB_LIGHTNING) && q.bowls.b[0].pos[2] == 100000.0f &&
+                  q.bowls.b[1].rot[0] == -32767 && q.bowls.zap[0][1] == -32767 && q.bowls.zap[1][2] == 32767 &&
+                  encode_payload(q, from, again, sizeof again) == n && !memcmp(again, buf, n);
+        EXPECT(ok, "a PLAYER_STATE with BOWLS round trip from the %s (%zu bytes)", role ? "guest" : "host", n);
+        const uint8_t* m = buf + 3 + kPlayerStateSize;
+        EXPECT(m[0] == MSG_BOWLS && m[1] == 87 && m[2] == 0 && m[3] == 'B' && m[7] == 3 && m[8] == 2 && m[9] == 7 &&
+                   m[10] == 0 && m[11] == 0,
+               "BOWLS's wire layout: type, length, scene, count, zaps, the first ball's number and flags");
+    }
+    // The largest: 32 balls (the last the lightning ball) and 16 zaps.
+    {
+        Bowls big;
+        memset(&big, 0, sizeof big);
+        big.scene = kBB02;
+        big.count = kMaxBowlBalls;
+        big.zaps = kMaxBowlZaps;
+        for (unsigned i = 0; i < kMaxBowlBalls; i++)
+        {
+            big.b[i].serial = (uint16_t)(100 + 3 * i);
+            big.b[i].flags = i == kMaxBowlBalls - 1 ? (BB_UPGRADED | BB_LIGHTNING) : (i & 1 ? BB_POPPED : 0);
+            big.b[i].pos[0] = (float)i;
+            big.b[i].rot[3] = 32767;
+        }
+        for (unsigned i = 0; i < kMaxBowlZaps; i++) big.zap[i][0] = (int16_t)(i * 100);
+        payload_clear(&p);
+        p.has = HAS_BOWLS;
+        p.bowls = big;
+        size_t n = encode_payload(p, Role::Client, buf, sizeof buf);
+        EXPECT(n == bowls_msg_size(big) && n == 3 + 6 + 32 * 23 + 16 * 6 && parse_payload(buf, n, Role::Host, &q) &&
+                   parse_payload(buf, n, Role::Client, &q) && q.bowls.count == 32 && q.bowls.zaps == 16,
+               "the largest BOWLS (32 balls, 16 zaps: %zu bytes) round trip", n);
+        Bowls over = big;
+        over.count = kMaxBowlBalls + 1;
+        EXPECT(!bowls_valid(over) && !bowls_encodes(over), "33 balls refused");
+        over = big;
+        over.zaps = kMaxBowlZaps + 1;
+        EXPECT(!bowls_valid(over) && !bowls_encodes(over), "17 zaps refused");
+        EXPECT(!bowls_patched(big, Role::Host, 4, kMaxBowlBalls + 1) && !bowls_patched(big, Role::Host, 5, kMaxBowlZaps + 1),
+               "a count past its limit refused by the parser");
+        n = encode_payload(p, Role::Client, buf, sizeof buf);
+        EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Client, &q), "a BOWLS cut short refused");
+    }
+    // Each rule, by the encoder and by the parser (patched bytes of a good message).
+    {
+        Bowls k = b;
+        k.count = 0;
+        k.zaps = 0;
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 4, 0),
+               "no balls refused (none is said by leaving BOWLS out)");
+        k = b;
+        k.scene = 0;
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 0, 'b'), "a bad level refused");
+        EXPECT(!bowls_patched(b, Role::Client, 4, 2) && !bowls_patched(b, Role::Client, 4, 4) &&
+                   !bowls_patched(b, Role::Client, 5, 3) && !bowls_patched(b, Role::Client, 5, 1),
+               "counts that do not match the message's length refused");
+        k = b;
+        k.b[1].serial = 7;
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 23, 7),
+               "a number twice refused");
+        k = b;
+        k.b[1].serial = 6;
+        EXPECT(!bowls_valid(k) && !bowls_patched(b, Role::Client, 6 + 23, 6), "numbers out of order refused");
+        k = b;
+        k.b[0].flags = 0x08;
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 2, 0x08) &&
+                   !bowls_patched(b, Role::Client, 6 + 2, 0x80),
+               "reserved ball flags refused");
+        k = b;
+        k.b[2].flags = BB_LIGHTNING;
+        EXPECT(!bowls_valid(k) && !bowls_patched(b, Role::Client, 6 + 46 + 2, BB_LIGHTNING),
+               "lightning on a plain ball refused");
+        k = b;
+        k.b[2].flags = BB_UPGRADED | BB_LIGHTNING | BB_POPPED;
+        EXPECT(!bowls_valid(k) && !bowls_patched(b, Role::Client, 6 + 46 + 2, BB_UPGRADED | BB_LIGHTNING | BB_POPPED),
+               "lightning on a ball that popped refused");
+        k = b;
+        k.b[1].flags = BB_UPGRADED | BB_LIGHTNING;
+        EXPECT(!bowls_valid(k) && !bowls_patched(b, Role::Client, 6 + 23 + 2, BB_UPGRADED | BB_LIGHTNING),
+               "two lightning balls refused");
+        k = b;
+        k.b[2].flags = BB_UPGRADED;
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 46 + 2, BB_UPGRADED),
+               "zaps without a lightning ball refused");
+        k.zaps = 0;
+        EXPECT(bowls_valid(k) && bowls_encodes(k), "an upgraded ball without lightning and no zaps");
+        // Offsets in the body: the header 6 bytes, then 23 a ball (number 0, flags 2, place 3 to
+        // 14, turn 15 to 22), then the zaps, 6 each.
+        k = b;
+        k.b[0].pos[1] = 100001.0f;
+        // The first ball's y (-2.25f, 0xC0100000) with its top byte 0x48: 147456.
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 10, 0x48),
+               "a place past the world's limit refused");
+        k = b;
+        k.b[0].pos[0] = std::numeric_limits<float>::quiet_NaN();
+        // The first ball's x (1.5f, 0x3FC00000) with its top byte 0x7F: a NaN.
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Host, 6 + 6, 0x7F),
+               "a place that is not a number refused");
+        k = b;
+        memset(k.b[0].rot, 0, sizeof k.b[0].rot);
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k), "a turn of all zeros refused");
+        k = b;
+        k.b[1].rot[0] = -32768;
+        // The second ball's first turn value (-32767, 0x8001) with its low byte 0: -32768.
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 23 + 15, 0x00),
+               "a turn of -32768 refused");
+        k = b;
+        k.zap[0][1] = -32768;
+        // The first zap's y (-32767) with its low byte 0.
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 69 + 2, 0x00),
+               "a zap of -32768 refused");
+        EXPECT(bowls_patched(b, Role::Client, 6 + 69 + 2, 0x02) && bowls_patched(b, Role::Host, 6 + 6, 0x40),
+               "the same message with other values in range is taken (the patching itself is sound)");
     }
 }
 
@@ -6262,6 +6463,7 @@ int main(int argc, char** argv)
     test_press();
     test_thing_hit();
     test_talk_movie();
+    test_bowls();
     test_join();
     test_inboxes();
     test_discovery();

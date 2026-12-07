@@ -287,6 +287,23 @@ void iCoopExtrasReset();
 // force. Every frame without a session, and before this game saves.
 void iCoopExtrasSessionOver();
 
+// --- iCoopBowl.cpp (protocol 18: the SpongeBowl balls on the other screen, MULTIPLAYER.md 22) --
+
+// When this player's state is about to go out (iCoopFrame, connected): this
+// player's balls to go with it, NULL for none. `frame` is the state's, logged
+// with them when `log` (TSSM_COOP_LOG on: every one sent).
+const iNet::Bowls* iCoopBowlOutgoing(U64 now, U32 frame, bool log);
+// The bytes the BOWLS of the last iCoopBowlOutgoing takes in its datagram (0
+// for none): the host's snapshot leaves that much room (iCoopWorldOutgoing).
+size_t iCoopBowlOutBytes();
+// Once a frame from iCoopFrame in a level: this player's pops taken, and the
+// partner's balls placed (`show`: the partner is drawn in this level, no
+// cutscene on either side; `stalled`: its game is stalled, its newest shown).
+void iCoopBowlFrame(U64 now, F32 dt, bool show, bool stalled, bool logFrame);
+// Leaving a level (the copies are of its balls), and a new session or the end of one.
+void iCoopBowlSceneExit();
+void iCoopBowlReset();
+
 // --- iCoopPuppet.cpp -------------------------------------------------------------------------
 
 // Leaving a level: the partner's model (built from the level's memory) is

@@ -44,11 +44,13 @@ void iCoopNoteScene(U32 scene);
 // Hands this player's newest state to the I/O thread, which sends it at once,
 // in one datagram with `snap` (the host's snapshot, or NULL), `snapAck` (the
 // guest's newest applied snapshot, or 0), `pick` (the host's PICKUPS, or
-// NULL), `prog` (the host's PROGRESS, or NULL) and `cnt` (the host's
-// COUNTERS, or NULL), and the events not acknowledged yet.
+// NULL), `prog` (the host's PROGRESS, or NULL), `cnt` (the host's
+// COUNTERS, or NULL) and `bowls` (protocol 18: this player's SpongeBowl balls,
+// or NULL for none; dropped unless bowls_valid), and the events not
+// acknowledged yet.
 void iCoopPostLocal(const iNet::PlayerState& s, const iNet::Snapshot* snap, U32 snapAck,
                     const iNet::Pickups* pick = NULL, const iNet::Progress* prog = NULL,
-                    const iNet::Counters* cnt = NULL);
+                    const iNet::Counters* cnt = NULL, const iNet::Bowls* bowls = NULL);
 
 // M3: queues a reliable event for the partner (sent with every datagram until
 // it is acknowledged). FALSE when no partner is connected or 64 are waiting.
@@ -167,6 +169,20 @@ struct iCoopSample
     U64 at;
     U32 seq;
 };
+
+// Protocol 18 (docs/MULTIPLAYER.md 22): the partner's SpongeBowl balls as they
+// came with each of its newest PLAYER_STATEs (`b.count` 0: it had none), with
+// that state's frame and arrival.
+struct iCoopBowlsSample
+{
+    iNet::Bowls b;
+    U32 frame;
+    U64 at;
+    U32 seq;
+};
+// As iCoopTakeSamples: those that came after `*sinceSeq`, oldest first, at
+// most `max` (the newest kept); emptied when a session starts or ends.
+S32 iCoopTakeBowls(iCoopBowlsSample* out, S32 max, U32* sinceSeq);
 
 // Copies the partner's states that arrived after `*sinceSeq` (oldest first, at
 // most `max`, the newest kept when there are more) and moves `*sinceSeq` on.

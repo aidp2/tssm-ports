@@ -1294,7 +1294,7 @@ void iGui::SettingsGameplayChanges()
                "hit, a wall, too far away), so several roll at once, with no limit of the "
                "port's. The button follows your upgrade: with the upgraded SpongeBowl it still "
                "sets your rolling ball off, as in the original. Off: one ball at a time, as in "
-               "the original. In co-op the host decides.");
+               "the original. In co-op the host decides, and each player sees the other's balls.");
 
     // iEnemyTweaks.h. Read as the enemies use them, so they apply at once. In co-op the
     // host's game runs the enemies, so a joiner's own settings do nothing until the session
