@@ -58,10 +58,12 @@ namespace iNet {
 // word (kPlayerOpts*, docs/MULTIPLAYER.md 20). 14 was never published, so it changed in place; the
 // build ID (tools/coop_id.cmake) tells the builds apart; 15: the guest's hits on the host's movers and
 // on the state table's plain objects and platforms that do something when hit (EV_THING_HIT,
-// docs/MULTIPLAYER.md 15.12), answered for the state table's with EV_PRESS_ACK.
+// docs/MULTIPLAYER.md 15.12), answered for the state table's with EV_PRESS_ACK; 16: the host's talk
+// boxes (EV_TALK: start, each step with its answer, end) and story movies (EV_MOVIE: start, end) for
+// the guest to follow (docs/MULTIPLAYER.md 21.3, 21.4).
 enum : uint16_t
 {
-    kProtoVersion = 15
+    kProtoVersion = 16
 };
 extern const uint8_t kMagic[4]; // "TSCP"
 
@@ -107,6 +109,10 @@ enum : size_t
     kCounterEntrySize = 3, // index u8, value i16
     // M4 (docs/MULTIPLAYER.md 7)
     kMaxShows = 256,         // cutscenes and camera fly-throughs in one level's show table
+    // Protocol 16 (docs/MULTIPLAYER.md 21.3, 21.4)
+    kMaxTalks = 256,         // talk boxes in one level's talk table
+    kMaxTalkSteps = 4096,    // EV_TALK's step number, at most
+    kMaxMovies = 256,        // EV_MOVIE's movie number (the game's eFMVFile), below this
 };
 
 enum : uint16_t { kNoThing = 0xFFFF }; // EV_DAMAGE: no shared enemy behind the hit
@@ -417,6 +423,10 @@ enum EventType : uint8_t
     // Protocol 15
     EV_THING_HIT = 19, // guest to host: the guest's attack hit thing `id` of the table `level` says (THT_*),
                        // whose hash is `table`, with the game's hit event `kind` (HE_*): a claim the host checks
+    // Protocol 16
+    EV_TALK = 20,  // host to guest: talk box `id` of the level's talk table (hash `table`) started, moved on
+                   // (`bits`: the step's number from 1, `level`: TALKF_*) or stopped (`kind`: TALK_*)
+    EV_MOVIE = 21, // host to guest: story movie `id` (the game's movie number) started or ended (`kind`: MOVIE_*)
     EV_END
 };
 
@@ -568,6 +578,31 @@ enum ShowKind : uint8_t
     SHOW_FLY_START = 3,
     SHOW_FLY_END = 4,
     SHOW_END
+};
+
+// EV_TALK (protocol 16): what happened to talk box `id` of the level's talk table.
+enum TalkKind : uint8_t
+{
+    TALK_START = 1, // `bits` 0, `level` 0
+    TALK_STEP = 2,  // the box's wait moved on: `bits` the step's number (1..kMaxTalkSteps), `level` TALKF_*
+    TALK_STOP = 3,  // `bits` the steps it took, `level` 0
+    TALK_END
+};
+
+// EV_TALK's `level` for TALK_STEP: how the host's wait moved on.
+enum : uint8_t
+{
+    TALKF_YES = 1 << 0,  // a yes-or-no question answered yes
+    TALKF_QUIT = 1 << 1, // the player quit the talk
+    TALKF_MASK = 0x03,
+};
+
+// EV_MOVIE (protocol 16): what happened to the host's story movie `id`.
+enum MovieKind : uint8_t
+{
+    MOVIE_START = 1,
+    MOVIE_STOP = 2, // played out or skipped
+    MOVIE_END
 };
 
 // EV_SHOW's `level` for SHOW_CUTSCENE_START: how the host's game started it.

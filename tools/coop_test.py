@@ -1420,6 +1420,59 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [THING_HIT_FRAME + 60, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
+    elif variant == "movie":
+        # Owner's test 2026-12-06 (item 12): story movies. Both boot into DE01;
+        # after its opening the host's game runs GIVE_POWERUP_SCRIPT (whose
+        # dispatcher plays movie 20; the guest's game never runs it): the guest
+        # plays the host's movie, its own presses of A do not skip it, and the
+        # host's skip ends it there. Then the host goes to BB02 and the guest
+        # follows: both games start BB02's opening movie (50) by themselves;
+        # the guest's is taken for the host's, and ends with it.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = MOVIE_BB02_FRAME + 1500
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = SCENES["DE01"]["host_script"] + ",%d:a/1," % MOVIE_HOST_SKIP + ",".join(
+            "%d:a/1" % f for f in range(MOVIE_BB02_FRAME + 500, MOVIE_BB02_FRAME + 1301, 100))
+        sc["guest_script"] = SCENES["DE01"]["guest_script"] + "," + ",".join(
+            "%d:a/1" % f for f in range(MOVIE_RUN_FRAME + 60, MOVIE_HOST_SKIP - 40, 20)) + "," + ",".join(
+            "%d:a/1" % f for f in range(MOVIE_BB02_FRAME + 200, MOVIE_BB02_FRAME + 460, 20))
+        host_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (MOVIE_RUN_FRAME, MOVIE_SCRIPT_ID),
+                      "TSSM_TEST_SCENE": "%d:BB02" % MOVIE_BB02_FRAME}
+        guest_extra = {}
+        timing = {
+            "host": {"exit": exit_frame + 300, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "talk":
+        # Owner's test 2026-12-06 (items 9 and 11): both boot into DE01; the
+        # host reads Mindy's opening talk slowly (B late), the guest presses B
+        # early and often and then walks. The guest's talk follows the host's
+        # pace: its B does nothing, it stays frozen in it while the host reads,
+        # and it ends with the host's.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = 2100
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(TALK_HOST_B, TALK_HOST_B + 401, 50))
+        sc["guest_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(760, TALK_GUEST_WALK - 9, 25)) + \
+            ",%d:up/60" % TALK_GUEST_WALK + "," + ",".join("%d:b/1" % f for f in range(TALK_HOST_B + 450, 1900, 50))
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [TALK_GUEST_WALK + 30, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [TALK_GUEST_WALK + 30, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant == "rejoin":
         # Owner's test 2026-12-06 (item 13): DE01 after its opening, beside the
         # host; the guest's control is taken (a script's ControlOff, as a stuck
@@ -2288,6 +2341,10 @@ def run(a, scene, variant):
             pad_checks(row, host, guest)
         elif variant == "rejoin":
             rejoin_checks(row, host, guest)
+        elif variant == "talk":
+            talk_checks(row, host, guest)
+        elif variant == "movie":
+            movie_checks(row, host, guest)
         elif variant == "own-show":
             started = guest.find("event 190 to de0789d3 (TSSM_TEST_EVENT)")
             taken = guest.find("coop: a skip by this player was taken: the show is this game's own")
@@ -2332,6 +2389,19 @@ def run(a, scene, variant):
             ok, detail = apart(host, guest)
             row("the two players stay apart after the level's opening", ok, detail)
         if variant == "follow":
+            # Owner's test 2026-12-06 (items 9 and 11): the level's opening
+            # talk follows the host's pace on the guest, and the guest is put
+            # beside the host only once it is over (not in the middle of it,
+            # where the camera reset left the guest's camera behind).
+            talk_end = [x.end() for x in re.finditer(r"coop: talk: the host's talk \d+ (?:ended here after|stopped "
+                                                     r"after \d+ steps; it stops here)", guest)]
+            placed_at = guest.find("arrived in the host's level; placed")
+            followed = re.search(r"coop: talk: the host's talk \d+ \(\w+\) (plays here too|started here too|started "
+                                 r"here late)", guest)
+            row("the opening talk followed the host's, and the guest was put beside the host after it",
+                followed is not None and bool(talk_end) and placed_at > talk_end[0],
+                "followed: %s; its end at %s, placed at %d" % (followed.group(1) if followed else "no",
+                                                              talk_end[:1], placed_at))
             row("the guest followed the host to %s" % dest, "coop: following the host to %s" % dest in guest)
             m = re.search(r"arrived in the host's level; placed (.*?) at (\S+) (\S+) (\S+) \(the host at (\S+) (\S+) "
                           r"(\S+)\)", guest)
@@ -3786,6 +3856,75 @@ def thing_hit_checks(row, host, guest):
     row("and on the guest (the host's snapshots)", g is not None and g > 0.5, gd)
 
 
+def movie_checks(row, host, guest):
+    """movie (item 12): the host's story movies play on the guest, only the
+    host skips them, and the guest's copy ends with the host's (within a
+    second): movie 20, which only the host's script starts, and BB02's opening
+    movie 50, which both games start by themselves."""
+    sent = re.findall(r"coop: movie: movie (\d+) sent to the guest", host)
+    over = {int(m.group(1)): int(m.group(2)) for m in re.finditer(
+        r"coop: movie: movie (\d+) is over; the guest is told \(clock ms (\d+)\)", host)}
+    ends = {int(m.group(1)): int(m.group(2)) for m in re.finditer(
+        r"coop: movie: the host's movie (\d+) ended there \(played out or skipped\); it ends here too "
+        r"\(clock ms (\d+)\)", guest)}
+    for m in re.finditer(r"coop: movie: the host's movie (\d+) is over here \(clock ms (\d+)\)", guest):
+        ends.setdefault(int(m.group(1)), int(m.group(2)))
+    own_skip = re.findall(r"tssm: movie skipped \(buttons", guest)
+    refused = guest.count("coop: movie: a skip by this player was not taken")
+    plays = re.search(r"coop: movie: the host's movie 20 \(\S+\) plays here too", guest)
+    row("the host's movie 20 (its script only) played on the guest too",
+        "20" in sent and plays is not None, "sent %s; %s" % (sent, plays.group(0)[6:] if plays else "not played"))
+    row("the guest's presses of A did not skip the host's movies", refused >= 1 and not own_skip,
+        "%d refusals logged, %d skips of its own" % (refused, len(own_skip)))
+    for movie in (20, MOVIE_BB02_ID):
+        h, g = over.get(movie), ends.get(movie)
+        row("the guest's movie %d ended with the host's (within a second)" % movie,
+            h is not None and g is not None and abs(g - h) <= 1000,
+            "host's end at clock ms %s, the guest's at %s" % (h, g))
+    adopted = re.search(r"coop: movie: movie %d playing here is the host's too" % MOVIE_BB02_ID, guest)
+    again = re.search(r"coop: movie: the host's movie %d (?:already played here|ended there before)" % MOVIE_BB02_ID,
+                      guest)
+    row("BB02's opening movie, started by both: the guest's own was taken for the host's and not played twice",
+        adopted is not None and again is not None and guest.count("(%s) plays here too" % "FMV\\bb02") == 0,
+        "%s; %s" % (adopted.group(0)[6:] if adopted else "not taken", again.group(0)[6:] if again else "-"))
+
+
+def talk_checks(row, host, guest):
+    """talk (items 9 and 11): Mindy's opening talk in DE01 runs at the host's
+    pace on the guest: the guest's early B presses do not move it on, it stays
+    frozen in it (its walk does nothing) while the host reads, and its talk ends
+    with the host's (the same steps, within a second)."""
+    own = states(guest, "self")
+    a = [p for f, (p, _) in sorted(own.items()) if TALK_GUEST_WALK - 60 <= f < TALK_GUEST_WALK]
+    b = [p for f, (p, _) in sorted(own.items()) if TALK_GUEST_WALK + 70 <= f < TALK_GUEST_WALK + 120]
+    d = math.dist(a[-1], b[-1]) if a and b else None
+    row("the guest stays in the talk while the host reads (its early B and its walk do nothing)",
+        d is not None and d < 0.2, "moved %s units" % ("%.2f" % d if d is not None else "?"))
+    sent = re.findall(r"coop: talk: talk (\d+) \((\w+)\) sent to the guest", host)
+    follows = re.findall(r"coop: talk: the host's talk (\d+) \((\w+)\) (plays here too|started here too|"
+                         r"started here late; it catches up)", guest)
+    row("the host told the guest of its talk, and the guest's same talk followed it",
+        bool(sent) and bool(follows) and follows[0][1] == sent[0][1],
+        "sent %s; followed %s" % (sent[:3], follows[:3]))
+    stops = [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in re.finditer(
+        r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)]
+    ends = []
+    for m in re.finditer(r"coop: talk: the host's talk (\d+) ended here after (\d+) steps \(clock ms (\d+)\)", guest):
+        ends.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    for m in re.finditer(r"coop: talk: the host's talk (\d+) stopped after (\d+) steps; it stops here too "
+                         r"\(clock ms (\d+)\)", guest):
+        ends.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    pairs = []
+    for t, n, ms in stops:
+        mine = [e for e in ends if e[0] == t and abs(e[2] - ms) <= 1000]
+        pairs.append((t, n, ms, mine[0] if mine else None))
+    first = pairs[0] if pairs else None
+    row("the guest's talk ended with the host's (the same steps, within a second)",
+        first is not None and first[3] is not None and first[3][1] == first[1],
+        ("host: talk %s, %s steps, at clock ms %s; guest: %s" % first) if first else "the host's talk never stopped")
+    row("the guest never went on alone (the host stayed)", "coop: talk: the host is gone" not in guest, "")
+
+
 def rejoin_checks(row, host, guest):
     """rejoin (item 13): the guest, stuck (its control taken), presses Rejoin:
     it leaves, joins the same host again, loads the level from the host's
@@ -4506,6 +4645,18 @@ THING_HIT_VARIANTS = ("thing-hit",)
 # (WARP_FLOATINGBLOCK_TRIG_01 opens FLOATINGBLOCK_WARP_TALKBOX_01, whose R runs
 # FB_WARP_TIMER_01: ControlOff, then TeleportPlayer to FB01_PORTAL_01).
 PAD_TALK_ID = "7c6525a8"
+# Owner's test 2026-12-06 (items 9 and 11): DE01's opening talk; the host's B
+# from TALK_HOST_B, the guest's walk at TALK_GUEST_WALK (while the host reads).
+TALK_HOST_B = 1250
+# Owner's test 2026-12-06 (item 12): DE01's GIVE_POWERUP_SCRIPT (its
+# dispatcher's movie 20), run on the host at MOVIE_RUN_FRAME and skipped there at
+# MOVIE_HOST_SKIP; then BB02, whose SceneBegin plays movie 50 on both.
+MOVIE_SCRIPT_ID = "c0a26a30"
+MOVIE_RUN_FRAME = 1300
+MOVIE_HOST_SKIP = 1700
+MOVIE_BB02_FRAME = 2000
+MOVIE_BB02_ID = 50
+TALK_GUEST_WALK = 1050
 # Owner's test 2026-12-06 (item 13): the guest's Rejoin; HERO is the player
 # object of every level.
 HERO_ID = "09b80f4a"
@@ -5151,7 +5302,7 @@ def main():
                                           "look-flood", "replay-show", "title", "tab", "join-title", "settings",
                                           "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
-                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin"),
+                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "movie"),
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")

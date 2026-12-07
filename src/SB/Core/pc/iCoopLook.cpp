@@ -537,6 +537,10 @@ namespace
         {
             return "not during a cutscene or a pause";
         }
+        if (iCoopFlowTalkBusy(iCoopNowNs()))
+        {
+            return "not during a talk"; // protocol 16 (21.3): the owner's test 2026-12-06
+        }
         if (globals.player.ControlOff || globals.player.carry.grabbed != NULL || globals.player.s == NULL ||
             globals.player.s->Health == 0 || iCoopCombatRespawning())
         {

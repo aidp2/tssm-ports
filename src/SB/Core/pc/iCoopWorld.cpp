@@ -2528,6 +2528,8 @@ namespace
         iCoopAddNotice("going to the host's level");
     }
 
+    bool sPlaceTalkLogged; // the wait for a talk was logged (once a placing)
+
     void GuestPlaceOnArrival(const PlayerState* p, U64 now, U64 at)
     {
         if (!sPlaceOnArrival || p == NULL || iCoopAge(now, at) > 1000 * kNsPerMs || p->scene != globals.sceneCur->sceneID)
@@ -2539,6 +2541,20 @@ namespace
         // fly-through ends by putting the player at the level's start, which
         // would undo the placing. Plain play for a second first.
         bool plain = gGameState == eGameState_Play && globals.cmgr == NULL && zcam_fly == 0 && !zGameIsPaused();
+        // Nor during a talk here or the host's there (protocol 16, 21.3; the
+        // owner's test 2026-12-06: the camera reset in the middle of Mindy's
+        // opening talk), nor while something holds this player's control (a
+        // talk's countdown).
+        if (plain && (iCoopFlowTalkBusy(now) || globals.player.ControlOff != 0))
+        {
+            if (!sPlaceTalkLogged)
+            {
+                sPlaceTalkLogged = true;
+                printf("tssm: coop: putting this player beside the host waits for the talk (or its control) to end\n");
+                fflush(stdout);
+            }
+            plain = false;
+        }
         if (!plain)
         {
             sPlainSince = 0;
@@ -2561,6 +2577,7 @@ namespace
             sLocalPlaced = sLocalPlaced || sPlaceWhy == kLocalWhy;
             sPlaceOnArrival = false;
             sPlainSince = 0;
+            sPlaceTalkLogged = false;
         }
     }
 

@@ -2829,6 +2829,9 @@ void iCoopCombatFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         // M4: the host's level changes and shows, and either side's look.
         case EV_LEVEL:
         case EV_SHOW:
+        // Protocol 16: the host's talks and story movies (21.3, 21.4).
+        case EV_TALK:
+        case EV_MOVIE:
             iCoopFlowEvent(e, now);
             break;
         case EV_LOOK:

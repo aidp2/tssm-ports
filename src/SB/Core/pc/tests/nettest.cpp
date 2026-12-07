@@ -1434,23 +1434,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 15: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 15, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 16: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 16, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 15[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 16[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "fe4f341d5469ad0b44c859a50e925032",
+    EXPECT(hex(id, kBuildIdSize) == "956dd9682d56af047c2a491534b458db",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "069320e7c5c031446ac996a51c2fc9f2", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "3316e5191ebcba68637269c9b9610bc9", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "e59378c9af5e812de880bbddafc60146", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "cd84c7ec1b0d028e3d5a338d356db7d9", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "e59378c9") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "cd84c7ec") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
@@ -2349,6 +2349,88 @@ static void test_press()
 
 // Protocol 15 (docs/MULTIPLAYER.md 15.12): the guest's hits on the host's
 // movers and on the state table's plain objects, and the host's rule.
+static void test_talk_movie()
+{
+    printf("[2h3] protocol 16: the host's talks (EV_TALK) and story movies (EV_MOVIE)\n");
+    uint8_t buf[kMaxPayload];
+    static Payload q;
+    GameEvent e;
+    memset(&e, 0, sizeof e);
+    e.type = EV_TALK;
+    e.scene = kBB02;
+    e.table = 0x11223344;
+    e.id = 255;
+    e.kind = TALK_STEP;
+    e.level = TALKF_YES;
+    e.bits = 4096;
+    {
+        size_t n = encode_events(&e, 1, Role::Host, buf, sizeof buf);
+        uint8_t again[kMaxPayload];
+        bool ok = n == 3 + kEventHeaderSize + 17 && event_size(EV_TALK) == 17 &&
+                  parse_payload(buf, n, Role::Host, &q) && q.ev_count == 1 && q.ev[0].type == EV_TALK &&
+                  q.ev[0].scene == kBB02 && q.ev[0].table == e.table && q.ev[0].id == 255 &&
+                  q.ev[0].kind == TALK_STEP && q.ev[0].level == TALKF_YES && q.ev[0].bits == 4096 &&
+                  encode_payload(q, Role::Host, again, sizeof again) == n && !memcmp(again, buf, n);
+        EXPECT(ok, "a talk's step round trip from the host (%zu bytes)", n);
+        const uint8_t* ev = buf + 3 + kEventHeaderSize;
+        EXPECT(ev[0] == EV_TALK && ev[1] == 'B' && ev[5] == 0x44 && ev[9] == 0xFF && ev[10] == 0x00 &&
+                   ev[11] == TALK_STEP && ev[12] == TALKF_YES && ev[13] == 0x00 && ev[14] == 0x10,
+               "a talk's wire layout: type, scene, table, place, kind, answer, step");
+        EXPECT(!parse_payload(buf, n, Role::Client, &q) && encode_events(&e, 1, Role::Client, buf, sizeof buf) == 0,
+               "a talk refused from the guest (parser and encoder)");
+        n = encode_events(&e, 1, Role::Host, buf, sizeof buf);
+        EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Host, &q), "a talk cut short refused");
+        EXPECT(!event_patched(e, Role::Host, 10, 0x01) && event_patched(e, Role::Host, 10, 0x00),
+               "a talk's place within the talk table (256 refused)");
+        GameEvent k = e;
+        k.level = 0;
+        EXPECT(!event_patched(k, Role::Host, 11, 0) && !event_patched(k, Role::Host, 11, TALK_END) &&
+                   event_patched(k, Role::Host, 11, TALK_STOP) && !event_patched(e, Role::Host, 11, TALK_STOP),
+               "a talk's kind: start, step or stop (a stop carries no answer)");
+        EXPECT(!event_patched(e, Role::Host, 12, 0x04) && event_patched(e, Role::Host, 12, TALKF_YES | TALKF_QUIT),
+               "a step's answer: yes and quit, nothing else");
+        EXPECT(!event_patched(e, Role::Host, 14, 0x11) && !event_patched(e, Role::Host, 16, 0x01),
+               "a step's number at most 4096");
+        GameEvent z = e;
+        z.bits = 0;
+        EXPECT(encode_events(&z, 1, Role::Host, buf, sizeof buf) == 0, "a step numbered 0 refused");
+        GameEvent st = e;
+        st.kind = TALK_START;
+        st.level = 0;
+        st.bits = 0;
+        EXPECT(encode_events(&st, 1, Role::Host, buf, sizeof buf) > 0 && !event_patched(st, Role::Host, 12, 1) &&
+                   !event_patched(st, Role::Host, 13, 1),
+               "a talk's start carries no answer and no step");
+        GameEvent sp = e;
+        sp.kind = TALK_STOP;
+        sp.level = 0;
+        sp.bits = 0;
+        EXPECT(encode_events(&sp, 1, Role::Host, buf, sizeof buf) > 0 && !event_patched(sp, Role::Host, 12, 1),
+               "a talk's stop carries no answer (its step count may be 0)");
+    }
+    memset(&e, 0, sizeof e);
+    e.type = EV_MOVIE;
+    e.scene = kBB02;
+    e.id = 0x64;
+    e.kind = MOVIE_START;
+    {
+        size_t n = encode_events(&e, 1, Role::Host, buf, sizeof buf);
+        bool ok = n == 3 + kEventHeaderSize + 8 && event_size(EV_MOVIE) == 8 &&
+                  parse_payload(buf, n, Role::Host, &q) && q.ev_count == 1 && q.ev[0].type == EV_MOVIE &&
+                  q.ev[0].scene == kBB02 && q.ev[0].id == 0x64 && q.ev[0].kind == MOVIE_START;
+        EXPECT(ok, "a movie's start round trip from the host (%zu bytes)", n);
+        EXPECT(!parse_payload(buf, n, Role::Client, &q) && encode_events(&e, 1, Role::Client, buf, sizeof buf) == 0,
+               "a movie refused from the guest (parser and encoder)");
+        EXPECT(!event_patched(e, Role::Host, 5, 0x00) && !event_patched(e, Role::Host, 6, 0x01) &&
+                   event_patched(e, Role::Host, 5, 0xFF),
+               "a movie's number: 1 to 255");
+        EXPECT(!event_patched(e, Role::Host, 7, 0) && !event_patched(e, Role::Host, 7, MOVIE_END) &&
+                   event_patched(e, Role::Host, 7, MOVIE_STOP),
+               "a movie's kind: start or stop");
+        EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Host, &q), "a movie cut short refused");
+    }
+}
+
 static void test_thing_hit()
 {
     printf("[2h2] protocol 15: the guest's hits on things (EV_THING_HIT), the host's rule\n");
@@ -6171,6 +6253,7 @@ int main(int argc, char** argv)
     test_level_state();
     test_press();
     test_thing_hit();
+    test_talk_movie();
     test_join();
     test_inboxes();
     test_discovery();

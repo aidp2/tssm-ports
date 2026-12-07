@@ -319,6 +319,11 @@ U32 iCoopFlowHostReloads(U64 now);
 // the host just went there (EV_LEVEL), so the level's start waits for it.
 void iCoopFlowFollowIssued(U32 scene, bool lead);
 
+// Protocol 16 (docs/MULTIPLAYER.md 21.3): TRUE while a talk box runs here, or
+// (a guest) while the host's talk runs there: placing a guest beside the host,
+// a reload to match its level and the automatic character switch wait.
+bool iCoopFlowTalkBusy(U64 now);
+
 // --- iCoopPuppet.cpp: co-op's own cost (M5) --------------------------------------------------
 
 // How long co-op's own code takes each frame, for TSSM_COOP_LOG's "cost" line

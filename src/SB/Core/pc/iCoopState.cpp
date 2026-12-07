@@ -388,7 +388,8 @@ namespace
     {
         zScene* sc = globals.sceneCur;
         return sc != NULL && gGameState == eGameState_Play && !zGameIsPaused() && globals.cmgr == NULL &&
-               sc->pendingPortal == NULL && globals.player.s != NULL && globals.player.s->Health != 0;
+               sc->pendingPortal == NULL && globals.player.s != NULL && globals.player.s->Health != 0 &&
+               !iCoopFlowTalkBusy(iCoopNowNs()); // protocol 16: not in the middle of a talk (21.3)
     }
 
     // --- the host ------------------------------------------------------------------------------

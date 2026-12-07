@@ -206,6 +206,42 @@ bool iCoopRefusePadPress(xBase*, U32)
     return false;
 }
 
+void iCoopTalkStarted(xBase*)
+{
+}
+
+void iCoopTalkStopped(xBase*)
+{
+}
+
+S32 iCoopTalkHold(xBase*, U8*)
+{
+    return 0;
+}
+
+void iCoopTalkStepped(xBase*, bool, bool)
+{
+}
+
+bool iCoopMovieSkipStart(U32)
+{
+    return false;
+}
+
+void iCoopMovieStopped(U32)
+{
+}
+
+bool iCoopMovieSkipRefused()
+{
+    return false;
+}
+
+bool iCoopMovieCut()
+{
+    return false;
+}
+
 void iCoopShowCutsceneStart(xBase*, const F32*)
 {
 }

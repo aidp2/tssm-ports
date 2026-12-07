@@ -293,6 +293,28 @@ void iCoopShowFlyStop();
 // watches the same (the host skips for both).
 bool iCoopMaySkipShow();
 
+// Protocol 16 (docs/MULTIPLAYER.md 21.3): talk boxes. zTalkBox.cpp's
+// start_talk (at its end) and its stop (at its start): the host tells the
+// guest; a guest whose same talk box runs follows the host's pace. Its wait
+// state: iCoopTalkHold says, for a guest, 0 (this player's own pace), 1 (wait:
+// the host has not moved on) or 2 (move on, with `*answer`: 1 yes, 2 quit, as
+// the host's did); iCoopTalkStepped, when a wait moved on (the host sends it).
+void iCoopTalkStarted(xBase* talk);
+void iCoopTalkStopped(xBase* talk);
+S32 iCoopTalkHold(xBase* talk, U8* answer);
+void iCoopTalkStepped(xBase* talk, bool yes, bool quit);
+
+// Protocol 16 (docs/MULTIPLAYER.md 21.4): story movies, the dispatcher's
+// PlayMovie. iCoopMovieSkipStart before it plays: TRUE when this game must not
+// play it (a guest that just played the same one as the host's); the host
+// tells the guest. iCoopMovieStopped after it. iFMV.cpp's loop:
+// iCoopMovieSkipRefused, TRUE while a guest's movie is the host's (only the
+// host skips it); iCoopMovieCut, TRUE once the host's has ended there.
+bool iCoopMovieSkipStart(U32 movie);
+void iCoopMovieStopped(U32 movie);
+bool iCoopMovieSkipRefused();
+bool iCoopMovieCut();
+
 // zSaveLoad_SaveGame: TRUE when this game must not write its save (a joined
 // guest; a notice says why).
 bool iCoopNoSave();

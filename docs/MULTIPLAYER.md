@@ -1799,9 +1799,10 @@ the middle of a level is worn from the next level (7.4).
   the host's own state, fresh (a stalled host's goes stale, and this waits),
   has said for a second that it is in no cutscene or fly-through, the guest's
   copy ends as the host's end would end it, with a log line.
-- **Talk boxes** (Mindy, the task screen, hints) stay each player's own: each
-  reads at their own pace, while the other plays on; the host's world goes on
-  for both. This was chosen over pausing both: in this game a talk box opens
+- **Talk boxes** (Mindy, the task screen, hints) were each player's own: each
+  read at their own pace, while the other played on; the host's world goes on
+  for both. Since protocol 16 a talk box that runs on both follows the host's
+  pace on the guest (21.3). This was chosen over pausing both: in this game a talk box opens
   from the player's own position and buttons, and pausing the other player
   for someone else's reading would be worse than each reading their own.
 
@@ -5593,3 +5594,64 @@ Test: `coop_test.py --variant rejoin` (DE01: the guest's control taken by a Cont
 does nothing; Rejoin; it is back 0.3 s later, loads DE01 from the host's block, is placed beside
 the host and walks; the host saw one leave and two joins). `TSSM_TEST_COOP_REJOIN=frame` presses
 the button; `TSSM_TEST_EVENT`'s `controloff` sends a ControlOff.
+
+### 21.3 Talks follow the host's pace (protocol version 16)
+
+Owner's test 2026-12-06: "The host should essentially be controlling the guest's talk with Mindy,
+the text and voices should be synced and the text boxes", and, in DE01's opening, the guest could
+walk while the host still talked to Mindy, and the guest's camera went to the level's start in the
+middle of the talk. Until now talk boxes were each player's own (7.3).
+
+- **The talk table.** Each level's talk boxes, in its own entity order, with a hash (built with the
+  show table, `BuildShows`).
+- **The host** (`PLATFORM_PC` blocks in `zTalkBox.cpp`): when a talk starts (`start_talk`, at its
+  end) it sends **EV_TALK** `TALK_START` with the box's place; each time its wait moves on
+  (`coop_update` around the wait state's update) `TALK_STEP` with the step's number and the answer
+  (yes to a yes-or-no question, quitting); when it stops, `TALK_STOP` with the steps it took. Only
+  while the guest is in its level or arriving with it, as for shows.
+- **The guest.** When the host's talk box is the one running here (both games run the level's
+  same scripts, so a level's opening, a talk after a shared cutscene or one both walk into starts on
+  both), it **follows** it: its wait state no longer moves on by the guest's buttons, times or voice
+  waits, only by the host's steps, each with the host's answer, one step for each of the host's
+  (a copy that started late catches up at once). The text, the pages, the voice lines (sound tags),
+  the camera shots and Mindy's moves (signal links) come from the guest's own copy in the same
+  order. When the host's talk stops and the copy here has taken the same steps, it stops too. A talk
+  of the guest's own that starts while the host is in its level waits 1.5 s for the host's word
+  (the host's start may still be coming); then it is the guest's own, at its own pace. The guest
+  never starts a talk only the host has (a talk the host walks up to alone stays the host's).
+- **Placing and the rest wait for a talk** (`iCoopFlowTalkBusy`): putting an arriving guest beside
+  the host (also while something holds the guest's control, such as a talk's countdown), the
+  reload that matches the host's level (15.4) and the automatic character switch wait while a talk
+  box runs on the guest, or the host's talk runs there.
+- Nothing of the talk's own links changes: rewards in a talk's signals go through the host as
+  before (13.3).
+
+Tests: `tssm_nettest` (EV_TALK's fields, round trip, refused from the guest), `coop_test.py
+--variant talk` (DE01: the guest presses B early and walks while the host reads; the guest stays in
+the talk, frozen, and its talk ends with the host's, the same 7 steps, within 60 ms) and `--variant
+follow` (the opening talk followed, the guest placed after it).
+
+### 21.4 Story movies follow the host (protocol version 16)
+
+Owner's test 2026-12-06: "Same with movie cutscenes." The level's in-engine cutscenes and
+fly-throughs already followed the host (7.3). Story movies (the dispatcher's PlayMovie, which
+blocks the game thread in `iFMVPlay`) did not: a movie only the host's script starts (a level's
+end, a power-up's) never played on the guest, and the guest skipped its own copy of one both start.
+
+- **The host** (`zDispatcher.cpp`, a `PLATFORM_PC` block): before the movie it sends **EV_MOVIE**
+  `MOVIE_START` with the movie's number, after it `MOVIE_STOP` (played out or skipped).
+- **The guest.** Its I/O thread keeps the host's newest movie (`iCoopHostMovie`), since the game
+  thread may be held in a movie. A start the guest's game has not played plays through the same
+  `zFMVPlay` call. While a movie here is the host's (started by the host's word, or this game's own
+  start of the same movie while the host plays it), the guest's skip is refused (a log line says
+  so; a movie of its own that started 1.5 s ago while the host is in the level counts as the
+  host's until its word comes) and the host's end ends it (`iCoopMovieCut`, checked every frame of
+  `iFMVPlay`). A start of the guest's own script for the movie it just played as the host's is not
+  played again, and the host's start of one the guest already played with it is not either.
+- A guest with **Skip all movies** on skips them as before (its own setting wins); a host with it
+  on ends the guest's copy at once.
+- The upgrade film and the title movies are not the dispatcher's and are never shared.
+
+Test: `coop_test.py --variant movie` (DE01: the host's GIVE_POWERUP_SCRIPT plays movie 20 on both,
+the guest's A presses are refused, both end within 20 ms; then BB02's opening movie 50, started by
+both: the guest's is taken for the host's and ends with the host's skip, within 40 ms).

@@ -570,6 +570,8 @@ size_t event_size(uint8_t type)
     case EV_JOIN_REQ: return 1 + 4 + 2;
     case EV_JOIN_ACK: return 1 + 4 + 2 + 1;
     case EV_EXTRAS: return 1 + 4 + 1 + 1 + sizeof(GameEvent::cheats) + 4;
+    case EV_TALK: return 1 + 4 + 4 + 2 + 1 + 1 + 4;
+    case EV_MOVIE: return 1 + 4 + 2 + 1;
     default: return 0;
     }
 }
@@ -629,6 +631,8 @@ static bool event_from_ok(uint8_t type, Role from)
     case EV_LEVEL:
     case EV_GO:
     case EV_EXTRAS:
+    case EV_TALK:
+    case EV_MOVIE:
     case EV_SHOW: return from == Role::Host;
     case EV_LOOK: return true;
     default: return false;
@@ -667,6 +671,12 @@ bool event_valid(const GameEvent& e, Role from)
         if (e.id >= kMaxShows || e.kind < SHOW_CUTSCENE_START || e.kind >= SHOW_END) return false;
         return e.kind == SHOW_CUTSCENE_START ? (e.level & ~SHOWF_MASK) == 0 : e.level == 0;
     case EV_LOOK: return e.kind < CHAR_END && e.level < kCostumeChoices && e.sub < kCostumeChoices;
+    case EV_TALK:
+        if (e.id >= kMaxTalks || e.kind < TALK_START || e.kind >= TALK_END) return false;
+        if (e.kind == TALK_START) return e.bits == 0 && e.level == 0;
+        if (e.kind == TALK_STEP) return e.bits >= 1 && e.bits <= kMaxTalkSteps && (e.level & ~TALKF_MASK) == 0;
+        return e.bits <= kMaxTalkSteps && e.level == 0;
+    case EV_MOVIE: return e.id != 0 && e.id < kMaxMovies && e.kind >= MOVIE_START && e.kind < MOVIE_END;
     case EV_LEVEL_STATE_REQ: return e.id != 0;
     case EV_LEVEL_STATE_ACK: return e.id != 0 && e.kind >= LBA_TAKEN && e.kind < LBA_END;
     case EV_PRESS:
@@ -1095,6 +1105,17 @@ static void put_event(Writer& w, const GameEvent& e)
         w.u8(e.kind);
         w.u8(e.level);
         break;
+    case EV_TALK:
+        w.u32(e.table);
+        w.u16(e.id);
+        w.u8(e.kind);
+        w.u8(e.level);
+        w.u32(e.bits);
+        break;
+    case EV_MOVIE:
+        w.u16(e.id);
+        w.u8(e.kind);
+        break;
     case EV_LOOK:
         w.u8(e.kind);
         w.u8(e.level);
@@ -1192,6 +1213,17 @@ static void get_event(Reader& r, Role from, GameEvent* e)
         e->id = r.u16();
         e->kind = r.u8();
         e->level = r.u8();
+        break;
+    case EV_TALK:
+        e->table = r.u32();
+        e->id = r.u16();
+        e->kind = r.u8();
+        e->level = r.u8();
+        e->bits = r.u32();
+        break;
+    case EV_MOVIE:
+        e->id = r.u16();
+        e->kind = r.u8();
         break;
     case EV_LOOK:
         e->kind = r.u8();

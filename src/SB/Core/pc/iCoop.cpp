@@ -194,6 +194,14 @@ namespace
     const S32 kEventInbox = 2 * (S32)kRelWindow + (S32)kMaxEventsPerMsg;
     GameEvent sEvIn[kEventInbox];
     S32 sEvInCount;
+    // Protocol 16: the host's newest story movie (DeliverLocked), and how
+    // many it has started this session.
+    struct
+    {
+        U32 id;
+        U32 seq;
+        bool playing;
+    } sHostMovie;
     U32 sRelBadLogged;
     // M3: the host's PICKUPS going out with sOut, and the newest that came in.
     Pickups sOutPick;
@@ -610,10 +618,33 @@ namespace
             }
             return;
         }
+        // Protocol 16 (docs/MULTIPLAYER.md 21.4): the host's story movie, for
+        // the guest's movie loop while its game thread is held in it (the
+        // inbox waits for that thread). Its start goes on to the game thread
+        // too, numbered (`bits`, this side's own) so it plays the one meant.
+        GameEvent copy = e;
+        if (e.type == EV_MOVIE)
+        {
+            if (e.kind == MOVIE_START)
+            {
+                sHostMovie.id = e.id;
+                sHostMovie.seq++;
+                sHostMovie.playing = true;
+                copy.bits = sHostMovie.seq;
+            }
+            else
+            {
+                if (sHostMovie.id == e.id)
+                {
+                    sHostMovie.playing = false;
+                }
+                return;
+            }
+        }
         // IoOnPayload made room for kRelMaxDelivered before offering any.
         if (sEvInCount < kEventInbox)
         {
-            sEvIn[sEvInCount++] = e;
+            sEvIn[sEvInCount++] = copy;
         }
     }
 
@@ -1305,6 +1336,7 @@ namespace
         sRelIn = ReliableIn();
         sRelAckDue = false;
         sEvInCount = 0;
+        sHostMovie.playing = false;
         sOutPickPending = false;
         sInPickPending = false;
         sOutProgPending = false;
@@ -2705,6 +2737,14 @@ bool iCoopPushEvent(const GameEvent& e)
         return false;
     }
     return sRelOut.push(e);
+}
+
+void iCoopHostMovie(U32* id, U32* seq, bool* playing)
+{
+    std::lock_guard<std::mutex> hold(sLock);
+    *id = sHostMovie.id;
+    *seq = sHostMovie.seq;
+    *playing = sHostMovie.playing;
 }
 
 bool iCoopPeerLevelSignal(U8 type, U32 scene)
