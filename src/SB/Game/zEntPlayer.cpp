@@ -457,6 +457,19 @@ static S32 sPcSmashCancelled;
 static S32 sPcSmashCancelSpin;
 // PLATFORM_PC: "Bash in midair" (PcAirBashCheck): a bash started since he last landed.
 static S32 sPcAirBashUsed;
+// PLATFORM_PC: "Multiple bowling balls" (PcBowlHandOff, with the bowl's lightning below).
+static S32 PcBowlSpareReady();
+static void PcBowlHandOff();
+static void PcBowlKillAll();
+static void PcBowlReset();
+static void PcBowlSceneExit();
+// PLATFORM_PC: for TSSM_TEST_BOWLLOG: bowls released (BbowlTossEndCB), and things the balls hit
+// (xEntBoulder.cpp: an enemy hurt, an object struck).
+static U32 gPcBowlReleased;
+U32 gPcBowlHits;
+F32 gPcBowlLastPower;
+U32 gPcBowlDeflects;
+U32 gPcBowlDeflectsAny;
 
 static bool PcSmashCancelHolds()
 {
@@ -2772,6 +2785,14 @@ static U32 BbowlCheck(xAnimTransition*, xAnimSingle*, void*)
                 !globals.player.ControlOff && (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_O));
         }
 
+#ifdef PLATFORM_PC
+        // "Multiple bowling balls": the ball out needs a copy to roll on as (PcBowlHandOff).
+        // None to be had (no memory): no bowl, rather than a wind-up with no ball.
+        if (doBowl && iPlayerMovesMultiBowl() && !PcBowlSpareReady())
+        {
+            doBowl = false;
+        }
+#endif
         return doBowl;
     }
 #ifdef PLATFORM_PC
@@ -2780,6 +2801,15 @@ static U32 BbowlCheck(xAnimTransition*, xAnimSingle*, void*)
     else if (globals.player.g.PowerUp[PLYR_ATAK_SB_BOWL - 1] > 1)
 #endif
     {
+#ifdef PLATFORM_PC
+        // "Multiple bowling balls": with the upgraded ball out, a fresh press bowls again, as
+        // the plain bowl's does (zEntPlayer_Update no longer sets the ball off with it).
+        if (iPlayerMovesMultiBowl() && xEntIsVisible(zEntPlayerGetBBowl()) && !gBowlButton)
+        {
+            return !globals.player.ControlOff &&
+                   (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_O)) && PcBowlSpareReady();
+        }
+#endif
         if (!xEntIsVisible(zEntPlayerGetBBowl()) && !gBowlButton)
         {
 #ifdef PLATFORM_PC
@@ -2862,6 +2892,16 @@ static U32 BbowlWindupEndCheck(xAnimTransition*, xAnimSingle* anim, void*)
 
 static U32 BbowlTossEndCB(xAnimTransition*, xAnimSingle*, void*)
 {
+#ifdef PLATFORM_PC
+    // "Multiple bowling balls": the ball still out rolls on as a copy, so the new bowl does not
+    // pop it (xEntBoulder_BubbleBowl).
+    if (iPlayerMovesMultiBowl())
+    {
+        PcBowlHandOff();
+    }
+    gPcBowlReleased++;
+    gPcBowlLastPower = sBubbleBowlMultiplier;
+#endif
     xEntBoulder_BubbleBowl(sBubbleBowlMultiplier);
 
     zEntPlayerFX::SuperMachoBowlLightning::Start(zEntPlayerGetBBowl()->frame->mat.pos);
@@ -2875,6 +2915,44 @@ static U32 BbowlTossEndCB(xAnimTransition*, xAnimSingle*, void*)
 
     return 0;
 }
+
+#ifdef PLATFORM_PC
+// PLATFORM_PC: Enhancements > Gameplay changes > "Instant bowling" (iPlayerMoves.h). The original
+// bowls once the button is let go (or the wind-up is full, BubbleBowlTimeDelay; zEntPlayer_Update
+// sets sShouldBubbleBowl and works out the power), but only when the wind-up's loop next comes
+// round (BbowlWindupEndCheck), then plays the toss, and the ball leaves at the toss's end
+// (BbowlTossEndCB). With the option on, BbowlStart01 and BbowlWindup01 go straight to
+// BbowlRecover01 through BbowlTossEndCB on the frame the button is let go: the same ball, with
+// the power the wind-up has then, from where SpongeBob is and the way he faces. Let go before the
+// wind-up (in BbowlStart01) is the wind-up's least power, as a tap is in the original. Not while
+// the game holds his controls (a cutscene starting): the original toss then.
+static U32 PcInstantBowlCheck(xAnimTransition*, xAnimSingle*, void*)
+{
+    if (!iPlayerMovesInstantBowl() || globals.player.ControlOff)
+    {
+        return false;
+    }
+    return sShouldBubbleBowl || !(globals.pad0->on & XPAD_MOVE(XPAD_BUTTON_O));
+}
+
+static U32 PcInstantBowlCB(xAnimTransition* tran, xAnimSingle* anim, void* object)
+{
+    if (!sShouldBubbleBowl)
+    {
+        // Let go on a frame zEntPlayer_Update has not seen yet: its power, worked out as there.
+        F32 timer = sBubbleBowlTimer;
+        if (timer > globals.player.g.BubbleBowlTimeDelay)
+        {
+            timer = globals.player.g.BubbleBowlTimeDelay;
+        }
+        sShouldBubbleBowl = 1;
+        sBubbleBowlMultiplier =
+            globals.player.g.BubbleBowlPercentIncrease * (timer / globals.player.g.BubbleBowlTimeDelay) +
+            1.0f;
+    }
+    return BbowlTossEndCB(tran, anim, object);
+}
+#endif
 
 static U32 BbowlRecoverWalkCheck(xAnimTransition* tran, xAnimSingle* anim, void* param_3)
 {
@@ -7050,6 +7128,564 @@ void zEntPlayerExplodeBowl()
     }
 }
 
+#ifdef PLATFORM_PC
+// PLATFORM_PC: Enhancements > Gameplay changes > "Multiple bowling balls" (iPlayerMoves.h). The
+// game has one ball for each SpongeBowl, the scene's BUBBLEBOWL and (upgraded) BUBBLEBOWL2
+// (zEntPlayerGetBBowl): a new bowl pops the ball still rolling (xEntBoulder_BubbleBowl), and the
+// upgraded bowl's button sets its ball off instead of bowling. With the option on, a ball still
+// rolling when the next one leaves his hand rolls on as a copy (PcBowlBall): the scene's entity
+// with a frame and model of its own, run by the game's own xEntBoulder_Update and event handler
+// with zEntPlayerGetBBowl() answering it (PcBowlEnter), so it rolls, hits, hurts, ends and, when
+// upgraded, explodes as the ball does; the scene's ball is the new one. What the game keeps for
+// its one ball (the zaps it has picked, its blast, its lightning's state) is swapped in with it.
+// No limit of ours: a copy is made whenever none is spare (BbowlCheck asks first, and with none to
+// be had, no memory, the bowl does not start). Copies are kept, spare, until the scene ends (an
+// enemy may still point at the ball that hit it) and freed at its exit.
+//
+// The upgraded ball's lightning (16 bolts about it, and one to each enemy it picks near its path,
+// up to 16) comes from the game's 80 bolts, which bosses, hazards and enemies share, and some of
+// those do not cope with none left. The original never takes more than one ball's, so only the
+// newest ball has lightning: an older one keeps the zaps it had picked, which land when due
+// without their bolts, picks no new ones, and still explodes where it ends.
+void xEntBoulderEventCB(xBase* from, xBase* to, U32 toEvent, const F32* toParam,
+                        xBase* toParamWidget, U32 toParamWidgetID);
+
+struct PcBowlCtx
+{
+    zEntPlayerBowlTarget targets[16];
+    zEntPlayerBowlTarget* head;
+    zEntPlayerBowlTarget* tail;
+    S32 count;
+    F32 blast;
+    zEntPlayerFX::SuperMachoBowlLightning::InnerLightningData lightning[16];
+    F32 timeToChange;
+    F32 timeToFlash;
+    S32 targetCount;
+    F32 timeLeft;
+    bool exploding;
+    iSndHandle explodeSnd; // its explosion's sound, so two at once both play
+};
+
+struct PcBowlBall
+{
+    xEntBoulder ent; // first: the event handler finds the copy from its entity
+    xEntFrame frame;
+    xEntBoulder* source; // the scene's ball it copies (plain or upgraded)
+    U8* modelMem;        // its model instances and their matrices
+    S32 out;             // rolling, or its zaps and explosion not over yet
+    PcBowlCtx ctx;
+    PcBowlBall* next;
+};
+
+static PcBowlBall* sPcBowlBalls;
+static PcBowlBall* sPcBowlIn;
+static xEntBoulder* sPcBowlSaved[2];
+
+template <class T> static inline void PcBowlSwapOne(T& a, T& b)
+{
+    T t = a;
+    a = b;
+    b = t;
+}
+
+static void PcBowlCtxClear(PcBowlCtx* c)
+{
+    memset(c, 0, sizeof(*c));
+    c->timeToChange = -1.0f; // as SuperMachoBowlLightning::Init leaves it
+    c->explodeSnd = (iSndHandle)-1; // as SuperMachoBowlExplosion::Init does
+}
+
+// The game's one-ball state and the copy's trade places. The zap targets' links point into
+// zEntPlayerBowlTargetPool, so the whole pool goes with them.
+static void PcBowlCtxSwap(PcBowlCtx* c)
+{
+    for (S32 i = 0; i < 16; i++)
+    {
+        PcBowlSwapOne(c->targets[i], zEntPlayerBowlTargetPool[i]);
+        PcBowlSwapOne(c->lightning[i], zEntPlayerFX::SuperMachoBowlLightning::Lightning[i]);
+    }
+    PcBowlSwapOne(c->head, sBowlTargetHead);
+    PcBowlSwapOne(c->tail, sBowlTargetTail);
+    PcBowlSwapOne(c->count, sNumActiveBowlTargets);
+    PcBowlSwapOne(c->blast, sBowlBlastRadius);
+    PcBowlSwapOne(c->timeToChange, zEntPlayerFX::SuperMachoBowlLightning::TimeToChangeLightning);
+    PcBowlSwapOne(c->timeToFlash, zEntPlayerFX::SuperMachoBowlLightning::TimeToFlash);
+    PcBowlSwapOne(c->targetCount, zEntPlayerFX::SuperMachoBowlLightning::TargetCount);
+    PcBowlSwapOne(c->timeLeft, zEntPlayerFX::SuperMachoBowlLightning::TimeLeftForExplosion);
+    PcBowlSwapOne(c->exploding, zEntPlayerFX::SuperMachoBowlLightning::Exploding);
+    PcBowlSwapOne(c->explodeSnd, zEntPlayerFX::SuperMachoBowlExplosion::ExplodeSndHandle);
+}
+
+// While a copy is in, zEntPlayerGetBBowl() is the copy, at either power-up level.
+static void PcBowlEnter(PcBowlBall* b)
+{
+    PcBowlCtxSwap(&b->ctx);
+    sPcBowlSaved[0] = globals.player.bubblebowl[0];
+    sPcBowlSaved[1] = globals.player.bubblebowl[1];
+    globals.player.bubblebowl[0] = &b->ent;
+    globals.player.bubblebowl[1] = &b->ent;
+    sPcBowlIn = b;
+}
+
+static void PcBowlLeave(PcBowlBall* b)
+{
+    globals.player.bubblebowl[0] = sPcBowlSaved[0];
+    globals.player.bubblebowl[1] = sPcBowlSaved[1];
+    PcBowlCtxSwap(&b->ctx);
+    sPcBowlIn = NULL;
+}
+
+// A copy's events (its own end, a hit, a kill from the player's update) run as the ball's.
+static void PcBowlEventCB(xBase* from, xBase* to, U32 toEvent, const F32* toParam,
+                          xBase* toParamWidget, U32 toParamWidgetID)
+{
+    PcBowlBall* b = (PcBowlBall*)(xEntBoulder*)to;
+    PcBowlBall* was = sPcBowlIn;
+    if (was != b)
+    {
+        if (was != NULL)
+        {
+            PcBowlLeave(was);
+        }
+        PcBowlEnter(b);
+    }
+    xEntBoulderEventCB(from, to, toEvent, toParam, toParamWidget, toParamWidgetID);
+    if (was != b)
+    {
+        PcBowlLeave(b);
+        if (was != NULL)
+        {
+            PcBowlEnter(was);
+        }
+    }
+}
+
+static S32 PcBowlMatCount(const xModelInstance* m)
+{
+    return 1 + m->BoneCount + ((m->Flags >> 6) & 0x1);
+}
+
+// The copy's model: the scene ball's instances (one, or a chain), each with matrices of its own.
+// FALSE for a model it cannot copy (an animated one: none in the game's files) or no memory.
+static bool PcBowlMakeModel(PcBowlBall* b, xEntBoulder* src)
+{
+    size_t size = 0;
+    for (xModelInstance* m = src->model; m != NULL; m = m->Next)
+    {
+        if (m->Anim != NULL || m->Mat == NULL)
+        {
+            return false;
+        }
+        size += (sizeof(xModelInstance) + 15) & ~(size_t)15;
+        size += PcBowlMatCount(m) * sizeof(RwMatrixTag);
+    }
+    if (size == 0)
+    {
+        return false;
+    }
+    b->modelMem = (U8*)calloc(1, size + 16);
+    if (b->modelMem == NULL)
+    {
+        return false;
+    }
+    U8* at = (U8*)(((size_t)b->modelMem + 15) & ~(size_t)15);
+    xModelInstance* prev = NULL;
+    for (xModelInstance* m = src->model; m != NULL; m = m->Next)
+    {
+        xModelInstance* dst = (xModelInstance*)at;
+        at += (sizeof(xModelInstance) + 15) & ~(size_t)15;
+        dst->Mat = (RwMatrixTag*)at;
+        at += PcBowlMatCount(m) * sizeof(RwMatrixTag);
+        if (prev == NULL)
+        {
+            b->ent.model = dst;
+        }
+        else
+        {
+            prev->Next = dst;
+        }
+        prev = dst;
+    }
+    return true;
+}
+
+// The scene ball's model state, matrices included, into the copy's own instances.
+static void PcBowlCopyModel(PcBowlBall* b, xEntBoulder* src)
+{
+    xModelInstance* d = b->ent.model;
+    for (xModelInstance* m = src->model; m != NULL && d != NULL; m = m->Next, d = d->Next)
+    {
+        xModelInstance* next = d->Next;
+        RwMatrixTag* mat = d->Mat;
+        *d = *m;
+        d->Next = next;
+        d->Mat = mat;
+        memcpy(mat, m->Mat, PcBowlMatCount(m) * sizeof(RwMatrixTag));
+        d->Pool = NULL;
+        d->Anim = NULL;
+        d->BucketNext = NULL;
+        if (m->Object == (void*)src)
+        {
+            d->Object = &b->ent;
+        }
+        // A child's parent is the same place in the copy's chain.
+        d->Parent = NULL;
+        xModelInstance* p = b->ent.model;
+        for (xModelInstance* q = src->model; q != NULL && p != NULL; q = q->Next, p = p->Next)
+        {
+            if (m->Parent == q)
+            {
+                d->Parent = p;
+                break;
+            }
+        }
+    }
+}
+
+// A copy not in use for this scene ball, out of the grid; else a new one. NULL: none to be had.
+static PcBowlBall* PcBowlSpare(xEntBoulder* src)
+{
+    for (PcBowlBall* b = sPcBowlBalls; b != NULL; b = b->next)
+    {
+        if (!b->out && b->source == src)
+        {
+            if (b->ent.gridb.head != NULL)
+            {
+                xGridRemove(&b->ent.gridb);
+            }
+            if (b->ent.gridb.head == NULL)
+            {
+                return b;
+            }
+        }
+    }
+    // TSSM_TEST_BOWL_NOCOPY (iTestEvents.h): no new copy, as with no memory left.
+    static const bool sNoCopy = getenv("TSSM_TEST_BOWL_NOCOPY") != NULL;
+    PcBowlBall* b = sNoCopy ? NULL : (PcBowlBall*)calloc(1, sizeof(PcBowlBall));
+    if (b == NULL)
+    {
+        return NULL;
+    }
+    if (!PcBowlMakeModel(b, src))
+    {
+        free(b->modelMem);
+        free(b);
+        return NULL;
+    }
+    b->source = src;
+    PcBowlCtxClear(&b->ctx);
+    xGridBoundInit(&b->ent.gridb, &b->ent);
+    b->next = sPcBowlBalls;
+    sPcBowlBalls = b;
+    return b;
+}
+
+// BbowlCheck: TRUE when a bowl now could leave the ball out rolling (or none is out).
+static S32 PcBowlSpareReady()
+{
+    xEntBoulder* cur = zEntPlayerGetBBowl();
+    if (cur == NULL || cur->update != (xEntUpdateCallback)xEntBoulder_Update)
+    {
+        return TRUE;
+    }
+    return PcBowlSpare(cur) != NULL;
+}
+
+// BbowlTossEndCB, before xEntBoulder_BubbleBowl: the ball out goes on as a copy, and the scene's
+// ball is free for the new bowl. With no copy to be had, the game's own: the new bowl pops it.
+static void PcBowlHandOff()
+{
+    xEntBoulder* cur = zEntPlayerGetBBowl();
+    if (cur == NULL || cur->update != (xEntUpdateCallback)xEntBoulder_Update)
+    {
+        return;
+    }
+    PcBowlBall* b = PcBowlSpare(cur);
+    if (b == NULL)
+    {
+        return;
+    }
+
+    xEntBoulder* e = &b->ent;
+    xModelInstance* model = e->model;
+    xGridBound gridb = e->gridb;
+    *e = *cur; // where it is, its speed, spin, time left and hit points
+    e->model = model;
+    PcBowlCopyModel(b, cur);
+    e->gridb = gridb; // out of the grid: its update puts it in
+    e->frame = &b->frame;
+    b->frame = *cur->frame;
+    e->collModel = cur->collModel == cur->model ? model : NULL;
+    e->camcollModel = cur->camcollModel == cur->model ? model : NULL;
+    if (cur->bound.mat == (xMat4x3*)cur->model->Mat)
+    {
+        e->bound.mat = (xMat4x3*)model->Mat;
+    }
+    e->collis = NULL;
+    e->ffx = NULL;
+    e->num_ffx = 0;
+    e->driver = NULL;
+    e->driven = NULL;
+    e->anim_coll = NULL;
+    e->moreFlags &= (U16)~XENT_MORE_FLAGS_ANIM_COLL;
+    e->simpShadow = &e->simpShadow_embedded;
+    e->entShadow = &e->entShadow_embedded;
+    e->simpShadow_embedded.collSkipsItem = e;
+    e->eventFunc = PcBowlEventCB;
+    // Its rolling sound plays on the scene's entity, which is the new ball now: it stops there
+    // and the copy starts its own (xEntBoulder_Update, once it rolls).
+    if (cur->currSndFX != 0)
+    {
+        xSndMgrStop(cur->currSndFX);
+    }
+    e->currSndFX = (iSndHandle)0;
+    cur->update = NULL; // xEntBoulder_BubbleBowl starts the new ball without popping this one
+
+    // The zaps it picked, its blast and its lightning's state go with it; the new ball starts
+    // with none. Its bolts end (see above): the zaps land without them.
+    PcBowlCtxClear(&b->ctx);
+    PcBowlCtxSwap(&b->ctx);
+    for (S32 i = 0; i < 16; i++)
+    {
+        if (b->ctx.lightning[i].lightning != NULL)
+        {
+            _zLightningKill(b->ctx.lightning[i].lightning);
+            memset(&b->ctx.lightning[i], 0, sizeof(b->ctx.lightning[i]));
+        }
+        if (b->ctx.targets[i].ent != NULL)
+        {
+            _zLightningKill(b->ctx.targets[i].lightning);
+            b->ctx.targets[i].lightning = NULL;
+        }
+    }
+    b->out = 1;
+}
+
+// zScene.cpp, each frame the scene runs, after the scene's own entities: each older ball as the
+// scene and the player's update do the newest (xEntBoulder_Update, the upgraded ball's blast and
+// zaps), but for picking new zaps (see above).
+void zEntPlayerPcBowlUpdate(xScene* sc, F32 dt)
+{
+    // The explosion's sphere is drawn while any ball's explosion lasts. The game's flag follows
+    // the newest ball's (its lightning's update sets it); an older ball's holds it on, and once
+    // none does, it is the newest ball's again. Not ours to keep: what this wrote last frame.
+    static bool sForced;
+    if (sPcBowlBalls == NULL)
+    {
+        sForced = false;
+        return;
+    }
+    bool sphere = false;
+    for (PcBowlBall* b = sPcBowlBalls; b != NULL; b = b->next)
+    {
+        if (!b->out)
+        {
+            continue;
+        }
+        PcBowlEnter(b);
+        xEntBoulder* ball = &b->ent;
+        if (ball->update != NULL)
+        {
+            ball->update(ball, sc, dt);
+        }
+        if (sBowlBlastRadius > 0.0f)
+        {
+            xBound bowlBound;
+            bowlBound.type = XBOUND_TYPE_SPHERE;
+            sBowlBlastRadius += 10.0f * dt;
+            xVec3Copy(&bowlBound.sph.center, (xVec3*)&ball->model->Mat->pos);
+            bowlBound.sph.r = sBowlBlastRadius;
+            xQuickCullForBound(&bowlBound.qcd, &bowlBound);
+            AttackBoundCollide(xglobals->___player_ent_dont_use_directly, (zScene*)sc, &bowlBound,
+                               PLYR_ATAK_SB_BOWL);
+            if (sBowlBlastRadius >= 4.0f)
+            {
+                sBowlBlastRadius = 0.0f;
+            }
+        }
+        zEntPlayerBowlTargetUpdate(dt);
+        const bool upgraded = zEntPlayer_PcPowerUp(2) > 1;
+        const bool exploding = upgraded && zEntPlayerFX::SuperMachoBowlLightning::Exploding;
+        sphere = sphere || exploding;
+        const bool done = ball->update == NULL && sBowlBlastRadius == 0.0f &&
+                          sNumActiveBowlTargets == 0 && !exploding;
+        PcBowlLeave(b);
+        if (done)
+        {
+            b->out = 0;
+            xGridRemove(&ball->gridb);
+            PcBowlCtxClear(&b->ctx);
+        }
+    }
+    if (sphere)
+    {
+        zEntPlayerFX::SuperMachoBowlExplosion::Exploding = true;
+    }
+    else if (sForced)
+    {
+        zEntPlayerFX::SuperMachoBowlExplosion::Exploding =
+            zEntPlayer_PcPowerUp(2) > 1 && zEntPlayerFX::SuperMachoBowlLightning::Exploding;
+    }
+    sForced = sphere;
+}
+
+// zScene.cpp, after the scene's own entities are drawn.
+void zEntPlayerPcBowlRender()
+{
+    for (PcBowlBall* b = sPcBowlBalls; b != NULL; b = b->next)
+    {
+        if (b->out && b->ent.render != NULL && xEntIsVisible(&b->ent))
+        {
+            b->ent.render(&b->ent);
+        }
+    }
+}
+
+// zEntPlayer_Update, where it ends the ball (controls taken, defeat, goo): the older ones too,
+// each as the ball ends there.
+static void PcBowlKillAll()
+{
+    for (PcBowlBall* b = sPcBowlBalls; b != NULL; b = b->next)
+    {
+        if (b->out && b->ent.update != NULL)
+        {
+            PcBowlEnter(b);
+            zEntEvent(xglobals->___player_ent_dont_use_directly, &b->ent, eEventKill);
+            zEntPlayerFX::SuperMachoBowlLightning::RemoveAll();
+            PcBowlLeave(b);
+        }
+    }
+}
+
+// zEntPlayerReset: as the scene's balls there.
+static void PcBowlReset()
+{
+    for (PcBowlBall* b = sPcBowlBalls; b != NULL; b = b->next)
+    {
+        if (b->out)
+        {
+            PcBowlEnter(b);
+            xEntBoulder_Kill(&b->ent);
+            zEntPlayerFX::SuperMachoBowlLightning::RemoveAll();
+            PcBowlLeave(b);
+        }
+    }
+}
+
+// zEntPlayer_SceneExit (after zGridExit and the sound's exit): zaps not landed are dropped, as
+// the scene's are, and the copies freed.
+static void PcBowlSceneExit()
+{
+    while (sPcBowlBalls != NULL)
+    {
+        PcBowlBall* b = sPcBowlBalls;
+        sPcBowlBalls = b->next;
+        PcBowlEnter(b);
+        while (sBowlTargetTail != NULL)
+        {
+            zEntPlayerBowlTarget_Remove(sBowlTargetTail);
+        }
+        zEntPlayerFX::SuperMachoBowlLightning::RemoveAll();
+        PcBowlLeave(b);
+        free(b->modelMem);
+        free(b);
+    }
+}
+
+// zEntPlayer_PcPowerUp: an older ball out holds the upgrade switches, as the scene's ball does.
+static bool PcBowlAnyOut()
+{
+    for (PcBowlBall* b = sPcBowlBalls; b != NULL; b = b->next)
+    {
+        if (b->out)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+// TSSM_TEST_BOWLLOG (iTestEvents.cpp): the balls rolling (the scene's and the older ones), the
+// older ones not over yet, and the farthest rolling ball from the player.
+static void PcBowlCount(xEntBoulder* e, S32* rolling, F32* farthest)
+{
+    xEnt* player = xglobals->___player_ent_dont_use_directly;
+    if (e == NULL || e->update == NULL)
+    {
+        return;
+    }
+    (*rolling)++;
+    if (player != NULL && player->frame != NULL && e->frame != NULL)
+    {
+        const F32 d = xVec3Dist(&e->frame->mat.pos, &player->frame->mat.pos);
+        *farthest = d > *farthest ? d : *farthest;
+    }
+}
+
+void zEntPlayerPcBowlCounts(S32* rolling, S32* older, U32* released, U32* hits, F32* farthest)
+{
+    *rolling = 0;
+    *older = 0;
+    *farthest = 0.0f;
+    PcBowlCount(globals.player.bubblebowl[0], rolling, farthest);
+    if (globals.player.bubblebowl[1] != globals.player.bubblebowl[0])
+    {
+        PcBowlCount(globals.player.bubblebowl[1], rolling, farthest);
+    }
+    for (PcBowlBall* b = sPcBowlBalls; b != NULL; b = b->next)
+    {
+        if (b->out)
+        {
+            (*older)++;
+            PcBowlCount(&b->ent, rolling, farthest);
+        }
+    }
+    *released = gPcBowlReleased;
+    *hits = gPcBowlHits;
+}
+
+xEntBoulder* zEntPlayerPcBowlOlder(xEntBoulder* prev)
+{
+    PcBowlBall* b = prev == NULL ? sPcBowlBalls : ((PcBowlBall*)prev)->next;
+    for (; b != NULL; b = b->next)
+    {
+        if (b->out && b->ent.update != NULL)
+        {
+            return &b->ent;
+        }
+    }
+    return NULL;
+}
+
+bool zEntPlayerPcBowlInOlder()
+{
+    return sPcBowlIn != NULL;
+}
+
+// One of SpongeBob's balls: the scene's two (while an older one is in, the saved ones) or a copy.
+static bool PcBowlIsOwn(const xEnt* e)
+{
+    xEntBoulder* const* scene = sPcBowlIn != NULL ? sPcBowlSaved : globals.player.bubblebowl;
+    if (e == scene[0] || e == scene[1])
+    {
+        return true;
+    }
+    for (PcBowlBall* b = sPcBowlBalls; b != NULL; b = b->next)
+    {
+        if (e == &b->ent)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool zEntPlayerPcBowlOwnPair(const xEnt* a, const xEnt* b)
+{
+    return sPcBowlBalls != NULL && PcBowlIsOwn(a) && PcBowlIsOwn(b);
+}
+#endif
+
 void zEntPlayerWallJumpSpawnBubbleRing()
 {
     xVec3 pos;
@@ -7327,6 +7963,9 @@ void zEntPlayer_Update(xEnt* ent, xScene* sc, F32 dt)
             zEntEvent(xglobals->___player_ent_dont_use_directly, zEntPlayerGetBBowl(), eEventKill);
             zEntPlayerFX::SuperMachoBowlLightning::RemoveAll();
         }
+#ifdef PLATFORM_PC
+        PcBowlKillAll(); // "Multiple bowling balls": the older balls end the same way
+#endif
     }
 
     if (gCurrentPlayer == eCurrentPlayerSpongeBob && bungee_state::update(sc, dt))
@@ -7446,8 +8085,14 @@ void zEntPlayer_Update(xEnt* ent, xScene* sc, F32 dt)
         xGridCheckPosition(&npcs_grid, pos, &bowlBound.qcd, CheckNMEAgainstBubbleBowl,
                            &velocityNorm);
 
+#ifdef PLATFORM_PC
+        // "Multiple bowling balls": the press bowls again instead (BbowlCheck).
+        if (!gBowlButton && sStartBubbleBowlTimer == 0.0f && !globals.player.ControlOff &&
+            (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_O)) && !iPlayerMovesMultiBowl())
+#else
         if (!gBowlButton && sStartBubbleBowlTimer == 0.0f && !globals.player.ControlOff &&
             (globals.pad0->pressed & XPAD_MOVE(XPAD_BUTTON_O)))
+#endif
         {
             gBowlButton = 1;
             zEntEvent(zEntPlayerGetBBowl(), eEventKill);
@@ -11444,7 +12089,8 @@ en_plyrpup zEntPlayer_PowerupLevel(en_plyratak forThisAttack)
 #ifdef PLATFORM_PC
 // Enhancements > Player options: the moves whose bought upgrade is turned off play at level
 // 1. The switches are taken once a frame, but not while a SpongeBowl is out: the plain and
-// the upgraded bowl are two things (zEntPlayerGetBBowl), so one rolling keeps its own.
+// the upgraded bowl are two things (zEntPlayerGetBBowl), so one rolling keeps its own (an
+// older ball of "Multiple bowling balls" too, PcBowlAnyOut).
 U8 zEntPlayer_PcPowerUp(S32 slot)
 {
     static U32 sFrame = 0xFFFFFFFF;
@@ -11454,7 +12100,8 @@ U8 zEntPlayer_PcPowerUp(S32 slot)
         sFrame = gFrameCount;
         xEntBoulder* plain = globals.player.bubblebowl[0];
         xEntBoulder* macho = globals.player.bubblebowl[1];
-        if (!(plain != NULL && xEntIsVisible(plain)) && !(macho != NULL && xEntIsVisible(macho)))
+        if (!(plain != NULL && xEntIsVisible(plain)) && !(macho != NULL && xEntIsVisible(macho)) &&
+            !PcBowlAnyOut())
         {
             sOff = iGameplayUpgradesOff();
         }
@@ -13791,6 +14438,9 @@ void zEntPlayerReset(xEnt* ent)
     {
         zEntPlayerFX::SuperMachoBowlLightning::RemoveAll();
     }
+#ifdef PLATFORM_PC
+    PcBowlReset(); // "Multiple bowling balls": the older balls too
+#endif
 
     zEntPlayerFX::HammerThrow::SetDust(false);
     zEntPlayerFX::HammerThrow::SetBlur(false);
@@ -16522,6 +17172,9 @@ void zEntPlayer_SceneExit()
     {
         zEntPlayerFX::SuperMachoBowlLightning::RemoveAll();
     }
+#ifdef PLATFORM_PC
+    PcBowlSceneExit(); // "Multiple bowling balls": the older balls' copies are freed
+#endif
 
     memset(&globals.player.bubblebowl[0], 0, sizeof(globals.player.bubblebowl));
 

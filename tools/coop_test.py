@@ -2517,7 +2517,7 @@ def fight_checks(row, fight, host, guest, timing):
             "the host's own states paused: %d; %d claims refused for the pause; %d applied, %d of them during it" % (
                 paused, len(refused_at), len(applied_at),
                 sum(1 for i in applied_at if refused_at and refused_at[0] < i < refused_at[-1])))
-    if fight in ("combat", "bowl", "host-paused"):
+    if fight in ("combat", "bowl", "bowl-many", "host-paused"):
         claims = len(re.findall(r"coop: hit claim sent", guest))
         applied = [m.groups() for m in HIT_APPLIED.finditer(host)]
         refused = re.findall(r"coop: the guest's hit on thing \d+.*refused: (.*)", host)
@@ -2530,12 +2530,26 @@ def fight_checks(row, fight, host, guest, timing):
         row("the guest defeated an enemy: it died once on the host and blew up on the guest's screen",
             bool(defeated) and set(defeated) <= shown and all(deaths.count(t) == 1 for t in defeated),
             "defeated %s; death effects on the host %s; shown on the guest %s" % (defeated, deaths, sorted(shown)))
-        if fight == "bowl":
+        if fight in ("bowl", "bowl-many"):
             # From a distance: the SpongeBowl (attack 5), checked against its
             # own reach on the host.
             bowls = [a for a in applied if a[1] == "5"]
             row("the guest's SpongeBowl hit from afar and the host applied it (attack 5)", bool(bowls),
                 "%d SpongeBowl hits applied of %d" % (len(bowls), len(applied)))
+        if fight == "bowl-many":
+            # "Multiple bowling balls" (the host's): the guest's older balls' hits are claims as
+            # the newest's are, and the host applies them.
+            out = [int(m) for m in re.findall(r"tssm: test: frame \d+: bowl rolling (\d+)", guest)]
+            row("the host's options reached the guest: two or more of its balls out at once",
+                bool(out) and max(out) >= 2, "at most %d" % max(out or [0]))
+            older = re.findall(r"coop: hit claim sent: thing \d+ attack 5 level \d+ \(an older SpongeBowl ball\)",
+                               guest)
+            broke = re.findall(r"coop: the guest's hit on breakable thing \d+ \(attack \d+\) applied", host)
+            row("the guest's older SpongeBowl balls hit too: their claims sent, and the host applied every claim",
+                bool(older) and len(applied) + len(broke) == claims and not refused,
+                "%d of %d claims from older balls; %d applied (%d on breakables), %d refused (%s)" % (
+                    len(older), claims, len(applied) + len(broke), len(broke), len(refused),
+                    "; ".join(sorted(set(refused))[:3])))
     # Pickups the guest touched (the shiny objects by the robot): each asked of
     # the host, counted there once, and played on the guest once.
     asked = re.findall(r"coop: pickup (\d+) asked of the host", guest)
@@ -4271,7 +4285,7 @@ def journey_stall_checks(row, host, guest, stall_side, stall, stall_frame, c):
 
 
 FIGHTS = {"combat": "combat", "respawn": "respawn", "host-death": "host-death", "bowl": "bowl",
-          "host-paused": "host-paused", "levels": "levels"}
+          "bowl-many": "bowl-many", "host-paused": "host-paused", "levels": "levels"}
 # Protocol 7's fixes (docs/MULTIPLAYER.md 13): each a fight of its own.
 FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "zap", "tokens",
               "maintoken", "given", "upgrade", "upgrade-health", "own-level", "maintoken-death", "keep-reset", "arena-waves",
@@ -4366,6 +4380,25 @@ FIGHT_SETUPS = {
         "guest_extra": {"TSSM_TEST_FACE": "1300-2100/400:a1462dbc:7.0", "TSSM_TEST_POWERUP": "1200:1",
                         "TSSM_TEST_HEALTH_KEEP": "3"},
         "host_extra": {"TSSM_TEST_POWERUP": "1150:1"},
+        "host_place": "1100:12.0:12.8:61.0:180",
+        "guest_place": "1100:12.0:11.0:52.0:0",
+    },
+    # The bowl fight with the host's "Instant bowling" and "Multiple bowling balls" on (the host
+    # decides both for the guest): the guest bowls as fast as the game takes it (B for 3 frames
+    # every 12) from 14 units (a ball takes over a second to get there), so two or three of its balls
+    # are out at once and older ones reach the robot.
+    # Their hits are claims as the newest ball's are (an older ball's says so in the guest's log);
+    # two balls on the robot within 0.3 s make one claim (the guest's own limit per enemy).
+    "bowl-many": {
+        "scene": "TT01",
+        "exit": 2650,
+        "host_script_more": ",1080:b/1",
+        "guest_script_more": ",1080:b/1," + ",".join(
+            "%d:b/3" % f for k in (1300, 1700, 2100) for f in range(k + 150, k + 390, 12)),
+        "guest_extra": {"TSSM_TEST_FACE": "1300-2100/400:a1462dbc:14.0", "TSSM_TEST_POWERUP": "1200:1",
+                        "TSSM_TEST_HEALTH_KEEP": "3", "TSSM_TEST_BOWLLOG": "1300-2550"},
+        "host_extra": {"TSSM_TEST_POWERUP": "1150:1",
+                       "CONFIG": "[game]\nspongebowl_instant = on\nspongebowl_multiple = on\n"},
         "host_place": "1100:12.0:12.8:61.0:180",
         "guest_place": "1100:12.0:11.0:52.0:0",
     },
@@ -4715,8 +4748,8 @@ PAD_TIMER_FRAME = 1800
 # each copy's own challenge options and the record's challenges word each gives
 # (ICHEATS_SHARED_CH_*: rings shown less one in bits 0-2, checkpoints 3, no time limit 4,
 # show both 5, both tokens 6), and different replay and enemy settings (the host's decide).
-# Protocol 14: the host's bash momentum, smash cancel and air bash (bits 22, 23, 30); the guest's
-# are off. And
+# Protocol 14: the host's bash momentum, smash cancel and air bash (bits 22, 23, 30) and the
+# SpongeBowl's instant bowling and multiple balls (bits 13, 14); the guest's are off. And
 # Enhancements >
 # Player options' word (EV_EXTRAS's bits, iGameplayShared.h's IGAMEPLAY_OPTS_*): the host's
 # Fogger size 2x, the dash and the Karate Spin's upgrade off; the guest's 0.5x and the
@@ -4724,7 +4757,8 @@ PAD_TIMER_FRAME = 1800
 SETTINGS_HOST = ("[developer]\nalways_portal = on\n[gameplay]\nmanliness_max = on\nslide_drive_health = on\n"
                  "popper_sneak = on\nfogger_size = 2\nhold_dash = on\n[upgrades]\nkarate_spin_off = on\n"
                  "[game]\npatrick_air_spin = on\npatrick_flop_button = r\nspringboard_boost = 35\nbash_momentum = on\n"
-                 "patrick_smash_cancel = on\nspongebob_air_bash = on\n[rings]\nnext_rings = 3\nno_time_limit = on\n[time]\nboth_tokens = on\n"
+                 "patrick_smash_cancel = on\nspongebob_air_bash = on\nspongebowl_instant = on\n"
+                 "spongebowl_multiple = on\n[rings]\nnext_rings = 3\nno_time_limit = on\n[time]\nboth_tokens = on\n"
                  "[replay]\ntasks = off\n[ghost]\ncoop = mine\n")
 # The record's version 3 (protocol 14, 0.9.9's port cheats): the host's infinite health, upgrade
 # points, No Hans at the world's edge, floaty spins and 20 nitros; the guest's own goo, infinite spins,
@@ -4734,7 +4768,7 @@ SETTINGS_HOST += ("[cheats]\ninfinite_health = on\nupgrade_points = on\nno_hans 
 SETTINGS_HOST_SWITCHES = 0x11
 SETTINGS_HOST_VALUES = 1 | (2 << 4) | (20 << 8)
 SETTINGS_HOST_PORT = ((1 << 16) | (1 << 18) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22) | (1 << 23) |
-                      (35 << 24) | (1 << 30))
+                      (35 << 24) | (1 << 30) | (1 << 13) | (1 << 14))
 SETTINGS_HOST_CHALLENGES = 2 | (1 << 4) | (1 << 6)
 SETTINGS_GUEST = ("[developer]\ncharacter_switch = on\n[gameplay]\nspinner_dizzy = on\n"
                   "spinner_dizzy_seconds = 4\nfogger_size = 0.5\n[upgrades]\nspongebowl_off = on\n"

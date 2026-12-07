@@ -85,9 +85,12 @@
 //                           at that frame, the game's own event to the level's
 //                           object with that asset ID (hex): teleport (a
 //                           portal, as walking into it), cutscene (a cutscene
-//                           manager's start, as a trigger sends it) or run (a
-//                           camera fly-through's). For tools/coop_test.py's
-//                           level change and cutscene tests (docs/MULTIPLAYER.md 7).
+//                           manager's start, as a trigger sends it), run (a
+//                           camera fly-through's) or scare (an enemy waiting
+//                           to pop out does, as its trigger tells it: PT01's
+//                           Mervyns for tools/gameplay_runs.py). For
+//                           tools/coop_test.py's level change and cutscene
+//                           tests (docs/MULTIPLAYER.md 7).
 //                           A teleport waits for plain play, as TSSM_TEST_SCENE
 //                           does (a portal can only be walked into then).
 //
@@ -131,6 +134,30 @@
 //                           ("tssm: test: frame 700: player at (x, y, z) vel y
 //                           1.25 jump 2 anim Melee01"): for the checks of
 //                           Enhancements > Gameplay changes (iPlayerMoves.h).
+//
+//   TSSM_TEST_BOWLLOG=<a>-<b>
+//                           from frame a to b, logs the SpongeBowl's balls every
+//                           frame ("tssm: test: frame 700: bowl rolling 2 older 1
+//                           released 5 hits 3 farthest 21.40 power 1.425
+//                           deflects 0 any 2"; once, the balls' asset flags): the balls
+//                           rolling (the scene's and the older ones of "Multiple
+//                           bowling balls"), the older ones not over yet (their
+//                           zaps and explosion included), the bowls released and
+//                           the things the balls hit so far, the farthest rolling
+//                           ball from the player, the last bowl's power (1 to
+//                           1.85 with the game's files) and the times Mervyn or a
+//                           Spinner deflected an older ball and any ball (frames
+//                           of Mervyn's push), for the SpongeBowl options' checks.
+//
+//   TSSM_TEST_BOWL_GATE=<n> TSSM_TEST_SCENE and TSSM_TEST_HEALTH, when due, wait
+//                           until n of the SpongeBowl's balls are rolling (10 s
+//                           at most; logged when they go): the runs that change
+//                           the level or defeat SpongeBob with balls out.
+//
+//   TSSM_TEST_BOWL_NOCOPY=1 "Multiple bowling balls" can make no copy of a ball,
+//                           as with no memory left (zEntPlayer.cpp's
+//                           PcBowlSpare): the check that a bowl then does not
+//                           start while a ball is out.
 //
 //   TSSM_TEST_SPOTLOG=<n>   every n frames, logs the scene's spotlights ("tssm:
 //                           test: frame 300: spotlights 12 on of 12, 9 drawn,

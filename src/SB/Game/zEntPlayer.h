@@ -472,6 +472,31 @@ void zEntPlayerPcCoopHealthFrame();
 // moves use it, 1 for a bought upgrade (2) that is turned off. The save's value is never
 // changed.
 U8 zEntPlayer_PcPowerUp(S32 slot);
+// Enhancements > Gameplay changes > "Multiple bowling balls" (zEntPlayer.cpp, PcBowlHandOff):
+// zSceneUpdate runs the older balls still out after the scene's own entities, and
+// zSceneRenderPreFX draws them after its own. Nothing while none is out.
+void zEntPlayerPcBowlUpdate(struct xScene* sc, F32 dt);
+void zEntPlayerPcBowlRender();
+// TSSM_TEST_BOWLLOG: the balls rolling (the scene's and the older ones), the older ones not
+// over yet, the bowls released and the hits (gPcBowlHits) so far, and the farthest rolling
+// ball from the player.
+void zEntPlayerPcBowlCounts(S32* rolling, S32* older, U32* released, U32* hits, F32* farthest);
+// xEntBoulder.cpp: a SpongeBowl ball hurt an enemy or struck an object.
+extern U32 gPcBowlHits;
+// The older balls still rolling, one after another: NULL for the first, then the one before;
+// NULL after the last (none with the option off). Mervyn and the Spinner deflect these as they
+// do the newest (zEntPlayerGetBBowl()).
+struct xEntBoulder* zEntPlayerPcBowlOlder(struct xEntBoulder* prev);
+// TRUE while an older ball's own update or event runs (zEntPlayerGetBBowl() is that ball).
+bool zEntPlayerPcBowlInOlder();
+// TRUE when both are SpongeBob's balls (the newest or older ones) and older ones exist:
+// xEntBoulder_Update does not let one of his balls knock out another.
+bool zEntPlayerPcBowlOwnPair(const struct xEnt* a, const struct xEnt* b);
+// TSSM_TEST_BOWLLOG: the last bowl's power (sBubbleBowlMultiplier), and the times Mervyn or a
+// Spinner deflected an older ball, and any ball (the newest too).
+extern F32 gPcBowlLastPower;
+extern U32 gPcBowlDeflects;
+extern U32 gPcBowlDeflectsAny;
 #endif
 void zEntPlayerReset(xEnt* ent);
 void zEntPlayer_LoadSounds();

@@ -52,8 +52,8 @@ namespace iNet {
 // 0.9.9 game, and the record's port word carries the Developer tab's two switches and Enhancements >
 // Gameplay changes (kCheatsPortBits); 13: the record's version 2, four bytes longer, whose last word
 // carries Enhancements > Challenges (kCheatsChallengeBits), and the 0.9.9 game with the challenge and
-// replay options; 14: the bash momentum's, the smash cancel's and the air bash's bits in the record's
-// port word (kCheatsPortGameplay, kCheatsPortAirBash), the time trial ghost's bests and ghosts
+// replay options; 14: the bash momentum's, the smash cancel's, the air bash's and the SpongeBowl's
+// bits in the record's port word (kCheatsPortGameplay, kCheatsPortAirBash, kCheatsPortBowl), the time trial ghost's bests and ghosts
 // (GHOST, docs/GHOST.md), the record's version 3, eight bytes longer: the 0.9.9 port cheats (kCheatsSwitchBits, kCheatsValueBits), and EV_EXTRAS's player options
 // word (kPlayerOpts*, docs/MULTIPLAYER.md 20). 14 was never published, so it changed in place; the
 // build ID (tools/coop_id.cmake) tells the builds apart; 15: the guest's hits on the host's movers and
@@ -446,8 +446,9 @@ enum : uint8_t
 // the two equal): the port's three cheats, the Developer tab's two switches
 // (bits 16, 17), Enhancements > Gameplay changes' four (bits 18 to 21, protocol 12)
 // and the bash momentum and Patrick's smash cancel (bits 22 and 23, protocol 14), the
-// springboard bounce's percent from bit 24, 0 or 5 to 50, and SpongeBob's air bash
-// (bit 30, protocol 14). Its last word
+// springboard bounce's percent from bit 24, 0 or 5 to 50, SpongeBob's air bash
+// (bit 30, protocol 14) and the SpongeBowl's instant bowling and multiple balls (bits
+// 13 and 14, protocol 14: bit 31 is left free; the port's cheats use 0 to 2). Its last word
 // (protocol 13) has only kCheatsChallengeBits: Enhancements > Challenges' rings
 // shown at once less one (0 to 4) in the low three bits, and four switches. Version 3
 // adds two words: the 0.9.9 port cheats' switches (kCheatsSwitchBits) and their
@@ -464,8 +465,9 @@ enum : uint32_t
     kCheatsSpringMask = 0x3Fu << 24,
     kCheatsSpringMax = 50,
     kCheatsPortAirBash = 1u << 30,
+    kCheatsPortBowl = 0x3u << 13,
     kCheatsPortBits = kCheatsPortCheats | kCheatsPortDev | kCheatsPortGameplay | kCheatsSpringMask |
-                      kCheatsPortAirBash,
+                      kCheatsPortAirBash | kCheatsPortBowl,
     kCheatsMultiplierMax = 2,
     kCheatsChallengeBits = 0x7Fu,
     kCheatsRingsMask = 0x7u,

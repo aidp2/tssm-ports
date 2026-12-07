@@ -154,6 +154,21 @@ const iConfigSetting kConfigSettings[] = {
       "; unless bash_momentum is on. Off: the bash only from the ground, as in the\n"
       "; original. In co-op the host decides.",
       ICONFIG_BOOL, NULL, kNone, kNone },
+    { "game", "spongebowl_instant", "off",
+      "The SpongeBowl's ball leaves the moment you let go of the button (or the\n"
+      "; wind-up is full), with the power the wind-up has then and the way\n"
+      "; SpongeBob faces, without the rest of the wind-up and the toss. Off: the\n"
+      "; ball leaves at the end of the toss, as in the original. In co-op the host\n"
+      "; decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
+    { "game", "spongebowl_multiple", "off",
+      "Bowl again while a ball is still out: the one out rolls on to its own end\n"
+      "; (a hit, a wall, too far off), so several roll at once, with no limit of\n"
+      "; the port's. The upgraded ball's button bowls again instead of setting it\n"
+      "; off; each explodes where it ends. Only the newest ball has the upgraded\n"
+      "; ball's lightning. Off: one ball at a time, as in the original (a new bowl\n"
+      "; pops the old ball). In co-op the host decides.",
+      ICONFIG_BOOL, NULL, kNone, kNone },
     { "game", "patrick_smash_cancel", "off",
       "Jump during Patrick's smash (his belly flop from the air), before it lands,\n"
       "; stops it: he falls on with air control. The press is not a jump. On the way\n"

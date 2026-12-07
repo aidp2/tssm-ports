@@ -1269,6 +1269,33 @@ void iGui::SettingsGameplayChanges()
                "sideways throw stops with the bash, unless the bash keeps momentum. Off: the "
                "bash only from the ground, as in the original. In co-op the host decides.");
 
+    // iPlayerMoves.h. Read each frame of the wind-up, and at each bowl, so they apply at once.
+    Row("SpongeBowl");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    GameplaySwitch("Instant##bowlinstant", "game.spongebowl_instant", iGAMEPLAY_BOWL_INSTANT,
+                   following);
+#else
+    GameplaySwitch("Instant bowling##bowlinstant", "game.spongebowl_instant",
+                   iGAMEPLAY_BOWL_INSTANT, following);
+#endif
+    HelpMarker("The ball leaves the moment you let go of the button (or the wind-up is full), "
+               "with the power the wind-up has then and the way SpongeBob faces, without the "
+               "rest of the wind-up and the toss. Off: the ball leaves at the end of the toss, "
+               "as in the original. In co-op the host decides.");
+    Row("");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    GameplaySwitch("Many balls##bowlmulti", "game.spongebowl_multiple", iGAMEPLAY_BOWL_MULTIPLE,
+                   following);
+#else
+    GameplaySwitch("Multiple bowling balls##bowlmulti", "game.spongebowl_multiple",
+                   iGAMEPLAY_BOWL_MULTIPLE, following);
+#endif
+    HelpMarker("Bowl again while a ball is still out: the one out rolls on to its own end (a "
+               "hit, a wall, too far away), so several roll at once, with no limit of the "
+               "port's. The upgraded ball's button bowls again instead of setting it off; each "
+               "explodes where it ends, and only the newest has its lightning. Off: one ball at "
+               "a time, as in the original. In co-op the host decides.");
+
     // iEnemyTweaks.h. Read as the enemies use them, so they apply at once. In co-op the
     // host's game runs the enemies, so a joiner's own settings do nothing until the session
     // ends: its rows say so instead.

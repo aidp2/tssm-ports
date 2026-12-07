@@ -3217,6 +3217,8 @@ void zSceneUpdate(F32 elapsedSec)
     {
 #ifdef PLATFORM_PC
         xWaterUpdate(elapsedSec);
+        // "Multiple bowling balls": the older SpongeBowl balls roll on as the scene's does.
+        zEntPlayerPcBowlUpdate(pScene, elapsedSec);
 #endif
         xFXHighDynamicRangeUpdate(elapsedSec);
         zReactiveUpdate(elapsedSec);
@@ -3318,6 +3320,10 @@ void zSceneRenderPreFX()
             entptr--;
         }
 
+#ifdef PLATFORM_PC
+        // "Multiple bowling balls": the older SpongeBowl balls, drawn as the scene's is.
+        zEntPlayerPcBowlRender();
+#endif
         z::lightweight_manager::render();
         zNMECentral_RenderToBuckets();
         zVent::renderAll();
