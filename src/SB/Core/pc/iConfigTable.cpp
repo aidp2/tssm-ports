@@ -7,6 +7,7 @@
 
 #include "iHost.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -988,13 +989,30 @@ const char* iConfigTableStartValue(const iConfigSetting* s)
 
 const iConfigSetting* iConfigTableFind(const char* key)
 {
+    // "section.name", compared in its two parts. Every read of a setting the file lacks comes
+    // here (all of them on a first start, and the new ones after an update), many of them every
+    // frame: building each row's name with snprintf cost the 3DS several milliseconds a frame.
+    const char* dot = strchr(key, '.');
+    if (dot == NULL)
+    {
+        return NULL;
+    }
+    const size_t sectionLen = (size_t)(dot - key);
     for (S32 i = 0; i < kConfigSettingCount; i++)
     {
-        char full[128];
-        snprintf(full, sizeof(full), "%s.%s", kConfigSettings[i].section, kConfigSettings[i].name);
-        if (iHostStrCaseCmp(full, key) == 0)
+        const iConfigSetting& s = kConfigSettings[i];
+        if (strlen(s.section) != sectionLen || iHostStrCaseCmp(s.name, dot + 1) != 0)
         {
-            return &kConfigSettings[i];
+            continue;
+        }
+        size_t c = 0;
+        while (c < sectionLen && tolower((unsigned char)s.section[c]) == tolower((unsigned char)key[c]))
+        {
+            c++;
+        }
+        if (c == sectionLen)
+        {
+            return &s;
         }
     }
     return NULL;
