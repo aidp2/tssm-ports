@@ -981,8 +981,9 @@ datagrams 30 times a second (36 KB/s).
   camera's distance (base flag 0x80 while it poses the host's things, and so
   its update group with it), and holds such a carrier still while its group
   is culled (the first frames, before the flag takes). With `TSSM_COOP_LOG`
-  each game logs where every such child sits on its carrier (`carried`);
-  `tools/coop_test.py` compares them (DE01 normal, DE02 follow).
+  each game logs where every such child sits on its carrier (`carried`, and
+  whether its group is culled); `tools/coop_test.py` compares them, the
+  host's awake ones only (DE01 normal, DE02 follow, every variant that logs).
 - The guest shows the host's world only once it has a state from the host for
   every thing in the table (the first snapshots carry all of it in a few
   packets: 0.1-0.7 s, 538 things included), or 2 seconds after the first
@@ -5713,6 +5714,12 @@ wire change: still protocol 16.
   off). `KeepCarriersAwake` now runs one cull pass whenever it sets a carrier's flag (a level's
   start, after a reset, posing back after a gap), so their groups wake before the next update;
   `iCoopWorldSceneReset` calls it.
+- And a test fix: the `levels` variant's `carried` check failed (0.938) on a DE01 balloon box the
+  host never came near. Its group stayed culled on the host, so the box still sat where the asset
+  put it, while the guest's (awake) had settled on its balloon, where the host's own settles too
+  once it wakes (DE01 `normal` shows the host's moving that way). The `carried` log line now ends
+  `culled 0/1`; the check takes only the host's awake lines and every guest line, so a guest child
+  left behind still fails.
 
 Left as they are: after a respawn the guest's song comes back at full volume even where a level's
 script had set it lower (rare; an owner question), and a host's talk or movie start that reaches a
