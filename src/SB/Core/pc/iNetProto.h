@@ -60,10 +60,13 @@ namespace iNet {
 // on the state table's plain objects and platforms that do something when hit (EV_THING_HIT,
 // docs/MULTIPLAYER.md 15.12), answered for the state table's with EV_PRESS_ACK; 16: the host's talk
 // boxes (EV_TALK: start, each step with its answer, end) and story movies (EV_MOVIE: start, end) for
-// the guest to follow (docs/MULTIPLAYER.md 21.3, 21.4).
+// the guest to follow (docs/MULTIPLAYER.md 21.3, 21.4); 17: only a host's talk that does something
+// goes to the guest, whatever the distance, and EV_TALK's start carries its text (the text asset's
+// ID in `bits`); the host's PLAYER_STATE says while that talk runs (PS_TALK) (docs/MULTIPLAYER.md
+// 21.6).
 enum : uint16_t
 {
-    kProtoVersion = 16
+    kProtoVersion = 17
 };
 extern const uint8_t kMagic[4]; // "TSCP"
 
@@ -280,7 +283,10 @@ enum : uint8_t
     // Protocol 9: the sender's game is at the title screen, in no level: the
     // scene is 0 and no other flag is set; the rest of the state means nothing.
     PS_TITLE = 1 << 5,
-    PS_FLAG_MASK = 0x3F,  // bits 6-7 reserved, zero
+    // Protocol 17: the host's talk that the guest sees runs (EV_TALK); from
+    // the host only.
+    PS_TALK = 1 << 6,
+    PS_FLAG_MASK = 0x7F,  // bit 7 reserved, zero
 };
 
 enum : uint8_t
@@ -583,7 +589,7 @@ enum ShowKind : uint8_t
 // EV_TALK (protocol 16): what happened to talk box `id` of the level's talk table.
 enum TalkKind : uint8_t
 {
-    TALK_START = 1, // `bits` 0, `level` 0
+    TALK_START = 1, // `bits` the text's asset ID (0: the box's own text), `level` 0 (protocol 17)
     TALK_STEP = 2,  // the box's wait moved on: `bits` the step's number (1..kMaxTalkSteps), `level` TALKF_*
     TALK_STOP = 3,  // `bits` the steps it took, `level` 0
     TALK_END

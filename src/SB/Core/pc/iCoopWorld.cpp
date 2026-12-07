@@ -3017,6 +3017,7 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         KeepCarriersAwake(false);
         sPartnerInLevel = sPartnerCullOk = sPartnerTargetOk = false;
         iCoopCombatOffline();
+        iCoopFlowOffline();
         return;
     }
     sDirty = true;

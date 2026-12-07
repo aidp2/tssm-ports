@@ -49,7 +49,11 @@
 #include "zPortal.h"
 #include "zScene.h"
 #include "zScript.h"
+#include "xTextAsset.h"
+#include "xpkrsvc.h"
+#include "xstransvc.h"
 #include "zTalkBox.h"
+#include "zTaskBox.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -103,6 +107,8 @@ namespace
     std::vector<xBase*> sTalks;
     U32 sTalkHash;
 
+    void TalksSceneChanged();
+
     void BuildShows()
     {
         zScene* sc = globals.sceneCur;
@@ -110,6 +116,8 @@ namespace
         {
             return;
         }
+        // Protocol 17 (21.6): the talks held by place belong to the level that went.
+        TalksSceneChanged();
         sShowScene = sc;
         sShowSceneId = sc != NULL ? sc->sceneID : 0;
         sShows.clear();
@@ -277,6 +285,41 @@ namespace
     xBase* sOwnTalk;
     U64 sOwnTalkAt;
 
+    // --- protocol 17: which talks the guest sees (21.6) --------------------------------------
+    const U64 kShowWait = 500 * kNsPerMs;     // the host's talk waits this long for the guest's own copy
+    const U64 kHostNoTalk = 1500 * kNsPerMs;  // the host's state has said this long that it runs none
+    const U64 kCatchUpMax = 3000 * kNsPerMs;  // a copy that has not taken the host's steps this long after its stop
+    // Host: its talk that does something, running now (NULL: none), and its
+    // steps so far; whether the partner was in this level last frame.
+    xBase* sSyncedTalk;
+    U32 sSyncedText;
+    U32 sSyncedSteps;
+    bool sPartnerWasHere;
+    // Guest: the text of the host's newest talk (0: none said), when its
+    // stop came; the host's talk waiting to be shown here (its own copy may
+    // still start); the host's talk shown here (the copy here sends only its
+    // look and sound, takes the player's control and does not move it), and
+    // while it is being started; the text of this game's own talk.
+    U32 sHostText;
+    U64 sHostStopAt;
+    xBase* sPendingShow;
+    U64 sPendingAt;
+    xBase* sShownTalk;
+    bool sStartingShown;
+    U32 sOwnText;
+    U64 sHostNoTalkSince;
+    S32 sNotRunLogged;
+    // What the shown copy opened (a camera's talk, Mindy's, the world hidden
+    // around it), closed when the copy ends before its own links close it.
+    struct Opened
+    {
+        U32 id;
+        U32 close;
+    };
+    const S32 kMaxOpened = 16;
+    Opened sOpened[16];
+    S32 sOpenedCount;
+
     // --- protocol 16: story movies (21.4) ----------------------------------------------------
     // Host: the movie it told the guest of. Guest: the dispatcher movie that
     // plays here, the host's start it is (0: this game's own, not the
@@ -289,6 +332,10 @@ namespace
     U32 sPlayedMovie;
     U64 sPlayedAt;
     U64 sMovieRefusedAt;
+    // Protocol 17 (21.6): the guest's own movie ends when the host's talk or
+    // another movie of the host's starts after it: their counts at its start.
+    U32 sOwnMovieTalks;
+    U32 sOwnMovieSeq;
 
     bool PartnerHereNow(U64 now)
     {
@@ -509,6 +556,480 @@ namespace
         fflush(stdout);
     }
 
+    // --- protocol 17: which talks the guest sees (docs/MULTIPLAYER.md 21.6) ----------------------
+    //
+    // A host's talk that does something goes to the guest whatever the
+    // distance; one that only chats stays the game's own that starts it. The
+    // rule reads the talk's own data at its start: what its links send on the
+    // events its text can send (its start and stop, a yes-or-no's answers,
+    // the signals in its text), through the scripts, timers, triggers,
+    // counters, conditions and groups they run or switch (a few steps, as
+    // LeadsAway). The look and sound of a talk (TalkLooks) and what only
+    // frames it (TalkFrames: the player's control, a teleport within the
+    // level, a fade, another talk, the task screen) are chat; anything else
+    // does something. A task box's talk whose end moves the task on (its
+    // description, success or failure) does something too. tools/coop_talks.py
+    // has a copy of the rule and lists every level's talks.
+
+    // A talk's look and sound: all a guest's copy of the host's talk sends.
+    bool TalkLooks(const xBase* to, U32 ev)
+    {
+        switch (to->baseType)
+        {
+        case eBaseTypeCamera:
+        case eBaseTypeSFX:
+        case eBaseTypeSoundGroup:
+        case eBaseTypeSoundFX:
+        case eBaseTypeTextBox:
+        case eBaseTypeHUD_model:
+        case eBaseTypeHUD_font_meter:
+        case eBaseTypeHUD_unit_meter:
+        case eBaseTypeHUD_text:
+        case eBaseTypeHUD_image:
+        case eBaseTypeUIText:
+        case eBaseTypeUIImage:
+            return true;
+        case eBaseTypeNPC:
+            return ev == eEventMindyStart || ev == eEventMindyEnd || ev == eEventStartConversation ||
+                   ev == eEventEndConversation || ev == eEventVisible || ev == eEventInvisible ||
+                   ev == eEventFastVisible || ev == eEventFastInvisible;
+        case eBaseTypeEnv:
+            return ev == eEventJSPVisibilityIncrement || ev == eEventJSPVisibilityDecrement;
+        case eBaseTypeDispatcher:
+            return ev == eEventMusicNewSong || ev == eEventMusicTempSong || ev == eEventMusicTempSongStop;
+        default:
+            return false;
+        }
+    }
+
+    // What only frames a talk, for the rule (a guest's copy does not send it).
+    bool TalkFrames(const xBase* to, U32 ev)
+    {
+        if (TalkLooks(to, ev))
+        {
+            return true;
+        }
+        switch (to->baseType)
+        {
+        case eBaseTypePlayer:
+            return ev == eEventControlOn || ev == eEventControlOff;
+        case eBaseTypePortal:
+        {
+            const _zPortal* p = (const _zPortal*)to;
+            return ev == eEventTeleportPlayer && p->passet != NULL && globals.sceneCur != NULL &&
+                   p->passet->sceneID == globals.sceneCur->sceneID;
+        }
+        case eBaseTypeScreenFade:
+        case eBaseTypeTalkBox:
+        case eBaseTypeParticleEmitter:
+        case eBaseTypeParticleSystem:
+        case eBaseTypeVFX:
+        case eBaseTypeFFX:
+            return true;
+        case eBaseTypeTaskBox:
+            return ev == eEventStartConversation || ev == eEventEndConversation;
+        case eBaseTypeDispatcher:
+            return ev == eEventDispatcher_SetPauseState_Pause || ev == eEventDispatcher_SetPauseState_Options ||
+                   ev == eEventDispatcher_SetPauseState_Count || ev == eEventDispatcher_ShowHud ||
+                   ev == eEventDispatcher_HideHud || ev == eEventDispatcher_FadeOut || ev == eEventCameraFXShake ||
+                   ev == eEventDispatcherScreenAdjustON || ev == eEventDispatcherScreenAdjustOFF;
+        default:
+            return ev == eEventVisible || ev == eEventInvisible || ev == eEventFastVisible || ev == eEventFastInvisible;
+        }
+    }
+
+    const U32 kSignalEvents[20] = {
+        eEventTalkBox_OnSignal0,  eEventTalkBox_OnSignal1,  eEventTalkBox_OnSignal2,  eEventTalkBox_OnSignal3,
+        eEventTalkBox_OnSignal4,  eEventTalkBox_OnSignal5,  eEventTalkBox_OnSignal6,  eEventTalkBox_OnSignal7,
+        eEventTalkBox_OnSignal8,  eEventTalkBox_OnSignal9,  eEventTalkBox_OnSignal10, eEventTalkBox_OnSignal11,
+        eEventTalkBox_OnSignal12, eEventTalkBox_OnSignal13, eEventTalkBox_OnSignal14, eEventTalkBox_OnSignal15,
+        eEventTalkBox_OnSignal16, eEventTalkBox_OnSignal17, eEventTalkBox_OnSignal18, eEventTalkBox_OnSignal19,
+    };
+
+    // Whether a talk with `text` (NULL: whatever the box holds, so any) can
+    // send the talk box's own event `ev`.
+    bool TalkSends(const char* text, U32 ev)
+    {
+        if (ev == eEventTalkBox_OnStart || ev == eEventTalkBox_OnStop)
+        {
+            return true;
+        }
+        if (ev == eEventTalkBox_OnYes || ev == eEventTalkBox_OnNo)
+        {
+            return text == NULL || strstr(text, "yesno") != NULL;
+        }
+        S32 sig = -1;
+        for (S32 i = 0; i < 20; i++)
+        {
+            if (kSignalEvents[i] == ev)
+            {
+                sig = i;
+            }
+        }
+        if (sig < 0)
+        {
+            return false; // a pad's press: the one who pressed it decides what follows
+        }
+        if (text == NULL)
+        {
+            return true;
+        }
+        // {signal}, {signal:N}, {signal:N,M;need}
+        for (const char* p = strstr(text, "{signal"); p != NULL; p = strstr(p + 7, "{signal"))
+        {
+            const char* q = p + 7;
+            if (*q != ':')
+            {
+                return true;
+            }
+            q++;
+            while (*q != '\0' && *q != '}' && *q != ';')
+            {
+                if (*q >= '0' && *q <= '9')
+                {
+                    S32 n = 0;
+                    while (*q >= '0' && *q <= '9' && n < 1000)
+                    {
+                        n = n * 10 + (*q - '0');
+                        q++;
+                    }
+                    if (n == sig)
+                    {
+                        return true;
+                    }
+                }
+                else
+                {
+                    q++;
+                }
+            }
+        }
+        return false;
+    }
+
+    const char* const kStageNames[] = { "begin", "description", "reminder", "success", "failure", "end" };
+
+    // Whether a talk does something (the host's goes to the guest): `why`
+    // says what, for the log.
+    bool TalkDoesSomething(xBase* talk, const char* text, const ztaskbox* task, char* why, size_t whyLen)
+    {
+        if (task != NULL && (task->state == ztaskbox::STATE_DESCRIPTION || task->state == ztaskbox::STATE_SUCCESS ||
+                             task->state == ztaskbox::STATE_FAILURE))
+        {
+            snprintf(why, whyLen, "its task's %s stage moves the task on", kStageNames[task->state]);
+            return true;
+        }
+        const S32 kMaxNodes = 32;
+        const S32 kMaxDepth = 4;
+        struct Node
+        {
+            xBase* b;
+            U32 ev;     // the event it got
+            bool every; // switched, reset or stopped: what all its links do
+            S32 depth;
+        };
+        Node node[kMaxNodes];
+        S32 count = 1;
+        node[0].b = talk;
+        node[0].ev = 0;
+        node[0].every = false;
+        node[0].depth = 0;
+        for (S32 n = 0; n < count; n++)
+        {
+            xBase* b = node[n].b;
+            struct Send
+            {
+                U32 id;
+                U32 ev;
+            };
+            Send sends[128];
+            S32 ns = 0;
+            if (n == 0)
+            {
+                for (S32 i = 0; i < b->linkCount && ns < 128; i++)
+                {
+                    if (TalkSends(text, b->link[i].srcEvent))
+                    {
+                        sends[ns].id = b->link[i].dstAssetID;
+                        sends[ns].ev = b->link[i].dstEvent;
+                        ns++;
+                    }
+                }
+            }
+            else
+            {
+                if (b->baseType == eBaseTypeScript && ((_zScript*)b)->tasset != NULL)
+                {
+                    const xScriptAsset* sa = ((_zScript*)b)->tasset;
+                    const xScriptEventAsset* se = (const xScriptEventAsset*)(sa + 1);
+                    for (U32 i = 0; i < sa->eventCount && i < 64 && ns < 128; i++)
+                    {
+                        sends[ns].id = se[i].widget;
+                        sends[ns].ev = se[i].paramEvent;
+                        ns++;
+                    }
+                }
+                if (b->baseType == eBaseTypeGroup)
+                {
+                    xGroup* g = (xGroup*)b;
+                    U32 items = xGroupGetCount(g);
+                    for (U32 i = 0; i < items && ns < 128; i++)
+                    {
+                        xBase* m = xGroupGetItemPtr(g, i);
+                        if (m != NULL)
+                        {
+                            sends[ns].id = m->id;
+                            sends[ns].ev = node[n].ev;
+                            ns++;
+                        }
+                    }
+                }
+                for (S32 i = 0; i < b->linkCount && ns < 128; i++)
+                {
+                    U32 src = b->link[i].srcEvent;
+                    bool take = node[n].every || (b->baseType == eBaseTypeTimer && src == eEventExpired) ||
+                                (b->baseType == eBaseTypeCond && (src == eEventTrue || src == eEventFalse));
+                    if (take)
+                    {
+                        sends[ns].id = b->link[i].dstAssetID;
+                        sends[ns].ev = b->link[i].dstEvent;
+                        ns++;
+                    }
+                }
+            }
+            for (S32 i = 0; i < ns; i++)
+            {
+                xBase* to = zSceneFindObject(sends[i].id);
+                U32 ev = sends[i].ev;
+                if (to == NULL || to == talk || TalkFrames(to, ev))
+                {
+                    continue;
+                }
+                U8 t = to->baseType;
+                // A script, timer, trigger, counter, condition or group it
+                // runs, counts, switches, resets or stops does what its own
+                // links and events do; a dispatcher switched on or off
+                // likewise (any other event to one is its own action: a
+                // movie, a level reset).
+                bool runs = ((t == eBaseTypeScript || t == eBaseTypeTimer) && ev == eEventRun) ||
+                            (t == eBaseTypeCond && ev == eEventEvaluate) || t == eBaseTypeGroup;
+                bool walked = t == eBaseTypeTrigger || t == eBaseTypeTimer || t == eBaseTypeScript ||
+                              t == eBaseTypeCounter || t == eBaseTypeCond || t == eBaseTypeGroup;
+                bool switched = !runs && (walked || (t == eBaseTypeDispatcher &&
+                                                     (ev == eEventEnable || ev == eEventDisable)));
+                if (runs || switched)
+                {
+                    bool seen = false;
+                    for (S32 k = 0; k < count && !seen; k++)
+                    {
+                        seen = node[k].b == to;
+                    }
+                    if (!seen && node[n].depth < kMaxDepth && count < kMaxNodes)
+                    {
+                        node[count].b = to;
+                        node[count].ev = ev;
+                        node[count].every = switched;
+                        node[count].depth = node[n].depth + 1;
+                        count++;
+                    }
+                    continue;
+                }
+                snprintf(why, whyLen, "event %u to %08x (base type %u)", (unsigned)ev, (unsigned)to->id,
+                         (unsigned)t);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // The text asset `text` is (0: none, or not a level's text).
+    U32 TextIdOf(const char* text)
+    {
+        if (text == NULL)
+        {
+            return 0;
+        }
+        S32 n = xSTAssetCountByType('TEXT');
+        for (S32 i = 0; i < n; i++)
+        {
+            U32 size = 0;
+            const xTextAsset* t = (const xTextAsset*)xSTFindAssetByType('TEXT', i, &size);
+            if (t != NULL && xTextAssetGetText(t) == text)
+            {
+                PKRAssetTOCInfo info;
+                memset(&info, 0, sizeof(info));
+                return xSTGetAssetInfoByType('TEXT', i, &info) ? info.aid : 0;
+            }
+        }
+        return 0;
+    }
+
+    // The task box whose talk this is (it set the talk's callback and runs).
+    const ztaskbox* RunningTask(const xBase* talk, const void* cb)
+    {
+        zScene* sc = globals.sceneCur;
+        if (cb == NULL || cb != (const void*)ztaskbox::tcb || sc == NULL)
+        {
+            return NULL;
+        }
+        for (U16 i = 0; i < sc->num_base; i++)
+        {
+            xBase* b = sc->base[i];
+            if (b != NULL && b->baseType == eBaseTypeTaskBox)
+            {
+                const ztaskbox* k = (const ztaskbox*)b;
+                if (k->flag.running && k->asset != NULL && k->asset->talk_box == talk->id)
+                {
+                    return k;
+                }
+            }
+        }
+        return NULL;
+    }
+
+    // The guest: the host's talk shown here ended before its own links
+    // closed what it opened (the host left, its state says it runs no talk):
+    // those are closed now.
+    void CloseOpened()
+    {
+        for (S32 i = sOpenedCount - 1; i >= 0; i--)
+        {
+            xBase* b = zSceneFindObject(sOpened[i].id);
+            if (b != NULL)
+            {
+                printf("tssm: coop: talk: event %u to %08x closes what the host's talk opened here\n",
+                       (unsigned)sOpened[i].close, (unsigned)sOpened[i].id);
+                zEntEvent(b, sOpened[i].close);
+            }
+        }
+        sOpenedCount = 0;
+        fflush(stdout);
+    }
+
+    void NoteOpened(const xBase* to, U32 ev)
+    {
+        U32 close = 0;
+        U32 opens = 0;
+        if (to->baseType == eBaseTypeCamera || to->baseType == eBaseTypeNPC)
+        {
+            opens = eEventStartConversation;
+            close = eEventEndConversation;
+            if (ev == eEventMindyStart || ev == eEventMindyEnd)
+            {
+                opens = eEventMindyStart;
+                close = eEventMindyEnd;
+            }
+        }
+        else if (to->baseType == eBaseTypeEnv)
+        {
+            opens = eEventJSPVisibilityDecrement;
+            close = eEventJSPVisibilityIncrement;
+        }
+        if (close == 0)
+        {
+            return;
+        }
+        if (ev == opens && sOpenedCount < kMaxOpened)
+        {
+            sOpened[sOpenedCount].id = to->id;
+            sOpened[sOpenedCount].close = close;
+            sOpenedCount++;
+        }
+        else if (ev == close)
+        {
+            for (S32 i = sOpenedCount - 1; i >= 0; i--)
+            {
+                if (sOpened[i].id == to->id && sOpened[i].close == close)
+                {
+                    sOpened[i] = sOpened[--sOpenedCount];
+                    break;
+                }
+            }
+        }
+    }
+
+    bool ShownRunning()
+    {
+        return sShownTalk != NULL && (ztalkbox*)sShownTalk == ztalkbox::get_active();
+    }
+
+    // The guest: the host's talk shown here ends (the host left, its stop or
+    // its state says so); what it opened is closed.
+    void EndShown(const char* why)
+    {
+        if (!ShownRunning())
+        {
+            return;
+        }
+        xBase* t = sShownTalk;
+        printf("tssm: coop: talk: the host's talk %d shown here ends: %s (clock ms %llu)\n", (int)TalkIndex(t), why,
+               (unsigned long long)(iCoopNowNs() / kNsPerMs));
+        fflush(stdout);
+        sFollowTalk = NULL;
+        ((ztalkbox*)t)->stop_talk();
+        CloseOpened();
+    }
+
+    // The guest: the host's talk, which no copy here runs, starts here as a
+    // shown copy. A talk of this game's own that runs closes first: the
+    // host's wins.
+    void StartShown(U64 now)
+    {
+        xBase* talk = sPendingShow;
+        sPendingShow = NULL;
+        ztalkbox* act = ztalkbox::get_active();
+        if (act != NULL)
+        {
+            printf("tssm: coop: talk: this player's own talk %d (%08x) closes: the host's talk %d wins\n",
+                   (int)TalkIndex(act), (unsigned)act->id, (int)TalkIndex(talk));
+            fflush(stdout);
+            sFollowTalk = NULL;
+            sOwnTalk = NULL;
+            act->stop_talk();
+            if (ztalkbox::get_active() != NULL)
+            {
+                // Its stop started another of its own: tried again next frame.
+                sPendingShow = talk;
+                return;
+            }
+        }
+        const char* text = sHostText != 0 ? xTextFindString(sHostText, NULL) : NULL;
+        if (sHostText != 0 && text == NULL)
+        {
+            printf("tssm: coop: talk: the host's text %08x is not in this game's files; its talk is not shown\n",
+                   (unsigned)sHostText);
+            fflush(stdout);
+            return;
+        }
+        sShownTalk = talk;
+        sOpenedCount = 0;
+        sNotRunLogged = 0;
+        sStartingShown = true;
+        ((ztalkbox*)talk)->start_talk(text, NULL, NULL);
+        sStartingShown = false;
+        if (!ShownRunning())
+        {
+            sShownTalk = NULL;
+            printf("tssm: coop: talk: the host's talk %d did not start here\n", (int)TalkIndex(talk));
+            fflush(stdout);
+            return;
+        }
+        (void)now;
+    }
+
+    void TalksSceneChanged()
+    {
+        sSyncedTalk = NULL;
+        sToldTalk = NULL;
+        sFollowTalk = NULL;
+        sOwnTalk = NULL;
+        sPendingShow = NULL;
+        sShownTalk = NULL;
+        sOpenedCount = 0;
+        sHostTalk = -1;
+        sHostNoTalkSince = 0;
+    }
+
     void GuestTalkEvent(const GameEvent& e, U64)
     {
         BuildShows();
@@ -523,23 +1044,42 @@ namespace
         switch (e.kind)
         {
         case TALK_START:
+            // Protocol 17 (21.6): only a talk that does something comes, with
+            // its text (`bits`); told again when this game comes into the
+            // level while it runs there.
             sHostTalk = (S32)e.id;
             sHostSteps = 0;
             sHostTalkStopped = false;
             sHostTalkAt = iCoopNowNs();
+            sHostText = e.bits;
+            sHostNoTalkSince = 0;
             memset(sHostAnswers, 0, sizeof(sHostAnswers));
-            if (sFollowTalk != NULL && sFollowTalk != talk)
+            if (sFollowTalk == talk)
+            {
+                // Told again (this game came back into the level): the copy
+                // here keeps the steps it took and catches up.
+                printf("tssm: coop: talk: the host's talk %d (%08x) is told again; it is followed here already\n",
+                       (int)e.id, (unsigned)talk->id);
+                fflush(stdout);
+                break;
+            }
+            if (sFollowTalk != NULL)
             {
                 sFollowTalk = NULL; // the host's last one is over there
             }
-            if ((ztalkbox*)talk == ztalkbox::get_active())
+            if ((ztalkbox*)talk == ztalkbox::get_active() && (e.bits == 0 || e.bits == sOwnText))
             {
                 Follow(talk, (int)e.id, "plays here too");
+                sPendingShow = NULL;
             }
             else
             {
-                printf("tssm: coop: talk: the host's talk %d (%08x) started; not here (yet)\n", (int)e.id,
-                       (unsigned)talk->id);
+                // This game's own copy may still start (a level's opening
+                // starts it on both); else it is shown here.
+                sPendingShow = talk;
+                sPendingAt = iCoopNowNs();
+                printf("tssm: coop: talk: the host's talk %d (%08x, text %08x) started; not here (yet)\n", (int)e.id,
+                       (unsigned)talk->id, (unsigned)e.bits);
                 fflush(stdout);
             }
             break;
@@ -567,8 +1107,14 @@ namespace
                     }
                     sHostSteps = e.bits;
                 }
+                sHostStopAt = iCoopNowNs();
                 printf("tssm: coop: talk: the host's talk %d stopped there after %u steps\n", (int)e.id,
                        (unsigned)e.bits);
+                if (sPendingShow == talk)
+                {
+                    sPendingShow = NULL;
+                    printf("tssm: coop: talk: the host's talk %d ended before it was shown here\n", (int)e.id);
+                }
                 fflush(stdout);
             }
             break;
@@ -609,6 +1155,17 @@ namespace
             printf("tssm: coop: movie: the host's movie %u (%s) plays here too; only the host skips it\n",
                    (unsigned)e.id, file->fileName);
             fflush(stdout);
+            // Protocol 17 (21.6): a talk of this game's own closes first (the
+            // host's wins); the host's talk followed here goes on after it.
+            ztalkbox* act = ztalkbox::get_active();
+            if (act != NULL && (xBase*)act != sFollowTalk)
+            {
+                printf("tssm: coop: talk: this player's own talk %d (%08x) closes: the host's movie %u wins\n",
+                       (int)TalkIndex(act), (unsigned)act->id, (unsigned)e.id);
+                fflush(stdout);
+                sOwnTalk = NULL;
+                act->stop_talk();
+            }
             sPlayingMovie = e.id;
             sPlayingSeq = e.bits;
             sPlayingAt = now;
@@ -638,14 +1195,188 @@ void iCoopFlowReset()
     sLocalShow = NULL;
     sHostOutSince = 0;
     sHavePartner = false;
+    // A host's talk shown here ends with the session (its look only: its
+    // links would not run at this player's own pace).
+    EndShown("co-op stopped");
     sToldTalk = NULL;
     sHostTalk = -1;
     sFollowTalk = NULL;
     sOwnTalk = NULL;
+    // The host's talk that does something stays its own while it runs: a
+    // new session's guest is told of it (HostTalkFrame).
+    sPendingShow = NULL;
+    sShownTalk = NULL;
+    sOpenedCount = 0;
+    sHostNoTalkSince = 0;
     sToldMovie = 0;
     sTalkBacklog.clear();
     sTalkBacklogLogged = false;
 }
+
+void iCoopFlowOffline()
+{
+    // No session (it may come back): the host's talk shown here ends, and a
+    // copy of this game's own that followed the host's goes on at its own
+    // pace (iCoopTalkHold), so nothing waits for the host meanwhile.
+    EndShown("the session is gone");
+    sPendingShow = NULL;
+    sFollowTalk = NULL;
+    sOwnTalk = NULL;
+    // The host tells its talk that runs again when the guest is back.
+    sToldTalk = NULL;
+}
+
+namespace
+{
+    // The host, each frame: its talk that does something ended without its
+    // stop (a level reset ends a talk past the stop's hook): the guest is
+    // told now. It is told of a talk that runs when it comes into the level
+    // (or back into it) after its start.
+    void HostTalkFrame(U64 now)
+    {
+        if (sSyncedTalk != NULL && (ztalkbox*)sSyncedTalk != ztalkbox::get_active())
+        {
+            if (sToldTalk == sSyncedTalk && iCoopConnected())
+            {
+                S32 idx = TalkIndex(sSyncedTalk);
+                if (idx >= 0)
+                {
+                    PushTalk(idx, TALK_STOP, sSyncedSteps, 0);
+                    printf("tssm: coop: talk: talk %d ended without its stop (a level reset); the guest is told\n",
+                           (int)idx);
+                    fflush(stdout);
+                }
+            }
+            sSyncedTalk = NULL;
+            sToldTalk = NULL;
+        }
+        bool here = PartnerHereNow(now);
+        bool cameIn = here && !sPartnerWasHere;
+        sPartnerWasHere = here;
+        if (sSyncedTalk == NULL || !HostTells(now))
+        {
+            sToldTalk = NULL; // told again when the guest is back
+            return;
+        }
+        if (sToldTalk == sSyncedTalk && !cameIn)
+        {
+            return;
+        }
+        S32 idx = TalkIndex(sSyncedTalk);
+        if (idx < 0)
+        {
+            return;
+        }
+        sToldTalk = sSyncedTalk;
+        PushTalk(idx, TALK_START, sSyncedText, 0);
+        if (sSyncedSteps > 0)
+        {
+            PushTalk(idx, TALK_STEP, sSyncedSteps, 0);
+        }
+        printf("tssm: coop: talk: talk %d (%08x) sent to the guest (clock ms %llu)%s\n", (int)idx,
+               (unsigned)sSyncedTalk->id, (unsigned long long)(now / kNsPerMs),
+               cameIn ? " as it comes into the level" : "");
+        fflush(stdout);
+    }
+
+    // The guest, each frame: the host's talk waiting to be shown here, and
+    // the host's talk this game follows.
+    void GuestTalkFrame(U64 now)
+    {
+        if (sPendingShow != NULL)
+        {
+            bool still = sHostTalk >= 0 && (size_t)sHostTalk < sTalks.size() && sTalks[sHostTalk] == sPendingShow &&
+                         !sHostTalkStopped && PartnerHereNow(now);
+            if (!still || sFollowTalk == sPendingShow)
+            {
+                sPendingShow = NULL;
+            }
+            else if (now - sPendingAt >= kShowWait && !zGameIsPaused() && globals.cmgr == NULL &&
+                     !zCameraIsFlyCamRunning())
+            {
+                StartShown(now);
+            }
+        }
+        if (sFollowTalk == NULL)
+        {
+            sHostNoTalkSince = 0;
+            if (ShownRunning() && sPendingShow == NULL)
+            {
+                EndShown("it is not the host's talk any more");
+            }
+            return;
+        }
+        bool shown = sFollowTalk == sShownTalk;
+        // The host's own state says, fresh and in this level, whether it runs
+        // a talk this game sees (PS_TALK): a stop that never came ends the
+        // copy here a moment later.
+        bool fresh = sHavePartner && iCoopAge(now, sPartnerAt) < kStateFresh && globals.sceneCur != NULL &&
+                     sPartner.scene == globals.sceneCur->sceneID;
+        if (fresh && !(sPartner.flags & PS_TALK))
+        {
+            if (sHostNoTalkSince == 0)
+            {
+                sHostNoTalkSince = now;
+            }
+        }
+        else
+        {
+            sHostNoTalkSince = 0;
+        }
+        if ((ztalkbox*)sFollowTalk != ztalkbox::get_active())
+        {
+            sFollowTalk = NULL; // over here
+        }
+        else if (!PartnerHereNow(now))
+        {
+            if (shown)
+            {
+                EndShown("the host is gone");
+            }
+            else
+            {
+                printf("tssm: coop: talk: the host is gone; this player's talk goes on at its own pace\n");
+                fflush(stdout);
+                sFollowTalk = NULL;
+            }
+        }
+        else if (sHostTalkStopped && sFollowSteps >= sHostSteps)
+        {
+            S32 idx = TalkIndex(sFollowTalk);
+            xBase* t = sFollowTalk;
+            sFollowTalk = NULL;
+            printf("tssm: coop: talk: the host's talk %d stopped after %u steps; it stops here too (clock ms "
+                   "%llu)\n",
+                   (int)idx, (unsigned)sHostSteps, (unsigned long long)(now / kNsPerMs));
+            fflush(stdout);
+            ((ztalkbox*)t)->stop_talk();
+            if (shown)
+            {
+                CloseOpened();
+            }
+        }
+        else if ((sHostTalkStopped && now - sHostStopAt >= kCatchUpMax) ||
+                 (sHostNoTalkSince != 0 && now - sHostNoTalkSince >= kHostNoTalk && now - sHostTalkAt >= kHostNoTalk))
+        {
+            const char* why = sHostTalkStopped ? "it did not take the host's steps after its stop"
+                                               : "the host's state says it runs no talk";
+            if (shown)
+            {
+                EndShown(why);
+            }
+            else
+            {
+                xBase* t = sFollowTalk;
+                sFollowTalk = NULL;
+                printf("tssm: coop: talk: the host's talk %d followed here ends: %s (clock ms %llu)\n",
+                       (int)TalkIndex(t), why, (unsigned long long)(now / kNsPerMs));
+                fflush(stdout);
+                ((ztalkbox*)t)->stop_talk();
+            }
+            sHostNoTalkSince = 0;
+        }
+    }
+} // namespace
 
 void iCoopFlowFrame(U64 now, const PlayerState* partner, U64 partnerAt)
 {
@@ -660,6 +1391,15 @@ void iCoopFlowFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         sPartnerAt = partnerAt;
     }
     BuildShows();
+    // Protocol 17 (21.6): talks.
+    if (Guest())
+    {
+        GuestTalkFrame(now);
+    }
+    else
+    {
+        HostTalkFrame(now);
+    }
     if (sHostShow != NULL && globals.cmgr != (zCutsceneMgr*)sHostShow && FlyRunning() != sHostShow)
     {
         sHostShow = NULL; // over
@@ -700,32 +1440,6 @@ void iCoopFlowFrame(U64 now, const PlayerState* partner, U64 partnerAt)
     else
     {
         sHostOutSince = 0;
-    }
-    // Protocol 16 (21.3): the host's talk that this game follows.
-    if (Guest() && sFollowTalk != NULL)
-    {
-        bool hostGone = !PartnerHereNow(now);
-        if ((ztalkbox*)sFollowTalk != ztalkbox::get_active())
-        {
-            sFollowTalk = NULL; // over here
-        }
-        else if (hostGone)
-        {
-            printf("tssm: coop: talk: the host is gone; this player's talk goes on at its own pace\n");
-            fflush(stdout);
-            sFollowTalk = NULL;
-        }
-        else if (sHostTalkStopped && sFollowSteps >= sHostSteps)
-        {
-            S32 idx = TalkIndex(sFollowTalk);
-            xBase* t = sFollowTalk;
-            sFollowTalk = NULL;
-            printf("tssm: coop: talk: the host's talk %d stopped after %u steps; it stops here too (clock ms "
-                   "%llu)\n",
-                   (int)idx, (unsigned)sHostSteps, (unsigned long long)(now / kNsPerMs));
-            fflush(stdout);
-            ((ztalkbox*)t)->stop_talk();
-        }
     }
     // The lead goes stale once the guest is there (or after a while).
     if (sHostLeftTo != 0 && (now - sHostLeftAt > kLeadFresh ||
@@ -1449,7 +2163,18 @@ bool iCoopNoSave()
 
 // --- protocol 16: talks (docs/MULTIPLAYER.md 21.3) ---------------------------------------------
 
-void iCoopTalkStarted(xBase* talk)
+void iCoopTalkStarting(xBase* talk)
+{
+    // Protocol 17 (21.6): a start of this game's own on the box the host's
+    // talk was shown on: its links are this game's own again.
+    if (talk != NULL && talk == sShownTalk && !sStartingShown)
+    {
+        sShownTalk = NULL;
+        sOpenedCount = 0;
+    }
+}
+
+void iCoopTalkStarted(xBase* talk, const char* text, const void* cb)
 {
     if (!iCoopRunning() || talk == NULL)
     {
@@ -1463,33 +2188,65 @@ void iCoopTalkStarted(xBase* talk)
     }
     if (!Guest())
     {
+        // Protocol 17 (21.6): only a talk that does something goes to the
+        // guest (HostTalkFrame tells it, now or when the guest comes in).
         sToldTalk = NULL;
-        if (HostTells(now))
+        sSyncedTalk = NULL;
+        sSyncedSteps = 0;
+        char why[96];
+        U32 tid = TextIdOf(text);
+        if (!TalkDoesSomething(talk, text, RunningTask(talk, cb), why, sizeof(why)))
         {
-            sToldTalk = talk;
-            sToldSteps = 0;
-            PushTalk(idx, TALK_START, 0, 0);
-            printf("tssm: coop: talk: talk %d (%08x) sent to the guest (clock ms %llu)\n", (int)idx,
-                   (unsigned)talk->id, (unsigned long long)(now / kNsPerMs));
+            printf("tssm: coop: talk: talk %d (%08x, text %08x) only chats; it stays this game's own\n", (int)idx,
+                   (unsigned)talk->id, (unsigned)tid);
             fflush(stdout);
+            return;
         }
+        printf("tssm: coop: talk: talk %d (%08x, text %08x) does something (%s); the guest sees it\n", (int)idx,
+               (unsigned)talk->id, (unsigned)tid, why);
+        fflush(stdout);
+        sSyncedTalk = talk;
+        sSyncedText = tid;
+        sPartnerWasHere = PartnerHereNow(now);
+        HostTalkFrame(now);
+        return;
+    }
+    sOwnTalk = NULL;
+    if (sStartingShown && talk == sShownTalk)
+    {
+        Follow(talk, (int)idx, sHostSteps > 0 ? "is shown here (no copy of its own ran); it catches up"
+                                              : "is shown here (no copy of its own ran)");
         return;
     }
     sFollowTalk = NULL;
-    sOwnTalk = NULL;
+    sOwnText = TextIdOf(text);
     if (!iCoopConnected())
     {
         return;
     }
-    if (sHostTalk == idx && !sHostTalkStopped)
+    if (sHostTalk == idx && !sHostTalkStopped && (sHostText == 0 || sHostText == sOwnText))
     {
         Follow(talk, (int)idx, sHostSteps > 0 ? "started here late; it catches up" : "started here too");
+        sPendingShow = NULL;
         return;
     }
-    // Maybe the host's: its word may still be on its way (a level's opening
-    // starts the same talk on both).
-    sOwnTalk = talk;
-    sOwnTalkAt = now;
+    if (sHostTalk >= 0 && (size_t)sHostTalk < sTalks.size() && !sHostTalkStopped && PartnerHereNow(now) &&
+        sPendingShow == NULL && sShownTalk != NULL && sTalks[sHostTalk] == sShownTalk && talk != sShownTalk)
+    {
+        // This game's own talk took the place of the host's shown here: the
+        // host's comes back (its own closes then).
+        sPendingShow = sShownTalk;
+        sPendingAt = now - kShowWait;
+    }
+    // A talk of this game's own that does something may be the host's: its
+    // word may still be on its way (a level's opening starts the same talk on
+    // both), so it waits a moment. One that only chats is this game's own.
+    char why[96];
+    if (TalkDoesSomething(talk, text, RunningTask(talk, cb), why, sizeof(why)))
+    {
+        sOwnTalk = talk;
+        sOwnTalkAt = now;
+    }
 }
 
 void iCoopTalkStopped(xBase* talk)
@@ -1500,16 +2257,17 @@ void iCoopTalkStopped(xBase* talk)
     }
     if (!Guest())
     {
-        if (talk == sToldTalk)
+        if (talk == sSyncedTalk)
         {
             S32 idx = TalkIndex(talk);
-            if (idx >= 0 && iCoopConnected())
+            if (talk == sToldTalk && idx >= 0 && iCoopConnected())
             {
-                PushTalk(idx, TALK_STOP, sToldSteps, 0);
+                PushTalk(idx, TALK_STOP, sSyncedSteps, 0);
                 printf("tssm: coop: talk: talk %d stopped after %u steps; the guest is told (clock ms %llu)\n",
-                       (int)idx, (unsigned)sToldSteps, (unsigned long long)(iCoopNowNs() / kNsPerMs));
+                       (int)idx, (unsigned)sSyncedSteps, (unsigned long long)(iCoopNowNs() / kNsPerMs));
                 fflush(stdout);
             }
+            sSyncedTalk = NULL;
             sToldTalk = NULL;
         }
         return;
@@ -1529,7 +2287,7 @@ void iCoopTalkStopped(xBase* talk)
 
 S32 iCoopTalkHold(xBase* talk, U8* answer)
 {
-    if (!iCoopRunning() || !Guest() || talk == NULL)
+    if (!iCoopRunning() || !Guest() || talk == NULL || !iCoopConnected())
     {
         return 0;
     }
@@ -1544,6 +2302,10 @@ S32 iCoopTalkHold(xBase* talk, U8* answer)
         }
         return 1;
     }
+    if (talk == sShownTalk)
+    {
+        return 1; // the host's, between its steps and its end here
+    }
     if (talk == sOwnTalk)
     {
         if (now - sOwnTalkAt < kOwnTalkWait && PartnerHereNow(now))
@@ -1557,17 +2319,79 @@ S32 iCoopTalkHold(xBase* talk, U8* answer)
 
 void iCoopTalkStepped(xBase* talk, bool yes, bool quit)
 {
-    if (!iCoopRunning() || Guest() || talk == NULL || talk != sToldTalk)
+    if (!iCoopRunning() || Guest() || talk == NULL || talk != sSyncedTalk || sSyncedSteps >= kMaxTalkSteps)
     {
         return;
     }
+    sSyncedSteps++;
     S32 idx = TalkIndex(talk);
-    if (idx < 0 || sToldSteps >= kMaxTalkSteps || !iCoopConnected())
+    if (talk != sToldTalk || idx < 0 || !iCoopConnected())
     {
         return;
     }
-    sToldSteps++;
-    PushTalk(idx, TALK_STEP, sToldSteps, (U8)((yes ? TALKF_YES : 0) | (quit ? TALKF_QUIT : 0)));
+    PushTalk(idx, TALK_STEP, sSyncedSteps, (U8)((yes ? TALKF_YES : 0) | (quit ? TALKF_QUIT : 0)));
+}
+
+bool iCoopTalkShown(xBase* talk)
+{
+    return talk != NULL && talk == sShownTalk && iCoopRunning() && Guest();
+}
+
+bool iCoopTalkShownEvent(xBase* origin, U32 event)
+{
+    if (origin == NULL || origin != sShownTalk || !iCoopRunning() || !Guest())
+    {
+        return false;
+    }
+    // Its own handler does nothing for these (TalkBox_On*, pad presses); its
+    // links: only its look and sound. What else it does comes from the host
+    // (its world through the state table, moves and tokens with its
+    // progress, its movies and cutscenes).
+    if (!xBaseIsEnabled(origin))
+    {
+        return true;
+    }
+    for (S32 i = 0; i < origin->linkCount; i++)
+    {
+        const xLinkAsset& l = origin->link[i];
+        if (l.srcEvent != event || (l.chkAssetID != 0 && l.chkAssetID != origin->id))
+        {
+            continue;
+        }
+        xBase* to = zSceneFindObject(l.dstAssetID);
+        if (to == NULL)
+        {
+            continue;
+        }
+        if (!TalkLooks(to, l.dstEvent))
+        {
+            if (sNotRunLogged < 16)
+            {
+                sNotRunLogged++;
+                printf("tssm: coop: talk: the host's talk shown here does not send event %u to %08x here (event %u)\n",
+                       (unsigned)l.dstEvent, (unsigned)l.dstAssetID, (unsigned)event);
+                fflush(stdout);
+            }
+            continue;
+        }
+        NoteOpened(to, l.dstEvent);
+        xBase* w = NULL;
+        if (l.paramWidgetAssetID)
+        {
+            w = zSceneFindObject(l.paramWidgetAssetID);
+            if (w == NULL)
+            {
+                w = (xBase*)xSTFindAsset(l.paramWidgetAssetID, NULL);
+            }
+        }
+        zEntEvent(origin, event, to, l.dstEvent, l.param, w, l.paramWidgetAssetID, FE_NO);
+    }
+    return true;
+}
+
+bool iCoopFlowHostTalkShown()
+{
+    return !Guest() && sToldTalk != NULL && (ztalkbox*)sToldTalk == ztalkbox::get_active() && iCoopConnected();
 }
 
 bool iCoopFlowTalkBusy(U64 now)
@@ -1623,6 +2447,10 @@ bool iCoopMovieSkipStart(U32 movie)
     sPlayingMovie = movie;
     sPlayingSeq = 0;
     sPlayingAt = now;
+    sOwnMovieTalks = iCoopHostTalkStarts();
+    U32 id = 0;
+    bool playing = false;
+    iCoopHostMovie(&id, &sOwnMovieSeq, &playing);
     return false;
 }
 
@@ -1710,10 +2538,34 @@ bool iCoopMovieSkipRefused()
     return false;
 }
 
+bool iCoopMovieFollowsHost()
+{
+    return HostsMovie();
+}
+
 bool iCoopMovieCut()
 {
     if (!HostsMovie())
     {
+        // Protocol 17 (21.6): this game's own movie ends when the host's talk
+        // that does something, or another movie of the host's, starts after
+        // it (the host's wins; it plays here next).
+        if (iCoopRunning() && Guest() && sPlayingMovie != 0 && iCoopConnected())
+        {
+            U32 id = 0, seq = 0;
+            bool playing = false;
+            iCoopHostMovie(&id, &seq, &playing);
+            bool talk = iCoopHostTalkStarts() != sOwnMovieTalks;
+            bool movie = playing && seq != sOwnMovieSeq && id != sPlayingMovie;
+            if (talk || movie)
+            {
+                printf("tssm: coop: movie: this player's own movie %u ends: the host's %s wins (clock ms %llu)\n",
+                       (unsigned)sPlayingMovie, talk ? "talk" : "movie",
+                       (unsigned long long)(iCoopNowNs() / kNsPerMs));
+                fflush(stdout);
+                return true;
+            }
+        }
         return false;
     }
     if (!iCoopConnected())

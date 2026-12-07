@@ -216,6 +216,14 @@ namespace
 
     static inline void trigger(U32 event)
     {
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 21.6): the host's talk shown on a guest
+        // sends only its look and sound, at once. Nothing when co-op is off.
+        if (iCoopTalkShownEvent(shared.active, event))
+        {
+            return;
+        }
+#endif
         if (shared.delay_events)
         {
             shared.triggered.push_back();
@@ -943,6 +951,14 @@ namespace
         {
             return true;
         }
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 21.6): the host's talk shown on a guest
+        // does not move the guest's player. Nothing when co-op is off.
+        if (iCoopTalkShown(shared.active))
+        {
+            return true;
+        }
+#endif
 
         const teleport_context& c = *(const teleport_context*)j.context;
 
@@ -1850,6 +1866,10 @@ void ztalkbox::start_talk(const char* s, callback* cb, zNPC::base* npc)
     this->npc = npc;
 
     stop_talk();
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 21.6). Nothing when co-op is off.
+    iCoopTalkStarting(this);
+#endif
     xSndMgrStopSounds(2, false);
     activate(*this);
 
@@ -1861,8 +1881,9 @@ void ztalkbox::start_talk(const char* s, callback* cb, zNPC::base* npc)
 
 #ifdef PLATFORM_PC
     // cheats.talk_control (iCheats.h): the talk box takes no control (nor does a trap tag
-    // in its text, trigger_trap).
-    if (asset->trap && !iCheatsInForce(iCHEAT_TALK_CONTROL))
+    // in its text, trigger_trap). Online co-op (docs/MULTIPLAYER.md 21.6): the host's talk
+    // shown on a guest holds the guest's player as a trap does.
+    if ((asset->trap || iCoopTalkShown(this)) && !iCheatsInForce(iCHEAT_TALK_CONTROL))
 #else
     if (asset->trap)
 #endif
@@ -1902,9 +1923,10 @@ void ztalkbox::start_talk(const char* s, callback* cb, zNPC::base* npc)
 
     shared.state->start();
 #ifdef PLATFORM_PC
-    // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 21.3): the host tells the guest; a guest
-    // whose same talk runs follows the host's pace. Nothing when co-op is off.
-    iCoopTalkStarted(this);
+    // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 21.3, 21.6): the host tells the guest of a
+    // talk that does something; a guest whose same talk runs follows the host's pace. Nothing
+    // when co-op is off.
+    iCoopTalkStarted(this, s, cb);
 #endif
 }
 
