@@ -2274,7 +2274,11 @@ namespace
     // states stale), this game's own AI runs its copies again: a shown copy
     // gets back the players' bit MatchPlayers took (a popper the host had
     // popped down, an enemy it had switched off). A hidden one stays without
-    // it, as the host's was.
+    // it, as the host's was. A crate this player's slide is going through
+    // (21.6) is solid for it again at once, as PassEnd makes it, the player
+    // left where it is: no answer can come any more, and GuestPasses does not
+    // run while the link is down or once the session is over (the three
+    // callers: the link's drop, the host's world gone stale, ResetSession).
     void GiveBackPlayers()
     {
         if (!TableCurrent() || sGuest.size() != sThings.size())
@@ -2285,6 +2289,13 @@ namespace
         for (size_t i = 0; i < sGuest.size(); i++)
         {
             xEnt* e = sThings[i].ent;
+            if (sGuest[i].pass != PASS_NONE)
+            {
+                PassEnd((S32)i, "the host's world is no longer shown");
+                sGuest[i].passAt = 0;
+                sGuest[i].passAgainAt = 0;
+                continue;
+            }
             if (sGuest[i].tookPlayers && (e->flags & 0x1))
             {
                 e->chkby |= XENT_COLLTYPE_PLYR;
