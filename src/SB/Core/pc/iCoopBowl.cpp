@@ -349,16 +349,17 @@ namespace
         {
             return NULL;
         }
+        // The copy that drew this ball last frame (each frame starts with none drawn), else a spare.
         Puppet* spare = NULL;
         for (Puppet* p = sPuppets; p != NULL; p = p->next)
         {
-            if (p->live && p->serial == serial && p->source == src)
+            if (!p->live && p->source == src)
             {
-                return p;
-            }
-            if (!p->live && p->source == src && spare == NULL)
-            {
-                spare = p;
+                if (p->serial == serial)
+                {
+                    return p;
+                }
+                spare = spare != NULL ? spare : p;
             }
         }
         Puppet* p = spare != NULL ? spare : MakePuppet(src);
@@ -559,7 +560,8 @@ namespace
         }
     }
 
-    // One bolt from the lightning ball's middle to each zap (zEntPlayerBowlTarget_Add's look).
+    // One bolt from the lightning ball's middle to each zap (zEntPlayerBowlTarget_Add's look);
+    // `pos` is the ball's place in the state the zaps came with (they are where the bolts end).
     void ZapsFrom(const xVec3& centre, const xVec3& pos, const iNet::Bowls& b, U16 serial)
     {
         sZapStart = centre;
@@ -925,7 +927,8 @@ void iCoopBowlFrame(U64 now, F32 dt, bool show, bool stalled, bool logFrame)
                 lightning = true;
                 sExplodeLeft = 0.0f; // a new ball's bolts end the last explosion's (Start)
                 BoltsAbout(e.serial, p->ent.bound.sph.center, RadiusOf(upgraded) + 0.2f, dt);
-                ZapsFrom(p->ent.bound.sph.center, pos, A.b, e.serial);
+                const xVec3 at = { e.pos[0], e.pos[1], e.pos[2] };
+                ZapsFrom(p->ent.bound.sph.center, at, A.b, e.serial);
             }
         }
     }
