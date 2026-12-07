@@ -3307,7 +3307,8 @@ break reaches the guest with the snapshots and plays there. Crates and
 breakables share a bucket of their own, 20 a second (a car through a pile of
 up to 15), apart from the enemies' 12. A crate the host breaks now counts as a
 death for the guest (a hook in `zNMEGoalTikiDying::Exit`), whose copy plays the
-crate's own splinters instead of vanishing.
+crate's own splinters instead of vanishing. A guest's slide goes on through a crate it hits while
+the host decides, and stops at one the host keeps whole (21.6, protocol 17).
 
 ### 13.3 One progress
 
@@ -5570,8 +5571,10 @@ The owner's test (phone as guest, Switch as host) listed 13 problems. Where each
   (7.2).
 - Talks, story movies, music after a defeat and Rejoin: 21.1 to 21.4 (protocol 16); review fixes
   in 21.5.
-- Not reproduced, no change: the host's camera stuck after hitting a target, and crates stopping
-  the host's slide (the owner was asked which target and which slide).
+- Not reproduced, no change: the host's camera stuck after hitting a target (the owner was asked
+  which target).
+- Crates stopping a slide: the owner's answer was the guest's sled in Rub-a-Dub-Dub (DE02), all
+  boxes; 21.6 (protocol 17).
 
 ### 21.1 The guest's music after a defeat
 
@@ -5734,3 +5737,80 @@ the reward. Two of those runs show a lead worth a look: a host defeated after th
 signal but before the level's end (its talk 8 had started) never left DE01; the reset undid the
 end and nothing sent it again. Not fixed here (it is outside the review's findings, and it is
 not yet known whether the single-player game behaves the same if its player is defeated then).
+
+### 21.6 The guest's slide through crates (protocol version 17)
+
+Owner's test 2026-12-06, corrected: "The crates and Rub-a-Dub-Dub kill the momentum of the guest not
+the host", and, asked which crates, "Rub a dub dub, all boxes." DE02's crates are `WOOD_CRATE_100`
+to `109` (Tiki enemies): a line of three on a slide (102, 101, 100 in the order the sled meets
+them) and a stack of seven.
+
+**What single player does.** The sled's slide is an attack: every frame a sphere a little ahead of
+the player (`zEntPlayer.cpp`, the `PLYR_ATAK_SLIDE` look-ahead after the move) hits what it touches,
+and a crate's `zNMETiki::Damage` sends it to its dying goal at once; it is hidden and stops being
+solid one or two frames later, about 1.7 units before the sled reaches it. The sled goes through
+all three crates of the line without losing speed (a run placed 7 units before crate 102 at 12
+units a second: 11.4, then 12.9 at crate 100, the slide's own pull).
+
+**The guest, before this change.** The crate is the host's (5.5): the guest's `Damage` hook sends
+the hit to the host (`EV_HIT`, attack 8, the slide) and leaves its copy alone. The host applies it
+on the next frame and the crate breaks there, but the guest's copy stays solid until the host's
+world shown on the guest has it hidden: half a round trip, the next snapshot, and the 100 ms the
+guest draws the host's world back (`kInterpDelayMs`). Meanwhile the sled runs into a solid box. On
+one PC (`coop_test.py --variant slide`) the guest's crate log has crate 102 solid for 9 frames
+after the hit: the sled's speed falls from 12.1 to 2.1 units a second, then it slides along the
+box's side at 8.7 with its way pinned, and goes on only when the box vanishes; with
+`TSSM_COOP_NETSIM=80,20,5` the box stays solid 19 frames (320 ms). A head-on hit is a full stop
+for that long. The slide's own speed (`SlideTrackVel`) is not lost on this track (the sled stays on
+it, so `zEntPlayerTSlideUpdate` does not take the speed from the blocked movement); what the
+player sees is the stop and the push aside at every crate. The host's own slide is not affected
+(its crates are its own).
+
+**Now.** When the guest's slide hits a crate the host owns and the claim goes out
+(`iCoopGuestHit`), the guest's copy stops being solid for this player at once
+(`iCoopWorldPassStart`: the players' bit of its `chkby`, as 13.1's `MatchPlayers` takes it), so the
+slide goes on as in single player. The host still decides:
+
+- **`EV_HIT_ANSWER`** (new, host to guest): after every guest hit on a crate, the host says whether
+  the crate is whole (`HA_WHOLE`: there, open to hits and solid for players, so the claim was
+  refused or did nothing) or not (`HA_BROKEN`: broken by this hit or before it). At most 30 answers
+  a second (`kAnswersPerSec`), so a flood of claims cannot fill the host's event queue.
+- **Broken:** the slide goes on; the copy stays passable until the host's world shown here has it
+  broken (its splinters play then, as before), and is then the host's again, as any copy (solid
+  again if the host's comes back, as after a level reset).
+- **Whole:** the copy is solid again and this player is put back where its slide hit the crate,
+  with the slide's speed at 0, as a crate that stays stops the sled; for a second its later hits
+  on that crate do not let it through again (they are still sent, so the crate breaks once the
+  host takes one). Not put back from more than 40 units away (it was moved since).
+- **No answer** in 1.5 s (a broken link): the copy is solid again; this player is left where it is.
+  When the host's world stops being shown, every such crate is solid again at once.
+
+Only the slide does this (the attack that carries the player on through what it breaks); the
+other attacks stop where they hit, as before. The Patty Wagon's crashes (`ATK_CAR`) and Patrick's
+Cartwheel may meet the same short block on a guest's crate; not changed here (owner question).
+
+On the wire (protocol version 17): `EV_HIT_ANSWER` (type 22, 12 bytes): `scene u32`, `table u32`
+(the level's shared table), `net ID u16` (below 1,024), `answer u8` (1 broken, 2 whole). From the
+guest it is a protocol violation; the guest acts only on an answer for its current level's table
+and a crate it is waiting for, and logs the others. `tssm_nettest` 2h4 (round trip, layout,
+refused from the guest, cut short, the ID's and the answer's ranges), and `tests/netfuzzcore.cpp`'s
+`validate_payload` and fuzz seeds (two answers beside a state).
+
+Tests:
+
+- `coop_test.py --variant slide` (DE02): both players held at the level's start
+  (`TSSM_TEST_HOLD`); the guest's sled is put 7 units past crate 102 and sent into the line at 12
+  units a second (`TSSM_TEST_SLIDE`, the sled's own speed for its first frames); while the host's
+  game is paused (start) it slides into the stack; then the host's level reset (a lost chance,
+  `TSSM_TEST_RESET`) makes the line whole and the host's sled does the same slide. Rows: the host
+  answered broken for the line; for each crate of the line the guest's speed in the 10 frames
+  after it within 10% of the host's on the same crate, the time from 3 units before to 3 units past
+  it within 15%, and its slowest frame there at least 75% of the host's; and while the host was
+  paused, the host answered whole, the guest was put back and did not get past the stack's row.
+  Before this change the line's rows fail (slowest frame 2.1 against the host's 11.4 at crate 102;
+  9.3 against 12.5 at crate 100) and the stack's row fails (no answer, no put back); after it all
+  pass (slowest frames 11.9, 12.5, 13.0 against the host's 11.4, 12.0, 12.5). The same under
+  `--variant netsim --fight slide` (answers after 200 to 233 ms; the stack's put-back 1.6 units).
+- `TSSM_TEST_PLAYERLOG`'s line ends with the slide's speed, its sliding bits and the frame's time;
+  `TSSM_TEST_CRATELOG=first-last` logs the crates near the player when they change (shown, solid,
+  open to hits); `TSSM_TEST_HOLD` and `TSSM_TEST_SLIDE` take up to four windows.
