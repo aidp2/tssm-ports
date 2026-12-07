@@ -156,6 +156,9 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             guest's hit counts too, and the robot falls.
   --variant drive           BB01: the guest drives its Patty Wagon into a pile
                             of crates: the car's hits (attack 9) break them.
+                            Then both drive and turn, and park on a slope:
+                            each screen's partner car is posed as its own
+                            player has it (protocol 17, MULTIPLAYER.md 21.6).
   --variant arena           AM01, the first combat arena: the guest spins at an
                             enemy the arena's spawner brought back (its hits
                             are applied), an enemy's fog breath hurts the
