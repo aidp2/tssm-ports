@@ -1215,17 +1215,38 @@ static void TestText()
     CHECK(v == TextAsset("\x81\xA9 2004 \x81\xE9"), "old modkit pairs: %s", Hex(v).c_str());
 
     // Every TEXT asset of the Xbox disc, written out the way modkit extracts it
-    // and read back, is the same characters.
+    // and read back, is the same characters. TSSM_TEST_MODKIT_TEXT names the
+    // files modkit_text_check wrote with modkit itself (ctest runs it first):
+    // then those are read back, and each has to match ExtractLikeModkit.
     if (sAssets.empty())
     {
         return;
+    }
+    std::string modkitText =
+        getenv("TSSM_TEST_MODKIT_TEXT") != NULL ? getenv("TSSM_TEST_MODKIT_TEXT") : "";
+    std::replace(modkitText.begin(), modkitText.end(), '\\', '/');
+    if (!modkitText.empty() && !iHostPathExists((modkitText + "/done").c_str()))
+    {
+        printf("   no files from modkit_text_check in %s: the round trip uses this test's copy "
+               "of modkit's text_of only\n",
+               modkitText.c_str());
+        modkitText.clear();
     }
     std::vector<std::string> pkgs = PackagesUnder(sAssets);
     int texts = 0;
     int same = 0;
     int skipped = 0;
+    int fromModkit = 0;
     for (size_t p = 0; p < pkgs.size(); p++)
     {
+        std::string folder;
+        if (!modkitText.empty())
+        {
+            std::string rel = pkgs[p].substr(std::min(pkgs[p].size(), sAssets.size()));
+            rel.erase(0, rel.find_first_not_of('/'));
+            std::replace(rel.begin(), rel.end(), '/', '~');
+            folder = modkitText + "/" + rel;
+        }
         std::vector<U8> bytes = ReadAll(pkgs[p]);
         iModPkgToc toc;
         FILE* fp = fopen(pkgs[p].c_str(), "rb");
@@ -1259,6 +1280,17 @@ static void TestText()
                 continue;
             }
             std::string utf8 = ExtractLikeModkit(d + 4, n);
+            if (!folder.empty())
+            {
+                char name[16];
+                snprintf(name, sizeof(name), "/%08X.txt", a.id);
+                std::vector<U8> file = ReadAll(folder + name);
+                std::string written(file.begin(), file.end());
+                CHECK(written == utf8, "%s: %08X '%s': modkit's extract and ExtractLikeModkit differ",
+                      pkgs[p].c_str(), a.id, a.name.c_str());
+                utf8 = written;
+                fromModkit++;
+            }
             std::vector<U8> back = Encode(utf8);
             bool match = back.size() >= 4 + n && memcmp(&back[0], d, 4 + n) == 0;
             CHECK(match, "%s: %08X '%s' does not survive extract and back", pkgs[p].c_str(), a.id,
@@ -1267,8 +1299,8 @@ static void TestText()
         }
     }
     CHECK(texts > 1000, "%d TEXT assets on the disc", texts);
-    printf("   %d of %d TEXT assets round-trip (%d end in a line end)\n", same, texts - skipped,
-           skipped);
+    printf("   %d of %d TEXT assets round-trip (%d end in a line end; %d as modkit wrote them)\n",
+           same, texts - skipped, skipped, fromModkit);
 }
 
 static void Setenv(const char* name, const char* value)

@@ -13,10 +13,17 @@ With an asset folder: font_US.hip's legal text is extracted with modkit's own
 command line and has to start with the copyright sign, and no TEXT asset of the
 disc may come out with a C1 control character (what the older modkit wrote for
 the first byte of each pair).
+
+It also writes every TEXT asset of the disc the way `extract` writes it, to
+<scratch folder>/all/<package path, '/' as '~'>/<asset id>.txt, and a file
+named `done` when all are written. tssm_modtest (run after this one) reads
+those files back with the port's reader, so the round trip it checks is
+modkit's own output, not a copy of it.
 """
 
 import importlib.util
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -60,6 +67,9 @@ def main():
 
     if assets and os.path.isfile(os.path.join(assets, "font_US.hip")):
         os.makedirs(scratch, exist_ok=True)
+        every = os.path.join(scratch, "all")
+        if os.path.isdir(every):
+            shutil.rmtree(every)
         out = os.path.join(scratch, "legal.txt")
         if os.path.exists(out):
             os.remove(out)
@@ -78,6 +88,9 @@ def main():
                 b, found, _ = modkit.read_package(path)
             except ValueError:
                 continue
+            folder = os.path.join(every, os.path.relpath(path, assets).replace(os.sep, "/")
+                                  .replace("/", "~"))
+            os.makedirs(folder, exist_ok=True)
             for a in found:
                 if a.type != "TEXT":
                     continue
@@ -85,8 +98,15 @@ def main():
                 t = modkit.text_of(modkit.asset_bytes(b, a))
                 bad = [c for c in t if 0x80 <= ord(c) < 0xA0]
                 check(not bad, "%s %08X %s: %r" % (os.path.basename(path), a.id, a.name, bad[:3]))
+                # As cmd_extract writes it.
+                with open(os.path.join(folder, "%08X.txt" % a.id), "w", encoding="utf-8",
+                          newline="") as f:
+                    f.write(t)
         check(texts > 1000, "%d TEXT assets" % texts)
         print("%d TEXT assets read" % texts)
+        if texts > 0:
+            with open(os.path.join(every, "done"), "w") as f:
+                f.write("%d TEXT assets" % texts)
 
     print("%d failed" % failures)
     sys.exit(1 if failures else 0)

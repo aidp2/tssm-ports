@@ -1984,6 +1984,11 @@ if(TSSM_BUILD_TESTS AND NOT ANDROID)
       COMMAND ${Python3_EXECUTABLE} -I ${PC_DIR}/tests/modkit_text_check.py
               ${CMAKE_CURRENT_SOURCE_DIR}/tools/modkit.py
               ${CMAKE_CURRENT_BINARY_DIR}/modkit_text_check_run "${TSSM_TEST_ASSETS}")
+    # tssm_modtest reads back the .txt files it wrote with modkit's own text_of.
+    if(TSSM_TEST_ASSETS)
+      set_tests_properties(tssm_modtest PROPERTIES DEPENDS modkit_text_check
+        ENVIRONMENT "TSSM_TEST_MODKIT_TEXT=${CMAKE_CURRENT_BINARY_DIR}/modkit_text_check_run/all")
+    endif()
   endif()
 endif()
 

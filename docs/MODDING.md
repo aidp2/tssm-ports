@@ -458,8 +458,9 @@ see a change everywhere.
 It checks:
 
 - INI overlays;
-- `.txt` files for TEXT assets, accented letters included, and that every TEXT of the disc
-  survives `modkit extract` and back;
+- `.txt` files for TEXT assets, accented letters included, and that every TEXT of the US Xbox
+  disc survives `modkit extract` and back (under `ctest`, with the files modkit itself wrote in
+  `modkit_text_check`);
 - sound decoding;
 - the package rewriting, against real packages: every asset of every layer is read back the way
   the packer reads it and compared;
