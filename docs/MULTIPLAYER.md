@@ -3307,7 +3307,12 @@ the host's save is the one progress of the session:
   resent event may come with a state from after the menu closed; then its
   own upgrade points and the game's own rule). The host applies it as the game does, without the
   film; it answers `EV_UPGRADE_ACK`, and on yes the guest's game plays the
-  upgrade's film. The guest acts only on an answer to an ask of its own (that
+  upgrade's film once the host's `PROGRESS` shows the move above the level the
+  guest had when it asked (usually the same frame; the film and its voice line
+  read the new level, as in the game's own purchase: played on the answer
+  alone, a first health upgrade read level 0 and crashed the phone, owner's
+  test 2026-12-06). No such level within 3 s, or a level change or the
+  session's end first: no film, and the log says why. The guest acts only on an answer to an ask of its own (that
   kind and move, within 5 s), once; a refusal's notice names no reason (the
   host's log does).
 - Pickups: a token or chest the guest's own game showed (its own task or

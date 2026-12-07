@@ -184,6 +184,10 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             upgrade in its pause menu (TSSM_TEST_UPGRADE): the
                             host's save gets it, the guest plays its film. A
                             second purchase with the menu closed is refused.
+  --variant upgrade-health  DE01, both with two upgrade points: the guest buys
+                            SpongeBob's and Patrick's first health upgrades (0
+                            to 1): no crash, and each film is the new level's,
+                            played once the host's progress has it.
   --variant own-level       BB02, following off: the host goes to DE01; the
                             guest stays, its own progress back once the host
                             has gone, breaks crates there and takes their
@@ -2350,6 +2354,15 @@ PROG = re.compile(r"coop: progress from the host: tokens (\d+), shiny objects (\
                   r"(-?\d+)\), moves ((?:\d+ ?){8}), health (\d+) (\d+)")
 
 
+def upgrade_film(guest, move):
+    """The guest's upgrade film of a move: (level, level when asked, the movie it opened) or Nones."""
+    m = re.search(r"coop: the upgrade film of move %d plays: level (\d+) \(was (\d+) when asked\)" % move, guest)
+    if m is None:
+        return (None, None, "")
+    nxt = re.search(r"tssm: (?:movie ([^\r\n]+)|no movie for '([^']*)')", guest[m.end():])
+    return (int(m.group(1)), int(m.group(2)), (nxt.group(1) or nxt.group(2) or "").strip() if nxt else "")
+
+
 def fix_checks(row, fight, host, guest, host_dir, guest_dir):
     """Protocol 7's fixes (docs/MULTIPLAYER.md 13): each fight's own rows."""
     claims = [m.groups() for m in CLAIM.finditer(guest)]
@@ -2512,6 +2525,24 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
             closed is not None and closed.group(1).startswith("the guest's pause menu is not open") and
             "gave this player move 1" not in guest,
             closed.group(0)[len("coop: "):] if closed else "not refused")
+        # Owner's test 2026-12-06, item 3: the film is the new level's, played
+        # once the host's progress has it (the Karate Spin's level 1 is no film).
+        f = upgrade_film(guest, 0)
+        row("the guest's film is the upgrade's (Karate Spin level 2), played once the host's progress had level 2",
+            f[0] == 2 and f[1] == 1 and f[2].lower().endswith("ps_krat2.bik"), "level %s, was %s, movie %r" % f)
+    elif fight == "upgrade-health":
+        for i, char, movie in ((8, "SpongeBob", "ps_hlth4.bik"), (9, "Patrick", "pp_hlth4.bik")):
+            done = re.search(r"coop: the guest's upgrade of move %d applied: now level 1" % i, host)
+            f = upgrade_film(guest, i)
+            row("%s's first health upgrade (move %d, 0 to 1): the host's save got it; the guest's film is the "
+                "level-1 one (%s), played once the host's progress had it" % (char, i, movie),
+                done is not None and f[0] == 1 and f[1] == 0 and f[2].lower().endswith(movie),
+                "host: %s; the guest's film: level %s, was %s, movie %r" % (
+                    done.group(0)[len("coop: "):] if done else "no upgrade", f[0], f[1], f[2]))
+        progs = [m.groups() for m in PROG.finditer(guest)]
+        row("the guest did not crash, and has both health upgrades from the host",
+            "CRASH" not in guest and any(p[5] == "1" and p[6] == "1" for p in progs),
+            "health from the host: %s" % sorted(set((p[5], p[6]) for p in progs)))
     elif fight == "own-level":
         back = re.search(r"coop: this player's own progress is back \(the host is in another level\): tokens (\d+), "
                          r"shiny objects (\d+)", guest)
@@ -3779,7 +3810,7 @@ FIGHTS = {"combat": "combat", "respawn": "respawn", "host-death": "host-death", 
           "host-paused": "host-paused", "levels": "levels"}
 # Protocol 7's fixes (docs/MULTIPLAYER.md 13): each a fight of its own.
 FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "zap", "tokens",
-              "maintoken", "given", "upgrade", "own-level", "maintoken-death", "keep-reset", "arena-waves",
+              "maintoken", "given", "upgrade", "upgrade-health", "own-level", "maintoken-death", "keep-reset", "arena-waves",
               "maintoken-stop", "car-wreck", "oob", "car-health")
 FIGHTS.update({k: k for k in FIX_FIGHTS})
 
@@ -4028,12 +4059,26 @@ FIGHT_SETUPS = {
     # DE01, both saves with an upgrade point: the guest's pause menu (START
     # at 1350, closed at 1500) buys the Karate Spin's upgrade (move 0); a
     # second purchase (move 1) at 1700, with the menu closed, is refused.
+    # Since the owner's test of 2026-12-06 (item 3) the purchase plays the
+    # Karate Spin's level-2 film (before, the level-1 entry: no film), whose
+    # frames take the START at 1500 as its skip: a second START at 1550
+    # closes the menu.
     "upgrade": {
         "exit": 2100,
         "ini": {"G.UnusedSkillPoints": "1"},
         "host_script_more": ",1100:b/1",
-        "guest_script_more": ",1100:b/1,1350:start/1,1500:start/1",
+        "guest_script_more": ",1100:b/1,1350:start/1,1500:start/1,1550:start/1",
         "guest_extra": {"TSSM_TEST_UPGRADE": "1400:0,1700:1"},
+    },
+    # Owner's test 2026-12-06, item 3: as upgrade, both saves with two points:
+    # the guest's pause menu buys SpongeBob's first health upgrade (move 8,
+    # 0 to 1: the purchase that crashed the phone) and then Patrick's (9).
+    "upgrade-health": {
+        "exit": 2100,
+        "ini": {"G.UnusedSkillPoints": "2"},
+        "host_script_more": ",1100:b/1",
+        "guest_script_more": ",1100:b/1,1350:start/1,1500:start/1",
+        "guest_extra": {"TSSM_TEST_UPGRADE": "1400:8,1450:9"},
     },
     # BB02, following off: the host goes to DE01 at 1000; the guest stays.
     # Once the host has been gone 3 s the guest's own progress is back; it

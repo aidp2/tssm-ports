@@ -150,6 +150,9 @@ namespace
     const U32 kPausedStates = 66;
     // The guest: an answer counts only this long after its ask.
     const U64 kUpgradeAnswerWithin = 5000 * kNsPerMs;
+    // The guest: an upgrade's film waits this long after the host's yes for
+    // the host's PROGRESS to show the new level.
+    const U64 kFilmOwedWithin = 3000 * kNsPerMs;
     const S32 kLogMax = 64; // log lines of one kind per level, at most
 
     struct Bucket
@@ -358,6 +361,12 @@ namespace
     Bucket sUpgBucket;
     U64 sUpgAt[kPowerUps]; // host: per move, the last claim; guest: the last asked
     U8 sUpgAskKind[kPowerUps]; // guest: the kind of that ask (UPG_*), 0 once answered
+    U8 sUpgAskLevel[kPowerUps]; // guest: the move's level in this game when it asked
+    // The guest: a purchase the host said yes to, its film owed until the
+    // host's PROGRESS brings the new level (the film and its voice line read
+    // it, as after the player's own game raises it). 0: none owed.
+    U64 sFilmOwedAt[kPowerUps];
+    U32 sFilmOwedScene[kPowerUps];
     // Host: the guest's newest state seen, and how many since one said paused.
     bool sPauseSeenHave;
     U32 sPauseSeenFrame;
@@ -2141,9 +2150,12 @@ namespace
         {
             if (e.kind == UPG_BOUGHT)
             {
-                // The film the game plays for an upgrade; the new level comes
-                // with PROGRESS.
-                UpgradeSparkleEffect::PlayUpgradeFMV(e.sub);
+                // The film the game plays for an upgrade reads the move's new
+                // level, which comes with PROGRESS (GuestOwedFilms): played
+                // now, it would read the old one (a first health upgrade's 0
+                // is no film at all, and reads far outside the film table).
+                sFilmOwedAt[i] = now != 0 ? now : 1;
+                sFilmOwedScene[i] = globals.sceneCur != NULL ? globals.sceneCur->sceneID : 0;
             }
             if (LogOk(LOG_PROGRESS))
             {
@@ -2159,6 +2171,68 @@ namespace
         {
             printf("tssm: coop: the host's game said no to move %d\n", (int)e.sub);
             fflush(stdout);
+        }
+    }
+
+    void DropOwedFilms(const char* why)
+    {
+        for (U8 i = 0; i < kPowerUps; i++)
+        {
+            if (sFilmOwedAt[i] == 0)
+            {
+                continue;
+            }
+            sFilmOwedAt[i] = 0;
+            if (LogOk(LOG_PROGRESS))
+            {
+                printf("tssm: coop: the upgrade film of move %d is not played: %s\n", (int)i, why);
+                fflush(stdout);
+            }
+        }
+    }
+
+    // The guest, after this frame's PROGRESS: an owed film once the host's
+    // level for that move is above the one this game had when it asked.
+    void GuestOwedFilms(U64 now, U32 scene)
+    {
+        for (U8 i = 0; i < kPowerUps; i++)
+        {
+            if (sFilmOwedAt[i] == 0)
+            {
+                continue;
+            }
+            U32 level = globals.player.g.PowerUp[i];
+            const char* why = NULL;
+            if (scene != sFilmOwedScene[i])
+            {
+                why = "the level changed";
+            }
+            else if (level > sUpgAskLevel[i] && level >= 1 && level <= 3)
+            {
+                sFilmOwedAt[i] = 0;
+                if (LogOk(LOG_PROGRESS))
+                {
+                    printf("tssm: coop: the upgrade film of move %d plays: level %u (was %u when asked)\n",
+                           (int)i, (unsigned)level, (unsigned)sUpgAskLevel[i]);
+                    fflush(stdout);
+                }
+                UpgradeSparkleEffect::PlayUpgradeFMV(i);
+                continue;
+            }
+            else if (now - sFilmOwedAt[i] > kFilmOwedWithin)
+            {
+                why = "the host's progress did not show the new level within 3 s";
+            }
+            if (why != NULL)
+            {
+                sFilmOwedAt[i] = 0;
+                if (LogOk(LOG_PROGRESS))
+                {
+                    printf("tssm: coop: the upgrade film of move %d is not played: %s (level %u, was %u)\n",
+                           (int)i, why, (unsigned)level, (unsigned)sUpgAskLevel[i]);
+                    fflush(stdout);
+                }
+            }
         }
     }
 
@@ -2395,6 +2469,7 @@ void iCoopCombatOffline()
         GuestRespawnNow(NULL);
     }
     sInvulnOn = false;
+    DropOwedFilms("the session is over");
     HostTokensDone(iCoopNowNs());
     iCoopCombatProgressDone("the session is over");
     EndInPlaceFrame();
@@ -2558,6 +2633,8 @@ void iCoopCombatReset()
     sUpgBucket = Bucket();
     memset(sUpgAt, 0, sizeof(sUpgAt));
     memset(sUpgAskKind, 0, sizeof(sUpgAskKind));
+    memset(sUpgAskLevel, 0, sizeof(sUpgAskLevel));
+    memset(sFilmOwedAt, 0, sizeof(sFilmOwedAt));
     sPauseSeenHave = false;
     sStatesSincePaused = kPausedStates + 1;
     sGuestSafeUntil = 0;
@@ -2604,6 +2681,7 @@ void iCoopCombatSceneExit()
 {
     // Before the level's own save into memory (zSceneSave): this player's
     // own progress and pickups, so the save never holds the host's.
+    DropOwedFilms("the level changed");
     RestoreOwnProgress("leaving the host's level");
     iCoopCombatProgressDone("leaving the level after the session");
     sOwnLevelScene = 0;
@@ -2807,6 +2885,7 @@ void iCoopCombatFrame(U64 now, const PlayerState* partner, U64 partnerAt)
     {
         MirrorProgress(sProgIn);
     }
+    GuestOwedFilms(now, scene);
     if (iCoopWorldGuestSynced())
     {
         GuestApplyPicks();
@@ -3320,6 +3399,7 @@ bool iCoopProgressClaim(S32 kind, S32 index)
     }
     sUpgAt[index] = now;
     sUpgAskKind[index] = (U8)kind;
+    sUpgAskLevel[index] = globals.player.g.PowerUp[index];
     GameEvent e;
     memset(&e, 0, sizeof(e));
     e.type = EV_UPGRADE;
