@@ -1492,9 +1492,12 @@ if(WIN32 AND NOT ANDROID)
     target_sources(tssm PRIVATE "${TSSM_MANIFEST}")
   else()
     set(TSSM_MANIFEST_BUILD "${CMAKE_CURRENT_BINARY_DIR}/tssm_manifest")
-    # 24 is RT_MANIFEST; 1 is an exe's own.
+    # 24 is RT_MANIFEST; 1 is an exe's own. Language neutral, as MSYS2's
+    # default-manifest.o is: GNU ld then drops that default (it has no
+    # activeCodePage) for ours, where with another language the exe would
+    # carry both and Windows could pick the default one.
     file(GENERATE OUTPUT "${TSSM_MANIFEST_BUILD}/tssm_manifest.rc"
-      CONTENT "1 24 \"${TSSM_MANIFEST}\"\n")
+      CONTENT "LANGUAGE 0, 0\n1 24 \"${TSSM_MANIFEST}\"\n")
     target_sources(tssm PRIVATE "${TSSM_MANIFEST_BUILD}/tssm_manifest.rc")
     set_source_files_properties("${TSSM_MANIFEST_BUILD}/tssm_manifest.rc" PROPERTIES
       GENERATED ON OBJECT_DEPENDS "${TSSM_MANIFEST}")
@@ -1503,6 +1506,15 @@ endif()
 
 # --- tests ----------------------------------------------------------------------
 option(TSSM_BUILD_TESTS "Build the platform layer's unit tests" ON)
+
+# tssm.exe's manifest is there (above): the test programs have none, so
+# nothing else would notice it gone (src/SB/Core/pc/tests/manifest_check.cmake).
+if(TSSM_BUILD_TESTS AND WIN32 AND NOT ANDROID)
+  enable_testing()
+  add_test(NAME tssm_manifest_check
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:tssm>
+            -P ${PC_DIR}/tests/manifest_check.cmake)
+endif()
 
 # --- the headless input test -------------------------------------------------------
 # tssm_input_test drives SDL's virtual controllers and a stand-in keyboard
