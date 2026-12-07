@@ -657,6 +657,7 @@ namespace
         ImGui::NewFrame();
 
         iGuiRenderBackground();
+        iGui::PadFrame(sPresents);
         DrawOverlay();
         if (iCoopHudActive())
         {
@@ -711,6 +712,7 @@ namespace
             }
 
             SDL_StopTextInput(sWindow);
+            iGui::PadClose("the overlay closed");
             SDL_SetCursor(SDL_GetDefaultCursor());
             iGuiRenderReleaseVolatile();
             printf("tssm: gui: overlay closed\n");

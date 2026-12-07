@@ -153,7 +153,7 @@ namespace
         int value = iConfigGetInt(key, def);
         ControlWidth();
         const bool changed =
-            ImGui::SliderInt(id, &value, lo, hi, format, ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SliderInt(id, &value, lo, hi, format, iGui::SliderFlags(ImGuiSliderFlags_AlwaysClamp));
         if (changed)
         {
             iGui::CommitInt(key, value, false);
@@ -171,7 +171,7 @@ namespace
         float value = iConfigGetFloat(key, def);
         ControlWidth();
         const bool changed =
-            ImGui::SliderFloat(id, &value, lo, hi, format, ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SliderFloat(id, &value, lo, hi, format, iGui::SliderFlags(ImGuiSliderFlags_AlwaysClamp));
         if (changed)
         {
             iGui::CommitFloat(key, value, false);
@@ -657,8 +657,21 @@ void iGui::SettingsDisplay()
 
         if (sCustom)
         {
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
-            ImGui::InputInt2("##custom", sCustomSize);
+            if (iGui::PadFirst())
+            {
+                // Two number fields with the pad's digits (InputInt2 would open
+                // the system keyboard).
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+                iGui::IntField("##customw", &sCustomSize[0], 0, 0);
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+                iGui::IntField("##customh", &sCustomSize[1], 0, 0);
+            }
+            else
+            {
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+                ImGui::InputInt2("##custom", sCustomSize);
+            }
             ImGui::SameLine();
             if (ImGui::Button("Use"))
             {
@@ -668,6 +681,7 @@ void iGui::SettingsDisplay()
                 CommitInt("video.height", ch, true);
                 sCustom = false;
             }
+            iGui::PadHere();
         }
         Note("4:3 sizes keep the original framing; wider ones show more at the sides. The picture "
              "is scaled to the window either way.");
@@ -1316,7 +1330,7 @@ void iGui::SettingsGameplayChanges()
 #endif
         float seconds = iEnemySpinnerDizzySeconds();
         ControlWidth();
-        bool changed = ImGui::InputFloat("##spinnerdizzysecs", &seconds, 1.0f, 5.0f, "%.1f");
+        bool changed = iGui::FloatField("##spinnerdizzysecs", &seconds, 1.0f, 5.0f, "%.1f");
         if (changed)
         {
             seconds = seconds < kEnemySpinnerDizzyMin ? kEnemySpinnerDizzyMin : seconds;
@@ -1331,6 +1345,7 @@ void iGui::SettingsGameplayChanges()
         }
         HelpMarker("How long a Spinner spins, from the moment it starts, before it gets "
                    "dizzy: 1 to 60 seconds, tenths count. 10 by default.");
+        iGui::PadHere();
     }
 
     // TSSM_GUI_SCROLL_TO=spinners: the tab kept scrolled to here, for a capture (docs/GUI.md).
@@ -1891,7 +1906,7 @@ void iGui::SettingsInterface()
             ImGui::SameLine();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
             if (ImGui::SliderFloat("##scale", &value, 0.5f, 4.0f, "%.2fx",
-                                   ImGuiSliderFlags_AlwaysClamp))
+                                   iGui::SliderFlags(ImGuiSliderFlags_AlwaysClamp)))
             {
                 CommitFloat("gui.scale", value, false);
             }

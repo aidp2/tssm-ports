@@ -781,6 +781,7 @@ if(TSSM_GUI)
     ${PC_DIR}/gui/iGuiControls.cpp
     ${PC_DIR}/gui/iGuiLauncher.cpp
     ${PC_DIR}/gui/iGuiMods.cpp
+    ${PC_DIR}/gui/iGuiPad.cpp
     ${PC_DIR}/gui/iGuiRender.cpp
     ${PC_DIR}/gui/iGuiSaves.cpp
     ${PC_DIR}/gui/iGuiSelfTest.cpp

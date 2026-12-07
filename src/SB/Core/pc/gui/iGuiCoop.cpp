@@ -631,24 +631,19 @@ namespace
     // The join-code alphabet (iCoopNewJoinCode).
     const char kPadKeys[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
     const size_t kPadMax = 12; // a join code's characters; longer passwords are typed
-    // The on-screen keyboards (the code pad, the name pad) are QWERTY (owner's
-    // test 2026-12-06), in columns as a console's keyboard has them (1 Q A Z,
-    // 2 W S X, ...): rows indented as on a real keyboard would send the
-    // d-pad's down one key to the left (ImGui scores a move down from the
-    // key's left edge). On the code pad the letters a join code never has
-    // (I, L, O, U) are greyed: the controller's cursor passes over them, the
-    // rest stay where a keyboard has them. The name pad's last row goes on
-    // with . - _.
-    const char* const kQwertyRows[4] = { "1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM" };
-    const char kNamePadMore[] = ".-_";
+    // The on-screen keyboards are the overlay's one pad (gui/iGuiPad.cpp,
+    // QWERTY in columns; owner's test 2026-12-06). On the code pad the letters
+    // a join code never has (I, L, O, U) are greyed: the controller's cursor
+    // passes over them, the rest stay where a keyboard has them. The fields'
+    // labels name their pads.
+    const char kCodeField[] = "Join code";
+    const char kNameField[] = "Your name";
 
     // The game picked from the list, by its address, and the code entry for it.
     char sPicked[48];
     char sPickedName[iNet::kMaxName + 1];
     U8 sPickedPlatform;
     bool sEntry;
-    bool sPad; // the code pad is shown
-    bool sPadFocus; // put the controller's cursor on its first key
     bool sCodeFocus; // put the keyboard in the code field
     char sEntryCode[iNet::kMaxPassword + 1];
     // The tab's searches: one starts when the tab opens with co-op off.
@@ -656,15 +651,9 @@ namespace
     bool sSearchAsked, sSawFinding;
     bool sSearchPending; // asked, not yet seen running (the files are checked first)
     U64 sFindingAt, sSearchAt;
-    bool sPadScroll; // bring the pad into view once it opens
-    float sPadTop = -1.0f; // where the pad began in the tab last frame; -1: not shown
     bool sCodeSetByTest; // a test action wrote the code: the field lets go of its own copy
-    // Tests (padview): the pad's keys to the line under them as last drawn,
-    // and the part of the tab on screen.
-    float sPadShownTop, sPadShownBottom, sTabShownTop, sTabShownBottom;
     bool sListHadGames; // this search listed a game, so its end is said as such
     bool sChecklistSeen; // "Join by address" was opened with the checklist
-    S32 sEntryFrame = -1; // the code entry opened in this frame: its Start is not the pad's
     bool sScrollToStatus; // a join's refusal: bring it into view
     iCoopPhase sSeenPhase;
 
@@ -685,14 +674,9 @@ namespace
     SDL_JoystickID sVPadId;
     S32 sVPadButtons[48];
     S32 sVPadCount, sVPadPos, sVPadTick;
-    char sVPadTyped[49]; // the pads' keys the virtual controller pressed (a test's own code, never the host's)
 
-    // The name pad: "Your name" typed on the on-screen keyboard (a controller
-    // on a computer has no other way to type it).
-    bool sNamePad;
-    bool sNamePadFocus; // put the controller's cursor on its first key
-    bool sNamePadScroll; // bring it into view once it opens
-    bool sNameShift; // the next letter a capital (on by itself for the first)
+    // The name pad (the pad for "Your name") as last seen, for its log lines.
+    bool sNamePadSeen;
 
     void StartSearch()
     {
@@ -738,18 +722,11 @@ namespace
         }
     }
 
-    void PadDelete()
+    // The code pad's lit keys: the join-code alphabet.
+    int CodeKeys(ImGuiInputTextCallbackData* data)
     {
-        size_t n = strlen(sEntryCode);
-        while (n > 0 && (sEntryCode[n - 1] == '-' || sEntryCode[n - 1] == ' '))
-        {
-            n--;
-        }
-        if (n > 0)
-        {
-            n--;
-        }
-        sEntryCode[n] = '\0';
+        const ImWchar c = data->EventChar;
+        return (c < 128 && c != 0 && strchr(kPadKeys, (int)c) != NULL) ? 0 : 1;
     }
 
     // The code field asks the system keyboard for a visible password (no
@@ -814,6 +791,11 @@ namespace
         }
     }
 
+    // The password fields' pad: every printable character (letters with
+    // Shift, the digits, a page of symbols, Space); the system keyboard there
+    // is a hidden password's.
+    const iGui::PadSpec kPasswordPad = { NULL, 0, 0, NULL, StartPasswordKeyboard, StopCodeKeyboard };
+
     // A controller's or a finger's last use: the pad opens by itself then.
     bool PadFriendly()
     {
@@ -829,14 +811,22 @@ namespace
                pad ? ", with the code pad" : "");
         fflush(stdout);
         sEntry = true;
-        sEntryFrame = ImGui::GetFrameCount();
         sEntryCode[0] = '\0';
         sWhy[0] = '\0';
-        sPad = pad;
-        sPadScroll = pad;
-        sPadFocus = pad && ImGui::GetCurrentContext()->NavInputSource == ImGuiInputSource_Gamepad;
+        // A phone and the Switch always type it on the pad; a computer's
+        // keyboard types in the field (the pad is one press away).
+        pad = pad || iGui::PadFirst();
         sCodeFocus = !pad;
-        sNamePad = false; // one on-screen keyboard at a time
+        if (pad)
+        {
+            // One on-screen keyboard at a time: the name pad closes.
+            iGui::PadOpen(kCodeField, ImGui::GetCurrentContext()->NavInputSource == ImGuiInputSource_Gamepad,
+                          "the code entry");
+        }
+        else if (iGui::PadOpenFor(kNameField))
+        {
+            iGui::PadClose("the code entry opened");
+        }
     }
 
     void OpenEntry(const iCoopFoundGame& g, bool pad)
@@ -851,8 +841,10 @@ namespace
     void CloseEntry()
     {
         sEntry = false;
-        sPad = false;
-        sPadTop = -1.0f;
+        if (iGui::PadOpenFor(kCodeField))
+        {
+            iGui::PadClose("the code entry closed");
+        }
         memset(sEntryCode, 0, sizeof(sEntryCode));
         StopCodeKeyboard();
     }
@@ -933,183 +925,6 @@ namespace
         }
     }
 
-    // The on-screen keyboards' key size: as large as on a phone or a TV,
-    // within the tab's height (4 rows of keys, the row of wide buttons and
-    // the line under them, with their gaps of 0.14 key), so the last row is
-    // never out of reach on a short screen, and within its width (ten keys
-    // and their gaps: the widest row).
-    float PadKeySize()
-    {
-        const bool touch = TouchWords();
-        float key = ImGui::GetFontSize() * (touch ? 2.6f : 2.1f);
-        const float room = ImGui::GetWindowHeight() - ImGui::GetTextLineHeightWithSpacing() -
-                           2.0f * ImGui::GetStyle().WindowPadding.y;
-        if (key * 5.6f > room)
-        {
-            key = fmaxf(room / 5.6f, ImGui::GetFontSize() * 1.6f);
-        }
-        const float width = ImGui::GetContentRegionAvail().x;
-        if (width > 0.0f && key * (10.0f * 1.14f - 0.14f) > width)
-        {
-            key = fmaxf(width / (10.0f * 1.14f - 0.14f), ImGui::GetFontSize() * 1.2f);
-        }
-        return key;
-    }
-
-    // The wide buttons under the keys: four across the ten keys' width.
-    ImVec2 PadWide(float key, float gap)
-    {
-        return ImVec2((10.0f * key + 6.0f * gap) / 4.0f, key * 0.9f);
-    }
-
-    // The QWERTY rows of keys (kQwertyRows); the character pressed, or 0.
-    // `name`: the name pad (every letter, lower case unless Shift, and . - _);
-    // otherwise the code pad (the join-code alphabet; the rest greyed).
-    char DrawKeyRows(const char* id, bool name, float key, bool* focusFirst)
-    {
-        char typed = 0;
-        ImGui::PushID(id);
-        ImGui::PushFont(NULL, ImGui::GetStyle().FontSizeBase * 1.3f);
-        for (int r = 0; r < 4; r++)
-        {
-            char row[16];
-            snprintf(row, sizeof(row), "%s%s", kQwertyRows[r], name && r == 3 ? kNamePadMore : "");
-            for (int k = 0; row[k] != '\0'; k++)
-            {
-                char c = row[k];
-                if (name && !sNameShift && c >= 'A' && c <= 'Z')
-                {
-                    c = (char)(c - 'A' + 'a');
-                }
-                const bool off = !name && strchr(kPadKeys, c) == NULL;
-                char label[2] = { c, '\0' };
-                ImGui::PushID(r * 16 + k);
-                ImGui::BeginDisabled(off);
-                if (ImGui::Button(label, ImVec2(key, key)))
-                {
-                    typed = c;
-                }
-                ImGui::EndDisabled();
-                if (r == 0 && k == 0 && *focusFirst)
-                {
-                    ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
-                    ImGui::SetNavCursorVisible(true);
-                    *focusFirst = false;
-                }
-                ImGui::PopID();
-                if (row[k + 1] != '\0')
-                {
-                    ImGui::SameLine();
-                }
-            }
-        }
-        ImGui::PopFont();
-        ImGui::PopID();
-        // Tests: the keys the virtual controller pressed.
-        if (typed != 0 && sVPad != NULL)
-        {
-            size_t n = strlen(sVPadTyped);
-            if (n + 1 < sizeof(sVPadTyped))
-            {
-                sVPadTyped[n] = typed;
-                sVPadTyped[n + 1] = '\0';
-            }
-        }
-        return typed;
-    }
-
-    void DrawPad()
-    {
-        const bool touch = TouchWords();
-        const float key = PadKeySize();
-        const float gap = key * 0.14f;
-
-        // Something above it grew or shrank while it is open (a game listed
-        // once the search after Try again answers): the pad stays where it
-        // was on screen.
-        const float top = ImGui::GetCursorPosY();
-        if (!sPadScroll && sPadTop >= 0.0f && fabsf(top - sPadTop) > 0.5f)
-        {
-            ImGui::SetScrollY(ImGui::GetScrollY() + (top - sPadTop));
-        }
-        sPadTop = top;
-        sPadShownTop = ImGui::GetCursorScreenPos().y;
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
-        char typed = DrawKeyRows("codepad", false, key, &sPadFocus);
-        if (typed != 0)
-        {
-            PadType(typed);
-        }
-        const ImVec2 wide = PadWide(key, gap);
-        if (ImGui::Button("Delete", wide))
-        {
-            PadDelete();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Clear", wide))
-        {
-            sEntryCode[0] = '\0';
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Keyboard", wide))
-        {
-            sCodeFocus = true;
-        }
-        ImGui::SameLine();
-        bool join = ImGui::Button("Join##pad", wide);
-        ImGui::PopStyleVar();
-#ifdef __SWITCH__
-        ImGui::TextDisabled("B types, A deletes, X opens the keyboard, + joins.");
-#else
-        if (touch && !SDL_HasGamepad())
-        {
-            ImGui::TextDisabled("Tap the keys, then Join. Keyboard opens the phone's keyboard.");
-        }
-        else
-        {
-            ImGui::TextDisabled(
-                "Controller: A types, B deletes, Y opens the keyboard, Start joins.");
-        }
-#endif
-        sPadShownBottom = ImGui::GetItemRectMax().y;
-        const ImRect shown = ImGui::GetCurrentWindow()->InnerClipRect;
-        sTabShownTop = shown.Min.y;
-        sTabShownBottom = shown.Max.y;
-        if (sPadScroll)
-        {
-            ImGui::SetScrollHereY(1.0f);
-            sPadScroll = false;
-        }
-
-        // B deletes (and leaves the pad on an empty code), Y is the keyboard,
-        // Start joins. Routed here, so ImGui's own B does not drop the cursor.
-        if (ImGui::Shortcut(ImGuiKey_GamepadFaceRight, ImGuiInputFlags_RouteGlobal))
-        {
-            if (sEntryCode[0] == '\0')
-            {
-                sPad = false;
-            }
-            else
-            {
-                PadDelete();
-            }
-        }
-        if (ImGui::Shortcut(ImGuiKey_GamepadFaceUp, ImGuiInputFlags_RouteGlobal))
-        {
-            sCodeFocus = true;
-        }
-        // Not the Start that opened the entry from the list.
-        if (ImGui::Shortcut(ImGuiKey_GamepadStart, ImGuiInputFlags_RouteGlobal) &&
-            !ImGui::IsKeyDown(ImGuiKey_GamepadBack) && ImGui::GetFrameCount() != sEntryFrame)
-        {
-            join = true;
-        }
-        if (join)
-        {
-            JoinPicked();
-        }
-    }
-
     void DrawEntry()
     {
         char head[96];
@@ -1148,48 +963,51 @@ namespace
                 StopCodeKeyboard();
             }
         }
+        // The code pad: the join-code alphabet in capitals, at most 12
+        // symbols (a longer password is typed), Delete (with the dash before
+        // it), Clear, Keyboard and its own Join (Start on a controller).
+        static const iGui::PadSpec kCodePad = {
+            CodeKeys,
+            kPadMax,
+            iGui::PAD_CAPITALS | iGui::PAD_CLEAR | iGui::PAD_KEYBOARD_KEY | iGui::PAD_KEEP_OPEN |
+                iGui::PAD_SKIP_DASHES | iGui::PAD_SECRET,
+            "Join",
+            StartCodeKeyboard,
+            StopCodeKeyboard,
+        };
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
-        bool enter = ImGui::InputText("Join code", sEntryCode, sizeof(sEntryCode),
-                                      ImGuiInputTextFlags_CallbackCharFilter |
-                                          ImGuiInputTextFlags_EnterReturnsTrue,
-                                      PasswordFilter);
-        if (ImGui::IsItemActivated())
-        {
-            StartCodeKeyboard();
-        }
-        if (ImGui::IsItemDeactivated())
-        {
-            StopCodeKeyboard();
-        }
+        bool enter = iGui::TextField(kCodeField, NULL, sEntryCode, sizeof(sEntryCode),
+                                     ImGuiInputTextFlags_CallbackCharFilter |
+                                         ImGuiInputTextFlags_EnterReturnsTrue,
+                                     PasswordFilter, &kCodePad);
         iGui::HelpMarker(
             "Capitals, spaces and dashes do not matter; O, I and L count as 0, 1 and 1.");
-        ImGui::SameLine();
-        if (ImGui::SmallButton(sPad ? "Hide the code pad" : "Code pad"))
+        const bool pad = iGui::PadOpenFor(kCodeField);
+        if (!iGui::PadFirst())
         {
-            sPad = !sPad;
-            sPadScroll = sPad;
-            sPadFocus =
-                sPad && ImGui::GetCurrentContext()->NavInputSource == ImGuiInputSource_Gamepad;
-            if (sPad)
+            ImGui::SameLine();
+            if (ImGui::SmallButton(pad ? "Hide the code pad" : "Code pad"))
             {
-                sNamePad = false; // one on-screen keyboard at a time
+                if (pad)
+                {
+                    iGui::PadClose("its button");
+                }
+                else
+                {
+                    iGui::PadOpen(kCodeField,
+                                  ImGui::GetCurrentContext()->NavInputSource == ImGuiInputSource_Gamepad,
+                                  "its button");
+                }
             }
         }
-        if (sPad)
-        {
-            DrawPad();
-        }
-        else
-        {
-            sPadTop = -1.0f;
-        }
+        iGui::PadHere();
         ImGui::Spacing();
         // The pad has its own Join.
-        if ((!sPad && ImGui::Button("Join")) || enter)
+        if ((!pad && ImGui::Button("Join")) || enter)
         {
             JoinPicked();
         }
-        if (!sPad)
+        if (!pad)
         {
             ImGui::SameLine();
         }
@@ -1204,150 +1022,46 @@ namespace
     }
 
     // The name pad (docs/MULTIPLAYER.md 14.3): opened by its button, or by a
-    // controller's A on "Your name" where the device has no on-screen
-    // keyboard of its own (a computer; a phone's and the Switch's open with
-    // the field).
+    // controller's A on "Your name" on a computer (the field cannot be typed
+    // in without a keyboard); with PadFirst() a tap or A on the field opens it.
     void OpenNamePad(bool focus, const char* how)
     {
-        sNamePad = true;
-        sNamePadFocus = focus;
-        sNamePadScroll = true;
-        sNameShift = sName[0] == '\0';
-        if (sEntry)
-        {
-            sPad = false; // one on-screen keyboard at a time
-            sPadTop = -1.0f;
-        }
-        printf("tssm: gui: coop tab: the name pad opened (%s)\n", how);
-        fflush(stdout);
+        iGui::PadOpen(kNameField, focus, how);
     }
 
     void CloseNamePad()
     {
-        if (sNamePad)
+        if (iGui::PadOpenFor(kNameField))
         {
-            sNamePad = false;
+            iGui::PadClose("its button");
+        }
+    }
+
+    // The name pad's log lines, as it opens and closes (by its button, a
+    // field, Done, B or another pad).
+    void WatchNamePad()
+    {
+        const bool open = iGui::PadOpenFor(kNameField);
+        if (open && !sNamePadSeen)
+        {
+            printf("tssm: gui: coop tab: the name pad opened (%s)\n", iGui::PadHow());
+            fflush(stdout);
+        }
+        else if (!open && sNamePadSeen)
+        {
             printf("tssm: gui: coop tab: the name pad closed; the name reads %u characters\n",
                    (unsigned)strlen(sName));
             fflush(stdout);
         }
-    }
-
-    void NameType(char c)
-    {
-        size_t n = strlen(sName);
-        if (n < (size_t)iNet::kMaxName && n + 1 < sizeof(sName))
-        {
-            sName[n] = c;
-            sName[n + 1] = '\0';
-        }
-        sNameShift = false;
-    }
-
-    void NameDelete()
-    {
-        size_t n = strlen(sName);
-        if (n > 0)
-        {
-            sName[n - 1] = '\0';
-        }
-        sNameShift = sName[0] == '\0';
+        sNamePadSeen = open;
     }
 
     // Whether a controller's A on "Your name" opens the name pad: on a
-    // computer only (Android and the Switch show their own keyboard).
+    // computer (with PadFirst() the field opens it by itself).
     bool NamePadForController()
     {
-#if defined(__ANDROID__) || defined(__SWITCH__)
-        return false;
-#else
         ImGuiContext& g = *ImGui::GetCurrentContext();
-        return g.NavCursorVisible && g.NavInputSource == ImGuiInputSource_Gamepad;
-#endif
-    }
-
-    void DrawNamePad()
-    {
-        const bool touch = TouchWords();
-        const float key = PadKeySize();
-        const float gap = key * 0.14f;
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
-        char typed = DrawKeyRows("namepad", true, key, &sNamePadFocus);
-        if (typed != 0)
-        {
-            NameType(typed);
-        }
-        const ImVec2 wide = PadWide(key, gap);
-        if (sNameShift)
-        {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-        }
-        bool shift = ImGui::Button("Shift##name", wide);
-        if (sNameShift)
-        {
-            ImGui::PopStyleColor();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Space##name", wide))
-        {
-            NameType(' ');
-        }
-        ImGui::SameLine();
-        bool del = ImGui::Button("Delete##name", wide);
-        ImGui::SameLine();
-        bool done = ImGui::Button("Done##name", wide);
-        ImGui::PopStyleVar();
-#ifdef __SWITCH__
-        ImGui::TextDisabled("B types, A deletes, X is Shift, + is done.");
-#else
-        if (touch && !SDL_HasGamepad())
-        {
-            ImGui::TextDisabled("Tap the keys, then Done.");
-        }
-        else
-        {
-            ImGui::TextDisabled("Controller: A types, B deletes, Y is Shift, Start is done.");
-        }
-#endif
-        if (sNamePadScroll)
-        {
-            ImGui::SetScrollHereY(1.0f);
-            sNamePadScroll = false;
-        }
-        // B deletes (and on an empty name closes the pad), Y is Shift, Start
-        // is done: routed here, as on the code pad.
-        if (ImGui::Shortcut(ImGuiKey_GamepadFaceRight, ImGuiInputFlags_RouteGlobal))
-        {
-            if (sName[0] == '\0')
-            {
-                done = true;
-            }
-            else
-            {
-                del = true;
-            }
-        }
-        if (ImGui::Shortcut(ImGuiKey_GamepadFaceUp, ImGuiInputFlags_RouteGlobal))
-        {
-            shift = true;
-        }
-        if (ImGui::Shortcut(ImGuiKey_GamepadStart, ImGuiInputFlags_RouteGlobal) &&
-            !ImGui::IsKeyDown(ImGuiKey_GamepadBack))
-        {
-            done = true;
-        }
-        if (shift)
-        {
-            sNameShift = !sNameShift;
-        }
-        if (del)
-        {
-            NameDelete();
-        }
-        if (done)
-        {
-            CloseNamePad();
-        }
+        return !iGui::PadFirst() && g.NavCursorVisible && g.NavInputSource == ImGuiInputSource_Gamepad;
     }
 
     // "Games on this network": name, device, level, players, and Ready or
@@ -1558,7 +1272,7 @@ namespace
         {
             // A to pick, Start to join (or the Join button).
             bool can = pick != NULL && !pick->newer;
-            bool start = can && !sNamePad &&
+            bool start = can && !iGui::PadAnyOpen() &&
                          ImGui::Shortcut(ImGuiKey_GamepadStart, ImGuiInputFlags_RouteGlobal) &&
                          !ImGui::IsKeyDown(ImGuiKey_GamepadBack);
             ImGui::BeginDisabled(!can);
@@ -1582,12 +1296,13 @@ namespace
     void DrawHostForm()
     {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
-        if (ImGui::InputInt("UDP port", &sPort, 0, 0))
+        if (iGui::IntField("UDP port", &sPort, 0, 0))
         {
             sPort = sPort < 1024 ? 1024 : (sPort > 65535 ? 65535 : sPort);
         }
         iGui::HelpMarker(
             "The port your router forwards to this device. 2171 unless you changed it.");
+        iGui::PadHere();
 
         ImGui::Checkbox("Use a join code", &sUseCode);
         if (sUseCode)
@@ -1609,17 +1324,10 @@ namespace
         else
         {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
-            ImGui::InputText("Password", sOwnPassword, sizeof(sOwnPassword),
-                             ImGuiInputTextFlags_Password | ImGuiInputTextFlags_CallbackCharFilter,
-                             PasswordFilter);
-            if (ImGui::IsItemActivated())
-            {
-                StartPasswordKeyboard();
-            }
-            if (ImGui::IsItemDeactivated())
-            {
-                StopCodeKeyboard();
-            }
+            iGui::TextField("Password", NULL, sOwnPassword, sizeof(sOwnPassword),
+                            ImGuiInputTextFlags_Password | ImGuiInputTextFlags_CallbackCharFilter,
+                            PasswordFilter, &kPasswordPad);
+            iGui::PadHere();
             if (strlen(sOwnPassword) < 8)
             {
                 ImGui::TextColored(kYellow,
@@ -1648,9 +1356,13 @@ namespace
             "Play together on your home network or over the internet: one player hosts, the "
             "other joins.");
         ImGui::Spacing();
+        // The name pad: every letter (a capital after Shift, on by itself for
+        // the first), the digits and . - _ after M, Space, at most 16.
+        static const iGui::PadSpec kNamePad = { NULL, (size_t)iNet::kMaxName, iGui::PAD_SHIFT_FIRST, NULL, NULL,
+                                                NULL };
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
-        ImGui::InputText("Your name", sName, sizeof(sName), ImGuiInputTextFlags_CallbackCharFilter,
-                         NameFilter);
+        iGui::TextField(kNameField, NULL, sName, sizeof(sName), ImGuiInputTextFlags_CallbackCharFilter, NameFilter,
+                        &kNamePad);
         if (ImGui::IsItemActivated() && NamePadForController())
         {
             // A controller on a computer cannot type in the field: the pad.
@@ -1660,23 +1372,25 @@ namespace
         iGui::HelpMarker(
             "1 to 16 letters, digits, spaces, _ . or -. Shown above your head on the other "
             "player's screen, and in the list of games on this network.");
-        ImGui::SameLine();
-        if (ImGui::SmallButton(sNamePad ? "Hide the name pad" : "Name pad"))
+        if (!iGui::PadFirst())
         {
-            if (sNamePad)
+            const bool open = iGui::PadOpenFor(kNameField);
+            ImGui::SameLine();
+            if (ImGui::SmallButton(open ? "Hide the name pad" : "Name pad"))
             {
-                CloseNamePad();
-            }
-            else
-            {
-                OpenNamePad(ImGui::GetCurrentContext()->NavInputSource == ImGuiInputSource_Gamepad,
-                            "its button");
+                if (open)
+                {
+                    CloseNamePad();
+                }
+                else
+                {
+                    OpenNamePad(ImGui::GetCurrentContext()->NavInputSource == ImGuiInputSource_Gamepad,
+                                "its button");
+                }
             }
         }
-        if (sNamePad)
-        {
-            DrawNamePad();
-        }
+        iGui::PadHere();
+        WatchNamePad();
 
         ImGui::SeparatorText("Join a game");
         DrawList(st);
@@ -1689,23 +1403,18 @@ namespace
         if (ImGui::TreeNode("Join by address (over the internet, or when the list stays empty)"))
         {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
-            ImGui::InputText("Host's address", sAddress, sizeof(sAddress), ImGuiInputTextFlags_CallbackCharFilter,
-                             AddressFilter);
+            iGui::TextField("Host's address", NULL, sAddress, sizeof(sAddress), ImGuiInputTextFlags_CallbackCharFilter,
+                            AddressFilter);
             iGui::HelpMarker(
                 "Numbers only, with the port: the host's public address over the internet "
                 "(203.0.113.7:2171), or on the same network one the host's Co-op tab shows under "
                 "\"On this network\".");
+            iGui::PadHere();
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
-            ImGui::InputText("Join code or password", sJoinPassword, sizeof(sJoinPassword),
-                             ImGuiInputTextFlags_Password | ImGuiInputTextFlags_CallbackCharFilter, PasswordFilter);
-            if (ImGui::IsItemActivated())
-            {
-                StartPasswordKeyboard();
-            }
-            if (ImGui::IsItemDeactivated())
-            {
-                StopCodeKeyboard();
-            }
+            iGui::TextField("Join code or password", NULL, sJoinPassword, sizeof(sJoinPassword),
+                            ImGuiInputTextFlags_Password | ImGuiInputTextFlags_CallbackCharFilter, PasswordFilter,
+                            &kPasswordPad);
+            iGui::PadHere();
             if (ImGui::Button("Join##address"))
             {
                 StartJoin();
@@ -2013,7 +1722,7 @@ namespace
             printf(
                 "tssm: gui: coop tab (test): the virtual controller's presses are done; the code reads %u "
                 "characters; keys it pressed on the pads: %s\n",
-                (unsigned)strlen(sEntryCode), sVPadTyped[0] != '\0' ? sVPadTyped : "none");
+                (unsigned)strlen(sEntryCode), iGui::PadTyped()[0] != '\0' ? iGui::PadTyped() : "none");
             fflush(stdout);
             return;
         }
@@ -2297,10 +2006,14 @@ void iGuiCoopTest(const char* actions)
                 printf("tssm: gui: coop tab (test): Join (list): not shown\n");
                 continue;
             }
-            OpenEntry(found[at], strcmp(v, "pad") == 0);
-            sPadFocus = sPad;
+            const bool withPad = strcmp(v, "pad") == 0;
+            OpenEntry(found[at], withPad);
+            if (withPad)
+            {
+                iGui::PadOpen(kCodeField, true, "the test's Join (list)");
+            }
             printf("tssm: gui: coop tab (test): Join (list) pressed: the code entry for %s%s\n",
-                   sPickedName, sPad ? ", with the code pad" : "");
+                   sPickedName, iGui::PadOpenFor(kCodeField) ? ", with the code pad" : "");
         }
         else if (strcmp(a, "pad") == 0 || strcmp(a, "code") == 0)
         {
@@ -2315,7 +2028,10 @@ void iGuiCoopTest(const char* actions)
             sCodeSetByTest = true;
             if (a[0] == 'p')
             {
-                sPad = true;
+                if (!iGui::PadOpenFor(kCodeField))
+                {
+                    iGui::PadOpen(kCodeField, false, "the test's pad keys");
+                }
                 size_t pressed = 0;
                 for (const char* c = v; *c != '\0'; c++)
                 {
@@ -2336,19 +2052,23 @@ void iGuiCoopTest(const char* actions)
         }
         else if (strcmp(a, "padview") == 0)
         {
-            // Whether the code pad, as last drawn, is all on screen.
-            if (!sEntry || !sPad || sPadTop < 0.0f)
+            // Whether the code pad, as last drawn, is all on screen, and the
+            // code's field above it.
+            float top, bottom, fieldTop, fieldBottom, viewTop, viewBottom;
+            if (!sEntry || !iGui::PadOpenFor(kCodeField) ||
+                !iGui::PadShown(&top, &bottom, &fieldTop, &fieldBottom, &viewTop, &viewBottom))
             {
                 printf("tssm: gui: coop tab (test): padview: no code pad shown\n");
                 continue;
             }
-            bool in =
-                sPadShownTop >= sTabShownTop - 0.5f && sPadShownBottom <= sTabShownBottom + 0.5f;
+            bool in = top >= viewTop - 0.5f && bottom <= viewBottom + 0.5f;
             printf(
                 "tssm: gui: coop tab (test): padview: the code pad %s (from %.0f to %.0f; the tab shows %.0f "
                 "to %.0f)\n",
-                in ? "is all in view" : "is NOT all in view", sPadShownTop, sPadShownBottom,
-                sTabShownTop, sTabShownBottom);
+                in ? "is all in view" : "is NOT all in view", top, bottom, viewTop, viewBottom);
+            bool field = fieldTop >= viewTop - 0.5f && fieldBottom <= viewBottom + 0.5f && fieldBottom <= top + 0.5f;
+            printf("tssm: gui: coop tab (test): padview: the code's field %s (from %.0f to %.0f)\n",
+                   field ? "is in view above the pad" : "is NOT in view above the pad", fieldTop, fieldBottom);
         }
         else if (strcmp(a, "joincode") == 0)
         {
@@ -2399,7 +2119,7 @@ void iGuiCoopTest(const char* actions)
             sVPad = sVPadId != 0 ? SDL_OpenJoystick(sVPadId) : NULL;
             sVPadPos = 0;
             sVPadTick = -20;
-            sVPadTyped[0] = '\0';
+            iGui::PadTypedReset();
             printf("tssm: gui: coop tab (test): a virtual controller %s, %d presses\n",
                    sVPad != NULL ? "plugged in" : "could not be plugged in", (int)sVPadCount);
         }
@@ -2452,6 +2172,19 @@ void iGuiCoopTest(const char* actions)
             bool ok = jv.enabled && iCoopJoinLevel();
             printf("tssm: gui: coop tab (test): Join level pressed (\"%s\")%s%s\n", jv.label,
                    ok ? "" : ": not taken: ", ok ? "" : (jv.why != NULL ? jv.why : "greyed out"));
+        }
+        else if (strcmp(a, "hostform") == 0)
+        {
+            // Host over the internet's form, with a password of one's own
+            // (typed on its field: the pad tests).
+            sHostForm = true;
+            sUseCode = false;
+            printf("tssm: gui: coop tab (test): Host over the internet's form opened, with a password\n");
+        }
+        else if (strcmp(a, "byaddress") == 0)
+        {
+            sByAddress = true;
+            printf("tssm: gui: coop tab (test): Join by address opened\n");
         }
         else if (strcmp(a, "visible") == 0)
         {
@@ -2549,6 +2282,7 @@ void iGui::DrawCoop()
 
     VPadStep();
     ClickStep();
+    WatchNamePad();
     // The list searches by itself when the tab opens with co-op off, and
     // again when a host or join ends. Debug captures open no socket unless a
     // test asked for loopback discovery.
