@@ -52,6 +52,7 @@
 #include "zTalkBox.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <chrono>
@@ -256,6 +257,12 @@ namespace
     // Host: the talk it told the guest of, and its steps so far.
     xBase* sToldTalk;
     U32 sToldSteps;
+    // Host: talk events that did not fit in the queue to the guest yet, in
+    // order; sent again each frame. The guest holds its copy of the talk
+    // until it sees the host's later steps and its stop, so none is dropped.
+    const size_t kMaxTalkBacklog = 256;
+    std::vector<GameEvent> sTalkBacklog;
+    bool sTalkBacklogLogged;
     // Guest: the host's newest talk (its place in the talk table, -1 none),
     // its steps so far with their answers, and whether it stopped there.
     S32 sHostTalk = -1;
@@ -391,6 +398,28 @@ namespace
         return PartnerHereNow(now) || arriving;
     }
 
+    // A talk event into the queue to the guest. TSSM_TEST_COOP_TALK_FULL=n
+    // (tools/coop_test.py talk-full): the first n tries with a step or a stop
+    // find the queue full, as a lagging guest's would be.
+    bool PushTalkEvent(const GameEvent& e)
+    {
+        static S32 full = -1;
+        if (full < 0)
+        {
+            const char* v = getenv("TSSM_TEST_COOP_TALK_FULL");
+            full = v != NULL && atoi(v) > 0 ? atoi(v) : 0;
+        }
+        if (full > 0 && e.kind != TALK_START)
+        {
+            full--;
+            printf("tssm: coop: talk (test): the queue to the guest is full (TSSM_TEST_COOP_TALK_FULL, %d more)\n",
+                   (int)full);
+            fflush(stdout);
+            return false;
+        }
+        return iCoopPushEvent(e);
+    }
+
     void PushTalk(S32 idx, U8 kind, U32 step, U8 answer)
     {
         GameEvent e;
@@ -402,9 +431,70 @@ namespace
         e.kind = kind;
         e.level = answer;
         e.bits = step;
-        if (!iCoopPushEvent(e))
+        if (sTalkBacklog.empty() && PushTalkEvent(e))
         {
-            printf("tssm: coop: talk: an event for the guest did not fit (its talk goes on at its own pace)\n");
+            return;
+        }
+        // Kept, in order, until it fits. A step without an answer may take
+        // the place of the step before it (steps count up from the start, so
+        // the later one says as much); the guest clears the answers of steps
+        // it did not hear.
+        if (!sTalkBacklog.empty() && kind == TALK_STEP && answer == 0)
+        {
+            GameEvent& last = sTalkBacklog.back();
+            if (last.type == EV_TALK && last.kind == TALK_STEP && last.id == e.id && last.level == 0 &&
+                last.scene == e.scene && last.table == e.table)
+            {
+                last.bits = step;
+                return;
+            }
+        }
+        if (sTalkBacklog.size() >= kMaxTalkBacklog)
+        {
+            // Never seen in play: the queue to the guest has not moved for a
+            // long while (it will time out). The newest step or the stop
+            // stands in for the last step kept, so the count still reaches
+            // the guest.
+            GameEvent& last = sTalkBacklog.back();
+            if (kind != TALK_START && last.kind == TALK_STEP && last.id == e.id && last.scene == e.scene)
+            {
+                last = e;
+            }
+            printf("tssm: coop: talk: the talk events kept for the guest are full; one was folded or dropped\n");
+            fflush(stdout);
+            return;
+        }
+        sTalkBacklog.push_back(e);
+        if (!sTalkBacklogLogged)
+        {
+            sTalkBacklogLogged = true;
+            printf("tssm: coop: talk: an event for the guest did not fit; it is kept and sent again next frame\n");
+            fflush(stdout);
+        }
+    }
+
+    // Host, each frame: the kept talk events go out in order, as many as fit.
+    void FlushTalkBacklog()
+    {
+        if (sTalkBacklog.empty())
+        {
+            return;
+        }
+        if (!iCoopConnected())
+        {
+            sTalkBacklog.clear();
+            return;
+        }
+        size_t sent = 0;
+        while (sent < sTalkBacklog.size() && PushTalkEvent(sTalkBacklog[sent]))
+        {
+            sent++;
+        }
+        sTalkBacklog.erase(sTalkBacklog.begin(), sTalkBacklog.begin() + sent);
+        if (sTalkBacklog.empty() && sTalkBacklogLogged)
+        {
+            sTalkBacklogLogged = false;
+            printf("tssm: coop: talk: the kept talk events reached the queue to the guest\n");
             fflush(stdout);
         }
     }
@@ -456,6 +546,11 @@ namespace
         case TALK_STEP:
             if (sHostTalk == (S32)e.id && !sHostTalkStopped && e.bits > sHostSteps)
             {
+                // Steps the host folded into this one had no answer.
+                for (U32 s = sHostSteps + 1; s < e.bits && s < sHostSteps + 64; s++)
+                {
+                    sHostAnswers[s & 63] = 0;
+                }
                 sHostSteps = e.bits;
                 sHostAnswers[e.bits & 63] = e.level;
             }
@@ -466,6 +561,10 @@ namespace
                 sHostTalkStopped = true;
                 if (e.bits > sHostSteps)
                 {
+                    for (U32 s = sHostSteps + 1; s <= e.bits && s < sHostSteps + 64; s++)
+                    {
+                        sHostAnswers[s & 63] = 0;
+                    }
                     sHostSteps = e.bits;
                 }
                 printf("tssm: coop: talk: the host's talk %d stopped there after %u steps\n", (int)e.id,
@@ -544,10 +643,16 @@ void iCoopFlowReset()
     sFollowTalk = NULL;
     sOwnTalk = NULL;
     sToldMovie = 0;
+    sTalkBacklog.clear();
+    sTalkBacklogLogged = false;
 }
 
 void iCoopFlowFrame(U64 now, const PlayerState* partner, U64 partnerAt)
 {
+    if (!Guest())
+    {
+        FlushTalkBacklog();
+    }
     if (partner != NULL)
     {
         sPartner = *partner;
@@ -712,7 +817,9 @@ void iCoopFlowEvent(const GameEvent& e, U64 now)
     }
     if (e.type == EV_TALK)
     {
-        if (RateOk(now, &sTalksThisSecond, kTalksPerSecond))
+        // A talk's stop always counts: without it the copy here would wait
+        // for the host's talk until the host left the level.
+        if (e.kind == TALK_STOP || RateOk(now, &sTalksThisSecond, kTalksPerSecond))
         {
             GuestTalkEvent(e, now);
         }
@@ -836,6 +943,14 @@ void iCoopFlowSceneExit()
 {
     zScene* sc = globals.sceneCur;
     U64 now = iCoopNowNs();
+    if (!Guest())
+    {
+        // What is kept for this level goes before the level change, or not
+        // at all (the guest's copy then ends as the host leaves).
+        FlushTalkBacklog();
+        sTalkBacklog.clear();
+        sTalkBacklogLogged = false;
+    }
     if (!Guest() && iCoopConnected() && sc != NULL && sc->pendingPortal != NULL && sc->pendingPortal->passet != NULL)
     {
         // The same level too: a task's transport to it, a replay of it or a

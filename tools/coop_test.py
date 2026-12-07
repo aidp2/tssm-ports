@@ -1450,7 +1450,7 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
-    elif variant == "talk":
+    elif variant in ("talk", "talk-full"):
         # Owner's test 2026-12-06 (items 9 and 11): both boot into DE01; the
         # host reads Mindy's opening talk slowly (B late), the guest presses B
         # early and often and then walks. The guest's talk follows the host's
@@ -1467,6 +1467,11 @@ def run(a, scene, variant):
         sc["host_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(TALK_HOST_B, TALK_HOST_B + 401, 50))
         sc["guest_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(760, TALK_GUEST_WALK - 9, 25)) + \
             ",%d:up/60" % TALK_GUEST_WALK + "," + ",".join("%d:b/1" % f for f in range(TALK_HOST_B + 450, 1900, 50))
+        if variant == "talk-full":
+            # The review of 2026-12-07: the host's queue to the guest is full
+            # when its talk moves on; the steps wait on the host and go out
+            # once there is room, so the guest's talk still ends with the host's.
+            host_extra["TSSM_TEST_COOP_TALK_FULL"] = str(TALK_FULL_TRIES)
         timing = {
             "host": {"exit": exit_frame + 200, "frames": [TALK_GUEST_WALK + 30, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
@@ -2341,8 +2346,10 @@ def run(a, scene, variant):
             pad_checks(row, host, guest)
         elif variant == "rejoin":
             rejoin_checks(row, host, guest)
-        elif variant == "talk":
+        elif variant in ("talk", "talk-full"):
             talk_checks(row, host, guest)
+            if variant == "talk-full":
+                talk_full_checks(row, host)
         elif variant == "movie":
             movie_checks(row, host, guest)
         elif variant == "own-show":
@@ -3345,6 +3352,13 @@ def lan_silence(port, host_log, out, deadline):
         out["error"] = "the prober's socket failed: %s" % e
 
 
+def proto_version():
+    """kProtoVersion from iNetProto.h, so the checks follow the code."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "SB", "Core", "pc", "iNetProto.h")
+    m = re.search(r"kProtoVersion\s*=\s*(\d+)", open(path, encoding="utf-8").read())
+    return int(m.group(1)) if m else -1
+
+
 def lan_offer(d):
     """A version 1 OFFER as a dict, or None (iNetDisc.h's layout, read here
     on its own as a check of the C++ side)."""
@@ -3453,8 +3467,10 @@ def lan_checks(row, host, guest, host_dir, guest_dir, port, lan_port, tab_secret
     row("a good question: one answer, smaller than the question (%s bytes)" % (len(good[0]) if good else "-"),
         o is not None and len(good[0]) < 128, "%d answers" % len(good))
     if o:
-        row("the answer: protocol 9, the question's nonce, the game port, the host's co-op version and name",
-            o["proto"] == 9 and o["nonce"] == probed["nonce"] and o["port"] == port and o["instance"] != 0 and
+        pv = proto_version()
+        row("the answer: protocol %d (the code's), the question's nonce, the game port, the host's co-op version "
+            "and name" % pv,
+            o["proto"] == pv and o["nonce"] == probed["nonce"] and o["port"] == port and o["instance"] != 0 and
             bool(hv) and o["build"][:4].hex() == hv[0] and o["name"] == "Host" and o["platform"] == 1,
             "proto %d port %d build %s name %s" % (o["proto"], o["port"], o["build"].hex(), o["name"]))
         row("the answer says the game has a player now, and its level", o["state"] == 1 and
@@ -3923,6 +3939,21 @@ def talk_checks(row, host, guest):
         first is not None and first[3] is not None and first[3][1] == first[1],
         ("host: talk %s, %s steps, at clock ms %s; guest: %s" % first) if first else "the host's talk never stopped")
     row("the guest never went on alone (the host stayed)", "coop: talk: the host is gone" not in guest, "")
+
+
+TALK_FULL_TRIES = 40
+
+
+def talk_full_checks(row, host):
+    """talk-full (the review of 2026-12-07): the host's first tries to send a
+    talk step find its queue to the guest full; the step is kept, goes out
+    once there is room, and the talk still ends with the host's on the guest
+    (talk_checks)."""
+    full = len(re.findall(r"coop: talk \(test\): the queue to the guest is full", host))
+    kept = host.find("coop: talk: an event for the guest did not fit; it is kept and sent again next frame")
+    out = host.find("coop: talk: the kept talk events reached the queue to the guest", max(kept, 0))
+    row("the host's talk steps waited while its queue was full (%d tries), then went out" % TALK_FULL_TRIES,
+        full == TALK_FULL_TRIES and 0 <= kept < out, "full %d times; kept at %d, out at %d" % (full, kept, out))
 
 
 def rejoin_checks(row, host, guest):
@@ -5302,7 +5333,7 @@ def main():
                                           "look-flood", "replay-show", "title", "tab", "join-title", "settings",
                                           "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
-                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "movie"),
+                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie"),
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")
