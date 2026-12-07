@@ -1987,6 +1987,31 @@ if(TSSM_BUILD_TESTS AND NOT ANDROID)
   endif()
 endif()
 
+# --- tssm_fmvtest -------------------------------------------------------------------
+# tssm_fmvtest: the movie decoder (iFMVDecoder.h, FFmpeg) on every movie of the
+# discs, played to the end the way iFMV.cpp pulls it; missing, empty, garbage
+# and cut-short files; a skip and the next movie. No game, window or audio
+# device. `tssm_fmvtest <scratch folder> <FMV folder>...`
+# (src/SB/Core/pc/tests/fmvtest.cpp). Registered with the Xbox and GameCube FMV/
+# folders that are set.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND FMV_INCLUDES)
+  add_executable(tssm_fmvtest ${PC_DIR}/tests/fmvtest.cpp ${PC_DIR}/iFMVDecoderFFmpeg.cpp)
+  target_include_directories(tssm_fmvtest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include ${FMV_INCLUDES})
+  target_compile_definitions(tssm_fmvtest PRIVATE ${FMV_DEFINES})
+  target_link_libraries(tssm_fmvtest PRIVATE ${FMV_LIBRARIES})
+  set(_fmv_folders)
+  if(TSSM_TEST_ASSETS)
+    list(APPEND _fmv_folders "${TSSM_TEST_ASSETS}/FMV")
+  endif()
+  if(TSSM_TEST_GC_ASSETS)
+    list(APPEND _fmv_folders "${TSSM_TEST_GC_ASSETS}/FMV")
+  endif()
+  enable_testing()
+  add_test(NAME tssm_fmvtest
+    COMMAND tssm_fmvtest ${CMAKE_CURRENT_BINARY_DIR}/fmvtest-scratch ${_fmv_folders})
+endif()
+
 # Every target of this file, and librw, compiles only after tssm_source_check
 # has passed (above, with the librw patches).
 if(TARGET tssm_source_check)
