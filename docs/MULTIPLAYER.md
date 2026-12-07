@@ -5725,3 +5725,12 @@ Left as they are: after a respawn the guest's song comes back at full volume eve
 script had set it lower (rare; an owner question), and a host's talk or movie start that reaches a
 guest still loading another level is dropped (the guest's own copy then runs at its own pace after
 1.5 s; nothing gets stuck).
+
+Open from the full run of 2026-12-07: the `maintoken-death` variant defeats the host at its frame
+1640, meant to land inside the guest's 5.8 s token reward, but when the guest's copy runs ahead
+the token is taken earlier (take to defeat: 4.8 s in the one passing run, 6.4 to 7.6 s in four
+failing ones, the same on a build from before 21.5's carrier changes), so the defeat comes after
+the reward. Two of those runs show a lead worth a look: a host defeated after the reward's level
+signal but before the level's end (its talk 8 had started) never left DE01; the reset undid the
+end and nothing sent it again. Not fixed here (it is outside the review's findings, and it is
+not yet known whether the single-player game behaves the same if its player is defeated then).
