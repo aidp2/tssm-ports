@@ -102,6 +102,22 @@
 #ifdef _WIN32
 namespace
 {
+    // The manifest (dist/pc/tssm.manifest) makes the program's text UTF-8;
+    // a console still shows bytes in its own code page, so a folder with an
+    // accent in it would print wrong. The console's code page belongs to the
+    // console, shared with the prompt the game may have been started from, so
+    // it is given back at exit, and by the handlers below that end the process
+    // without running atexit. Already UTF-8: nothing to change or give back.
+    UINT sConsoleCodePage;
+
+    void RestoreConsoleCodePage()
+    {
+        if (sConsoleCodePage != 0)
+        {
+            SetConsoleOutputCP(sConsoleCodePage);
+        }
+    }
+
     // A crash handler, because the port is going to crash for a while yet and
     // the alternative is bisecting with printf.
     //
@@ -645,6 +661,7 @@ namespace
             printf("tssm: HANG -- ending the process after the dump (exit code 3)\n");
             fflush(stdout);
             iLogDrain(2000);
+            RestoreConsoleCodePage();
             TerminateProcess(GetCurrentProcess(), 3);
             return 0;
         }
@@ -708,6 +725,7 @@ namespace
         PrintBacktrace(GetCurrentThread(), &context);
 
         CloseReport();
+        RestoreConsoleCodePage();
         _exit(3);
     }
 
@@ -777,6 +795,7 @@ namespace
 
         PrintBacktrace(GetCurrentThread(), info->ContextRecord);
         CloseReport();
+        RestoreConsoleCodePage();
         return EXCEPTION_EXECUTE_HANDLER;
     }
 
@@ -818,6 +837,20 @@ namespace
         }
 
         SetUnhandledExceptionFilter(CrashHandler);
+    }
+
+    void UseUtf8Console()
+    {
+        const UINT was = GetConsoleOutputCP();
+        if (GetACP() != CP_UTF8 || was == 0 || was == CP_UTF8)
+        {
+            return;
+        }
+        if (SetConsoleOutputCP(CP_UTF8))
+        {
+            sConsoleCodePage = was;
+            atexit(RestoreConsoleCodePage);
+        }
     }
 }
 
@@ -1062,6 +1095,10 @@ namespace
             // FIRST. Everything below this line prints, and on Android
             // nothing printed before it survives.
             iAndroidOpenLog();
+#endif
+#ifdef _WIN32
+            // Registered before DrainAtExit, so it runs after the log's last lines.
+            UseUtf8Console();
 #endif
             // Before anything prints: stdout and stderr through the log's
             // tee (iLog.h), and crash.log's place settled for the handlers.

@@ -694,10 +694,174 @@ namespace
         std::string label; // its file name, for the log
     };
 
+    // --- text ---------------------------------------------------------------------
+
+    // Windows-1252's 0x80-0x9F, for a .txt saved as ANSI rather than UTF-8.
+    const U16 kCp1252High[32] = {
+        0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+        0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
+        0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178
+    };
+
+    // The characters above ASCII that the game's plain font draws (xFont.cpp's
+    // font_sb list; 0x99 is the trademark sign). The SpongeBob title font's
+    // picture on the US discs draws none of them, as in the original game.
+    const U8 kFontLatin[] = { 0xC0, 0xC2, 0xC4, 0xC7, 0xC8, 0xC9, 0xCA, 0xCE, 0xD4, 0xD6,
+                              0xD9, 0xDB, 0xDC, 0xDF, 0xE0, 0xE2, 0xE4, 0xE7, 0xE8, 0xE9,
+                              0xEA, 0xEE, 0xF4, 0xF6, 0xF9, 0xFB, 0xFC, 0xA9, 0xAE, 0x99 };
+
+    // One UTF-8 character at s[i]: its length, or 0 when it is not well formed.
+    size_t Utf8Char(const U8* s, size_t n, size_t i, U32* cp)
+    {
+        U8 c = s[i];
+        if (c < 0x80)
+        {
+            *cp = c;
+            return 1;
+        }
+        if (c < 0xC2 || c > 0xF4)
+        {
+            return 0;
+        }
+        size_t len = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        U32 v = c & (len == 2 ? 0x1F : len == 3 ? 0x0F : 0x07);
+        for (size_t k = 1; k < len; k++)
+        {
+            if (i + k >= n || (s[i + k] & 0xC0) != 0x80)
+            {
+                return 0;
+            }
+            v = (v << 6) | (s[i + k] & 0x3F);
+        }
+        if (len == 3 && (v < 0x800 || (v >= 0xD800 && v <= 0xDFFF)))
+        {
+            return 0;
+        }
+        if (len == 4 && (v < 0x10000 || v > 0x10FFFF))
+        {
+            return 0;
+        }
+        *cp = v;
+        return len;
+    }
+
+    // A file's text as code points: UTF-8 when the whole file is well-formed
+    // UTF-8, otherwise every byte as Windows-1252, so a file an older editor
+    // saved as ANSI reads as it looks. Guessing per character would read an
+    // ANSI capital letter and the curly quote after it (bytes C9 94) as one
+    // UTF-8 letter.
+    void DecodeUtf8(const U8* s, size_t n, std::vector<U32>* out)
+    {
+        bool utf8 = true;
+        U32 cp = 0;
+        for (size_t i = 0; i < n;)
+        {
+            size_t len = Utf8Char(s, n, i, &cp);
+            if (len == 0)
+            {
+                utf8 = false;
+                break;
+            }
+            i += len;
+        }
+        for (size_t i = 0; i < n;)
+        {
+            if (utf8)
+            {
+                i += Utf8Char(s, n, i, &cp);
+            }
+            else
+            {
+                U8 c = s[i++];
+                cp = (c >= 0x80 && c < 0xA0) ? kCp1252High[c - 0x80] : c;
+            }
+            out->push_back(cp);
+        }
+    }
+
+    // The game's code for a code point, or 0 when it has none: Latin-1, and
+    // Windows-1252's letters for 0x80-0x9F (0x99, the trademark sign, is the
+    // only one a font draws).
+    U32 GameCode(U32 cp)
+    {
+        if (cp < 0x100)
+        {
+            return cp;
+        }
+        for (U32 i = 0; i < 32; i++)
+        {
+            if (kCp1252High[i] == cp)
+            {
+                return 0x80 + i;
+            }
+        }
+        return 0;
+    }
+
+    // Punctuation editors put in for plain ASCII, which no font draws.
+    const char* PlainFor(U32 cp)
+    {
+        switch (cp)
+        {
+        case 0x00A0:
+            return " ";
+        case 0x2018:
+        case 0x2019:
+        case 0x201A:
+            return "'";
+        case 0x201C:
+        case 0x201D:
+        case 0x201E:
+            return "\"";
+        case 0x2013:
+        case 0x2014:
+            return "-";
+        case 0x2026:
+            return "...";
+        default:
+            return NULL;
+        }
+    }
+
+    void AppendUtf8(std::string* s, U32 cp)
+    {
+        if (cp < 0x80)
+        {
+            *s += (char)cp;
+        }
+        else if (cp < 0x800)
+        {
+            *s += (char)(0xC0 | (cp >> 6));
+            *s += (char)(0x80 | (cp & 0x3F));
+        }
+        else if (cp < 0x10000)
+        {
+            *s += (char)(0xE0 | (cp >> 12));
+            *s += (char)(0x80 | ((cp >> 6) & 0x3F));
+            *s += (char)(0x80 | (cp & 0x3F));
+        }
+        else
+        {
+            *s += (char)(0xF0 | (cp >> 18));
+            *s += (char)(0x80 | ((cp >> 12) & 0x3F));
+            *s += (char)(0x80 | ((cp >> 6) & 0x3F));
+            *s += (char)(0x80 | (cp & 0x3F));
+        }
+    }
+
     // The TEXT asset a .txt file stands for: a 32-bit length, the characters
-    // and a NUL, padded to four bytes (what every TEXT in the game is). UTF-8
-    // is turned into the game's 8-bit characters where it fits.
-    std::vector<U8> EncodeText(const std::vector<U8>& file)
+    // and a NUL, padded to four bytes (what every TEXT in the game is).
+    //
+    // The game reads a byte below 0x80 as itself and anything above as two
+    // bytes, 7 bits of the code in each (xFont.cpp's nextCharacter): so e-acute
+    // (U+00E9) is 0x81 0xE9, the way the discs store the copyright sign. A
+    // single 0xE9 would swallow the letter after it.
+    //
+    // Files modkit wrote before it read that form have each such pair as two
+    // characters, U+0081 and the letter; a C1 control followed by a character
+    // is kept as that pair of bytes. Letters no font draws are kept (the game
+    // skips them) and listed in `undrawable` for the log.
+    std::vector<U8> EncodeText(const std::vector<U8>& file, std::string* undrawable)
     {
         size_t b = 0;
         size_t e = file.size();
@@ -714,18 +878,65 @@ namespace
             e--;
         }
 
-        std::string text;
-        for (size_t i = b; i < e; i++)
+        std::vector<U32> cps;
+        if (e > b)
         {
-            U8 c = file[i];
-            if ((c == 0xC2 || c == 0xC3) && i + 1 < e && (file[i + 1] & 0xC0) == 0x80)
+            DecodeUtf8(&file[b], e - b, &cps);
+        }
+
+        std::string text;
+        std::vector<U32> missing;
+        for (size_t i = 0; i < cps.size(); i++)
+        {
+            U32 cp = cps[i];
+            if (cp >= 0x80 && cp < 0xA0 && i + 1 < cps.size())
             {
-                text += (char)(((c & 0x03) << 6) | (file[i + 1] & 0x3F));
+                U32 second = GameCode(cps[i + 1]);
+                text += (char)cp;
+                text += (char)(second != 0 ? second : '?');
                 i++;
+                continue;
             }
-            else
+            const char* plain = PlainFor(cp);
+            if (plain != NULL)
             {
-                text += (char)c;
+                text += plain;
+                continue;
+            }
+            U32 code = GameCode(cp);
+            if (code < 0x80 && cp < 0x80)
+            {
+                text += (char)code;
+                continue;
+            }
+            bool drawn = false;
+            for (size_t k = 0; k < sizeof(kFontLatin); k++)
+            {
+                drawn = drawn || kFontLatin[k] == code;
+            }
+            if (!drawn && std::find(missing.begin(), missing.end(), cp) == missing.end())
+            {
+                missing.push_back(cp);
+            }
+            if (code >= 0x80)
+            {
+                // Nothing above 0xFF: the game would look for it in a Japanese
+                // code page, so those are dropped (and listed).
+                text += (char)(0x80 | (code >> 7));
+                text += (char)(0x80 | (code & 0x7F));
+            }
+        }
+
+        if (undrawable != NULL)
+        {
+            undrawable->clear();
+            for (size_t i = 0; i < missing.size(); i++)
+            {
+                if (i > 0)
+                {
+                    *undrawable += ' ';
+                }
+                AppendUtf8(undrawable, missing[i]);
             }
         }
 
@@ -836,7 +1047,13 @@ namespace
         }
         if (a.type == kTypeTEXT && Ext(e.path) == "txt")
         {
-            data = EncodeText(data);
+            std::string undrawable;
+            data = EncodeText(data, &undrawable);
+            if (!undrawable.empty())
+            {
+                iModLogf("%s: %s: the game's fonts cannot draw %s; those letters will not show",
+                         ctx->label.c_str(), out->source.c_str(), undrawable.c_str());
+            }
         }
         out->bytes.swap(data);
         return true;
@@ -1190,6 +1407,24 @@ namespace
     }
 } // namespace
 
+U8* iModEncodeText(const U8* utf8, U32 size, U32* outSize, char* undrawable, size_t undrawableSize)
+{
+    std::vector<U8> file(utf8, utf8 + size);
+    std::string missing;
+    std::vector<U8> text = EncodeText(file, &missing);
+    if (undrawable != NULL && undrawableSize > 0)
+    {
+        snprintf(undrawable, undrawableSize, "%s", missing.c_str());
+    }
+    U8* out = (U8*)malloc(text.size());
+    if (out != NULL)
+    {
+        memcpy(out, &text[0], text.size());
+    }
+    *outSize = out != NULL ? (U32)text.size() : 0;
+    return out;
+}
+
 // --- life cycle --------------------------------------------------------------------------
 
 void iModInit()
@@ -1237,7 +1472,20 @@ S32 iModRescan()
                 }
                 std::string v = Lower(ini[i].value);
                 S32 on = !(v == "0" || v == "off" || v == "false" || v == "no");
-                listed.push_back(std::make_pair(ini[i].key, on));
+                // Folder names as the listing gave them, which before the
+                // manifest made it UTF-8 (iHost.h) was the system's code page:
+                // read so, an older mods.ini still names its accented folders.
+                std::string key = ini[i].key;
+                char buf[1024];
+                if (key.size() < sizeof(buf))
+                {
+                    memcpy(buf, key.c_str(), key.size() + 1);
+                    if (iHostFromSystemCodePage(buf, sizeof(buf)))
+                    {
+                        key = buf;
+                    }
+                }
+                listed.push_back(std::make_pair(key, on));
             }
         }
 

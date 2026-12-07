@@ -215,7 +215,11 @@ leaves the CRC to the load.
 `<root>` is `--save-dir` if given; else `TSSM_SAVE_DIR` if set; else config.ini's
 `[game] save_folder`; else the per-user data folder's `tssm/saves`
 (`%APPDATA%\tssm\saves` on Windows, `~/.local/share/tssm/saves` on Linux), or
-`tssm/mods/<name>/saves` while a mod is in use.
+`tssm/mods/<name>/saves` while a mod is in use. A folder that
+cannot be made (a drive that is not there, a name already taken by a file, no
+permission) is said in the log at start-up: `tssm: saves: cannot make the save
+folder <root>; ...`. When only `<root>/second` cannot be made, the line says that
+saves in folder B will not work; folder A still saves.
 
 Every write goes to a temporary file that is renamed over the old one, so a
 crash leaves the old save or the new one, never half of one. The temporary is
