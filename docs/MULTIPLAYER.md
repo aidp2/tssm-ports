@@ -5655,3 +5655,36 @@ end, a power-up's) never played on the guest, and the guest skipped its own copy
 Test: `coop_test.py --variant movie` (DE01: the host's GIVE_POWERUP_SCRIPT plays movie 20 on both,
 the guest's A presses are refused, both end within 20 ms; then BB02's opening movie 50, started by
 both: the guest's is taken for the host's and ends with the host's skip, within 40 ms).
+
+### 21.5 Review fixes (2026-12-07)
+
+A review of the owner's-test fixes (items 1 to 13) found two real bugs and a few small ones. No
+wire change: still protocol 16.
+
+- **A talk step or stop the host could not queue was lost.** The guest's copy of a followed talk
+  waits for the host's later steps and its stop, with no time limit (21.3), so a lost stop froze the
+  guest in the talk until the host left the level or the guest pressed Rejoin. That happened when
+  the reliable queue to the guest was full (64 events waiting for their acknowledgement: a host
+  skipping a long talk under lag), or when more than 120 talk events came within a second (the
+  guest's rate limit). Now the host keeps a talk event that does not fit, in order, and tries again
+  each frame (`FlushTalkBacklog` in `iCoopFlow.cpp`); a step without an answer takes the place of a
+  kept step before it, since steps count up from the start, and the guest clears the answers of
+  steps it did not hear. What is kept for a level goes out before the level change, or is dropped
+  with it (the guest's copy then ends as the host leaves). The guest's rate limit no longer drops a
+  talk's stop. The old log line said the guest "goes on at its own pace", which was never so.
+  Test: `coop_test.py --variant talk-full` (as `talk`, with `TSSM_TEST_COOP_TALK_FULL=40`: the host's
+  first 40 tries to queue a step or stop find the queue full; the guest's talk still ends with the
+  host's, the same steps).
+- **The network fuzzer did not know EV_TALK and EV_MOVIE.** `validate_payload`
+  (`tests/netfuzzcore.cpp`) now checks them as the parser does (only from the host, a valid level,
+  the talk's place, kind, step number and flags, the movie's number and kind), and the fuzz seeds
+  have a talk's start, an answered step, its stop and a movie's start and end, so `tssm_nettest`'s
+  fixed-seed fuzz loop reaches them.
+- Small: `gCoopGuestHits` is cleared when co-op stops (`iCoopWorldReset`), as `iCoop.h` promises;
+  in `iFMV.cpp` the attract-movie comment is back above its own check; the `lan` variant compares
+  the home-network answer's protocol with `kProtoVersion` in `iNetProto.h` instead of a fixed 9.
+
+Left as they are: after a respawn the guest's song comes back at full volume even where a level's
+script had set it lower (rare; an owner question), and a host's talk or movie start that reaches a
+guest still loading another level is dropped (the guest's own copy then runs at its own pace after
+1.5 s; nothing gets stuck).

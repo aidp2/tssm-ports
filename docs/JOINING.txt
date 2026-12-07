@@ -81,7 +81,8 @@ Open "Join by address" and fill in (your name is above the list, the other
 two under "Join by address"):
 
   Your name               shown above your head on the host's screen
-                          (letters, digits, spaces, _ . or -)
+                          (letters, digits, spaces, _ . or -; "Name pad"
+                          opens an on-screen keyboard for it)
   Host's address          what the host sent you, numbers only, with the
                           port after a colon: 203.0.113.7:2171
                           (on the same home network, one the host's tab
