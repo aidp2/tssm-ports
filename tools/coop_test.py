@@ -169,6 +169,15 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             and break.
   --variant breakables      TT01: the guest breaks barrels (breakables): the
                             host breaks them too.
+  --variant slide           DE02 (protocol 17, docs/MULTIPLAYER.md 21.6): the
+                            guest's sled slides into the line of three crates;
+                            its slide goes through them as the host's does
+                            (speed after each crate and time past it within a
+                            small margin of the host's on the same crate, after
+                            a level reset makes them whole again). While the
+                            host's game is paused, the guest slides into the
+                            stack: the host keeps it whole, and the guest is
+                            put back and does not go through.
   --variant zap             BB02: the guest's upgraded SpongeBowl: its
                             lightning (attack 10) is applied.
   --variant tokens          DE01, both with 3 tokens: a token only the guest's
@@ -2596,6 +2605,79 @@ def upgrade_film(guest, move):
     return (int(m.group(1)), int(m.group(2)), (nxt.group(1) or nxt.group(2) or "").strip() if nxt else "")
 
 
+# The slide fight (protocol 17, docs/MULTIPLAYER.md 21.6): TSSM_TEST_PLAYERLOG's
+# lines, DE02's line of three crates (WOOD_CRATE_102, 101, 100, in the order
+# the sled meets them) and the stack's lower row, and the sled's way.
+PLAYER_LOG = re.compile(r"tssm: test: frame (\d+): player at \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\) vel y \S+ "
+                        r"jump \d+ anim \S+ slide (-?[\d.]+) (-?[\d.]+) sliding (\d+) dt ([\d.]+)")
+SLIDE_LINE = (("WOOD_CRATE_102", 157.61, -106.49), ("WOOD_CRATE_101", 153.84, -110.65),
+              ("WOOD_CRATE_100", 149.99, -113.88))
+SLIDE_WAY = (-8.618 / 12.0, -8.350 / 12.0)
+STACK_Z = 87.5  # the stack's lower row (z 87.5 to 88.1), met going -z
+
+
+def player_rows(log, first, last, start=0):
+    """(frame, x, y, z, dt) of TSSM_TEST_PLAYERLOG's lines for frames first..last, from text offset `start`."""
+    return [(int(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), float(m.group(8)))
+            for m in PLAYER_LOG.finditer(log, start) if first <= int(m.group(1)) <= last]
+
+
+def slide_through(rows):
+    """Per crate of the line: None where the sled did not get 3 units past it, else (its speed over the
+    10 frames before it was 3 units short of the crate, its speed over the 10 frames after it passed the
+    crate, the time from 3 units short of the crate to 3 units past it, its slowest frame in that
+    stretch: a crate that holds the sled up for a moment shows there)."""
+    def speed(a, b):
+        if b <= a:
+            return 0.0
+        d = math.hypot(rows[b][1] - rows[a][1], rows[b][3] - rows[a][3])
+        t = sum(r[4] for r in rows[a + 1:b + 1])
+        return d / t if t > 0 else 0.0
+    out = []
+    for name, cx, cz in SLIDE_LINE:
+        along = [(r[1] - cx) * SLIDE_WAY[0] + (r[3] - cz) * SLIDE_WAY[1] for r in rows]
+        side = [abs(-(r[1] - cx) * SLIDE_WAY[1] + (r[3] - cz) * SLIDE_WAY[0]) for r in rows]
+
+        def first_past(v):
+            return next((i for i, s in enumerate(along) if s >= v and side[i] < 3.0), None)
+        i0, ic, i1 = first_past(-3.0), first_past(0.0), first_past(3.0)
+        if i0 is None or ic is None or i1 is None:
+            out.append((name, None))
+            continue
+        out.append((name, (speed(max(0, i0 - 10), i0), speed(ic, min(len(rows) - 1, ic + 10)),
+                           sum(r[4] for r in rows[i0 + 1:i1 + 1]), min(speed(i, i + 1) for i in range(i0, i1)))))
+    return out
+
+
+def slide_checks(row, host, guest):
+    g = slide_through(player_rows(guest, 880, 1059))
+    h = slide_through(player_rows(host, 1430, 1600))
+    went = len(re.findall(r"coop: thing \d+: this player's slide went into the crate", guest))
+    broke = len(re.findall(r"coop: thing \d+: the host broke the crate this player's slide went into", guest))
+    row("the guest's sled went into the line's crates and the host broke them (its answers: broken)",
+        went >= 3 and broke >= 3, "%d crates gone into, %d answered broken; the host's answers: %s" % (
+            went, broke, ", ".join(re.findall(r"coop: the guest's hit on crate \d+ answered: (\w+)", host)[:6])))
+
+    def fmt(r):
+        return "-" if r is None else "%.2f before, %.2f after, %.3f s past it, slowest frame %.2f" % r
+    for (name, gr), (_, hr) in zip(g, h):
+        ok = (gr is not None and hr is not None and hr[1] > 4.0 and
+              abs(gr[1] - hr[1]) <= max(1.0, 0.1 * hr[1]) and abs(gr[2] - hr[2]) <= max(0.06, 0.15 * hr[2]) and
+              gr[3] >= 0.75 * hr[3])
+        row("the guest's slide through %s as the host's (speed after it within 10%%, time past it within 15%%, "
+            "slowest frame at least 75%%)" % name, ok, "guest %s; host %s" % (fmt(gr), fmt(hr)))
+    # The stack, while the host's game was paused: the host kept the crate
+    # whole, the guest was put back where it hit it and did not go through.
+    back = guest.find("this player is put back where its slide hit it")
+    after = player_rows(guest, 1060, 1219, back) if back >= 0 else []
+    through = [r for r in after if r[3] < STACK_Z - 0.5]
+    row("while the host's game was paused, the stack stayed whole: the guest was put back and did not go through",
+        "answered: whole" in host and back >= 0 and bool(after) and not through,
+        "%s; the guest's nearest after it: z %s (the stack's row at %.1f)" % (
+            "put back" if back >= 0 else "not put back", "%.2f" % min(r[3] for r in after) if after else "-",
+            STACK_Z))
+
+
 def fix_checks(row, fight, host, guest, host_dir, guest_dir):
     """Protocol 7's fixes (docs/MULTIPLAYER.md 13): each fight's own rows."""
     claims = [m.groups() for m in CLAIM.finditer(guest)]
@@ -2695,6 +2777,8 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
             whole >= 1 and bool(late) and any(a[4] for a in applied),
             "%d crates made whole; %d claims after the host's world came back; %d applied (%d broke)" % (
                 whole, len(late), len(applied), sum(1 for a in applied if a[4])))
+    elif fight == "slide":
+        slide_checks(row, host, guest)
     elif fight == "breakables":
         broke = set(b[0] for b in breaks if b[2])
         here = set(re.findall(r"coop: the host broke thing (\d+); broken here too", guest))
@@ -4273,7 +4357,7 @@ def journey_stall_checks(row, host, guest, stall_side, stall, stall_frame, c):
 FIGHTS = {"combat": "combat", "respawn": "respawn", "host-death": "host-death", "bowl": "bowl",
           "host-paused": "host-paused", "levels": "levels"}
 # Protocol 7's fixes (docs/MULTIPLAYER.md 13): each a fight of its own.
-FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "zap", "tokens",
+FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "slide", "zap", "tokens",
               "maintoken", "given", "upgrade", "upgrade-health", "own-level", "maintoken-death", "keep-reset", "arena-waves",
               "maintoken-stop", "car-wreck", "oob", "car-health")
 FIGHTS.update({k: k for k in FIX_FIGHTS})
@@ -4461,6 +4545,34 @@ FIGHT_SETUPS = {
         "guest_script_more": "," + spins(1380, 1470, 30) + "," + spins(1700, 1940, 30),
         "guest_extra": {"TSSM_TEST_FACE": "1000-1001/100:0f18e01c:1.5", "TSSM_TEST_BLACKOUT": "1150:7"},
         "host_place": "1000:24.3:1.5:-30.5:180",
+    },
+    # DE02 (protocol 17, docs/MULTIPLAYER.md 21.6): both players held at the
+    # level's start (TSSM_TEST_HOLD) after the opening. The guest's sled is put
+    # on the slide 7 units past the line of three crates (WOOD_CRATE_102 to
+    # 100) and sent into them at 12 units a second (TSSM_TEST_SLIDE: the
+    # sled's own speed for the first frames); in single player it breaks all
+    # three without losing speed. While the host's game is paused (start), the
+    # guest slides into the stack of seven, which the host keeps whole. The
+    # host's level reset (a lost chance) makes the line whole again, and the
+    # host's sled slides into it the same way. Each copy logs its player
+    # (TSSM_TEST_PLAYERLOG) and the crates near it (TSSM_TEST_CRATELOG).
+    "slide": {
+        "scene": "DE02",
+        "exit": 1800,
+        "one_char": "SpongeBob",
+        "host_script_more": "," + ",".join("%d:a/2" % f for f in range(300, 580, 60)) + "," +
+                            ",".join("%d:b/1" % f for f in range(330, 610, 60)) + ",1080:start/1,1250:start/1",
+        "guest_script_more": "," + ",".join("%d:a/2" % f for f in range(300, 580, 60)) + "," +
+                             ",".join("%d:b/1" % f for f in range(330, 610, 60)),
+        "guest_place": "640:100.85:45.2:-5.35:0,900:%s,1060:%s,1220:100.85:45.2:-5.35:0" % (
+            "162.60:26.67:-101.65:-134.1", "106.30:14.05:96.00:180"),
+        "guest_extra": {"TSSM_TEST_HOLD": "640-899,1220-1800",
+                        "TSSM_TEST_SLIDE": "900-908:-8.618:-8.350,1060-1068:0:-12", "TSSM_TEST_PLAYERLOG": "880-1220",
+                        "TSSM_TEST_CRATELOG": "880-1300"},
+        "host_place": "640:100.85:45.2:-5.35:0,1450:162.60:26.67:-101.65:-134.1,1600:100.85:45.2:-5.35:0",
+        "host_extra": {"TSSM_TEST_HOLD": "640-1449,1600-2000", "TSSM_TEST_RESET": "1300",
+                       "TSSM_TEST_SLIDE": "1450-1458:-8.618:-8.350", "TSSM_TEST_PLAYERLOG": "1430-1600",
+                       "TSSM_TEST_CRATELOG": "1430-1600"},
     },
     # TT01: the guest's karate at the barrels by the start (breakables).
     "breakables": {
