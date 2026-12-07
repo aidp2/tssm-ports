@@ -39,6 +39,11 @@
 #include "xsavegame.h"
 #include "zScene.h"
 #include "zSpotlight.h"
+#include "zMusic.h"
+#include "xSnd.h"
+#include "zCutsceneMgr.h"
+#include "zTalkBox.h"
+#include "zWad2.h"
 
 extern F32 gRealTimeElapsed;
 
@@ -371,6 +376,14 @@ namespace
     // TSSM_TEST_LOOKLOG=1: with each TSSM_TEST_CAMLOG line, the on-foot camera's angles and
     // whether the mouse is steering it.
     bool sLookLog;
+
+    // TSSM_TEST_MUSICLOG=n: the song's two slots (zMusic.cpp) whenever what they do changes,
+    // and every n frames: whether each plays, its volume and target, the pause, whether a
+    // cutscene or a talk box is up. For tools/coop_test.py's music checks.
+    // TSSM_TEST_CAMLOG also logs the camera group: how many cameras it holds, the
+    // priority of the one it shows, the player's place and its control-off owners.
+    S32 sMusicLogEvery;
+    char sMusicLast[160];
 
     void ParseMouse(const char* list)
     {
@@ -1245,6 +1258,11 @@ void iTestEventsFrame(S32 frame)
         {
             sCamLogEvery = atoi(camLog);
         }
+        const char* musicLog = getenv("TSSM_TEST_MUSICLOG");
+        if (musicLog != NULL && atoi(musicLog) > 0)
+        {
+            sMusicLogEvery = atoi(musicLog);
+        }
         const char* hold = getenv("TSSM_TEST_HOLD");
         if (hold != NULL && sscanf(hold, "%d-%d", &sHoldFirst, &sHoldLast) == 2)
         {
@@ -1708,6 +1726,39 @@ void iTestEventsFrame(S32 frame)
                    (double)cam.mat.right.x, (double)cam.mat.right.y, (double)cam.mat.right.z,
                    iMouseLookSteering() ? "steering" : "off");
             fflush(stdout);
+        }
+        const xCamGroup* group = globals.cam;
+        const xEnt* pl = (const xEnt*)xglobals->___player_ent_dont_use_directly;
+        if (group != NULL && pl != NULL && pl->model != NULL && pl->model->Mat != NULL)
+        {
+            const xVec3& at = *(const xVec3*)&pl->model->Mat->pos;
+            printf("tssm: test: frame %d: camera group: %d cameras, showing priority %d; player at (%.2f, %.2f, "
+                   "%.2f), control off %08x\n",
+                   (int)frame, (int)group->size, group->primary != NULL ? (int)group->primary->cfg_common.priority : -1,
+                   (double)at.x, (double)at.y, (double)at.z, (unsigned)globals.player.ControlOff);
+        }
+        fflush(stdout);
+    }
+
+    if (sMusicLogEvery > 0)
+    {
+        extern zMusicTrackInfo sMusicTrack[2];
+        extern zMusicState sMusic;
+        char now[160];
+        snprintf(now, sizeof(now), "slot 0 %s %s vol %.2f target %.2f, slot 1 %s kind %d vol %.2f, paused %d, cutscene %s, talk %s",
+                 sMusicTrack[0].sndHandle == (iSndHandle)-1 ? "none" : "has a song",
+                 sMusicTrack[0].sndHandle != (iSndHandle)-1 && xSndMgrIsPlaying(sMusicTrack[0].sndHandle) ? "playing"
+                                                                                                         : "silent",
+                 (double)sMusicTrack[0].volume, (double)sMusicTrack[0].targetVolume,
+                 sMusicTrack[1].sndHandle == (iSndHandle)-1 ? "none" : "has a song", (int)sMusicTrack[1].trackDesc,
+                 (double)sMusicTrack[1].volume, (int)sMusic.bPaused,
+                 globals.cmgr == NULL ? "none" : (globals.cmgr->csn != NULL ? "plays" : "set"),
+                 ztalkbox::get_active() != NULL ? "open" : "none");
+        if (strcmp(now, sMusicLast) != 0 || frame % sMusicLogEvery == 0)
+        {
+            printf("tssm: test: frame %d: music %s%s\n", (int)frame, now, strcmp(now, sMusicLast) != 0 ? " (changed)" : "");
+            fflush(stdout);
+            snprintf(sMusicLast, sizeof(sMusicLast), "%s", now);
         }
     }
 
