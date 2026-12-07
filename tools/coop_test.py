@@ -1483,6 +1483,61 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [TALK_GUEST_WALK + 30, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
+    elif variant in TALK_FAR_VARIANTS:
+        # Owner 2026-12-07 (docs/MULTIPLAYER.md 21.6): "Any talks that actually
+        # do anything should be synced even at far distances", and "In I'm
+        # ready depression though, the Mindy talk there should be synced".
+        # talk-depression: BB03 (I'm Ready... Depression); the host's game runs
+        # Mindy's trigger script (MINDY_FORCE_SCRIPT, as walking into its
+        # trigger runs it): her talk teleports the host to her, 110 units from
+        # the guest, who stays at the level's start. talk-far: TT01; the host
+        # is put at the Sonic Wave ring challenge's pad, 120 units from the
+        # guest, and its task's talk starts (TSSM_TEST_EVENT, as the pad's R
+        # starts it); the host answers yes, which starts the challenge there.
+        # Then the host starts a talk that only chats (a challenge pad's prompt),
+        # which stays its own. Meanwhile the guest presses A and walks: it
+        # stays frozen and in place in the host's talk, and walks after it.
+        f = TALK_FAR[variant]
+        dest = f["scene"]
+        mod = boot_mod(assets, out, dest)
+        exit_frame = f["exit"]
+        sc = {"exit": exit_frame, "host_script": f["host_script"], "guest_script": f["guest_script"]}
+        host_place = f.get("host_place", "")
+        guest_place = ""
+        host_extra = {"TSSM_TEST_EVENT": f["event"]}
+        guest_extra = {}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [f["walk"] + 30, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [f["walk"] + 30, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "movie-skipall":
+        # Owner 2026-12-07 (docs/MULTIPLAYER.md 21.6), for a guest with Skip all
+        # movies on: "Follow host always." As movie's DE01 part: the host's
+        # game runs GIVE_POWERUP_SCRIPT (movie 20); the guest, with
+        # game.skip_all_movies on, plays it anyway and it ends with the host's
+        # skip. The guest's own movie (its own script's start of movie 20
+        # later, after the host's has played) is still skipped at once.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = MOVIE_SKIPALL_OWN + 400
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = SCENES["DE01"]["host_script"] + ",%d:a/1" % MOVIE_HOST_SKIP
+        sc["guest_script"] = SCENES["DE01"]["guest_script"]
+        host_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (MOVIE_RUN_FRAME, MOVIE_SCRIPT_ID)}
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (MOVIE_SKIPALL_OWN, MOVIE_SCRIPT_ID),
+                       "CONFIG": "[game]\nskip_all_movies = on\n"}
+        timing = {
+            "host": {"exit": exit_frame + 300, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant == "rejoin":
         # Owner's test 2026-12-06 (item 13): DE01 after its opening, beside the
         # host; the guest's control is taken (a script's ControlOff, as a stuck
@@ -2134,9 +2189,10 @@ def run(a, scene, variant):
             other, hostchar = "SpongeBob", "Patrick"
             row("guest kept SpongeBob, the other character than the host's Patrick",
                 sw is None or sw.group(1) == "SpongeBob", sw.group(0) if sw else "no switch")
-        elif fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("one_char"):
-            # A one-character level (the Patty Wagon, an arena): no switch.
-            other = hostchar = FIGHT_SETUPS[fight]["one_char"]
+        elif (fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("one_char")) or (
+                variant in TALK_FAR_VARIANTS and TALK_FAR[variant].get("one_char")):
+            # A one-character level (the Patty Wagon, an arena, BB03): no switch.
+            other = hostchar = (FIGHT_SETUPS[fight] if fight in FIGHT_SETUPS else TALK_FAR[variant])["one_char"]
             row("one-character level: the guest plays its character too (no switch)", sw is None,
                 sw.group(0) if sw else "no switch")
         else:
@@ -2360,6 +2416,10 @@ def run(a, scene, variant):
                 talk_full_checks(row, host)
         elif variant == "movie":
             movie_checks(row, host, guest)
+        elif variant in TALK_FAR_VARIANTS:
+            talk_far_checks(row, variant, host, guest)
+        elif variant == "movie-skipall":
+            movie_skipall_checks(row, host, guest)
         elif variant == "own-show":
             started = guest.find("event 190 to de0789d3 (TSSM_TEST_EVENT)")
             taken = guest.find("coop: a skip by this player was taken: the show is this game's own")
@@ -2412,7 +2472,7 @@ def run(a, scene, variant):
                                                      r"after \d+ steps; it stops here)", guest)]
             placed_at = guest.find("arrived in the host's level; placed")
             followed = re.search(r"coop: talk: the host's talk \d+ \(\w+\) (plays here too|started here too|started "
-                                 r"here late)", guest)
+                                 r"here late|is shown here)", guest)
             row("the opening talk followed the host's, and the guest was put beside the host after it",
                 followed is not None and bool(talk_end) and placed_at > talk_end[0],
                 "followed: %s; its end at %s, placed at %d" % (followed.group(1) if followed else "no",
@@ -3949,6 +4009,115 @@ def talk_checks(row, host, guest):
     row("the guest never went on alone (the host stayed)", "coop: talk: the host is gone" not in guest, "")
 
 
+def event_number(name):
+    """The game's own number of event eEvent<name> (xEvent.h's order)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "SB", "Core", "x", "xEvent.h")
+    names, on = [], False
+    for line in open(path, encoding="latin-1"):
+        if "enum en_xEventTags" in line:
+            on = True
+            continue
+        if on:
+            if line.strip().startswith("}"):
+                break
+            m = re.match(r"\s*(e\w+)\s*,?", line)
+            if m:
+                names.append(m.group(1))
+    return names.index("eEvent" + name)
+
+
+def talk_far_checks(row, variant, host, guest):
+    """talk-depression, talk-far (docs/MULTIPLAYER.md 21.6): the host's talk
+    that does something, far from the guest, is shown on the guest: the guest
+    stays frozen and in place (not teleported to the talk), its A presses and
+    walk do nothing, its copy sends only the talk's look and sound, and it
+    ends with the host's (the same steps, within a second); then the guest
+    walks. talk-far: the host's yes starts the ring challenge there only, and
+    a talk that only chats stays the host's own."""
+    f = TALK_FAR[variant]
+    talk = f["talk"]
+    does = re.search(r"coop: talk: talk (\d+) \(%s, text (\w+)\) does something \(([^)]*)\); the guest sees it" % talk,
+                     host)
+    sent = re.search(r"coop: talk: talk (\d+) \(%s\) sent to the guest" % talk, host)
+    shown = re.search(r"coop: talk: the host's talk (\d+) \(%s\) is shown here" % talk, guest)
+    row("the host's talk does something and went to the guest, which shows it (no copy of its own ran)",
+        does is not None and sent is not None and shown is not None,
+        "%s; %s; %s" % (does.group(0)[6:] if does else "the host's talk not classed as doing something",
+                        "sent" if sent else "not sent", "shown" if shown else "not shown"))
+    own = states(guest, "self")
+    seen = states(guest, "partner")
+
+    def at(table, first, last):
+        got = [p for fr, (p, _) in sorted(table.items()) if first <= fr < last]
+        return got[-1] if got else None
+
+    g0, h0 = at(own, f["walk"] - 60, f["walk"]), at(seen, f["walk"] - 60, f["walk"])
+    far = math.dist(g0, h0) if g0 and h0 else 0.0
+    row("the host is far from the guest during its talk (more than 30 units)", far > 30.0, "%.1f units" % far)
+    g1 = at(own, f["walk"] + 70, f["walk"] + 120)
+    d = math.dist(g0, g1) if g0 and g1 else None
+    row("the guest stays frozen in the host's talk (its A presses and walk do nothing)",
+        d is not None and d < 0.2, "moved %s units" % ("%.2f" % d if d is not None else "?"))
+    gb = at(own, f["before"] - 60, f["before"])
+    d2 = math.dist(gb, g1) if gb and g1 else None
+    row("the guest stays where it was (the host's talk does not move it)", d2 is not None and d2 < 0.5,
+        "%s units from before the talk" % ("%.2f" % d2 if d2 is not None else "?"))
+    stops = [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in re.finditer(
+        r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)]
+    ends = [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in re.finditer(
+        r"coop: talk: the host's talk (\d+) (?:ended here after|stopped after) (\d+) steps(?:; it stops here too)? "
+        r"\(clock ms (\d+)\)", guest)]
+    idx = int(shown.group(1)) if shown else -1
+    hs = [x for x in stops if x[0] == idx]
+    pair = [e for e in ends if hs and e[0] == idx and abs(e[2] - hs[0][2]) <= 1000]
+    row("the guest's copy ended with the host's talk (the same steps, within a second)",
+        bool(hs) and bool(pair) and pair[0][1] == hs[0][1] and hs[0][1] >= 1,
+        "host: %s; guest: %s" % (hs[:1] or "never stopped", pair[:1] or ends[:2]))
+    row("the guest's copy did not run the talk's own doings (only its look and sound)",
+        "coop: talk: the host's talk shown here does not send event" in guest and
+        "coop: talk: the host is gone" not in guest, "")
+    g2, g3 = at(own, f["after"] - 60, f["after"]), at(own, f["after"] + 70, f["after"] + 150)
+    d3 = math.dist(g2, g3) if g2 and g3 else 0.0
+    row("the guest walks after the host's talk (not left frozen)", d3 > 1.0, "%.2f units" % d3)
+    if variant == "talk-far":
+        # The yes runs the challenge's start script (RingChallengeStart and
+        # the Sonic Wave's launch) on the host; the guest's copy holds it back.
+        yes = re.search(r"coop: talk: the host's talk shown here does not send event %d to %s here \(event %d\)" % (
+            event_number("Run"), f["start_script"], event_number("TalkBox_OnYes")), guest)
+        row("the host answered yes; the guest's copy took the answer but did not start the challenge here",
+            yes is not None, yes.group(0)[6:] if yes else "no OnYes link held back on the guest")
+        chat = f["chat"]
+        stays = re.search(r"coop: talk: talk \d+ \(%s, text \w+\) only chats; it stays this game's own" % chat, host)
+        row("a talk of the host's that only chats stays its own (not sent, not shown)",
+            stays is not None and "(%s) sent to the guest" % chat not in host and "(%s) is shown here" % chat not in guest
+            and "(%s, text" % chat not in guest, stays.group(0)[6:] if stays else "not classed as chat")
+        g4, g5 = at(own, f["chat_at"] + 40, f["chat_at"] + 50), at(own, f["chat_at"] + 120, f["chat_at"] + 200)
+        d4 = math.dist(g4, g5) if g4 and g5 else 0.0
+        row("the guest walks while the host's chat-only talk is open", d4 > 1.0, "%.2f units" % d4)
+
+
+def movie_skipall_checks(row, host, guest):
+    """movie-skipall (owner 2026-12-07, "Follow host always"): a guest with
+    Skip all movies on still plays the host's movie, its own A does not skip
+    it, and it ends with the host's skip; the guest's own start of a movie (not
+    the host's) is still skipped at once."""
+    plays = re.search(r"coop: movie: the host's movie 20 \(\S+\) plays here too", guest)
+    over = re.search(r"coop: movie: movie 20 is over; the guest is told \(clock ms (\d+)\)", host)
+    end = re.search(r"coop: movie: the host's movie 20 (?:ended there \(played out or skipped\); it ends here too|"
+                    r"is over here) \(clock ms (\d+)\)", guest)
+    ran = guest.find("(TSSM_TEST_EVENT)")
+    first = guest[:ran] if ran >= 0 else guest
+    row("the guest (Skip all movies on) played the host's movie 20 and was not skipped by its setting",
+        plays is not None and "movie skipped (Skip all movies)" not in first, plays.group(0)[6:] if plays else "")
+    row("the guest's copy ended with the host's (within a second: it played as long)",
+        over is not None and end is not None and abs(int(over.group(1)) - int(end.group(1))) <= 1000,
+        "host %s, guest %s" % (over.group(1) if over else "-", end.group(1) if end else "-"))
+    later = guest[ran:] if ran >= 0 else ""
+    row("the guest's own start of a movie later is still skipped by its setting (or not played twice)",
+        ran >= 0 and ("movie skipped (Skip all movies)" in later or "was not played: it just played" in later),
+        "")
+
+
 TALK_FULL_TRIES = 40
 
 
@@ -4695,6 +4864,39 @@ MOVIE_RUN_FRAME = 1300
 MOVIE_HOST_SKIP = 1700
 MOVIE_BB02_FRAME = 2000
 MOVIE_BB02_ID = 50
+# movie-skipall (docs/MULTIPLAYER.md 21.6): the guest's own run of the same
+# script, after the host's movie has played on both (Skip all movies skips it).
+MOVIE_SKIPALL_OWN = 2300
+# Owner 2026-12-07 (docs/MULTIPLAYER.md 21.6): talks that do something, far
+# from the guest. "talk": the talk box's asset ID; "before": a guest frame
+# before the host's talk; "walk": the guest walks (and presses A) in the talk;
+# "after": the guest walks once it is over. talk-far adds a talk that only
+# chats ("chat", a pad's prompt the host's game starts at "chat_at").
+TALK_FAR_VARIANTS = ("talk-depression", "talk-far")
+TALK_FAR = {
+    # BB03's MINDY_FORCE_SCRIPT (ControlOff, Mindy's camera, then at 3 s
+    # ABILITY_TASKBOX's talk on ABILITY_TALKBOX, which teleports the player to
+    # Mindy, 110 units from the level's start).
+    "talk-depression": {
+        "scene": "BB03", "talk": "0a7a160a", "exit": 2700, "one_char": "Patrick", "before": 1250, "walk": 1750, "after": 2350,
+        "event": "1300:1cf7becf:run",
+        "host_script": "10:a," + ",".join("%d:a/1" % f for f in range(1700, 2201, 60)),
+        "guest_script": "10:a," + ",".join("%d:a/1" % f for f in range(1500, 1701, 40)) + ",1750:up/60,2350:up/60",
+    },
+    # TT01's Sonic Wave ring challenge: RING_TASKBOX's talk (its description,
+    # then yes or no) on RING_TALKBOX, with the host at the challenge's pad;
+    # the host's A pages on and answers yes. Then AM02_TALKBOX, the combat
+    # arena pad's prompt, which only chats.
+    "talk-far": {
+        "scene": "TT01", "talk": "6432e770", "exit": 2900, "before": 1250, "walk": 1650, "after": 2250,
+        "host_place": "1150:107.1:21.0:-3.2:0",
+        "event": "1300:df12e3a7:talk,2400:92a1b11a:talk",
+        "chat": "92a1b11a", "chat_at": 2400, "start_script": "13b9fa6c",
+        "host_script": "10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1700, 2101, 100)),
+        "guest_script": "10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1500, 1601, 40)) +
+                        ",1650:up/60,2250:up/60,2450:down/60",
+    },
+}
 TALK_GUEST_WALK = 1050
 # Owner's test 2026-12-06 (item 13): the guest's Rejoin; HERO is the player
 # object of every level.
@@ -5341,7 +5543,8 @@ def main():
                                           "look-flood", "replay-show", "title", "tab", "join-title", "settings",
                                           "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
-                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie"),
+                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie") +
+                    TALK_FAR_VARIANTS + ("movie-skipall",),
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")

@@ -143,8 +143,9 @@ namespace
     // manager's start, as a trigger sends it), "run" (a fly-through's) or
     // "bash" (SpongeBob's Bash from below, as zEntPlayer sends it: its hit
     // event with { 1, 9 }), "controloff" (ControlOff, as a script sends it
-    // to the player). For tools/coop_test.py's level change, cutscene, hit
-    // and rejoin tests (M4, protocol 15, 21.2).
+    // to the player), "talk" (StartConversation, as a level's link sends it
+    // to a talk or task box). For tools/coop_test.py's level change,
+    // cutscene, hit, rejoin and talk tests (M4, protocol 15, 21.2, 21.6).
     const S32 kMaxGameEvents = 8;
     S32 sEventFrames[kMaxGameEvents];
     U32 sEventIds[kMaxGameEvents];
@@ -1138,6 +1139,10 @@ void iTestEventsFrame(S32 frame)
                     {
                         ev = eEventControlOff;
                     }
+                    if (strcmp(what, "talk") == 0)
+                    {
+                        ev = eEventStartConversation;
+                    }
                 }
                 if (ev != 0)
                 {
@@ -1148,7 +1153,7 @@ void iTestEventsFrame(S32 frame)
                 }
                 else
                 {
-                    printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not frame:id:teleport|cutscene|run|bash|controloff; "
+                    printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not frame:id:teleport|cutscene|run|bash|controloff|talk; "
                            "ignored\n",
                            entry);
                 }
