@@ -6858,3 +6858,14 @@ message changed: protocol version 20 stands.
   gone still ends it. `PartnerHereNow` stays the test for the guest coming in. Test:
   `coop_test.py --variant talk-host-stall` (the host stops 4 s during its talk): on the tree
   before the fix 8 of 11, the copy ended as gone and was not shown again.
+- **The guest's own movie ends for the host's at any point in it.** A movie of the guest's own
+  ends when the host's talk that does something, or another movie of the host's, starts (29,
+  `iCoopMovieCut`). But the host sends those only while it counts the guest as in the level
+  (`HostTells`), and a guest playing a movie sends no state, only its stall reports: after 3 s the
+  host sent nothing and the movie played to its end. `HostTells` now also counts a guest that is
+  stalled with its last state in this level (`PartnerPresent`). Its "came in" when the movie ends
+  still tells a talk again, which the re-tell fix above makes harmless. Test: `coop_test.py
+  --variant movie-cut` (DE01: the guest's own movie 50, 25 s, sent by the test to the level's
+  dispatcher as its scripts send it, `TSSM_TEST_EVENT`'s `movieN`; about 8 s into it, the
+  host's movie 20): on the tree before the fix, the host never sent its movie and the guest's
+  played on.

@@ -462,7 +462,10 @@ namespace
 
     // --- protocol 16: talks (docs/MULTIPLAYER.md 21.3) -----------------------------------------
 
-    // The host: the guest is in this level, or arriving with it.
+    // The host: the guest is in this level, or arriving with it. A guest whose
+    // game is stalled there counts (a movie of its own sends no state while it
+    // plays): the host's talk or movie then still reaches it, and ends that
+    // movie (iCoopMovieCut). Its "came in" afterwards still tells the talk again.
     bool HostTells(U64 now)
     {
         if (Guest() || !iCoopConnected() || globals.sceneCur == NULL || !scene_valid(globals.sceneCur->sceneID))
@@ -470,7 +473,7 @@ namespace
             return false;
         }
         bool arriving = globals.sceneCur->sceneID == sTogetherScene && now - sTogetherAt < 15000 * kNsPerMs;
-        return PartnerHereNow(now) || arriving;
+        return PartnerPresent(now) || arriving;
     }
 
     // A talk event into the queue to the guest. TSSM_TEST_COOP_TALK_FULL=n
