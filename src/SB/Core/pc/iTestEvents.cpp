@@ -1551,15 +1551,6 @@ void iTestEventsFrame(S32 frame)
                    (int)globals.player.JumpState, player->model->Anim->Single->State->Name,
                    globals.player.SlideTrackVel.x, globals.player.SlideTrackVel.z,
                    (unsigned)globals.player.SlideTrackSliding, gRealTimeElapsed);
-            // The slide (zEntPlayer.cpp's slide track): its speed along the track, whether the
-            // player is on it, and the frame's step, for the slide-into-crates study (co-op item 6).
-            printf("tssm: test: frame %d: slide vel (%.3f, %.3f) speed %.3f sliding %d frame vel (%.3f, %.3f) dt "
-                   "%.4f\n",
-                   (int)frame, globals.player.SlideTrackVel.x, globals.player.SlideTrackVel.z,
-                   sqrtf(globals.player.SlideTrackVel.x * globals.player.SlideTrackVel.x +
-                         globals.player.SlideTrackVel.z * globals.player.SlideTrackVel.z),
-                   (int)globals.player.SlideTrackSliding, player->frame->vel.x, player->frame->vel.z,
-                   gRealTimeElapsed);
         }
     }
 
