@@ -2525,8 +2525,10 @@ def run(a, scene, variant):
                 bad[0].strip() if bad else "")
     for role, d, *_ in procs:
         frames = os.listdir(os.path.join(d, "frames"))
-        # maintoken-stop: the host's co-op HUD is gone with co-op.
-        shots = ("coop_tab.png",) if fight == "maintoken-stop" and role == "host" else ("coop_tab.png", "hud.png")
+        # maintoken-stop: the host's co-op HUD is gone with co-op; talk-leave:
+        # the guest's likewise.
+        gone = (fight == "maintoken-stop" and role == "host") or (variant == "talk-leave" and role != "host")
+        shots = ("coop_tab.png",) if gone else ("coop_tab.png", "hud.png")
         missing = [p for p in shots if p not in frames]
         sync = [f for f in frames if f.startswith("sync_")]
         if variant not in REFUSALS and variant not in LAN_SHORT + ("title", "kick", "settings") and len(sync) < 5:
@@ -5034,13 +5036,14 @@ TALK_FAR.update({
     "talk-replace": dict(_RING, exit=2500, event="1300:df12e3a7:talk,1600:92a1b11a:talk", chat="92a1b11a",
                          host_script="10:a,950:b/1,1030:b/1",
                          guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2450)),
-    # The host reads and answers yes as in talk-far, its stop dropped; the
+    # The host reads and answers yes as in talk-far, its stop dropped (the
+    # host's first two stops are: TT01's opening Mindy talk's, then this one's); the
     # guest starts the same task's talk itself at its frame 2150, after its
     # copy ended.
     "talk-lost": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
                       host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1700, 2101, 100)),
                       guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
-                      host_env={"TSSM_TEST_COOP_TALK_DROPSTOP": "1"},
+                      host_env={"TSSM_TEST_COOP_TALK_DROPSTOP": "2"},
                       guest_env={"TSSM_TEST_EVENT": "2150:df12e3a7:talk"}),
     # The guest's level is reset at its frame 1500 (in plain play), while
     # the host still reads (its A from 1900).
