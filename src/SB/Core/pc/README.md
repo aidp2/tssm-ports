@@ -345,6 +345,19 @@ centre (music, speech, menus, cutscenes) is about 3 dB quieter than one panned
 to a side, and a sound in the world fades out linearly between its inner and
 outer radius (`iSndPS2Mix`).
 
+European discs with their own voice dub (German, French/Dutch, Spanish and
+Italian; Xbox, GameCube and PS2) keep each cutscene's list of sound tracks with
+longer file names: 128 bytes per track instead of the US discs' 64, so the rest
+of a cutscene's header starts 2048 bytes later. The header's own size
+(`HeaderSize`) fits exactly one of the two layouts on every disc, and the port
+picks the layout from it (`iCutsceneLayout.h`, used by `xCutscene.cpp`,
+`iCutscene.cpp` and the GameCube converter). US and English European files take
+the same path as before; the first time a cutscene with the longer tracks
+starts, the log says `tssm: cutscene <id>: 128-byte audio tracks (dubbed
+European disc)`. The GameCube converter refuses a cutscene header that fits
+neither layout. Choosing the language, the letters and the 50 Hz timing of
+those discs are not handled yet.
+
 ## Saves
 
 A save file here is a GameCube save's payload, byte for byte, so saves move

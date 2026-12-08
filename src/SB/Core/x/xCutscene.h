@@ -42,6 +42,12 @@ struct xCutsceneInfo
     xCutsceneAudioTrack AudioTracks[32];
 };
 
+#ifdef PLATFORM_PC
+// AudioTracks is the US layout (64-byte tracks); the dubbed European discs have 128-byte
+// tracks (iCutsceneLayout.h). Track i's left (0) and right (1) sound ids, in either layout.
+const U32* xCutsceneInfoTrack(const xCutsceneInfo* info, S32 i);
+#endif
+
 struct xCutsceneData
 {
     U32 DataType;
