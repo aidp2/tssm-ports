@@ -295,6 +295,11 @@ namespace
     U32 sSyncedText;
     U32 sSyncedSteps;
     bool sPartnerWasHere;
+    // Host: sSyncedTalk's start went to the guest in this session. Its steps
+    // and its stop then always go too (the queue is reliable), whether or
+    // not the guest is heard from just now; only telling it again
+    // (sToldTalk) waits for the guest's presence.
+    bool sStartSent;
     // Guest: the text of the host's newest talk (0: none said), when its
     // stop came; the host's talk waiting to be shown here (its own copy may
     // still start); the host's talk shown here (the copy here sends only its
@@ -1051,6 +1056,7 @@ namespace
     {
         sSyncedTalk = NULL;
         sToldTalk = NULL;
+        sStartSent = false;
         sFollowTalk = NULL;
         sOwnTalk = NULL;
         sPendingShow = NULL;
@@ -1229,6 +1235,7 @@ void iCoopFlowReset()
     // links would not run at this player's own pace).
     EndShown("co-op stopped");
     sToldTalk = NULL;
+    sStartSent = false;
     sHostTalk = -1;
     sFollowTalk = NULL;
     sOwnTalk = NULL;
@@ -1253,12 +1260,36 @@ void iCoopFlowOffline()
     sShownTalk = NULL;
     sFollowTalk = NULL;
     sOwnTalk = NULL;
-    // The host tells its talk that runs again when the guest is back.
+    // The host tells its talk that runs again when the guest is back (the
+    // queue it went into is gone).
     sToldTalk = NULL;
+    sStartSent = false;
 }
 
 namespace
 {
+    // The host: its talk that does something is over. Its stop goes to the
+    // guest whenever its start went (sStartSent), even while the guest is not
+    // heard from: the guest's copy, and its count of the host's talk, end
+    // with it.
+    void HostSyncedEnded(const char* how)
+    {
+        if (sSyncedTalk != NULL && sStartSent && iCoopConnected())
+        {
+            S32 idx = TalkIndex(sSyncedTalk);
+            if (idx >= 0)
+            {
+                PushTalk(idx, TALK_STOP, sSyncedSteps, 0);
+                printf("tssm: coop: talk: talk %d stopped after %u steps; the guest is told (clock ms %llu)%s\n",
+                       (int)idx, (unsigned)sSyncedSteps, (unsigned long long)(iCoopNowNs() / kNsPerMs), how);
+                fflush(stdout);
+            }
+        }
+        sSyncedTalk = NULL;
+        sToldTalk = NULL;
+        sStartSent = false;
+    }
+
     // The host, each frame: its talk that does something ended without its
     // stop (a level reset ends a talk past the stop's hook): the guest is
     // told now. It is told of a talk that runs when it comes into the level
@@ -1267,19 +1298,7 @@ namespace
     {
         if (sSyncedTalk != NULL && (ztalkbox*)sSyncedTalk != ztalkbox::get_active())
         {
-            if (sToldTalk == sSyncedTalk && iCoopConnected())
-            {
-                S32 idx = TalkIndex(sSyncedTalk);
-                if (idx >= 0)
-                {
-                    PushTalk(idx, TALK_STOP, sSyncedSteps, 0);
-                    printf("tssm: coop: talk: talk %d ended without its stop (a level reset); the guest is told\n",
-                           (int)idx);
-                    fflush(stdout);
-                }
-            }
-            sSyncedTalk = NULL;
-            sToldTalk = NULL;
+            HostSyncedEnded(" (it ended without its stop: a level reset)");
         }
         bool here = PartnerHereNow(now);
         bool cameIn = here && !sPartnerWasHere;
@@ -1299,6 +1318,7 @@ namespace
             return;
         }
         sToldTalk = sSyncedTalk;
+        sStartSent = true;
         PushTalk(idx, TALK_START, sSyncedText, 0);
         if (sSyncedSteps > 0)
         {
@@ -1308,6 +1328,29 @@ namespace
                (unsigned)sSyncedTalk->id, (unsigned long long)(now / kNsPerMs),
                cameIn ? " as it comes into the level" : "");
         fflush(stdout);
+    }
+
+    // The guest: the host's own state has said for a while that it runs no
+    // talk this game sees, while its stop never came here (a lost one): the
+    // host's talk is over. Else it would stay open here (iCoopFlowTalkBusy
+    // for up to 120 s, and a later talk of this game's own on that box with
+    // that text taken for the host's).
+    void HostTalkOver(bool noTalk, U64 now)
+    {
+        if (!noTalk || sHostTalk < 0 || sHostTalkStopped)
+        {
+            return;
+        }
+        sHostTalkStopped = true;
+        sHostStopAt = now;
+        printf("tssm: coop: talk: the host's talk %d is over there: its state says it runs no talk (its stop did "
+               "not come)\n",
+               (int)sHostTalk);
+        fflush(stdout);
+        if (sPendingShow != NULL && (size_t)sHostTalk < sTalks.size() && sTalks[sHostTalk] == sPendingShow)
+        {
+            sPendingShow = NULL;
+        }
     }
 
     // The guest, each frame: the host's talk waiting to be shown here, and
@@ -1328,22 +1371,13 @@ namespace
                 StartShown(now);
             }
         }
-        if (sFollowTalk == NULL)
-        {
-            sHostNoTalkSince = 0;
-            if (ShownRunning() && sPendingShow == NULL)
-            {
-                EndShown("it is not the host's talk any more");
-            }
-            return;
-        }
-        bool shown = sFollowTalk == sShownTalk;
         // The host's own state says, fresh and in this level, whether it runs
         // a talk this game sees (PS_TALK): a stop that never came ends the
-        // copy here a moment later.
+        // copy here a moment later, and the host's talk counts as over here
+        // (HostTalkOver), whether or not a copy runs here.
         bool fresh = sHavePartner && iCoopAge(now, sPartnerAt) < kStateFresh && globals.sceneCur != NULL &&
                      sPartner.scene == globals.sceneCur->sceneID;
-        if (fresh && !(sPartner.flags & PS_TALK))
+        if (sHostTalk >= 0 && fresh && !(sPartner.flags & PS_TALK))
         {
             if (sHostNoTalkSince == 0)
             {
@@ -1354,6 +1388,17 @@ namespace
         {
             sHostNoTalkSince = 0;
         }
+        bool noTalk = sHostNoTalkSince != 0 && now - sHostNoTalkSince >= kHostNoTalk && now - sHostTalkAt >= kHostNoTalk;
+        if (sFollowTalk == NULL)
+        {
+            if (ShownRunning() && sPendingShow == NULL)
+            {
+                EndShown("it is not the host's talk any more");
+            }
+            HostTalkOver(noTalk, now);
+            return;
+        }
+        bool shown = sFollowTalk == sShownTalk;
         if ((ztalkbox*)sFollowTalk != ztalkbox::get_active())
         {
             sFollowTalk = NULL; // over here
@@ -1386,8 +1431,7 @@ namespace
                 CloseOpened();
             }
         }
-        else if ((sHostTalkStopped && now - sHostStopAt >= kCatchUpMax) ||
-                 (sHostNoTalkSince != 0 && now - sHostNoTalkSince >= kHostNoTalk && now - sHostTalkAt >= kHostNoTalk))
+        else if ((sHostTalkStopped && now - sHostStopAt >= kCatchUpMax) || noTalk)
         {
             const char* why = sHostTalkStopped ? "it did not take the host's steps after its stop"
                                                : "the host's state says it runs no talk";
@@ -1406,6 +1450,7 @@ namespace
             }
             sHostNoTalkSince = 0;
         }
+        HostTalkOver(noTalk, now);
     }
 } // namespace
 
@@ -1733,6 +1778,7 @@ void iCoopFlowSceneExit()
     sHostShow = NULL;
     sLocalShow = NULL;
     sToldTalk = NULL;
+    sStartSent = false;
     sHostTalk = -1;
     sFollowTalk = NULL;
     sOwnTalk = NULL;
@@ -2219,10 +2265,19 @@ void iCoopTalkStarted(xBase* talk, const char* text, const void* cb)
     }
     if (!Guest())
     {
+        // The talk the guest sees is still the synced one: this start took
+        // its place without its stop (start_talk's activate drops another
+        // box's talk past stop()). Its stop goes now, before anything of the
+        // new one.
+        if (sSyncedTalk != NULL)
+        {
+            HostSyncedEnded(" (another talk took its place)");
+        }
         // Protocol 17 (21.6): only a talk that does something goes to the
         // guest (HostTalkFrame tells it, now or when the guest comes in).
         sToldTalk = NULL;
         sSyncedTalk = NULL;
+        sStartSent = false;
         sSyncedSteps = 0;
         char why[96];
         U32 tid = TextIdOf(text);
@@ -2290,16 +2345,7 @@ void iCoopTalkStopped(xBase* talk)
     {
         if (talk == sSyncedTalk)
         {
-            S32 idx = TalkIndex(talk);
-            if (talk == sToldTalk && idx >= 0 && iCoopConnected())
-            {
-                PushTalk(idx, TALK_STOP, sSyncedSteps, 0);
-                printf("tssm: coop: talk: talk %d stopped after %u steps; the guest is told (clock ms %llu)\n",
-                       (int)idx, (unsigned)sSyncedSteps, (unsigned long long)(iCoopNowNs() / kNsPerMs));
-                fflush(stdout);
-            }
-            sSyncedTalk = NULL;
-            sToldTalk = NULL;
+            HostSyncedEnded("");
         }
         return;
     }
@@ -2363,7 +2409,7 @@ void iCoopTalkStepped(xBase* talk, bool yes, bool quit)
     }
     sSyncedSteps++;
     S32 idx = TalkIndex(talk);
-    if (talk != sToldTalk || idx < 0 || !iCoopConnected())
+    if (!sStartSent || idx < 0 || !iCoopConnected())
     {
         return;
     }
@@ -2433,7 +2479,10 @@ bool iCoopTalkShownEvent(xBase* origin, U32 event)
 
 bool iCoopFlowHostTalkShown()
 {
-    return !Guest() && sToldTalk != NULL && (ztalkbox*)sToldTalk == ztalkbox::get_active() && iCoopConnected();
+    // PS_TALK: also while the guest is not heard from for a moment (its copy
+    // there keeps going; the start and stop it gets are sStartSent's).
+    return !Guest() && sStartSent && sSyncedTalk != NULL && (ztalkbox*)sSyncedTalk == ztalkbox::get_active() &&
+           iCoopConnected();
 }
 
 bool iCoopFlowTalkBusy(U64 now)
