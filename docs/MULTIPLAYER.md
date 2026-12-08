@@ -6838,3 +6838,13 @@ message changed: protocol version 20 stands.
   with its answer, which a later step then read. A jump that wide clears the whole ring now.
   Only possible with 65 or more waits in one talk while the queue to the guest is stuck; never
   seen in play. `tssm_nettest` [2h3b], 7 checks (3 failed with the old bound).
+- **A re-told talk keeps the host's answers.** The host tells its talk again when the guest comes
+  back into the level (after a stall of 3 s or more, a join or a reconnect: `HostTalkFrame`). The
+  guest's `TALK_START` cleared the host's steps and answers before it saw that the talk was the
+  one it already followed, so a yes that came just before the re-tell, not yet taken by the copy,
+  was lost and the copy ran no. A re-tell of the followed talk now keeps them (only a new talk
+  starts over). And the host keeps the steps of its talk that carried an answer and sends them
+  with every telling (`TellSynced`), so a guest that starts its copy over (it joined, or came
+  back) gets them too. Test: `coop_test.py --variant talk-retell` (TT01's ring talk; the host
+  tells it again at once after its yes, `TSSM_TEST_COOP_TALK_RETELL`): on the tree before the
+  fix 11 of 12, the guest's copy took no yes.

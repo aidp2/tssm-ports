@@ -295,6 +295,15 @@ namespace
     xBase* sSyncedTalk;
     U32 sSyncedText;
     U32 sSyncedSteps;
+    // Host: sSyncedTalk's steps that carried an answer (TALKF_*), in order:
+    // told again with its start, a guest that starts its copy over (it joined
+    // or came back) still gets every answer.
+    struct AnsweredStep
+    {
+        U32 step;
+        U8 flags;
+    };
+    std::vector<AnsweredStep> sSyncedAnswers;
     bool sPartnerWasHere;
     // Host: sSyncedTalk's start went to the guest in this session. Its steps
     // and its stop then always go too (the queue is reliable), whether or
@@ -1167,26 +1176,28 @@ namespace
             const S32 wasTalk = sHostTalk;
             const bool wasStopped = sHostTalkStopped;
             const U32 wasText = sHostText;
+            sHostTalkAt = iCoopNowNs();
+            sHostNoTalkSince = 0;
+            if (sFollowTalk == talk && wasTalk == (S32)e.id && !wasStopped && wasText == e.bits)
+            {
+                // Told again (this game came back into the level): the copy
+                // here keeps the steps it took and catches up, and the host's
+                // steps and answers that came before stay: one that came just
+                // before the re-tell is not yet taken by the copy. A re-tell
+                // never follows a stop.
+                printf("tssm: coop: talk: the host's talk %d (%08x) is told again; it is followed here already\n",
+                       (int)e.id, (unsigned)talk->id);
+                fflush(stdout);
+                break;
+            }
             sHostTalk = (S32)e.id;
             sHostSteps = 0;
             sHostTalkStopped = false;
-            sHostTalkAt = iCoopNowNs();
             sHostText = e.bits;
-            sHostNoTalkSince = 0;
             memset(sHostAnswers, 0, sizeof(sHostAnswers));
             DefeatOnTalkTest(talk);
             if (sFollowTalk == talk)
             {
-                if (wasTalk == (S32)e.id && !wasStopped && wasText == e.bits)
-                {
-                    // Told again (this game came back into the level): the
-                    // copy here keeps the steps it took and catches up. A
-                    // re-tell never follows a stop.
-                    printf("tssm: coop: talk: the host's talk %d (%08x) is told again; it is followed here already\n",
-                           (int)e.id, (unsigned)talk->id);
-                    fflush(stdout);
-                    break;
-                }
                 // A new talk of the host's on the box this game still follows
                 // (its last one stopped there, or has another text): the copy
                 // here is the last one's, with its text and its steps. It ends
@@ -1404,12 +1415,25 @@ namespace
         sToldTalk = sSyncedTalk;
         sStartSent = true;
         PushTalk(idx, TALK_START, sSyncedText, 0);
-        if (sSyncedSteps > 0)
+        // Its answered steps, then the count: steps count up, so the guest
+        // clears the answers of the ones between.
+        U32 last = 0;
+        for (const AnsweredStep& a : sSyncedAnswers)
+        {
+            PushTalk(idx, TALK_STEP, a.step, a.flags);
+            last = a.step;
+        }
+        if (sSyncedSteps > last)
         {
             PushTalk(idx, TALK_STEP, sSyncedSteps, 0);
         }
-        printf("tssm: coop: talk: talk %d (%08x) sent to the guest (clock ms %llu)%s\n", (int)idx,
+        printf("tssm: coop: talk: talk %d (%08x) sent to the guest (clock ms %llu)%s", (int)idx,
                (unsigned)sSyncedTalk->id, (unsigned long long)(now / kNsPerMs), how);
+        if (!sSyncedAnswers.empty())
+        {
+            printf("; with its %u answered step(s), the last %u", (unsigned)sSyncedAnswers.size(), (unsigned)last);
+        }
+        printf("\n");
         fflush(stdout);
     }
 
@@ -2436,6 +2460,7 @@ void iCoopTalkStarted(xBase* talk, const char* text, const void* cb)
         sSyncedTalk = NULL;
         sStartSent = false;
         sSyncedSteps = 0;
+        sSyncedAnswers.clear();
         char why[96];
         U32 tid = TextIdOf(text);
         if (!TalkDoesSomething(talk, text, RunningTask(talk, cb), why, sizeof(why)))
@@ -2565,12 +2590,17 @@ void iCoopTalkStepped(xBase* talk, bool yes, bool quit)
         return;
     }
     sSyncedSteps++;
+    const U8 flags = (U8)((yes ? TALKF_YES : 0) | (quit ? TALKF_QUIT : 0));
+    if (flags != 0)
+    {
+        sSyncedAnswers.push_back({ sSyncedSteps, flags }); // also before the guest is told
+    }
     S32 idx = TalkIndex(talk);
     if (!sStartSent || idx < 0 || !iCoopConnected())
     {
         return;
     }
-    PushTalk(idx, TALK_STEP, sSyncedSteps, (U8)((yes ? TALKF_YES : 0) | (quit ? TALKF_QUIT : 0)));
+    PushTalk(idx, TALK_STEP, sSyncedSteps, flags);
     if (yes && RetellTest())
     {
         printf("tssm: coop: talk (test): talk %d is told again at once after its step %u answered yes "
