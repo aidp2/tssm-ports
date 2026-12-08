@@ -1878,7 +1878,9 @@ def run(a, scene, variant):
             guest_extra["TSSM_TEST_COOP_TAB"] = (
                 "150:name=LanGuest,open=on;420:listed;430:vpad=%s.a.a.down.a.down.a.down.a;560:padview;"
                 "800:padview;900:open=off" % LAN_NAV)
-            guest_extra["TSSM_GUI_PAD_TEST"] = "620:type=2WSX;700:tap=key:Done"
+            # The check after the typing reads SDL's own text-input state, so
+            # the system keyboard staying off is seen, not only not logged.
+            guest_extra["TSSM_GUI_PAD_TEST"] = "620:type=2WSX;690:check=Join code;700:tap=key:Done"
         elif variant == "lan-retry":
             # A tap picks the row; the code entry opens with the keyboard on
             # its field, and the wrong code is typed frames later. Try again
@@ -3652,7 +3654,12 @@ def lan_short_checks(row, variant, host, guest, third, host_dir, guest_dir, thir
         row("the pad and the code's field were all on screen while typing",
             len(views) >= 1 and views[0] == "is all in view" and len(fields) >= 1 and fields[0].startswith("is in"),
             "%s %s" % (views, fields))
-        row("the system keyboard was never asked for", "pad: the system keyboard for" not in guest, "")
+        check = re.search(r"pad test: present \d+: check 'Join code': (\d+) characters; the pad is ([^;]+); "
+                          r"the field (is being typed in|is not being typed in); the system keyboard is (on|off)", guest)
+        row("the system keyboard was never asked for, and SDL's text input was off while the pad typed",
+            "pad: the system keyboard for" not in guest and check is not None and check.group(4) == "off" and
+            check.group(2) == "open for it" and check.group(3) == "is not being typed in",
+            check.group(0) if check else "no check line")
     elif variant == "lan-hidden":
         row("Host over the internet: hosting, not visible on this network",
             re.search(r"coop tab \(test\): Host pressed\s*$", host, re.M) is not None and
