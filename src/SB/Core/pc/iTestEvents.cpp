@@ -34,6 +34,7 @@
 #include "zNMECommon.h"
 #include "zPlayer.h"
 #include "zPortal.h"
+#include "zTaskBox.h"
 #include "zSaveLoad.h"
 #include "zGameState.h"
 #include "zScene.h"
@@ -154,11 +155,17 @@ namespace
     // event with { 1, 9 }), "bowl" (a SpongeBowl ball's hit, as
     // xEntBoulder_Update sends it: its BubbleBowl and then its plain hit, with
     // the player's ball as the sender), "controloff" (ControlOff, as a script
-    // sends it to the player), "scare" (an enemy waiting to pop out does, as
-    // its trigger tells it), "talk" (StartConversation, as a level's link
-    // sends it to a talk or task box) or "movieN" (PlayMovie with movie N, as
-    // a level's script sends it to its dispatcher). For tools/coop_test.py's level change,
-    // cutscene, hit, rejoin and talk tests (M4, protocol 15, 21.2, 29).
+    // sends it to the player), "controlon" (ControlOn, likewise), "scare" (an
+    // enemy waiting to pop out does, as its trigger tells it), "talk"
+    // (StartConversation, as a level's link sends it to a talk or task box),
+    // "movieN" (PlayMovie with movie N, as a level's script sends it to its
+    // dispatcher), "taskend" (a task box put at its end stage, enabled, as its
+    // success talk's stop leaves it: no event of the game's) or "taskreminder"
+    // (put at its reminder stage, as its description talk's stop leaves it).
+    // For tools/coop_test.py's level change, cutscene, hit, rejoin and talk
+    // tests (M4, protocol 15, 21.2, 29, 34, 35).
+    const U32 kTestTaskEnd = 0xf0000001u;
+    const U32 kTestTaskReminder = 0xf0000002u;
     const S32 kMaxGameEvents = 8;
     S32 sEventFrames[kMaxGameEvents];
     U32 sEventIds[kMaxGameEvents];
@@ -1305,6 +1312,18 @@ void iTestEventsFrame(S32 frame)
                     {
                         ev = eEventPlayMovie;
                     }
+                    if (strcmp(what, "controlon") == 0)
+                    {
+                        ev = eEventControlOn;
+                    }
+                    if (strcmp(what, "taskend") == 0)
+                    {
+                        ev = kTestTaskEnd;
+                    }
+                    if (strcmp(what, "taskreminder") == 0)
+                    {
+                        ev = kTestTaskReminder;
+                    }
                 }
                 if (ev != 0)
                 {
@@ -1317,7 +1336,8 @@ void iTestEventsFrame(S32 frame)
                 else
                 {
                     printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not "
-                           "frame:id:teleport|cutscene|run|bash|bowl|controloff|scare|talk|movieN; ignored\n",
+                           "frame:id:teleport|cutscene|run|bash|bowl|controloff|controlon|scare|talk|movieN|taskend|"
+                           "taskreminder; ignored\n",
                            entry);
                 }
             }
@@ -1789,6 +1809,24 @@ void iTestEventsFrame(S32 frame)
         {
             F32 movieParams[4] = { (F32)sEventParam[i], 0.0f, 0.0f, 0.0f };
             zEntEvent(b, sEventWhat[i], movieParams);
+        }
+        else if (b != NULL && (sEventWhat[i] == kTestTaskEnd || sEventWhat[i] == kTestTaskReminder))
+        {
+            if (b->baseType == eBaseTypeTaskBox)
+            {
+                ztaskbox* k = (ztaskbox*)b;
+                bool end = sEventWhat[i] == kTestTaskEnd;
+                k->enable();
+                k->set_state(end ? ztaskbox::STATE_END : ztaskbox::STATE_REMINDER);
+                printf("tssm: test: frame %d: task box %08x put at its %s stage (state %d, talk box %08x)\n",
+                       (int)frame, (unsigned)b->id, end ? "end" : "reminder", (int)k->state,
+                       k->asset != NULL ? (unsigned)k->asset->talk_box : 0u);
+            }
+            else
+            {
+                printf("tssm: test: frame %d: %08x is not a task box; ignored\n", (int)frame, (unsigned)b->id);
+            }
+            fflush(stdout);
         }
         else if (b != NULL)
         {

@@ -4,9 +4,11 @@
 Reads the levels of your own game files (Xbox or GameCube) and prints, for every
 level, each talk box, how the level starts it, each text it can show, and
 whether that talk "does something" (the host's goes to the guest, whatever the
-distance) or only chats (it stays the game's own that starts it). The rule is
-the one the game decides with at a talk's start (iCoopFlow.cpp, TalkDoesSomething);
-this is a copy of it for reading, kept in step by hand.
+distance), is a task's talk that only repeats the task (shared too since
+protocol 21: docs/MULTIPLAYER.md 35) or only chats (it stays the game's own
+that starts it). The rule is the one the game decides with at a talk's start
+(iCoopFlow.cpp, TalkDoesSomething and TalkSharing); this is a copy of it for
+reading, kept in step by hand.
 
     coop_talks.py <assets folder> [LEVEL ...] [--all]
 
@@ -184,6 +186,19 @@ def does_something(level, talk, text, stage):
     return None
 
 
+def shared(level, talk, text, stage):
+    """None (stays the starter's own) or why the other player sees it too.
+    Protocol 21 (docs/MULTIPLAYER.md 35, the owner's answer of 2026-12-08,
+    "Share reminder talks"): a task's talk at its reminder or end stage, which
+    only repeats the task, is shared too (iCoopFlow.cpp, TalkSharing); the
+    host leads the guest's. The begin stage is not (in the game's data only
+    Mindy's line for the wrong character, which speaks to its starter)."""
+    why = does_something(level, talk, text, stage)
+    if why is None and stage in ("reminder", "end"):
+        why = "its task's %s stage, a task's talk that only repeats it" % stage
+    return why
+
+
 # --- the level's data -----------------------------------------------------------------------
 
 
@@ -336,7 +351,7 @@ def report(folder, names, every):
             starts = starts_of(level, talk) or [("no starter in the data", None, 0)]
             for how, stage, tid in starts:
                 tname, text = level.text(tid) if tid else (None, None)
-                why = does_something(level, talk, text, stage)
+                why = shared(level, talk, text, stage)
                 totals[why is not None] += 1
                 if not (every or why or begin):
                     continue
@@ -360,7 +375,7 @@ def summary(folder, names):
             for how, stage, tid in starts:
                 tname, text = level.text(tid) if tid else (None, None)
                 label = (tname or "its current text") + (" (%s)" % stage if stage else "")
-                why = does_something(level, talk, text, stage)
+                why = shared(level, talk, text, stage)
                 # A task's stage names itself; a link says what it sends.
                 item = "%s: %s" % (label, why) if why and not why.startswith("its task's") else label
                 how = re.sub(r" at [0-9.]+ s$", "", how)

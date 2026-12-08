@@ -568,6 +568,21 @@ namespace
 
 } // namespace
 
+bool iCoopLocalNotOnFoot()
+{
+    // LocalSpecialMode's `ball` says the partner draws this player as the
+    // plain ball model (the SpongeBall swap cheat), which leaves the ball out;
+    // here every ball counts.
+    bool character = gCurrentPlayer == eCurrentPlayerSpongeBob || gCurrentPlayer == eCurrentPlayerPatrick;
+    return !character || LocalSpecialMode(false);
+}
+
+bool iCoopLocalRaces()
+{
+    bool character = gCurrentPlayer == eCurrentPlayerSpongeBob || gCurrentPlayer == eCurrentPlayerPatrick;
+    return gCurrentPlayer == eCurrentPlayerCar || (character && zEntPlayerIsInSlidingMode());
+}
+
 void iCoopPuppetSceneExit()
 {
     // The partner's model is built from the level's memory, which goes with

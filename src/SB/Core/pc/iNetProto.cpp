@@ -628,6 +628,8 @@ static bool in_limit(const float v[3], float limit)
 // and asks for the host's save parts to join it from its title and says they
 // came (protocol 9); the host says which Xbox extras its game runs with
 // (protocol 10); the host answers the guest's hits on crates (protocol 19).
+// The host tells its talks, and the guest asks it to lead a task's reminder
+// talk of its own (EV_TALK: TALK_ASK only from the guest, protocol 21).
 static bool event_from_ok(uint8_t type, Role from)
 {
     switch (type)
@@ -649,11 +651,11 @@ static bool event_from_ok(uint8_t type, Role from)
     case EV_LEVEL:
     case EV_GO:
     case EV_EXTRAS:
-    case EV_TALK:
     case EV_MOVIE:
     case EV_HIT_ANSWER:
     case EV_SHOW: return from == Role::Host;
-    case EV_LOOK: return true;
+    case EV_LOOK:
+    case EV_TALK: return true; // EV_TALK: the guest's TALK_ASK, the host's others (event_valid)
     default: return false;
     }
 }
@@ -692,6 +694,9 @@ bool event_valid(const GameEvent& e, Role from)
     case EV_LOOK: return e.kind < CHAR_END && e.level < kCostumeChoices && e.sub < kCostumeChoices;
     case EV_TALK:
         if (e.id >= kMaxTalks || e.kind < TALK_START || e.kind >= TALK_END) return false;
+        // Protocol 21: the guest sends only TALK_ASK, the host never.
+        if ((e.kind == TALK_ASK) != (from == Role::Client)) return false;
+        if (e.kind == TALK_ASK) return e.bits != 0 && e.level == 0; // `bits`: its text's asset ID
         if (e.kind == TALK_START) return e.level == 0; // `bits`: the text's asset ID (protocol 20)
         if (e.kind == TALK_STEP) return e.bits >= 1 && e.bits <= kMaxTalkSteps && (e.level & ~TALKF_MASK) == 0;
         return e.bits <= kMaxTalkSteps && e.level == 0;

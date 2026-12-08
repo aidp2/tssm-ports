@@ -5667,7 +5667,9 @@ middle of the talk. Until now talk boxes were each player's own (7.3).
   (the host's start may still be coming); then it is the guest's own, at its own pace. The guest
   never starts a talk only the host has (a talk the host walks up to alone stays the host's).
   Since protocol 20 (29) only a talk that does something is sent, and the guest shows it even
-  where no copy of its own runs; a talk that only chats is each game's own.
+  where no copy of its own runs; a talk that only chats is each game's own. Since protocol 21
+  (35) a task's reminder talk (Mindy's when she is spoken to again) is sent too, and one the
+  guest starts is led by the host.
 - **Placing and the rest wait for a talk** (`iCoopFlowTalkBusy`): putting an arriving guest beside
   the host (also while something holds the guest's control, such as a talk's countdown), the
   reload that matches the host's level (15.4) and the automatic character switch wait while a talk
@@ -6365,6 +6367,9 @@ beginning. In I'm ready depression though, the Mindy talk there should be synced
 actually do anything should be synced even at far distances." And for a guest with Skip all
 movies on: "Follow host always."
 
+Since protocol 21 (35, the owner's answer of 2026-12-08) a task's talk at its reminder or end
+stage is shared as well, whoever starts it; the rule below still decides every other talk.
+
 **The rule** (`TalkDoesSomething` in `iCoopFlow.cpp`, decided by the game that starts the talk, at
 its start, from the talk's own data; `tools/coop_talks.py` has a copy and lists every level):
 
@@ -6745,7 +6750,7 @@ Events (type, bytes with the type and scene, who sends it):
 | 16, 17 | `EV_JOIN_REQ`, `EV_JOIN_ACK` | 7, 8 | guest |
 | 18 | `EV_EXTRAS` | 11 and the cheats record | host |
 | 19 | `EV_THING_HIT` | 25 | guest |
-| 20 | `EV_TALK` | 17 (a start's `bits`: its text, protocol 20) | host |
+| 20 | `EV_TALK` | 17 (a start's `bits`: its text, protocol 20) | host (guest: only `TALK_ASK`, protocol 21: 35) |
 | 21 | `EV_MOVIE` | 8 | host |
 | 22 | `EV_HIT_ANSWER` | 12 | host |
 
@@ -6893,3 +6898,158 @@ message changed: protocol version 20 stands. The new `coop_test.py` variants are
   this game's own stall (`iCoopWorldLocalStall`) the host's things now stay posed while the host
   is here (`hostHere`: a fresh state); a host that is gone still ends the sync. Test: `movie-cut`
   28 of 28 twice; `stall-guest` 30 of 30 and `movie` 30 of 30 with it.
+
+## 35. Reminder talks are shared too (protocol version 21)
+
+**The owner's two decisions (2026-12-08).** Claude asked two questions about the talks of 29.
+
+- (a) Mindy's reminder talks were not shared: under 29's rule only a talk that does something
+  goes to the other player, and her talk when she is spoken to again only repeats the task. The
+  owner: "Share reminder talks." Now they are shared, whoever starts them: both players see the
+  same boxes, text and voice lines in step, as with a shared task talk.
+- (b) A race's reminder talk (Mindy's talk again before a race) starts the race again, so it
+  already does something: it goes to the guest wherever the guest is and holds the guest in it.
+  The owner: "Yes let it restart the race for both." The guest is still held in the host's talk
+  wherever it is, as before. New: the race now starts again in both games. When the guest's game
+  runs that race too (its copy of the race's task is at its reminder: it heard the race's opening
+  talk itself), its game talks to Mindy itself, at the host's pace, so the talk's own links run
+  there and its race starts again with the host's (below, "What (b) does").
+
+**The rule** (`TalkSharing` in `iCoopFlow.cpp`; `tools/coop_talks.py` has a copy):
+
+- A talk that does something (29's `TalkDoesSomething`) is shared, as before.
+- New: a task's talk at its **reminder** or **end** stage is shared too. These are the talks you
+  get when you speak to Mindy again (before and after her task is done), and the ring challenge's
+  talk after the challenge is done. They only repeat the task.
+- A task's **begin** stage is not shared. In the game's data it is only Mindy's line for the
+  wrong character, which is about the player who walked up to her.
+- One text can be two stages of one task: DE01's `mainchallenge_success_text` is its main task's
+  success text and its end text, and TR02's and TT01's `secondary_success_text` likewise. The game
+  that starts the talk knows its task's stage. The host, when it checks a guest's ask, takes the
+  text if any of its stages is the reminder or the end. The guest, when it decides whether a talk
+  of the host's only repeats (below), looks at its own copy of that task (both games share one
+  progress): at the reminder or end, the talk only repeats; else it is taken as one that does
+  something (29).
+- Anything else only chats and stays the game's own, as before.
+
+**Which talks are new** (the same for the Xbox and GameCube files, 25 texts in 7 levels; the
+race and ring reminders were shared already, because they do something):
+
+| Level | Talk box | Texts now shared |
+| --- | --- | --- |
+| BB03 | ABILITY_TALKBOX (Mindy) | ability_reminder_text, ability_end_text |
+| BB03 | RING_TALKBOX (ring challenge pad) | RingEndText |
+| DE01 | ABILITY_TALKBOX, MAINTASK_TALKBOX, SECONDARY_TALKBOX (Mindy) | ability_reminder_text; mainchallenge_reminder_text, mainchallenge_success_text (end); secondary_reminder_text, secondary_end_text |
+| JK01 | ABILITY_TALKBOX, MAINTASK_TALKBOX, SECONDARY_TALKBOX | ability_reminder_text; mainchallenge_reminder_text; secondary_reminder_text, secondary_end_text |
+| PT01 | ABILITY_TALKBOX, MAINTASK_TALKBOX, SECONDARY_TALKBOX | ability_reminder_text; mainchallenge_reminder_text; secondary_reminder_text, secondary_end_text |
+| PT02 | ABILITY_TALKBOX | newability_reminder_text |
+| TR02 | ABILITY_TALKBOX, MAINCHALLENGE_TALKBOX, SECONDARY_TALKBOX | ability_reminder_text; mainchallenge_reminder_text; secondary_reminder_text, secondary_success_text (end) |
+| TT01 | ABILITY_TALKBOX, MAINCHALLENGE_TALKBOX, SECONDARY_TALKBOX | ability_reminder_text; mainchallenge_reminder_text; secondary_reminder_text, secondary_success_text (end) |
+
+29's list (`coop_talks.py --summary`) now shows these in its "the guest sees it" column.
+
+**The host's reminder talk** goes to the guest as a talk that does something (29): the guest
+shows it with the host's text, held in place, and its copy ends with the host's. One thing is
+different: it does not cut into what the guest is doing. While the guest is in a talk of its own
+(a sign, another NPC, its own task talk), not on foot (the car, a slide, the ball, a bungee, a
+cruise bubble, out of bounds), defeated, or something holds its control (a knock-back, a bowl, a
+countdown, a script), the host's reminder waits; it is shown, in step with the host's pages so
+far, as soon as the guest is free, and not at all if it ends first (logged on the guest: "only
+repeats its task; it waits to be shown here"). A talk of the host's that does something still
+wins over the guest's own talk, as in 29.
+
+**The guest's reminder talk.** Before, a guest's own talk never reached the host. Now the guest's
+game, when it starts a reminder talk of its own, sends the host a word (`TALK_ASK`, below) and
+holds its talk for up to 1.5 s, as it already did for a talk that does something. If the host is
+free, its game starts a copy of the same talk box with the guest's text and leads it: the host's
+button presses page it, and its start, steps and stop go to the guest as for any talk of the
+host's. The guest's own copy follows that pace (its own presses do nothing), so both show the
+same boxes, text and voice in step. The host's copy is held like the guest's shown copy of 29:
+it only sends the talk's look and sound (camera, sounds, Mindy's talk moves), takes the host's
+control, does not move the host (`{teleport}` does nothing on it), and what it opened is closed
+when it ends. The guest's own copy runs its own links in the guest's game, as before.
+
+**What the earlier rule guarded against, and how it stays sound:**
+
+- The other player frozen far away: this is what the owner chose. A talk that holds a player
+  takes its control, and the game's own enemies stand back from a player whose control is off
+  (`zNMECommon.cpp`'s `SomethingWonderfulUpdate`), as in single player.
+- A talk started while the other is busy. The host's reminder waits on the guest during a
+  pause, a cutscene, a fly-through or a level change (29, unchanged), and also while the guest is
+  in a talk of its own, not on foot, defeated or held (above); it never closes the guest's own
+  talk. The guest's ask is led only when the host is free: no talk of its own, in play, no
+  cutscene or fly-through, not defeated, on foot (not in the car, on a slide, as the ball, in a
+  bungee, a cruise bubble or out of bounds; the ball counts with the SpongeBall swap cheat on too)
+  and nothing else holding its control. Else, within 0.5 s of the ask coming, the ask lapses
+  (logged on the host) and the guest's talk is its own, as before.
+- A lead that comes too late. The guest holds its own talk for 1.5 s from its start; the ask's
+  way to the host, the host's 0.5 s and the start's way back fit in that on any usable
+  connection. If the host's start still comes after the guest's copy went its own way, the guest
+  neither follows it (its copy would be pages ahead of the host's) nor shows it again after its
+  own copy ended (within 3 s); it logs "came ... after it was asked". The host then pages its copy
+  alone, as a talk of its own.
+- A guest's ask the host does not take: it is checked against the host's own level (the level,
+  the talk table's hash, the talk box), the text must be one of the reminder or end texts of a
+  task of that box (also when the same text is another stage too), and the talk must do nothing.
+  At most 4 asks a second are read.
+- A guest's own talk that does something (its first talk with Mindy, a race's reminder) is not
+  asked: it stays the guest's own, as in 29. Only reminder talks are led by the host.
+- Co-op stopping, the session going or a level change during the host's copy end it (its stop
+  still sends only its look). A talk of the host's own that starts ends it too.
+
+**On the wire (protocol 21).** `EV_TALK` gets a fourth kind, `TALK_ASK` (4), the only `EV_TALK`
+the guest may send and one the host never sends: `id` the talk box's place in the talk table,
+`table` its hash, `bits` the text's asset ID (never 0), `level` 0. No size changed (`EV_TALK` is
+still 17 bytes). The parser and encoder refuse a `TALK_ASK` from the host and any other kind
+from the guest; `tests/netfuzzcore.cpp`'s `validate_payload` checks the same, and its talk seed
+has a guest's ask. `kProtoVersion` is 21; 20 was never released. 21 is the 0.9.9 release format
+now (31's tables, with `EV_TALK` from the guest for `TALK_ASK`). `tssm_nettest` [2e]'s known
+answers at 21: the ID of an unknown build `11783767905c58d0b8821de539e1cf86`, the test salt's
+`bdf272a52c8565e30b3382b4b96cf754`, a fingerprint's version code `bdb71f1d`.
+
+No decomp file changed (only `iCoopFlow.cpp`, `iCoopPuppet.cpp`, `iCoopInternal.h`,
+`iNetProto.*` and the tests), so the GameCube program is untouched.
+
+**What (b) does (seen in `talk-race`).** In BB01 the host talks to Mindy again; her main
+challenge's reminder runs a script that starts the Patty Wagon's engine (the race's start). On the
+host the race starts again: its control is held for the countdown, about 4 s, then it drives.
+
+On the guest, before the review fix, the talk was only shown: its race-start links (the two
+scripts that start the race and a fade) were held back, and the guest's own race, which its game
+had started with the level's opening talk (a countdown at frames 1020 to 1270 in one run on
+dce3316f), was not started again. The guest drove on from where it was.
+
+Now (`OwnTaskRestarts` and `StartShown` in `iCoopFlow.cpp`): when the host's talk is a task's
+reminder that does something, and the guest's own copy of that task is at its reminder too (the
+guest's game runs that race itself), the guest's game starts its own task talk, as if its player
+had spoken to Mindy. The host's word makes it follow the host's pace ("started here too"), so both
+show the same pages in step, and its own links run: the guest's
+race starts again too, with its own countdown. The guest is held in the talk as before, wherever
+it is, and its player is not moved by the talk unless the talk's own text moves it (BB01's does
+not). A guest whose copy of the task is not at its reminder (its game showed the host's opening
+instead of running its own, or it has not reached that race) still gets the shown copy, as in 29,
+and drives on with the host's race. It applies only while the guest races (drives the Patty Wagon
+or slides: `iCoopLocalRaces`). In the game's data that is Mindy's race reminders that do something
+in BB01, GG02, PT02 and TT02 (the Patty Wagon: the engine's start, a race timer's reset, a ring
+race's start, a platform shown) and in DE02, SC02 and TR01 (the slides: the player let go, or the
+level reset, which is how those levels start a race again). Only BB01 is tested in the game
+(`talk-race`); the others take the same path. The ring challenges on foot (BB03, JK01, TT01) keep
+the shown copy of 29: the guest is not started on a ring course of its own. A guest's own race
+reminder is still its own (29): it restarts the guest's race only.
+
+**Tests** (2026-12-08, x64 Release, two copies on one PC; the first pass's logs in
+`D:/TSSM/work/i3talks/runs2` and `runs3`, after the review fixes in `runs6`, `runs7`, `runs10b` and
+`runs12`). "Before" is dce3316f, or for `talk-end` the branch with its test hook and without the
+review fixes:
+
+| Variant | What it shows | Before | After |
+| --- | --- | --- | --- |
+| `talk-reminder` (new) | BB03: Mindy's reminder talk started by the host, then by the guest: the same text on both, in step (the same 6 steps, within 40 ms), the other held in place, the box closed, control back and the follow camera alone on both, both walk after; the host leads the guest's within 25 ms of its ask | 7 of 23 (fails) | 23 of 23; also with a 32-bit guest (first pass) |
+| `talk-end` (new, review) | DE01: the guest's end talk, whose text is also the task's success text, is led by the host (5 steps, together within 100 ms); then the host's end talk waits on the guest while a script holds its control and its own tutorial hint runs, closes nothing of the guest's, and is shown in step once the guest is free | 13 of 22 (fails: the ask refused, the guest's hint closed, the talk shown while its control was held) | 22 of 22; also with a 32-bit guest |
+| `talk-race` (new; review: the owner's (b)) | BB01: the host's race reminder; the guest's game, whose race task is at its reminder, runs the talk as its own in the host's pace (no link held back), frozen in it, ended together; then the race counts down again on both (host 1460-1700, guest 1400-1650 in one run, as long as the first start's), control back and both drive | 10 of 17 (fails: the guest's race is not started again) | 17 of 17; also with a 32-bit guest |
+| `talk`, `talk-far`, `talk-leave`, `talk-replace`, `talk-lost`, `talk-reset`, `talk-switch` | 29, 30, 32 | - | 31/31, 33/33, 9/9, 11/11, 11/11, 10/10, 28/28 |
+| `talk-depression` | 29 | 29 of 30 (known) | 29 of 30: the same known row (BB03's crates read at 0,0,0 while the host is far, about 20 units) |
+| DE01 `normal` | the shared world | - | 27 of 27 |
+
+`tssm_nettest` 1486 of 1486 on x64 and x86 (1480 before: five checks for the ask, one that every
+fuzz seed is encoded); ctest 32 of 32 on x64 and x86; the co-op-off x64 build compiles.

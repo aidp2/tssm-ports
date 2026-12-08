@@ -194,9 +194,12 @@ void validate_payload(const Payload& p, Role from)
                 break;
             // Protocol 16
             case EV_TALK:
-                CHECK(from == Role::Host && scene_valid(e.scene) && e.id < kMaxTalks && e.kind >= TALK_START &&
-                      e.kind < TALK_END);
-                if (e.kind == TALK_START)
+                CHECK(scene_valid(e.scene) && e.id < kMaxTalks && e.kind >= TALK_START && e.kind < TALK_END);
+                // Protocol 21: the guest's only one is TALK_ASK, never the host's.
+                CHECK((e.kind == TALK_ASK) == (from == Role::Client));
+                if (e.kind == TALK_ASK)
+                    CHECK(e.bits != 0 && e.level == 0); // its text's asset ID
+                else if (e.kind == TALK_START)
                     CHECK(e.level == 0); // `bits`: its text's asset ID (protocol 20)
                 else if (e.kind == TALK_STEP)
                     CHECK(e.bits >= 1 && e.bits <= kMaxTalkSteps && (e.level & ~TALKF_MASK) == 0);
@@ -1949,6 +1952,19 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
             sp.ev[i] = g[i];
         sp.pstate.flags |= PS_TALK; // protocol 20: the host's talk the guest sees runs
         n = encode_payload(sp, Role::Host, b, sizeof b);
+        s.emplace_back(b, b + n);
+        // Protocol 21: the guest's ask to lead its task's reminder talk.
+        GameEvent ask = g[0];
+        ask.kind = TALK_ASK;
+        ask.bits = 0x0A7A160A;
+        payload_clear(&sp);
+        sp.has = HAS_PSTATE | HAS_EVENT;
+        sp.pstate = p.pstate;
+        sp.pstate.slot = 1;
+        sp.ev_first = 0;
+        sp.ev_count = 1;
+        sp.ev[0] = ask;
+        n = encode_payload(sp, Role::Client, b, sizeof b);
         s.emplace_back(b, b + n);
     }
     // Protocol 19: the host's answers to two of the guest's hits on crates
