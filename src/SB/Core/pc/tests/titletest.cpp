@@ -69,6 +69,13 @@ int main()
           iHostDisplayTitle());
     Is(iHostDisplayTitle(), TSSM_GAME_TITLE, "files no longer accepted: the build-time name");
 
+    // The About tab's notice names the game only once the files are accepted.
+    Check(strstr(iHostDisclaimerFor(false), "SpongeBob") == NULL,
+          "the About tab's notice before the files are accepted: no game title", iHostDisclaimerFor(false));
+    Check(strstr(iHostDisclaimerFor(true), "The SpongeBob SquarePants Movie") != NULL,
+          "the About tab's notice after the files are accepted: the game's title", iHostDisclaimerFor(true));
+    Is(iHostDisclaimer(), iHostDisclaimerFor(false), "the About tab's notice now (files no longer accepted)");
+
     printf("tssm_titletest (build name \"%s\"): %d checks, %d failed\n", TSSM_GAME_TITLE, sChecks,
            sFailures);
     return sFailures == 0 ? 0 : 1;

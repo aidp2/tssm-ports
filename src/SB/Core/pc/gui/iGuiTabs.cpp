@@ -284,10 +284,7 @@ void iGui::DrawAbout()
     }
 
     ImGui::Spacing();
-    ImGui::TextWrapped("This port contains no game data. It reads the files of your own copy of "
-                       "the Xbox, GameCube or PlayStation 2 release. The SpongeBob SquarePants Movie and its "
-                       "characters "
-                       "belong to their owners; this project is not affiliated with them.");
+    ImGui::TextWrapped("%s", iHostDisclaimer());
 
     // xTimestamp.cpp's `timestamp`, the game's own text. The screen that showed it
     // (xDebugTimestampScreen) is an empty stub in the GameCube release.

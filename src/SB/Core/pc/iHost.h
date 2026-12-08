@@ -367,4 +367,9 @@ const char* iHostTitleFor(const char* buildName, bool accepted);
 bool iHostSetGameFilesAccepted(bool accepted);
 bool iHostGameFilesAccepted();
 
+// The About tab's notice that the game belongs to its owners: it names the
+// game only once the game files are accepted, as the titles do.
+const char* iHostDisclaimerFor(bool accepted);
+const char* iHostDisclaimer();
+
 #endif

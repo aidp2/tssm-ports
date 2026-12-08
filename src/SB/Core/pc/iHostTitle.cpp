@@ -50,3 +50,21 @@ bool iHostGameFilesAccepted()
 {
     return sAccepted;
 }
+
+const char* iHostDisclaimerFor(bool accepted)
+{
+    if (accepted)
+    {
+        return "This port contains no game data. It reads the files of your own copy of the Xbox, GameCube "
+               "or PlayStation 2 release. The SpongeBob SquarePants Movie and its characters belong to their "
+               "owners; this project is not affiliated with them.";
+    }
+    return "This port contains no game data. It reads the files of your own copy of the Xbox, GameCube or "
+           "PlayStation 2 release. The game and its characters belong to their owners; this project is not "
+           "affiliated with them.";
+}
+
+const char* iHostDisclaimer()
+{
+    return iHostDisclaimerFor(sAccepted);
+}
