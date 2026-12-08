@@ -78,6 +78,7 @@ namespace
     ImGuiID sSystemId;           // the field being typed with the system keyboard (PadFirst)
     ImGuiID sFocusId;            // put the keyboard focus in this field when it is drawn
     S32 sSystemFrame;            // the frame sSystemId (or sFocusId) was last drawn or asked for
+    ImGuiID sFocusEndId;         // the focus was put there: its cursor goes to the text's end
     S32 sScrollEnd;              // frames to show the end of a field of several lines
     char sTyped[64];             // tests: the keys typed
     // As last drawn (PadShown).
@@ -523,6 +524,7 @@ namespace
             fflush(stdout);
         }
         sFocusId = 0;
+        sFocusEndId = 0;
     }
 
     // The controller's help line under the pad, from what it has.
@@ -1545,6 +1547,8 @@ bool iGui::TextField(const char* label, const char* hint, char* buf, size_t size
     {
         ImGui::SetKeyboardFocusHere();
         sFocusId = 0;
+        sFocusEndId = id;
+        sSystemFrame = frame; // the focus lands a frame or two later
     }
     ImVec2 box = multiline;
     if (target)
@@ -1628,6 +1632,19 @@ bool iGui::TextField(const char* label, const char* hint, char* buf, size_t size
     }
     else
     {
+        if (activated && sFocusEndId == id)
+        {
+            // Focus by a Keyboard button is ImGui's keyboard (nav) activation:
+            // it selects the whole text (or keeps an old cursor), and the first
+            // key from the keyboard would replace it. The keyboard goes on from
+            // the text the pad typed: the cursor at its end, nothing selected.
+            sFocusEndId = 0;
+            ImGuiInputTextState* st = ImGui::GetInputTextState(id);
+            if (st != NULL)
+            {
+                st->ReloadUserBufAndMoveToEnd();
+            }
+        }
         if (activated)
         {
             if (spec->keyboardOn != NULL)
@@ -1825,7 +1842,7 @@ void iGui::PadFrame(S32 present)
     {
         CloseNow("its field is not shown");
     }
-    if ((sSystemId != 0 || sFocusId != 0) && sSystemFrame < frame - 3)
+    if ((sSystemId != 0 || sFocusId != 0 || sFocusEndId != 0) && sSystemFrame < frame - 3)
     {
         DropSystem("its field is not shown");
     }
