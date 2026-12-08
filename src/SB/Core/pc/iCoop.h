@@ -52,6 +52,11 @@ void iCoopFrame(F32 dt, S32 paused);
 // player's light kit on): draws the partner's puppet.
 void iCoopRenderPartner();
 
+// zSceneRenderPreFX, after the scene's own entities and the player's older
+// SpongeBowl balls (model buckets on): draws the partner's SpongeBowl balls and
+// its explosion's sphere (protocol 18, iCoopBowl.cpp, docs/MULTIPLAYER.md 22).
+void iCoopRenderPartnerBalls();
+
 // --- M2's hooks (docs/MULTIPLAYER.md 5.8) ------------------------------------------------
 //
 // Each returns at once (FALSE, or nothing done) unless a session is up and
@@ -62,8 +67,11 @@ struct xBase;
 
 // Guest, zSceneUpdate's entity loop and zMODEnemy::Timestep: TRUE when `b`
 // is a host-owned enemy or mover. It has been posed from the host's
-// snapshots (or kept still), and its own update must not run.
-bool iCoopWorldGuestPose(xBase* b, F32 dt);
+// snapshots (or kept still), and its own update must not run. `paused`:
+// the caller's own pause (zSceneUpdate's isPaused, taken at its start): a
+// pause that ends in the middle of the scene's update keeps the things it
+// does not update still, and the host's things with them.
+bool iCoopWorldGuestPose(xBase* b, F32 dt, bool paused = false);
 
 // Guest, zMODEnemy::PostTimestep: TRUE when `b` is host-owned (skip it).
 bool iCoopWorldGuestOwns(xBase* b);
@@ -216,6 +224,21 @@ extern bool gCoopEventScope;
 S32 iCoopScopeEnter(xBase* from, xBase* to, U32 toEvent);
 void iCoopScopeLeave(xBase* to, U32 toEvent);
 
+// --- protocol 15's hit hook (docs/MULTIPLAYER.md 15.12) -------------------------------------
+
+// zEntEvent: TRUE only on a guest in a session; zEntEvent calls
+// iCoopGuestThingHit only then (FALSE whenever co-op is off).
+extern bool gCoopGuestHits;
+// Guest, zEntEvent, for an event the game's own code sent (no sender: an
+// attack's, a throw's, the cruise bubble's; or this player's SpongeBowl ball,
+// which xEntBoulder_Update makes the sender of its hits): a hit on a mover the
+// host owns, or on a plain object or platform of the state table, whose links
+// start on it, is also asked of the host (EV_THING_HIT), whose own thing then
+// runs them. Any other sender is left alone. Nothing happens here: this game's
+// own event goes on. Every event to a thing the host's game runs is also noted
+// for its pose (docs/MULTIPLAYER.md 33).
+void iCoopGuestThingHit(xBase* from, xBase* to, U32 toEvent);
+
 // --- protocol 9's title hooks: Join level (docs/MULTIPLAYER.md 15.6) ---------------------
 
 // zMenuLoop, every frame of the title screen, before zMenuUpdateMode: the
@@ -257,6 +280,14 @@ void iCoopLevelStartBarrier(U32 scene);
 // to another level (the host leads; nothing happens).
 bool iCoopRefusePortal(U32 toScene);
 
+// zTalkBox's trigger_pads: TRUE when a guest in the host's level pressed a
+// button on a talk box (a challenge or level pad's prompt) whose links lead to
+// a portal into another level; the press is dropped (the host starts
+// challenges and other levels, and the guest would be left frozen by the
+// trip's ControlOff).
+struct xBase;
+bool iCoopRefusePadPress(xBase* talk, U32 event);
+
 // zCutsceneMgrEventCB, when a cutscene started (`param`: its start event's);
 // zCutsceneMgrUpdate, when it ends. zCameraFlyEventCB, when a fly-through
 // started; zCameraFlyStop, before it stops. The host tells the guest.
@@ -269,6 +300,44 @@ void iCoopShowFlyStop();
 // The cutscene and fly-through skip buttons: FALSE for a guest while the host
 // watches the same (the host skips for both).
 bool iCoopMaySkipShow();
+
+// Protocol 16 (docs/MULTIPLAYER.md 21.3): talk boxes. zTalkBox.cpp's
+// start_talk (at its end) and its stop (at its start): the host tells the
+// guest; a guest whose same talk box runs follows the host's pace. Its wait
+// state: iCoopTalkHold says, for a guest, 0 (this player's own pace), 1 (wait:
+// the host has not moved on) or 2 (move on, with `*answer`: 1 yes, 2 quit, as
+// the host's did); iCoopTalkStepped, when a wait moved on (the host sends it).
+//
+// Protocol 20 (docs/MULTIPLAYER.md 29): the host sends only a talk that does
+// something (`text`, the start's text, and `cb`, its callback, decide), with
+// its text; a guest whose copy does not run shows it: iCoopTalkShown is TRUE
+// for that copy (its teleport tag does nothing and it takes the player's
+// control), and iCoopTalkShownEvent sends its own events' links (TRUE: done
+// here; only its look and sound). Both hold until that copy has ended, also
+// when co-op stopped or the session went meanwhile (30), and
+// iCoopTalkHold keeps it waiting until then. iCoopTalkStarting at
+// start_talk's start.
+void iCoopTalkStarting(xBase* talk);
+void iCoopTalkStarted(xBase* talk, const char* text, const void* cb);
+void iCoopTalkStopped(xBase* talk);
+S32 iCoopTalkHold(xBase* talk, U8* answer);
+void iCoopTalkStepped(xBase* talk, bool yes, bool quit);
+bool iCoopTalkShown(xBase* talk);
+bool iCoopTalkShownEvent(xBase* origin, U32 event);
+
+// Protocol 16 (docs/MULTIPLAYER.md 21.4): story movies, the dispatcher's
+// PlayMovie. iCoopMovieSkipStart before it plays: TRUE when this game must not
+// play it (a guest that just played the same one as the host's); the host
+// tells the guest. iCoopMovieStopped after it. iFMV.cpp's loop:
+// iCoopMovieSkipRefused, TRUE while a guest's movie is the host's (only the
+// host skips it); iCoopMovieCut, TRUE once the host's has ended there.
+bool iCoopMovieSkipStart(U32 movie);
+void iCoopMovieStopped(U32 movie);
+bool iCoopMovieSkipRefused();
+bool iCoopMovieCut();
+// Protocol 20 (docs/MULTIPLAYER.md 29): TRUE while a guest's movie is the
+// host's: Skip all movies does not skip it (the host's start and skip lead).
+bool iCoopMovieFollowsHost();
 
 // zSaveLoad_SaveGame: TRUE when this game must not write its save (a joined
 // guest; a notice says why).
@@ -425,9 +494,17 @@ void iCoopStop();
 // stops.
 void iCoopKick();
 
+// Joining: leaves the host's game and joins it again at once (the Co-op tab's
+// Rejoin, docs/MULTIPLAYER.md 21.2), keeping the session for this game (no
+// own-level reset, no save); once back, the level loads again from the host's
+// block and this player is put beside the host. For a stuck camera, control or
+// talk.
+void iCoopRejoin();
+
 // A fresh join code: 12 characters from an alphabet without I, L, O or U,
-// written as "K7QX-M2PD-9TRW" (15 characters and a terminator).
-void iCoopNewJoinCode(char out[16]);
+// written as "K7QX-M2PD-9TRW" (15 characters and a terminator); `lan`
+// ("Host on this network", typed on the guest's code pad): 8, "K7QX-M2PD".
+void iCoopNewJoinCode(char out[16], bool lan);
 
 // The name / port / address / name-tag setting the tab starts from ([coop]
 // and the overrides), and whether the game started in join mode without a

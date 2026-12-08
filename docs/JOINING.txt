@@ -1,5 +1,5 @@
 JOINING A CO-OP GAME
-The SpongeBob SquarePants Movie, PC port: online co-op for two players
+TSSM Dehydrated: online co-op for two players
 
 This guide is for the player who joins the host's game. The host has their
 own guide, HOSTING.txt. You do not need to change anything on your router.
@@ -29,11 +29,11 @@ WHAT YOU NEED
 Get the same release of the port as the host has (the same zip) and unpack
 it to a folder of your own, for example C:\Games\TSSM. The 32-bit and the
 64-bit build of the same release play together, and so do Windows, Linux,
-macOS, Android and the Switch; anything else does not. An older version and
-a newer one never play together (0.9.9 is the first with co-op), so when a
-new version comes, both of you switch to it. The same goes for the phone's
-app and the Switch's program: every device in the game updates to the same
-release.
+macOS, Android and the Switch; anything else does not. An older co-op zip and a
+newer one never play together (0.9.9 is the first with co-op), so when a new
+zip comes, both of you switch to it. The same goes for the phone app and the
+Switch's .nro (co-op is part of both): every device in the game updates to
+the same release.
 
 To check: in the game, open the overlay with F1 (on a controller: hold Back
 and press Start) and go to the Co-op tab. At the very bottom it says
@@ -82,7 +82,11 @@ Open "Join by address" and fill in (your name is above the list, the other
 two under "Join by address"):
 
   Your name               shown above your head on the host's screen
-                          (letters, digits, spaces, _ . or -)
+                          (letters, digits, spaces, _ . or -; "Name pad"
+                          opens an on-screen keyboard for it; on a phone
+                          or a Switch a tap or A on any of these fields
+                          opens it, and "Keyboard" beside the field opens
+                          the device's own keyboard)
   Host's address          what the host sent you, numbers only, with the
                           port after a colon: 203.0.113.7:2171
                           (on the same home network, one the host's tab
@@ -138,9 +142,11 @@ game.
 WHILE YOU PLAY
 --------------
 - The host leads: when the host goes to another level, your game comes
-  along, and both of you start it together. The host's cutscenes play on
-  your game too, and only the host can skip them. Walking into a door to
-  another level yourself does nothing while you are in the host's level.
+  along, and both of you start it together. The host's cutscenes and
+  movies play on your game too, and only the host can skip them. When the
+  host talks to Mindy at a level's start, your talk follows the host's: the
+  host moves the text on for both. Walking into a door or a challenge pad
+  to another level yourself does nothing while you are in the host's level.
 - Every level you go to starts as the host has it, whatever your own save
   says: what the host already opened, pressed or knocked down is so for you
   too (your game asks the host's game for the level as it loads). If you
@@ -190,6 +196,9 @@ WHILE YOU PLAY
   back into the host's level. You do not need to do anything. (The Co-op tab
   can turn this off.)
 - "Leave" in the Co-op tab ends it.
+- "Rejoin" in the Co-op tab, next to Leave, leaves and joins the host again
+  in one step and loads the level again beside the host. Use it when your
+  camera or player gets stuck, or something else looks wrong.
 
 
 WHEN SOMETHING GOES WRONG

@@ -1,5 +1,5 @@
 CO-OP ON YOUR HOME NETWORK
-The SpongeBob SquarePants Movie, PC port: co-op for two players
+TSSM Dehydrated: co-op for two players
 
 Two devices on the same Wi-Fi (or the same home network) find each other's
 games in a list. One player hosts with one press, the other picks the game
@@ -14,12 +14,13 @@ JOINING.txt instead.
 
 WHAT YOU NEED
 -------------
-1. TSSM Dehydrated 0.9.9 on both devices (Windows, Linux, macOS, Android or
-   Switch; the New 3DS has no co-op), and the same co-op version: the bottom
-   of the Co-op tab says "Co-op version:" and eight letters and digits, and
-   they must be the same. When a new release comes, every device updates to
-   it: an older one and a newer one never play together (0.9.9 is the first
-   with co-op).
+1. The same release of the game on both devices (Windows, Linux, macOS, Android
+   or Switch; the New 3DS has no co-op; on a phone or a Switch too, co-op is
+   part of the normal app), and the same co-op version: the bottom of the
+   Co-op tab says "Co-op version:" and eight letters and digits, and they
+   must be the same. When a new release comes, every device updates to it
+   (the PC zip, the phone's app and the Switch's .nro): an older one and a
+   newer one never play together (0.9.9 is the first with co-op).
 2. Each player's own game files, the same release and region, and the same
    mods turned on (or none).
 3. Both devices on the same Wi-Fi or home network. Not a guest network: those
@@ -35,7 +36,7 @@ Start) and go to the Co-op tab.
 Under "Host a game", press "Host on this network".
 
   What you see: "Status: Waiting for a player", "Join code:" and the code in
-  large letters (three groups of four, for example K7QX-M2PD-9TRW), and the
+  large letters (two groups of four, for example K7QX-M2PD), and the
   line "Others on this network see NAME (Windows) in their list."
 
 Close the overlay and play. Until someone joins, the code also stays in the
@@ -58,22 +59,30 @@ A new code is made every time you host.
 JOINING
 -------
 Open the overlay (F1, or Back+Start) and go to the Co-op tab. Type your name
-if you like. Under "Join a game", the list "Games on this network" fills by
+if you like ("Name pad" opens an on-screen keyboard for it; on a computer a
+controller's A on the name opens it by itself: the d-pad moves, A types, B
+deletes, Y is Shift, Start is done). On a phone or a Switch every field opens
+that on-screen keyboard when you tap it or press A on it; the small
+"Keyboard" button beside a field opens the phone's or the Switch's own
+keyboard instead. Under "Join a game", the list "Games on this network" fills by
 itself within a few seconds (the first time, the game checks its own files
 first: "checking your game files...").
 
   What you see: a row for each game, for example
   "Den PC   Windows   No Cheese!   waiting   Ready".
 
-Pick the game (click it or tap it) and press "Join". On a controller, move
-to it and press A, then Start. Then type the join code from the host's
-screen:
+Tap the game, or move to it on a controller and press A: the code entry
+opens. With a mouse, click it and press "Join" (or double-click it). Then
+type the join code from the host's screen (8 letters and digits):
 
 - With a keyboard: just type it.
-- With a controller or a touch screen: the code pad opens, 32 keys of
-  letters and digits. On a controller: the d-pad moves, A types, B deletes
-  (on an empty code B closes the pad), Y opens the keyboard, Start joins.
-  "Code pad" opens it with a mouse too.
+- With a controller or a touch screen: the code pad opens, a QWERTY
+  keyboard of the code's letters and digits (I, L, O and U, which a code
+  never has, are greyed). On a controller: the d-pad moves, A types, B
+  deletes (on an empty code B closes the pad), Y opens the keyboard, Start
+  joins. "Code pad" opens it with a mouse too. On a phone or a Switch it
+  always opens; "Keyboard" (on the pad, or beside the field) opens the
+  device's own keyboard instead.
 
 Capitals, spaces and dashes do not matter, and the letters O, I and L count
 as the digits 0 and 1, so a code read aloud works however it is typed.
@@ -91,7 +100,10 @@ looks once more. A code entry you opened keeps working meanwhile.
 Once joined, you play as JOINING.txt describes under "While you play": your
 game takes you to the host's level, every level you go to starts as the host
 has it, what the host changes there changes on your game too, and a button
-you press is pressed on the host's game too.
+you press is pressed on the host's game too. The host leads talks with
+Mindy and movies: your text moves on with the host's, and only the host can
+skip. If your camera or player gets stuck, "Rejoin" (next to "Leave" in the
+Co-op tab) leaves and joins the same host again in one step.
 
 You can join from the title screen with no save at all: once connected, the
 Co-op tab shows "Join <host> in <level>" under "Partner". Press it (tap it on
@@ -170,8 +182,8 @@ Joining still needs the code: being in the list lets nobody in.
 
 ON A PHONE (ANDROID)
 --------------------
-Co-op is part of the normal app, with the same saves, settings and game
-files; there is no second app to install.
+Co-op is part of the normal app (TSSM Dehydrated 0.9.9 or newer), on its
+own saves, settings and game files. There is no second app to install.
 
 - The overlay opens with three fingers on the screen at once (on a
   controller: hold Back and press Start). Then the Co-op tab, as above.
@@ -181,11 +193,14 @@ files; there is no second app to install.
 
 ON A SWITCH
 -----------
-Co-op is part of the normal program, tssm.nro: the same folder, /switch/tssm
-(saves, settings and game files), and no second program to install.
+Co-op is part of the normal program (the release's .nro, 0.9.9 or newer).
+It uses its usual folder, /switch/tssm (saves, settings and game files).
+There is no second program to install.
 
 - The overlay opens when you hold - and press +. Then the Co-op tab, as
-  above. The code pad works with the stick, the d-pad and touch.
+  above. The code pad, and the on-screen keyboard of every other field,
+  works with the stick, the d-pad and touch; "Keyboard" beside a field opens
+  the Switch's own keyboard.
 - The buttons go by position, as in the game: where this guide says A,
   press B (the bottom button), and where it says B, press A. Y is X, and
   Start is +. The tab's own hints use the Switch's names ("B joins.").

@@ -169,6 +169,9 @@ void zLightningInit()
     LIGHTNING_CULL_DIST_SQR = 40000.0f;
 
     sLightning = (zLightning*)xMemAlloc(gActiveHeap, NUM_LIGHTNING * sizeof(zLightning), 0);
+#ifdef PLATFORM_PC
+    gPcLightningResets++; // every bolt is new: a holder's pointers are no longer its own
+#endif
 
     for (i = 0; i < NUM_LIGHTNING; i++)
     {
@@ -252,6 +255,10 @@ void zLightningReset()
 {
     S32 i;
 
+#ifdef PLATFORM_PC
+    gPcLightningResets++; // every bolt is free again: a holder's pointers are no longer its own
+#endif
+
     for (i = 0; i < NUM_LIGHTNING; i++)
     {
         sLightning[i].flags &= ~0x1;
@@ -264,6 +271,27 @@ void zLightningReset()
         }
     }
 }
+
+#ifdef PLATFORM_PC
+U32 gPcLightningResets;
+
+S32 zLightningPcFree()
+{
+    S32 n = 0;
+    if (sLightning == NULL)
+    {
+        return 0;
+    }
+    for (S32 i = 0; i < NUM_LIGHTNING; i++)
+    {
+        if (!(sLightning[i].flags & 0x1))
+        {
+            n++;
+        }
+    }
+    return n;
+}
+#endif
 
 zLightning* zLightningAdd(_tagLightningAdd* add)
 {

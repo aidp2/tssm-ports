@@ -170,10 +170,37 @@ def txd_textures(data, asset_name=""):
 
 
 def text_of(data, gamecube=False):
+    """A TEXT asset's characters. The game stores a byte below 0x80 as itself
+    and any other character as two bytes, 7 bits of its code in each (the discs
+    store the copyright sign as 81 A9), so those pairs come out as one letter.
+    Codes 80-9F are Windows-1252's (99 is the trademark sign the font draws).
+    A pair with no such letter (none on the US discs) comes out as its two
+    bytes' Latin-1 characters, which the port's .txt reader turns back into the
+    same pair."""
     if len(data) < 4:
         return ""
     n = struct.unpack_from(">I" if gamecube else "<I", data, 0)[0]
-    return data[4:4 + n].decode("latin-1")
+    raw = data[4:4 + n]
+    out = []
+    i = 0
+    while i < len(raw):
+        c = raw[i]
+        if c < 0x80 or i + 1 >= len(raw):
+            out.append(chr(c))
+            i += 1
+            continue
+        code = ((c & 0x7F) << 7) | (raw[i + 1] & 0x7F)
+        letter = None
+        if 0xA0 <= code < 0x100:
+            letter = chr(code)
+        elif 0x80 <= code < 0xA0:
+            try:
+                letter = bytes([code]).decode("cp1252")
+            except UnicodeDecodeError:
+                pass
+        out.append(letter if letter is not None else chr(c) + chr(raw[i + 1]))
+        i += 2
+    return "".join(out)
 
 
 def parse_id(s):
@@ -292,8 +319,8 @@ def cmd_new(args):
 
 
 def main():
-    # Text holds the game's 8-bit characters (button pictures among them), which
-    # a Windows console's code page may not have.
+    # Text holds letters such as the copyright and trademark signs, which a
+    # Windows console's code page may not have.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

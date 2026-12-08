@@ -822,7 +822,13 @@ bool zHud::ManlinessMeter::Combo9Effect(xhud::widget& w, xhud::motive& m, F32 dt
     char pos1[64];
     char pos2[64];
     // comboText[192] in the PS2 DWARF; retail's GC frame (0x140) only has room for 128.
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: the PS2 size. Markup and the repeated letter take 108 bytes, so a text over
+    // 19 bytes overran 128 (German combo_text9 is 20; glibc's checked sprintf aborts on Linux).
+    char comboText[192];
+#else
     char comboText[128];
+#endif
 
     if (ComboGlobals::Time[9] >= 0.9f)
     {
@@ -879,7 +885,13 @@ bool zHud::ManlinessMeter::Combo11Effect(xhud::widget& w, xhud::motive& m, F32 d
     xhud::text_widget& textWidget = (xhud::text_widget&)w;
     char pos1[64];
     char pos2[64];
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: as in Combo9Effect; markup and the repeated letter take 110 bytes, so a
+    // text over 17 bytes overran 128 (Spanish combo_text11 is 19).
+    char comboText[192];
+#else
     char comboText[128];
+#endif
     F32 scale;
 
     if (ComboGlobals::Time[11] >= 0.9f)

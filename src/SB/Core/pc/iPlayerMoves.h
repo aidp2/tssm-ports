@@ -1,7 +1,7 @@
 #ifndef IPLAYERMOVES_H
 #define IPLAYERMOVES_H
 
-// Six of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
+// Eight of the settings in Enhancements > Gameplay changes, as zEntPlayer.cpp reads
 // them. All are off by default, and off the game plays as the original.
 //
 //   game.patrick_air_spin     Patrick's spin attack in the air.
@@ -27,8 +27,18 @@
 //   game.spongebob_air_bash   SpongeBob's bash in the air (after a jump, a double
 //                             jump, a fall, a bounce): one bash until he lands
 //                             (zEntPlayer.cpp, PcAirBashCheck).
+//   game.spongebowl_instant   the SpongeBowl's ball leaves the moment the button is
+//                             let go (or the wind-up is full), with the original's
+//                             power and aim, without the rest of the wind-up and
+//                             the toss (zEntPlayer.cpp, PcInstantBowlCheck).
+//   game.spongebowl_multiple  a new SpongeBowl while a ball is still out: the one
+//                             out rolls on, with no limit of ours on how many
+//                             (zEntPlayer.cpp, PcBowlHandOff). The button follows
+//                             his upgrade: with the upgraded SpongeBowl a press
+//                             while his ball rolls sets it off, as in the original
+//                             game (kMultiBowlUpgradedPressThrows below).
 //
-// In co-op the host's six are in force for a joiner (iGameplayShared.h).
+// In co-op the host's eight are in force for a joiner (iGameplayShared.h).
 
 #include "iConfig.h"
 #include "iGameplayShared.h"
@@ -88,6 +98,34 @@ inline S32 iPlayerMovesSmashCancel()
 inline S32 iPlayerMovesAirBash()
 {
     return iGameplayInForce(iGAMEPLAY_AIR_BASH) ? TRUE : FALSE;
+}
+
+// Read each frame of the wind-up: a change applies at once.
+inline S32 iPlayerMovesInstantBowl()
+{
+    return iGameplayInForce(iGAMEPLAY_BOWL_INSTANT) ? TRUE : FALSE;
+}
+
+// Read at each bowl and as each ball leaves: a change applies to the next bowl. Balls out
+// when it is turned off roll on to their end.
+inline S32 iPlayerMovesMultiBowl()
+{
+    return iGameplayInForce(iGAMEPLAY_BOWL_MULTIPLE) ? TRUE : FALSE;
+}
+
+// "Multiple bowling balls" with the upgraded SpongeBowl: what the button does while his upgraded
+// ball rolls. The owner's answer (2026-12-07): "It should follow your current upgrade status. No
+// button." So it sets the ball off, as in the original game, and only the plain SpongeBowl (no
+// upgrade, or its upgrade turned off in Player options) throws another ball. TRUE is the other
+// reading: the press always throws another ball, and an upgraded ball goes off only by itself
+// (where it ends, or when a newer ball pops it with none to be had to roll on).
+static const bool kMultiBowlUpgradedPressThrows = false;
+
+// zEntPlayer.cpp (BbowlCheck, zEntPlayer_Update): TRUE when a press while the upgraded ball rolls
+// throws another ball instead of setting that one off.
+inline S32 iPlayerMovesMultiBowlUpgradedThrows()
+{
+    return (kMultiBowlUpgradedPressThrows && iPlayerMovesMultiBowl()) ? TRUE : FALSE;
 }
 
 #endif

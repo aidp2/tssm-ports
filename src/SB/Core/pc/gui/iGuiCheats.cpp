@@ -361,7 +361,7 @@ namespace
         {
             int v = value;
             if (ImGui::SliderInt("##number", &v, 0, info->max, v == 0 ? "Off" : "%d",
-                                 ImGuiSliderFlags_AlwaysClamp) &&
+                                 iGui::SliderFlags(ImGuiSliderFlags_AlwaysClamp)) &&
                 !host)
             {
                 iGui::CommitInt(info->key, v, false);

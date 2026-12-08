@@ -1,4 +1,4 @@
-# Controls: The SpongeBob SquarePants Movie, PC port
+# Controls: TSSM Dehydrated
 
 This file describes every control the game reads and what each one does. It also describes how each
 button was established and how to change the controls.
@@ -526,7 +526,8 @@ built on `src/SB/Core/pc/iPadControls.h`, which offers:
 The prompts show what to press on the device in hand (`src/SB/Core/pc/iPadPrompts.cpp`):
 
 - **Glyphs follow the device and the binding.** `input.button_icons = auto` uses the device last used:
-  - keyboard: keycaps ("SPC", "LMB", "E");
+  - keyboard: keycaps ("E", "ENT"), a wide key for the space bar, and a mouse with the button or
+    wheel to use filled in (an arrow for which way the wheel turns);
   - PlayStation: cross, circle, square and triangle;
   - Switch: the Switch's letters;
   - GameCube: the GameCube's buttons, with chords drawn as "Z+L";
@@ -544,8 +545,8 @@ The prompts show what to press on the device in hand (`src/SB/Core/pc/iPadPrompt
   numbers while the port picks the pictures. With `button_icons = off` every prompt is the PS2
   disc's own, word and picture, "Press" included.
 
-Checked in the game: the main menu's "Choose" prompt draws "SPC" with the keyboard and a cross with
-`button_icons = playstation`. The dialog's "Return" draws "RMB".
+Checked in the game: the main menu's "Choose" prompt draws the space bar with the keyboard and a cross
+with `button_icons = playstation`. The dialog's "Return" draws the mouse with its right button filled in.
 
 **Limits:**
 

@@ -351,6 +351,24 @@ namespace zEntPlayerFX
                                 NULL, NULL, NULL, NULL);
             }
         }
+
+#ifdef PLATFORM_PC
+        // Online co-op (iCoopBowl.cpp): the partner's upgraded ball explodes on this screen as
+        // Explode does his own (the rings, the sparks, the shock wave, the sound), with nothing
+        // of his: the sparks whether or not his are going, the sound on a handle of its own.
+        // The sphere is the caller's.
+        void PcPartnerExplode(xVec3& pos, iSndHandle* snd)
+        {
+            GauntletExplosion::Rings(pos);
+            zExplosion::emit(4, pos);
+            xScreenWarp::emit(pos, 4.0f, 1.0f, xScreenWarp::TYPE_SHOCKWAVE, 1.0f, 1.0f, 0);
+            if (!xSndMgrIsPlaying(*snd))
+            {
+                *snd = xSndMgrPlay(xSndMgrGetSoundGroup(xStrHash("SB_BOWL_EXPLODE_GRP")), 0, &pos,
+                                   NULL, NULL, NULL, NULL);
+            }
+        }
+#endif
     } // namespace SuperMachoBowlExplosion
 
     namespace GauntletExplosion

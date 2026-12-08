@@ -23,6 +23,7 @@
 #include "iCapture.h"
 #include "iCoopInternal.h"
 #include "iCoopLocal.h"
+#include "iCoopPoseRows.h"
 #include "iCoopWorldInternal.h"
 
 #include "xAnim.h"
@@ -34,8 +35,10 @@
 #include "xModel.h"
 #include "xRay3.h"
 #include "xScene.h"
+#include "xUpdateCull.h"
 #include "zCam.h"
 #include "zCamera.h"
+#include "zCutsceneMgr.h"
 #include "zDestructible.h"
 #include "zDispatcher.h"
 #include "zEntSimpleObj.h"
@@ -64,6 +67,9 @@
 
 using namespace iNet;
 
+// zCamera.cpp (PLATFORM_PC): ends the running fly-through as the game's own skip does.
+void zCameraFlyFinishPC();
+
 namespace
 {
     const U64 kNsPerMs = 1000000ull;
@@ -86,6 +92,18 @@ namespace
     // thing (the first snapshots carry the whole table in a few packets), or
     // this long after the first one, whatever is missing (5.5).
     const U64 kFullWait = 2000 * kNsPerMs;
+    // Protocol 19 (24): a crate this player's slide went into lets it
+    // through while the host decides, this long at most without an answer;
+    // after a "broken" answer, until the host's shown world has it broken (its
+    // own break, about the interpolation's delay later), this long at most;
+    // after a "whole" one, no new pass through it for this long (the slide
+    // stops at it, as at a crate that stays, while its claims go on).
+    const U64 kPassWait = 1500 * kNsPerMs;
+    const U64 kPassShow = 1000 * kNsPerMs;
+    const U64 kPassAgain = 1000 * kNsPerMs;
+    // A "whole" answer puts this player back where its slide hit the crate,
+    // unless it is further from there than this (it was put elsewhere since).
+    const F32 kPassBackMax = 40.0f;
     const U64 kTargetFresh = 500 * kNsPerMs;  // the guest is a target only with a state this new
     const F32 kMaxSpeed = 60.0f;       // units a second; faster is a teleport (5.4)
     const U64 kTeleportEvery = 2000 * kNsPerMs;
@@ -188,6 +206,39 @@ namespace
         // arrival).
         S8 hostShown;
         S8 hostSolid;
+        // Protocol 19 (24): a crate this player's slide went into. PASS_WAIT:
+        // the players' bit of its chkby is off until the host answers;
+        // PASS_BROKEN: the host broke it, off until its shown world has it
+        // broken. passAt: when that began; passFrom: where this player was at
+        // the hit; passAgainAt: no new pass before this (after a "whole");
+        // passSeq: the order passes began in (sPassSeq), so a "whole" answer
+        // that puts the player back also ends the passes begun after it.
+        U8 pass;
+        U32 passSeq;
+        U64 passAt;
+        U64 passAgainAt;
+        xVec3 passFrom;
+        // The row lengths it is posed at, frame and model, kept from its first
+        // pose (0 until then): re-measured each pose they would creep.
+        F32 frameLen[3];
+        F32 modelLen[3];
+        // docs/MULTIPLAYER.md 33: the state, model and frame matrices Pose last
+        // set, and an event of this game's own that reached it since (0: none),
+        // with its sender: what it changes at once (a script's Reset puts a
+        // platform at its start and its flags at the level file's) is undone
+        // before the frame is drawn (KeepPoses).
+        WState posedW;
+        xMat4x3 posedMat;
+        xMat4x3 posedFrameMat;
+        U32 ownEvent;
+        U32 ownEventFrom;
+    };
+
+    enum : U8
+    {
+        PASS_NONE = 0,
+        PASS_WAIT = 1,
+        PASS_BROKEN = 2,
     };
 
     struct HostThing
@@ -230,6 +281,12 @@ namespace
     LocalStall sStalls[kStallMemory];
     S32 sStallNext;
     bool sPartnerStalled;
+    // This game's last stall ended then. For a moment after it the host's
+    // things stay posed while the host is here: nothing was applied during the
+    // stall, so the last snapshot's age says nothing of the host, and its
+    // newest comes within a few frames (both games out of one movie, 34).
+    U64 sOwnStallEnd;
+    const U64 kOwnStallGrace = 250 * kNsPerMs;
 
     // --- the host ----------------------------------------------------------------------------
 
@@ -299,6 +356,7 @@ namespace
     // --- the guest ------------------------------------------------------------------------------
 
     std::vector<GuestThing> sGuest;
+    U32 sPassSeq;       // the last pass begun (GuestThing::passSeq)
     bool sGuestSync;    // this frame: host-owned things are posed, not simulated
     S32 sGuestKnown;    // things with a state from the host
     S32 sGuestPosable;  // things in the table
@@ -325,6 +383,14 @@ namespace
     U32 sMissingBase;
     Snapshot sInSnap;
     std::vector<U8> sIncluded; // this snapshot carried it
+    // A shared thing that carries a thing of this game's own (a balloon's
+    // box and button): such a child moves only by its carrier's movement
+    // while both update (xEntMove), so the guest keeps their update group
+    // awake while it poses the carrier, and holds the carrier still while
+    // the group is culled.
+    std::vector<U8> sCarrier;
+    std::vector<U8> sAwakeSet; // baseFlags 0x80 (always updated) set by KeepCarriersAwake
+    bool sCarriersAwake;
 
     // following the host (5.6)
     U32 sFollowScene;
@@ -565,24 +631,7 @@ namespace
 
     void RowsFromQuat(const F32 qi[4], F32 m[3][3])
     {
-        F32 n = sqrtf(qi[0] * qi[0] + qi[1] * qi[1] + qi[2] * qi[2] + qi[3] * qi[3]);
-        F32 x = 0.0f, y = 0.0f, z = 0.0f, w = 1.0f;
-        if (n > 1e-6f)
-        {
-            x = qi[0] / n;
-            y = qi[1] / n;
-            z = qi[2] / n;
-            w = qi[3] / n;
-        }
-        m[0][0] = 1.0f - 2.0f * (y * y + z * z);
-        m[0][1] = 2.0f * (x * y - z * w);
-        m[0][2] = 2.0f * (x * z + y * w);
-        m[1][0] = 2.0f * (x * y + z * w);
-        m[1][1] = 1.0f - 2.0f * (x * x + z * z);
-        m[1][2] = 2.0f * (y * z - x * w);
-        m[2][0] = 2.0f * (x * z - y * w);
-        m[2][1] = 2.0f * (y * z + x * w);
-        m[2][2] = 1.0f - 2.0f * (x * x + y * y);
+        iCoopRowsFromQuat(qi, m);
     }
 
     // --- the table (5.2) ----------------------------------------------------------------------
@@ -629,8 +678,62 @@ namespace
         return m != NULL && m->Anim != NULL && m->Anim->Table != NULL && m->Anim->Single != NULL;
     }
 
+    bool TableCurrent();
+    S32 Lookup(const xBase* b);
+
+    // On (the guest poses the host's things): every carrier of a child of
+    // this game's own is updated whatever the camera's distance, and so its
+    // whole update group with it; off: as the level made them.
+    void KeepCarriersAwake(bool on)
+    {
+        if (on == sCarriersAwake && !on)
+        {
+            return;
+        }
+        if (!on && !TableCurrent())
+        {
+            // The level these flags were set in is gone with its things.
+            sAwakeSet.assign(sAwakeSet.size(), 0);
+            sCarriersAwake = false;
+            return;
+        }
+        bool woke = false;
+        for (size_t i = 0; i < sCarrier.size() && i < sThings.size(); i++)
+        {
+            if (!sCarrier[i])
+            {
+                continue;
+            }
+            xBase* b = sThings[i].base;
+            if (on && !(b->baseFlags & 0x80))
+            {
+                // Again after a level reset, which gives the asset's flags back.
+                b->baseFlags |= 0x80;
+                sAwakeSet[i] = 1;
+                woke = true;
+            }
+            else if (!on && sAwakeSet[i])
+            {
+                b->baseFlags &= ~0x80;
+                sAwakeSet[i] = 0;
+            }
+        }
+        sCarriersAwake = on;
+        if (woke && globals.sceneCur != NULL && globals.updateMgr != NULL)
+        {
+            // One cull pass now wakes their groups (the level's own passes
+            // reach a far group only some frames later, and a culled carrier
+            // is held still until then: at the level's start, after a reset,
+            // or when posing comes back after the host was not heard).
+            xUpdateCull_Update(globals.updateMgr, 100);
+        }
+    }
+
     void ClearTable()
     {
+        KeepCarriersAwake(false);
+        sCarrier.clear();
+        sAwakeSet.clear();
         sThings.clear();
         sByPtr.clear();
         sHost.clear();
@@ -677,6 +780,12 @@ namespace
             sGuest[i].heard = false;
             sGuest[i].hostShown = -1;
             sGuest[i].hostSolid = -1;
+            sGuest[i].ownEvent = 0;
+            for (S32 k = 0; k < 3; k++)
+            {
+                sGuest[i].frameLen[k] = 0.0f;
+                sGuest[i].modelLen[k] = 0.0f;
+            }
         }
         sGuestSync = false;
         sGuestKnown = 0;
@@ -829,6 +938,28 @@ namespace
             sRing[i].st.assign(sThings.size(), WState());
         }
         sScratch.assign(sThings.size(), WState());
+        sCarrier.assign(sThings.size(), 0);
+        sAwakeSet.assign(sThings.size(), 0);
+        sCarriersAwake = false;
+        S32 carriers = 0;
+        for (U32 k = 0; k < s->num_base; k++)
+        {
+            xBase* c = s->base[k];
+            if (c == NULL || !(c->baseFlags & 0x20) || ((xEnt*)c)->driver == NULL || Lookup(c) >= 0)
+            {
+                continue;
+            }
+            S32 d = Lookup(((xEnt*)c)->driver);
+            if (d >= 0 && sThings[d].kind != K_BREAKABLE && !sCarrier[d])
+            {
+                sCarrier[d] = 1;
+                carriers++;
+            }
+        }
+        if (carriers > 0 && iCoopLogEvery() > 0)
+        {
+            printf("tssm: coop: %d shared things carry things of each game's own\n", (int)carriers);
+        }
         sLastSent.assign(sThings.size(), WState());
         // sSeq runs on through the session: a guest still in this level from
         // before takes only snapshots newer than its last.
@@ -2062,6 +2193,26 @@ namespace
     void MatchPlayers(const Thing& th, GuestThing& g, bool hostSolid)
     {
         xEnt* e = th.ent;
+        if (g.pass != PASS_NONE)
+        {
+            // A crate this player's slide goes through (24): its bit stays
+            // off. Once the host's shown world has the broken one broken, the
+            // bit is the host's again, as for any copy (back when the host's
+            // is solid again: a level reset).
+            if (g.pass == PASS_BROKEN && !hostSolid)
+            {
+                g.pass = PASS_NONE;
+                g.tookPlayers = true;
+                if (iCoopLogEvery() > 0)
+                {
+                    printf("tssm: coop: thing %d: the crate this player's slide went through is broken in the "
+                           "host's world shown here (%d ms after the answer)\n",
+                           (int)(&th - &sThings[0]), (int)((iCoopNowNs() - g.passAt) / kNsPerMs));
+                    fflush(stdout);
+                }
+            }
+            return;
+        }
         if (!hostSolid && (e->chkby & XENT_COLLTYPE_PLYR))
         {
             e->chkby &= (U8)~XENT_COLLTYPE_PLYR;
@@ -2079,11 +2230,69 @@ namespace
         }
     }
 
+    // Protocol 19 (24): a pass that ends without the host's breaking it
+    // gives the crate's players' bit back (the copy is solid again).
+    void PassEnd(S32 i, const char* why)
+    {
+        GuestThing& g = sGuest[i];
+        xEnt* e = sThings[i].ent;
+        g.pass = PASS_NONE;
+        g.tookPlayers = false;
+        if (e->flags & 0x1)
+        {
+            e->chkby |= XENT_COLLTYPE_PLYR;
+        }
+        if (iCoopLogEvery() > 0)
+        {
+            printf("tssm: coop: thing %d: the crate is solid for this player again: %s\n", (int)i, why);
+            fflush(stdout);
+        }
+    }
+
+    // Every frame: passes with no answer for too long (a lost link: the
+    // crate is solid again; the player stays where it is), broken ones whose
+    // break the shown world has not caught up with, and all of them when the
+    // host's world stops being shown (this game's own crates again).
+    void GuestPasses(U64 now)
+    {
+        if (!TableCurrent() || sGuest.size() != sThings.size())
+        {
+            return;
+        }
+        for (size_t i = 0; i < sGuest.size(); i++)
+        {
+            GuestThing& g = sGuest[i];
+            if (g.pass == PASS_NONE)
+            {
+                continue;
+            }
+            if (!sGuestSync)
+            {
+                PassEnd((S32)i, "the host's world is no longer shown");
+            }
+            else if (g.pass == PASS_WAIT && now - g.passAt >= kPassWait)
+            {
+                PassEnd((S32)i, "no answer from the host");
+            }
+            else if (g.pass == PASS_BROKEN && now - g.passAt >= kPassShow)
+            {
+                // Broken on the host, but its shown world still has it solid:
+                // the host's world decides from here, as for any copy.
+                g.pass = PASS_NONE;
+                g.tookPlayers = true;
+            }
+        }
+    }
+
     // When the host's world stops being shown (the session over, or its
     // states stale), this game's own AI runs its copies again: a shown copy
     // gets back the players' bit MatchPlayers took (a popper the host had
     // popped down, an enemy it had switched off). A hidden one stays without
-    // it, as the host's was.
+    // it, as the host's was. A crate this player's slide is going through
+    // (24) is solid for it again at once, as PassEnd makes it, the player
+    // left where it is: no answer can come any more, and GuestPasses does not
+    // run while the link is down or once the session is over (the three
+    // callers: the link's drop, the host's world gone stale, ResetSession).
     void GiveBackPlayers()
     {
         if (!TableCurrent() || sGuest.size() != sThings.size())
@@ -2094,6 +2303,13 @@ namespace
         for (size_t i = 0; i < sGuest.size(); i++)
         {
             xEnt* e = sThings[i].ent;
+            if (sGuest[i].pass != PASS_NONE)
+            {
+                PassEnd((S32)i, "the host's world is no longer shown");
+                sGuest[i].passAt = 0;
+                sGuest[i].passAgainAt = 0;
+                continue;
+            }
             if (sGuest[i].tookPlayers && (e->flags & 0x1))
             {
                 e->chkby |= XENT_COLLTYPE_PLYR;
@@ -2168,9 +2384,19 @@ namespace
             mode = f->mode;
             f->oldmat = f->mat;
             f->oldvel = f->vel;
-            f->mat.right.assign(r[0][0], r[0][1], r[0][2]);
-            f->mat.up.assign(r[1][0], r[1][1], r[1][2]);
-            f->mat.at.assign(r[2][0], r[2][1], r[2][2]);
+            // At the frame's own row lengths: a scaled frame posed unscaled
+            // would carry its rotation-driven children by the change of scale
+            // too (a boulder's dressing pulled in by a third).
+            F32 fl[3];
+            const xVec3* rows[3] = { &f->oldmat.right, &f->oldmat.up, &f->oldmat.at };
+            for (int k = 0; k < 3; k++)
+            {
+                F32 l = sqrtf(rows[k]->x * rows[k]->x + rows[k]->y * rows[k]->y + rows[k]->z * rows[k]->z);
+                fl[k] = iCoopKeptRowLen(&g.frameLen[k], (l > 1e-4f && l < 1e4f) ? l : 1.0f);
+            }
+            f->mat.right.assign(r[0][0] * fl[0], r[0][1] * fl[0], r[0][2] * fl[0]);
+            f->mat.up.assign(r[1][0] * fl[1], r[1][1] * fl[1], r[1][2] * fl[1]);
+            f->mat.at.assign(r[2][0] * fl[2], r[2][1] * fl[2], r[2][2] * fl[2]);
             f->mat.pos = pos;
             if (dt > 1e-4f)
             {
@@ -2181,6 +2407,10 @@ namespace
             // xEntEndUpdate must not copy the frame (unscaled) over the model
             // matrix (scaled) set below; it still does the rest.
             f->mode = mode | 0x30000;
+        }
+        for (int k = 0; k < 3; k++)
+        {
+            len[k] = iCoopKeptRowLen(&g.modelLen[k], len[k]);
         }
         mm.right.assign(r[0][0] * len[0], r[0][1] * len[0], r[0][2] * len[0]);
         mm.up.assign(r[1][0] * len[1], r[1][1] * len[1], r[1][2] * len[1]);
@@ -2243,6 +2473,87 @@ namespace
         g.posed[1] = mm.pos.y;
         g.posed[2] = mm.pos.z;
         g.posedFrame = sFrameNo;
+        g.posedW = w;
+        g.posedMat = mm;
+        if (f != NULL)
+        {
+            g.posedFrameMat = f->mat;
+        }
+        g.ownEvent = 0; // one sent before this pose moved nothing it still shows
+    }
+
+    bool SameMat(const xMat4x3& a, const xMat4x3& b)
+    {
+        const xVec3* ra[4] = { &a.right, &a.up, &a.at, &a.pos };
+        const xVec3* rb[4] = { &b.right, &b.up, &b.at, &b.pos };
+        for (int k = 0; k < 4; k++)
+        {
+            if (fabsf(ra[k]->x - rb[k]->x) > 1e-3f || fabsf(ra[k]->y - rb[k]->y) > 1e-3f ||
+                fabsf(ra[k]->z - rb[k]->z) > 1e-3f)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    U32 sKeptLogged;
+
+    // docs/MULTIPLAYER.md 33: the guest runs the level's own scripts too (each
+    // game's own, 7.9), and a script's event to a thing the host's game runs
+    // can move it at once (a Reset puts a platform back at its start, as
+    // BB01's opening fly-through does to a statue and its wrecking balls do
+    // every swing). Its own update is not run here, so that lasted one frame,
+    // out of step with the host's (the host's same script runs on its own
+    // clock): the host's place is put back before the frame is drawn.
+    void KeepPoses(F32 dt)
+    {
+        for (size_t i = 0; i < sThings.size(); i++)
+        {
+            GuestThing& g = sGuest[i];
+            if (g.ownEvent == 0)
+            {
+                continue;
+            }
+            U32 event = g.ownEvent;
+            g.ownEvent = 0;
+            const Thing& th = sThings[i];
+            xEnt* e = th.ent;
+            if (th.kind == K_BREAKABLE || g.posedFrame == 0 || e->model == NULL || e->model->Mat == NULL)
+            {
+                continue;
+            }
+            ApplyFlags(th, g, g.posedW);
+            xMat4x3& mm = *(xMat4x3*)e->model->Mat;
+            xEntFrame* f = e->frame;
+            if (SameMat(mm, g.posedMat) && (f == NULL || SameMat(f->mat, g.posedFrameMat)))
+            {
+                continue;
+            }
+            F32 d = sqrtf(Dist2(mm.pos, g.posed));
+            mm = g.posedMat;
+            U32 mode = 0;
+            if (f != NULL)
+            {
+                mode = f->mode;
+                f->mat = g.posedFrameMat;
+                f->oldmat = g.posedFrameMat;
+                f->mode = mode | 0x30000; // as Pose: the frame is not copied over the model's scale
+            }
+            xEntEndUpdate(e, globals.sceneCur, dt);
+            if (f != NULL)
+            {
+                f->mode = mode;
+            }
+            if (iCoopLogEvery() > 0 && sKeptLogged < 32)
+            {
+                sKeptLogged++;
+                printf("tssm: coop: pose kept: thing %d (%08x) was moved %.3f by this game's own event %u from "
+                       "%08x; put back at the host's place\n",
+                       (int)i, (unsigned)th.id, d, (unsigned)event, (unsigned)g.ownEventFrom);
+                fflush(stdout);
+            }
+        }
     }
 
     // Protocol 9 (15.3): a breakable whole on both games, shown and solid as
@@ -2440,6 +2751,8 @@ namespace
         iCoopAddNotice("going to the host's level");
     }
 
+    bool sPlaceTalkLogged; // the wait for a talk was logged (once a placing)
+
     void GuestPlaceOnArrival(const PlayerState* p, U64 now, U64 at)
     {
         if (!sPlaceOnArrival || p == NULL || iCoopAge(now, at) > 1000 * kNsPerMs || p->scene != globals.sceneCur->sceneID)
@@ -2451,6 +2764,20 @@ namespace
         // fly-through ends by putting the player at the level's start, which
         // would undo the placing. Plain play for a second first.
         bool plain = gGameState == eGameState_Play && globals.cmgr == NULL && zcam_fly == 0 && !zGameIsPaused();
+        // Nor during a talk here or the host's there (protocol 16, 21.3; the
+        // owner's test 2026-12-06: the camera reset in the middle of Mindy's
+        // opening talk), nor while something holds this player's control (a
+        // talk's countdown).
+        if (plain && (iCoopFlowTalkBusy(now) || globals.player.ControlOff != 0))
+        {
+            if (!sPlaceTalkLogged)
+            {
+                sPlaceTalkLogged = true;
+                printf("tssm: coop: putting this player beside the host waits for the talk (or its control) to end\n");
+                fflush(stdout);
+            }
+            plain = false;
+        }
         if (!plain)
         {
             sPlainSince = 0;
@@ -2473,6 +2800,7 @@ namespace
             sLocalPlaced = sLocalPlaced || sPlaceWhy == kLocalWhy;
             sPlaceOnArrival = false;
             sPlainSince = 0;
+            sPlaceTalkLogged = false;
         }
     }
 
@@ -2583,6 +2911,69 @@ namespace
                     return;
                 }
             }
+        }
+    }
+
+    // TSSM_COOP_LOG (tests): every 300 frames while the world is shared, where
+    // each thing of this game's own sits on the shared thing that carries it
+    // (one carried by its turn too in the carrier's axes, so the time of the
+    // carrier's turn does not count); tools/coop_test.py compares the guest's
+    // with the host's.
+    void CarriedLog(bool shared)
+    {
+        if (!shared || iCoopLogEvery() <= 0 || (sFrameNo % 300) != 0 || !TableCurrent())
+        {
+            return;
+        }
+        zScene* sc = globals.sceneCur;
+        S32 n = 0;
+        for (U32 k = 0; k < sc->num_base; k++)
+        {
+            xBase* c = sc->base[k];
+            if (c == NULL || !(c->baseFlags & 0x20))
+            {
+                continue;
+            }
+            xEnt* e = (xEnt*)c;
+            if (e->driver == NULL || e->model == NULL || e->model->Mat == NULL || e->driver->model == NULL ||
+                e->driver->model->Mat == NULL || Lookup(c) >= 0)
+            {
+                continue;
+            }
+            S32 d = Lookup(e->driver);
+            if (d < 0 || (size_t)d >= sCarrier.size() || !sCarrier[d])
+            {
+                continue;
+            }
+            const xMat4x3& m = *(const xMat4x3*)e->driver->model->Mat;
+            const xVec3& a = *(const xVec3*)&e->model->Mat->pos;
+            xVec3 v = { a.x - m.pos.x, a.y - m.pos.y, a.z - m.pos.z };
+            const xVec3* rows[3] = { &m.right, &m.up, &m.at };
+            F32 o[3];
+            for (int r = 0; r < 3; r++)
+            {
+                F32 l2 = rows[r]->x * rows[r]->x + rows[r]->y * rows[r]->y + rows[r]->z * rows[r]->z;
+                F32 l = sqrtf(l2);
+                o[r] = l > 1e-4f ? (v.x * rows[r]->x + v.y * rows[r]->y + v.z * rows[r]->z) / l : 0.0f;
+            }
+            if (e->driveMode == 0)
+            {
+                o[0] = v.x; // carried by the carrier's moves only
+                o[1] = v.y;
+                o[2] = v.z;
+            }
+            // culled: its group is not updated now, and maybe was not once
+            // since the level loaded (the host's far balloon boxes sit where
+            // the asset put them until the host comes near, then settle on
+            // their balloons); the test compares the host's awake ones only.
+            printf("tssm: coop: carried %08x on %08x mode %d frame %u off %.3f %.3f %.3f culled %d\n",
+                   (unsigned)c->id, (unsigned)e->driver->id, (int)e->driveMode, (unsigned)sFrameNo, o[0], o[1],
+                   o[2], (c->baseFlags & 0x40) ? 1 : 0);
+            n++;
+        }
+        if (n > 0)
+        {
+            fflush(stdout);
         }
     }
 
@@ -2727,12 +3118,66 @@ namespace
         }
         fflush(stdout);
     }
+
+    // --- the Co-op tab's Rejoin (docs/MULTIPLAYER.md 21.2) ---------------------------------------
+
+    U64 sRejoinUntil; // the guest: the level loads again once it plays, until this time (0: not due)
+
+    void GuestRejoinFrame(U64 now, const PlayerState* partner, U64 partnerAt)
+    {
+        if (iCoopTakeRejoined())
+        {
+            sRejoinUntil = now + 60000 * kNsPerMs;
+            printf("tssm: coop: rejoin: this level loads again from the host's block once this game plays\n");
+            fflush(stdout);
+        }
+        if (sRejoinUntil == 0)
+        {
+            return;
+        }
+        zScene* sc = globals.sceneCur;
+        if (now > sRejoinUntil || sc == NULL)
+        {
+            sRejoinUntil = 0;
+            printf("tssm: coop: rejoin: the level was not loaded again (this game did not play in time)\n");
+            fflush(stdout);
+            return;
+        }
+        if (partner == NULL || AgeSince(now, partnerAt) >= kSyncStale)
+        {
+            return;
+        }
+        if (partner->scene != sc->sceneID)
+        {
+            // Following takes this player to the host's level: a load anyway.
+            sRejoinUntil = 0;
+            printf("tssm: coop: rejoin: the host is in another level; following it is the load\n");
+            fflush(stdout);
+            return;
+        }
+        // A cutscene or fly-through of this game's own ends first, as when
+        // the host leaves the level during one.
+        if (globals.cmgr != NULL && !globals.cmgr->stop)
+        {
+            globals.cmgr->stop = 1;
+        }
+        if (zCameraIsFlyCamRunning())
+        {
+            zCameraFlyFinishPC();
+        }
+        if (iCoopWorldReloadLevel("rejoined the host's game"))
+        {
+            sRejoinUntil = 0;
+            iCoopAddNotice("loading the level again with the host...");
+        }
+    }
 } // namespace
 
 // --- iCoopInternal.h -------------------------------------------------------------------------
 
 void iCoopWorldReset()
 {
+    gCoopGuestHits = false; // never set while co-op is off (iCoop.h)
     iCoopHudReset();
     iCoopCombatReset();
     iCoopFlowReset();
@@ -2755,6 +3200,7 @@ void iCoopWorldLocalStall(U64 now, U64 gap)
     sStallNext = (sStallNext + 1) % kStallMemory;
     st.from = gap < now ? now - gap : 0;
     st.resume = now;
+    sOwnStallEnd = now;
 }
 
 void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
@@ -2773,6 +3219,7 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         BuildTable();
     }
     sPartnerStalled = iCoopPartnerStalled(NULL);
+    gCoopGuestHits = iCoopConnected() && iCoopLocalSlot() == 1;
     if (!iCoopConnected())
     {
         if (sGuestSync)
@@ -2780,13 +3227,19 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
             GiveBackPlayers();
         }
         sGuestSync = false;
+        KeepCarriersAwake(false);
         sPartnerInLevel = sPartnerCullOk = sPartnerTargetOk = false;
         iCoopCombatOffline();
+        iCoopFlowOffline();
         return;
     }
     sDirty = true;
     iCoopFlowFrame(now, partner, partnerAt);
     bool guest = iCoopLocalSlot() == 1;
+    if (guest)
+    {
+        GuestRejoinFrame(now, partner, partnerAt);
+    }
     if (guest && !sLocalPlaced && iCoopLocalPlayer2() && sLocalPlaceEpoch != iCoopSessionEpoch())
     {
         sLocalPlaceEpoch = iCoopSessionEpoch();
@@ -2802,6 +3255,7 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         {
             SyncCapture((U32)NowMs(now), NULL);
         }
+        CarriedLog(shared);
         iCoopHudFrame(now, partner);
         iCoopCombatFrame(now, partner, partnerAt);
         return;
@@ -2848,12 +3302,14 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         iCoopCombatHostHere(sTableSceneId);
     }
     bool wasSync = sGuestSync;
+    bool justResumed = sOwnStallEnd != 0 && now >= sOwnStallEnd && now - sOwnStallEnd < kOwnStallGrace;
     sGuestSync = TableCurrent() && hostHere && sApplied != 0 &&
-                 (AgeSince(now, sAppliedAt) < kSyncStale || sPartnerStalled) && full;
+                 (AgeSince(now, sAppliedAt) < kSyncStale || sPartnerStalled || justResumed) && full;
     if (wasSync && !sGuestSync)
     {
         GiveBackPlayers();
     }
+    KeepCarriersAwake(sGuestSync);
     if (sGuestSync && !sGuestFullLogged)
     {
         sGuestFullLogged = true;
@@ -2871,10 +3327,15 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         }
         fflush(stdout);
     }
+    if (wasSync)
+    {
+        KeepPoses(globals.update_dt);
+    }
     if (wasSync && iCoopLogEvery() > 0)
     {
         GuestPoseCheck();
     }
+    CarriedLog(sGuestSync);
     if (sOffsetCount > 0)
     {
         S64 off = sOffsets[0];
@@ -2890,6 +3351,7 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
                (unsigned)sFrameNo);
         fflush(stdout);
     }
+    GuestPasses(now);
     if (sGuestSync)
     {
         GuestBreakables();
@@ -2960,16 +3422,18 @@ void iCoopWorldOutgoing(U64 now, const Snapshot** snap, U32* ack, const Pickups*
         return;
     }
     // M3: the PICKUPS, PROGRESS, COUNTERS and the events waiting go in the
-    // same datagram, so the snapshot leaves room for them.
+    // same datagram, so the snapshot leaves room for them; so do the BOWLS
+    // (protocol 18, iCoopBowlOutgoing, called just before).
     *pick = iCoopCombatOutgoing(now, sPartnerInLevel, &sSnapReserve, prog);
     *cnt = iCoopHudOutgoing(now, sPartnerInLevel, &sSnapReserve);
+    sSnapReserve += iCoopBowlOutBytes(); // protocol 18: this player's SpongeBowl balls
     *snap = HostSnapshot(now, sPartnerInLevel, sPartnerSending);
     sSnapReserve = 0;
 }
 
 // --- iCoop.h: the hooks (5.8) ----------------------------------------------------------------------
 
-bool iCoopWorldGuestPose(xBase* b, F32 dt)
+bool iCoopWorldGuestPose(xBase* b, F32 dt, bool paused)
 {
     if (!sGuestSync)
     {
@@ -2981,9 +3445,21 @@ bool iCoopWorldGuestPose(xBase* b, F32 dt)
     {
         return false;
     }
-    if (zGameIsPaused())
+    if (paused || zGameIsPaused())
     {
-        return true; // still, like everything else in a paused game
+        // Still, like everything else in a paused game. Posed in the frame a
+        // pause ends while the scene's own things still keep still (its
+        // update took the pause at its start), a carrier would leave the
+        // things it carries behind.
+        return true;
+    }
+    if ((size_t)i < sCarrier.size() && sCarrier[i] && (b->baseFlags & 0x40))
+    {
+        // Its group is culled (until KeepCarriersAwake's flag takes): a child
+        // of this game's own would miss the movement and stay behind for good.
+        // It keeps still, as in a game of one; awake, it takes the host's
+        // place at once and its children follow in the same frame.
+        return true;
     }
     WState w;
     GuestThing& g = sGuest[i];
@@ -3034,6 +3510,21 @@ bool iCoopWorldGuestOwns(xBase* b)
     }
     S32 i = Lookup(b);
     return i >= 0 && sThings[i].kind != K_BREAKABLE;
+}
+
+void iCoopWorldGuestEventTo(xBase* from, xBase* to, U32 event)
+{
+    if (!sGuestSync || to == NULL)
+    {
+        return;
+    }
+    S32 i = Lookup(to);
+    if (i < 0 || sThings[i].kind == K_BREAKABLE || sGuest[i].posedFrame == 0)
+    {
+        return;
+    }
+    sGuest[i].ownEvent = event != 0 ? event : ~0u;
+    sGuest[i].ownEventFrom = from != NULL ? from->id : 0;
 }
 
 bool iCoopWorldNoDamage(xBase* b)
@@ -3208,6 +3699,16 @@ xEnt* iCoopWorldEnemy(S32 id)
     return sThings[id].ent;
 }
 
+xEnt* iCoopWorldMover(S32 id)
+{
+    if (!TableCurrent() || id < 0 || id >= (S32)sThings.size() || sThings[id].kind != K_MOVER ||
+        sThings[id].dest != NULL)
+    {
+        return NULL;
+    }
+    return sThings[id].ent;
+}
+
 xEnt* iCoopWorldBreakable(S32 id, zDestructible** dest)
 {
     if (!TableCurrent() || id < 0 || id >= (S32)sThings.size() || sThings[id].dest == NULL)
@@ -3250,6 +3751,118 @@ bool iCoopWorldTable(U32* scene, U32* hash, S32* count)
 bool iCoopWorldGuestSynced()
 {
     return sGuestSync;
+}
+
+void iCoopWorldPassStart(S32 id)
+{
+    if (!sGuestSync || !TableCurrent() || id < 0 || id >= (S32)sThings.size() ||
+        sGuest.size() != sThings.size() || sThings[id].kind != K_ENEMY || !TikiType(sThings[id].ent))
+    {
+        return;
+    }
+    zPlayer* pl = xglobals->___player_ent_dont_use_directly;
+    if (pl == NULL || pl->frame == NULL)
+    {
+        return;
+    }
+    xEnt* e = sThings[id].ent;
+    GuestThing& g = sGuest[id];
+    U64 now = iCoopNowNs();
+    if (g.pass == PASS_NONE && (now < g.passAgainAt || !(e->chkby & XENT_COLLTYPE_PLYR)))
+    {
+        // Kept whole by the host a moment ago (the slide stops at it), or not
+        // in the players' way here anyway.
+        return;
+    }
+    if (g.pass == PASS_NONE)
+    {
+        g.passFrom = pl->frame->mat.pos;
+        g.passSeq = ++sPassSeq;
+    }
+    g.pass = PASS_WAIT;
+    g.passAt = now;
+    e->chkby &= (U8)~XENT_COLLTYPE_PLYR;
+    if (iCoopLogEvery() > 0)
+    {
+        printf("tssm: coop: thing %d: this player's slide went into the crate; it goes on through while the host "
+               "decides (at %.2f %.2f %.2f)\n",
+               (int)id, g.passFrom.x, g.passFrom.y, g.passFrom.z);
+        fflush(stdout);
+    }
+}
+
+void iCoopWorldPassAnswer(S32 id, bool broken)
+{
+    if (!TableCurrent() || id < 0 || id >= (S32)sThings.size() || sGuest.size() != sThings.size() ||
+        sGuest[id].pass != PASS_WAIT)
+    {
+        if (iCoopLogEvery() > 0)
+        {
+            printf("tssm: coop: the host's answer for thing %d (%s) is for no slide of this player's; nothing to do\n",
+                   (int)id, broken ? "broken" : "whole");
+            fflush(stdout);
+        }
+        return;
+    }
+    GuestThing& g = sGuest[id];
+    U64 now = iCoopNowNs();
+    S32 waited = (S32)((now - g.passAt) / kNsPerMs);
+    if (broken)
+    {
+        g.pass = PASS_BROKEN;
+        g.passAt = now;
+        if (iCoopLogEvery() > 0)
+        {
+            printf("tssm: coop: thing %d: the host broke the crate this player's slide went into (answer after %d "
+                   "ms); the slide goes on\n",
+                   (int)id, (int)waited);
+            fflush(stdout);
+        }
+        return;
+    }
+    // Whole on the host: the slide does not go through it. This player goes
+    // back where it hit the crate, stopped there as by a crate that stays.
+    g.passAgainAt = now + kPassAgain;
+    PassEnd(id, "the host keeps it whole");
+    zPlayer* pl = xglobals->___player_ent_dont_use_directly;
+    if (pl == NULL || pl->frame == NULL || pl->model == NULL)
+    {
+        return;
+    }
+    xEntFrame* f = pl->frame;
+    F32 away = sqrtf(Dist2(f->mat.pos, g.passFrom));
+    if (away > kPassBackMax)
+    {
+        printf("tssm: coop: thing %d: this player is %.1f units from where its slide hit the crate; not put back\n",
+               (int)id, away);
+        fflush(stdout);
+        return;
+    }
+    f->mat.pos = g.passFrom;
+    ((xMat4x3*)pl->model->Mat)->pos = g.passFrom;
+    f->oldmat.pos = g.passFrom;
+    f->vel.x = f->vel.y = f->vel.z = 0.0f;
+    globals.player.SlideTrackVel.x = 0.0f;
+    globals.player.SlideTrackVel.y = 0.0f;
+    globals.player.SlideTrackVel.z = 0.0f;
+    printf("tssm: coop: thing %d: the host keeps the crate whole (answer after %d ms); this player is put back where "
+           "its slide hit it (%.2f away), stopped\n",
+           (int)id, (int)waited, away);
+    // The crates its slide went into after this one, still waiting for their
+    // answers, are behind it now: their passes end here (solid again, and no
+    // new pass for kPassAgain, so their answers still on the way find none
+    // and are not taken for a later one), or their own "whole" answers would
+    // put it at their own places, past this crate or inside it.
+    for (size_t i = 0; i < sGuest.size(); i++)
+    {
+        GuestThing& o = sGuest[i];
+        if ((S32)i != id && o.pass == PASS_WAIT && (S32)(o.passSeq - g.passSeq) > 0)
+        {
+            o.passAgainAt = now + kPassAgain;
+            PassEnd((S32)i, "this player went back to a crate its slide met before it");
+        }
+    }
+    fflush(stdout);
 }
 
 bool iCoopWorldPartnerSaid(const F32 pos[3], U64 now, F32* nearest)
@@ -3448,6 +4061,14 @@ void iCoopWorldSceneReset()
     {
         iCoopCombatSceneReset();
         iCoopStateSceneReset();
+        if (sCarriersAwake && TableCurrent())
+        {
+            // The reset gave the carriers the asset's flags back and its cull
+            // pass put their far groups to sleep: awake again now, so the next
+            // update poses them (and moves what they carry) instead of holding
+            // them at the level's start for the frames the next passes take.
+            KeepCarriersAwake(true);
+        }
     }
 }
 
@@ -3519,6 +4140,7 @@ void iCoopWorldSceneExit()
     iCoopPressSceneExit();
     iCoopStateSceneExit();
     iCoopPuppetSceneExit();
+    iCoopBowlSceneExit();
     iCoopLookSceneExit();
     zScene* sc = globals.sceneCur;
     sKeepSaveScene = 0;

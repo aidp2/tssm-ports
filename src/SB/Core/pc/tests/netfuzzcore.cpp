@@ -94,11 +94,15 @@ void validate_payload(const Payload& p, Role from)
             CHECK(scene_valid(s.scene));
         CHECK(s.character < CHAR_END);
         CHECK((s.flags & ~PS_FLAG_MASK) == 0);
+        // Protocol 20: only the host runs a talk the other sees.
+        if (s.flags & PS_TALK) CHECK(from == Role::Host);
         for (int i = 0; i < 3; i++) check_float(s.pos[i], kWorldLimit);
         check_float(s.anim_time, kAnimTimeLimit);
         CHECK(s.anim_time >= 0.0f);
         CHECK(s.health <= kPlayerHealthMax);
         CHECK(s.model < kModelEnd || s.model == kModelUnknown);
+        // Protocol 19: rot all zero (none) or no part of -32768; lean any.
+        for (int i = 0; i < 4; i++) CHECK(s.rot[i] != -32768);
     }
     if (p.has & HAS_DISCONNECT) CHECK(p.disconnect_reason >= 1 && p.disconnect_reason < DC_END);
     if (p.has & HAS_STALL) CHECK(p.stall_ms != 0);
@@ -180,6 +184,36 @@ void validate_payload(const Payload& p, Role from)
             case EV_PRESS_ACK:
                 CHECK(from == Role::Host && scene_valid(e.scene) && e.id < kMaxStateThings);
                 CHECK(e.kind >= PRA_DONE && e.kind < PRA_END);
+                break;
+            // Protocol 15
+            case EV_THING_HIT:
+                CHECK(from == Role::Client && scene_valid(e.scene) && e.kind >= HE_HIT && e.kind < HE_END);
+                CHECK(e.level == THT_WORLD ? e.id < kMaxNetIds : (e.level == THT_STATE && e.id < kMaxStateThings));
+                for (int k = 0; k < 3; k++)
+                    check_float(e.pos[k], kWorldLimit);
+                break;
+            // Protocol 16
+            case EV_TALK:
+                CHECK(scene_valid(e.scene) && e.id < kMaxTalks && e.kind >= TALK_START && e.kind < TALK_END);
+                // Protocol 21: the guest's only one is TALK_ASK, never the host's.
+                CHECK((e.kind == TALK_ASK) == (from == Role::Client));
+                if (e.kind == TALK_ASK)
+                    CHECK(e.bits != 0 && e.level == 0); // its text's asset ID
+                else if (e.kind == TALK_START)
+                    CHECK(e.level == 0); // `bits`: its text's asset ID (protocol 20)
+                else if (e.kind == TALK_STEP)
+                    CHECK(e.bits >= 1 && e.bits <= kMaxTalkSteps && (e.level & ~TALKF_MASK) == 0);
+                else
+                    CHECK(e.bits <= kMaxTalkSteps && e.level == 0);
+                break;
+            case EV_MOVIE:
+                CHECK(from == Role::Host && scene_valid(e.scene) && e.id != 0 && e.id < kMaxMovies &&
+                      e.kind >= MOVIE_START && e.kind < MOVIE_END);
+                break;
+            // Protocol 19
+            case EV_HIT_ANSWER:
+                CHECK(from == Role::Host && scene_valid(e.scene) && e.id < kMaxNetIds);
+                CHECK(e.kind == HA_BROKEN || e.kind == HA_WHOLE);
                 break;
             case EV_JOIN_REQ:
                 CHECK(from == Role::Client && e.id != 0 && scene_valid(e.scene));
@@ -308,6 +342,40 @@ void validate_payload(const Payload& p, Role from)
         const GhostMsg& g = p.ghost;
         CHECK(g.len <= kGhostMsgMax && ghost_msg_valid(g));
         CHECK(g.len > 0 ? ghost_body_valid(g.data, g.len) : g.id == 0);
+    }
+    if (p.has & HAS_BOWLS)
+    {
+        // Protocol 18: either side's; 1 to 32 balls in ascending numbers, the flags' rules (the
+        // lightning ball upgraded and not popped, one at most), places within the world, turns
+        // not all zero and without -32768, zaps only with the lightning ball, none -32768; at
+        // most 16 popped.
+        const Bowls& b = p.bowls;
+        CHECK(scene_valid(b.scene) && b.count >= 1 && b.count <= kMaxBowlBalls && b.zaps <= kMaxBowlZaps);
+        unsigned lightning = 0, popped = 0;
+        for (unsigned i = 0; i < b.count; i++)
+        {
+            const BowlBall& e = b.b[i];
+            CHECK((e.flags & ~BB_MASK) == 0);
+            if (e.flags & BB_LIGHTNING)
+            {
+                CHECK((e.flags & BB_UPGRADED) && !(e.flags & BB_POPPED));
+                lightning++;
+            }
+            if (e.flags & BB_POPPED) popped++;
+            if (i > 0) CHECK(e.serial > b.b[i - 1].serial);
+            for (int k = 0; k < 3; k++) check_float(e.pos[k], kWorldLimit);
+            bool any = false;
+            for (int k = 0; k < 4; k++)
+            {
+                CHECK(e.rot[k] != -32768);
+                any = any || e.rot[k] != 0;
+            }
+            CHECK(any);
+        }
+        CHECK(lightning <= 1 && (b.zaps == 0 || lightning == 1) && popped <= kMaxBowlPops);
+        for (unsigned i = 0; i < b.zaps; i++)
+            for (int k = 0; k < 3; k++) CHECK(b.zap[i][k] != -32768);
+        CHECK(bowls_msg_size(b) <= kMaxPayload);
     }
     if (p.has & HAS_SAVE_PART)
     {
@@ -1459,6 +1527,11 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
     p.pstate.anim_time = 0.5f;
     p.pstate.health = 3;
     p.pstate.parts = 0x3FF;
+    p.pstate.rot[0] = -1200; // protocol 19: a Patty Wagon tilted on a slope
+    p.pstate.rot[1] = 16000;
+    p.pstate.rot[3] = 28500;
+    p.pstate.lean[0] = 120;
+    p.pstate.lean[1] = 7;
     p.ping = 1;
     n = encode_payload(p, Role::Client, b, sizeof b);
     s.emplace_back(b, b + n);
@@ -1846,6 +1919,77 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
         n = encode_payload(sp, Role::Host, b, sizeof b);
         s.emplace_back(b, b + n);
     }
+    // Protocol 16: the host's talk (a start, a step answered yes, its stop)
+    // and a story movie's start and end, beside a state.
+    {
+        GameEvent g[5];
+        memset(g, 0, sizeof g);
+        g[0].type = EV_TALK;
+        g[0].scene = 'D' | 'E' << 8 | '0' << 16 | '1' << 24;
+        g[0].table = 0x7A1CB0C5;
+        g[0].id = 3;
+        g[0].kind = TALK_START;
+        g[0].bits = 0x3D6F7A17; // protocol 20: its text
+        g[1] = g[0];
+        g[1].kind = TALK_STEP;
+        g[1].bits = 1;
+        g[1].level = TALKF_YES;
+        g[2] = g[0];
+        g[2].kind = TALK_STOP;
+        g[2].bits = 1;
+        g[3].type = EV_MOVIE;
+        g[3].scene = g[0].scene;
+        g[3].id = 20;
+        g[3].kind = MOVIE_START;
+        g[4] = g[3];
+        g[4].kind = MOVIE_STOP;
+        payload_clear(&sp);
+        sp.has = HAS_PSTATE | HAS_EVENT;
+        sp.pstate = p.pstate;
+        sp.ev_first = 0;
+        sp.ev_count = 5;
+        for (int i = 0; i < 5; i++)
+            sp.ev[i] = g[i];
+        sp.pstate.flags |= PS_TALK; // protocol 20: the host's talk the guest sees runs
+        n = encode_payload(sp, Role::Host, b, sizeof b);
+        s.emplace_back(b, b + n);
+        // Protocol 21: the guest's ask to lead its task's reminder talk.
+        GameEvent ask = g[0];
+        ask.kind = TALK_ASK;
+        ask.bits = 0x0A7A160A;
+        payload_clear(&sp);
+        sp.has = HAS_PSTATE | HAS_EVENT;
+        sp.pstate = p.pstate;
+        sp.pstate.slot = 1;
+        sp.ev_first = 0;
+        sp.ev_count = 1;
+        sp.ev[0] = ask;
+        n = encode_payload(sp, Role::Client, b, sizeof b);
+        s.emplace_back(b, b + n);
+    }
+    // Protocol 19: the host's answers to two of the guest's hits on crates
+    // (one broke, one stays whole), beside a state.
+    {
+        GameEvent g[2];
+        memset(g, 0, sizeof g);
+        g[0].type = EV_HIT_ANSWER;
+        g[0].scene = 'D' | 'E' << 8 | '0' << 16 | '2' << 24;
+        g[0].table = 0x5B0C11A7;
+        g[0].id = 212;
+        g[0].kind = HA_BROKEN;
+        g[1] = g[0];
+        g[1].id = 1023;
+        g[1].kind = HA_WHOLE;
+        payload_clear(&sp);
+        sp.has = HAS_PSTATE | HAS_EVENT;
+        sp.pstate = p.pstate;
+        sp.ev_first = 0;
+        sp.ev_count = 2;
+        sp.ev[0] = g[0];
+        sp.ev[1] = g[1];
+        n = encode_payload(sp, Role::Host, b, sizeof b);
+        s.emplace_back(b, b + n);
+    }
     // Protocol 9's Join level: a state at the title, the request and its
     // acknowledgement beside it, and the two save parts, each alone.
     {
@@ -1949,6 +2093,70 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
                 if (n)
                     s.emplace_back(b, b + n);
             }
+    }
+    // Protocol 18: BOWLS from either side, alone and with a PLAYER_STATE: a plain ball, one that
+    // popped, the upgraded lightning ball with its zaps; and the most there can be.
+    {
+        static Payload bp;
+        for (int role = 0; role < 2; role++)
+        {
+            payload_clear(&bp);
+            bp.has = HAS_BOWLS;
+            Bowls& w = bp.bowls;
+            w.scene = 'B' | 'B' << 8 | '0' << 16 | '2' << 24;
+            w.count = 3;
+            w.zaps = 2;
+            const uint16_t serials[3] = { 4, 5, 9 };
+            const uint8_t flags[3] = { 0, BB_UPGRADED | BB_POPPED, BB_UPGRADED | BB_LIGHTNING };
+            for (int i = 0; i < 3; i++)
+            {
+                w.b[i].serial = serials[i];
+                w.b[i].flags = flags[i];
+                w.b[i].pos[0] = 10.0f * i;
+                w.b[i].pos[1] = -3.5f;
+                w.b[i].pos[2] = 52.0f + i;
+                w.b[i].rot[i] = 32767;
+            }
+            w.zap[0][0] = 250;
+            w.zap[1][2] = -400;
+            n = encode_payload(bp, role ? Role::Client : Role::Host, b, sizeof b);
+            if (n)
+                s.emplace_back(b, b + n);
+            bp.has = HAS_PSTATE | HAS_BOWLS;
+            bp.pstate.slot = (uint8_t)role;
+            bp.pstate.frame = 4321;
+            bp.pstate.scene = w.scene;
+            bp.pstate.flags = PS_VISIBLE;
+            bp.pstate.model = kModelUnknown;
+            n = encode_payload(bp, role ? Role::Client : Role::Host, b, sizeof b);
+            if (n)
+                s.emplace_back(b, b + n);
+        }
+        payload_clear(&bp);
+        bp.has = HAS_BOWLS;
+        Bowls& w = bp.bowls;
+        w.scene = 'T' | 'T' << 8 | '0' << 16 | '1' << 24;
+        w.count = kMaxBowlBalls;
+        w.zaps = kMaxBowlZaps;
+        for (unsigned i = 0; i < kMaxBowlBalls; i++)
+        {
+            w.b[i].serial = (uint16_t)(65000 + 10 * i);
+            w.b[i].flags = i == 0 ? (BB_UPGRADED | BB_LIGHTNING) : BB_UPGRADED;
+            w.b[i].pos[1] = (float)i;
+            w.b[i].rot[3] = -32767;
+        }
+        for (unsigned i = 0; i < kMaxBowlZaps; i++)
+            w.zap[i][1] = (int16_t)(32767 - (int)i);
+        n = encode_payload(bp, Role::Client, b, sizeof b);
+        if (n)
+            s.emplace_back(b, b + n);
+        // The most popped balls (16) beside 16 rolling, from the host: one more popped is refused.
+        w.zaps = 0;
+        for (unsigned i = 0; i < kMaxBowlBalls; i++)
+            w.b[i].flags = i < kMaxBowlPops ? (BB_UPGRADED | BB_POPPED) : 0;
+        n = encode_payload(bp, Role::Host, b, sizeof b);
+        if (n)
+            s.emplace_back(b, b + n);
     }
     // A reserved later-milestone message, so the loop keeps knocking on it.
     uint8_t ev[8] = { MSG_INPUT, 4, 0, 1, 0, 0, 0, 0 };

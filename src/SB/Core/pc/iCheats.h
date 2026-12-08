@@ -267,7 +267,10 @@ bool iCheatsNextRequest(iCheatRequest* out);
 // From bit 18: Enhancements > Gameplay changes, which the host decides too
 // (iGameplayShared.h): six switches, from bit 24 the springboard bounce's percent
 // (0, or 5 to 50), and above it a seventh switch, the air bash (bit 30). The
-// Manliness sound is only heard: each player's own.
+// Manliness sound is only heard: each player's own. Bit 31 is left free, so the
+// SpongeBowl's two switches sit in the port cheats' room below 16 (bits 13
+// and 14): the port has three of those, and its 0.9.9 cheats have their
+// own words (`switches`, `values`).
 #define ICHEATS_SHARED_GP_MANLINESS_MAX (1u << 18)
 #define ICHEATS_SHARED_GP_SLIDE_DRIVE_HEALTH (1u << 19)
 #define ICHEATS_SHARED_GP_AIR_SPIN (1u << 20)
@@ -278,6 +281,8 @@ bool iCheatsNextRequest(iCheatRequest* out);
 #define ICHEATS_SHARED_GP_SPRINGBOARD_MASK (0x3Fu << ICHEATS_SHARED_GP_SPRINGBOARD_SHIFT)
 #define ICHEATS_SHARED_GP_SPRINGBOARD_MAX 50u
 #define ICHEATS_SHARED_GP_AIR_BASH (1u << 30)
+#define ICHEATS_SHARED_GP_BOWL_INSTANT (1u << 13)
+#define ICHEATS_SHARED_GP_BOWL_MULTIPLE (1u << 14)
 // Every bit `port` can have: what a co-op check of a record allows (iNetProto.h's
 // kCheatsPortBits, which iCoopExtras.cpp holds equal to it).
 #define ICHEATS_SHARED_PORT_BITS                                                  \
@@ -286,7 +291,8 @@ bool iCheatsNextRequest(iCheatRequest* out);
      ICHEATS_SHARED_GP_SLIDE_DRIVE_HEALTH | ICHEATS_SHARED_GP_AIR_SPIN |          \
      ICHEATS_SHARED_GP_FLOP_ON_R | ICHEATS_SHARED_GP_BASH_MOMENTUM |              \
      ICHEATS_SHARED_GP_SMASH_CANCEL | ICHEATS_SHARED_GP_SPRINGBOARD_MASK |        \
-     ICHEATS_SHARED_GP_AIR_BASH)
+     ICHEATS_SHARED_GP_AIR_BASH | ICHEATS_SHARED_GP_BOWL_INSTANT |                \
+     ICHEATS_SHARED_GP_BOWL_MULTIPLE)
 
 // TRUE for a `port` a host may send: no bit outside ICHEATS_SHARED_PORT_BITS, and a
 // springboard percent of 0 or 5 to 50.
