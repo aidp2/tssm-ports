@@ -351,9 +351,10 @@ namespace
                      track);
             Check(r == IGCSWAP_MALFORMED && memcmp(pd + 4, d.data() + 4, d.size() - 4) == 0, what);
 
-            // Cut short at every length inside the header: refused, no read past.
+            // Cut short at every length from 4 bytes to one byte under the
+            // whole asset: refused, no read past.
             bool refused = true;
-            for (size_t n = 4; n < toc.size(); n += (n < 64 ? 1 : 61))
+            for (size_t n = 4; n < toc.size(); n++)
             {
                 U8* pc = g.AtEnd(toc.data(), n);
                 if (iGCSwapAsset(kCTOC, pc, (U32)n) != IGCSWAP_MALFORMED)
@@ -364,6 +365,37 @@ namespace
             snprintf(what, sizeof what, "%u-byte tracks: every cut-short CTOC refused", track);
             Check(refused, what);
         }
+    }
+
+    // The log line for a dubbed cutscene comes once per cutscene: A, B, A
+    // again logs A and B once each (a single remembered id logged A twice).
+    void TestFirstSeen()
+    {
+        U32 seen[4];
+        U32 count = 0;
+        const U32 ids[] = { 0xA, 0xB, 0xA, 0xB, 0xA };
+        const int want[] = { 1, 1, 0, 0, 0 };
+        bool ok = true;
+        for (int i = 0; i < 5; i++)
+        {
+            if (iCSFirstSeen(seen, &count, 4, ids[i]) != want[i])
+            {
+                ok = false;
+            }
+        }
+        Check(ok && count == 2, "cutscenes A, B, A, B, A: logged A and B once each");
+
+        // A full list: ids already in it stay seen, new ones still count as new
+        // and nothing is written past the list.
+        U32 small[3] = { 0, 0, 0xDEAD };
+        U32 n = 0;
+        Check(iCSFirstSeen(small, &n, 2, 1) == 1 && iCSFirstSeen(small, &n, 2, 2) == 1 && n == 2,
+              "two ids fill a list of two");
+        Check(iCSFirstSeen(small, &n, 2, 1) == 0 && iCSFirstSeen(small, &n, 2, 2) == 0,
+              "full list: ids in it are not new");
+        Check(iCSFirstSeen(small, &n, 2, 3) == 1 && iCSFirstSeen(small, &n, 2, 3) == 1,
+              "full list: an id that did not fit always counts as new");
+        Check(n == 2 && small[2] == 0xDEAD, "full list: nothing written past it");
     }
 
     // --- game files -------------------------------------------------------------
@@ -506,6 +538,7 @@ int main(int argc, char** argv)
     TestSizes();
     TestBuffers(g);
     TestGameCube(g);
+    TestFirstSeen();
 
     U32 expect = ICS_TRACK_US;
     for (int i = 1; i < argc; i++)

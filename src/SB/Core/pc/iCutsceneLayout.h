@@ -76,4 +76,24 @@ static inline U32 iCSInfoSize(U32 trackSize)
     return trackSize == 0 ? 0 : ICS_INFO_COUNTS + ICS_TRACKS * trackSize;
 }
 
+// 1 the first time `id` is passed in, 0 after that: the ids seen so far are
+// kept in `seen` (room for `max`, `*count` in use). A disc has 28 cutscenes,
+// so a list of 64 holds them all; once it is full, every id not in it counts
+// as new, so the answer is never a wrong 0.
+static inline int iCSFirstSeen(U32* seen, U32* count, U32 max, U32 id)
+{
+    for (U32 i = 0; i < *count; i++)
+    {
+        if (seen[i] == id)
+        {
+            return 0;
+        }
+    }
+    if (*count < max)
+    {
+        seen[(*count)++] = id;
+    }
+    return 1;
+}
+
 #endif

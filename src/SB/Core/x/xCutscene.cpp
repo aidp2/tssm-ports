@@ -273,10 +273,10 @@ xCutscene* xCutscene_Create(U32 csnID, U32 subtitlesID)
                              cnfo->BreakCount) == ICS_TRACK_DUB)
             {
                 // A dubbed European disc: the data starts after 32 tracks of 128 bytes.
-                static U32 sSaid;
-                if (sSaid != cnfo->AssetID)
+                static U32 sSaid[64];
+                static U32 sSaidCount;
+                if (iCSFirstSeen(sSaid, &sSaidCount, 64, cnfo->AssetID))
                 {
-                    sSaid = cnfo->AssetID;
                     printf("tssm: cutscene %08x: 128-byte audio tracks (dubbed European disc)\n",
                            cnfo->AssetID);
                 }

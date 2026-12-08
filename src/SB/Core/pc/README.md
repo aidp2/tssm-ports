@@ -352,9 +352,9 @@ of a cutscene's header starts 2048 bytes later. The header's own size
 (`HeaderSize`) fits exactly one of the two layouts on every disc, and the port
 picks the layout from it (`iCutsceneLayout.h`, used by `xCutscene.cpp`,
 `iCutscene.cpp` and the GameCube converter). US and English European files take
-the same path as before; the first time a cutscene with the longer tracks
-starts, the log says `tssm: cutscene <id>: 128-byte audio tracks (dubbed
-European disc)`. The GameCube converter refuses a cutscene header that fits
+the same path as before; when a cutscene with the longer tracks starts, the
+log says `tssm: cutscene <id>: 128-byte audio tracks (dubbed European disc)`,
+once for each such cutscene (a replay does not repeat it). The GameCube converter refuses a cutscene header that fits
 neither layout. Choosing the language, the letters and the 50 Hz timing of
 those discs are not handled yet.
 
