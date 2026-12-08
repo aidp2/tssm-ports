@@ -1925,6 +1925,11 @@ def run(a, scene, variant):
         extra["TSSM_COOP_SYNC_CAPTURE"] = "%d:%d" % (1000, 150)
         extra["TSSM_TEST_CAMLOG"] = "10"
 
+    if variant in MUSIC_VARIANTS:
+        # Owner's test 2026-12-06 (item 10): the guest's song, logged when it
+        # changes (TSSM_TEST_MUSICLOG), must play at the end of the run.
+        guest_extra.setdefault("TSSM_TEST_MUSICLOG", "600")
+
     # --host-env / --guest-env K=V: a test variable of one copy's own (say a
     # mouse of the test's, TSSM_TEST_MOUSE), on top of the run's.
     for more, pairs in ((host_extra, a.host_env), (guest_extra, a.guest_env)):
@@ -2382,6 +2387,8 @@ def run(a, scene, variant):
             rejoin_checks(row, host, guest)
         elif variant == "target-tour":
             target_tour_checks(row, host)
+        if variant in MUSIC_VARIANTS:
+            music_end_check(row, guest)
         elif variant in ("talk", "talk-full"):
             talk_checks(row, host, guest)
             if variant == "talk-full":
@@ -4051,6 +4058,22 @@ def target_tour_checks(row, host):
                                          after[-1:] if after else "none"))
 
 
+MUSIC = re.compile(r"tssm: test: frame (\d+): music slot 0 (none|has a song) (playing|silent) vol (\S+) target (\S+), "
+                   r"slot 1 (none|has a song) kind (\d+) vol (\S+), paused (\d), cutscene (\w+), talk (\w+)")
+
+
+def music_end_check(row, guest):
+    """Item 10: at the guest's last music line (TSSM_TEST_MUSICLOG) its song plays, unpaused, at full
+    volume or on its way there (a talk box or a cutscene still open at the exit is not counted)."""
+    lines = list(MUSIC.finditer(guest))
+    last = lines[-1] if lines else None
+    open_now = last is not None and (last.group(11) != "none" or last.group(10) != "none")
+    row("the guest's music plays at the end (song there, not paused, target full)",
+        last is not None and (open_now or (last.group(2) == "has a song" and last.group(9) == "0" and
+                                           float(last.group(5)) >= 0.99)),
+        last.group(0)[12:] if last else "no music line in the guest's log")
+
+
 def pad_checks(row, host, guest):
     """pad (item 8): the guest's R on DE01's floating-block challenge pad is
     not taken (the host starts other levels), and the guest still walks."""
@@ -4757,6 +4780,8 @@ TOUR = ((1200, "TOWER1_BUTTON_01", "6.6:16.7:-39.2:157", "8.6:16.7:-38.0:160", 8
         (3200, "SIDEPATH1_BUTTON_01", "148.4:14.8:-4.4:90", "146.4:14.8:-2.4:90", 510),
         (3900, "TOWER2_BUTTON_01", "176.7:15.7:13.5:90", "174.7:15.7:15.5:90", 410))
 TOUR_EXIT = 4600
+# The variants whose guest's song is checked at the end (item 10).
+MUSIC_VARIANTS = ("target-tour", "talk", "talk-full", "follow", "replay-show", "own-show", "movie", "rejoin")
 REJOIN_STUCK_FRAME = 1250
 REJOIN_STUCK_WALK = 1350
 REJOIN_FRAME = 1550
