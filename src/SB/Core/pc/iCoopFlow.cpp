@@ -1106,9 +1106,13 @@ namespace
         switch (e.kind)
         {
         case TALK_START:
+        {
             // Protocol 17 (21.6): only a talk that does something comes, with
             // its text (`bits`); told again when this game comes into the
             // level while it runs there.
+            const S32 wasTalk = sHostTalk;
+            const bool wasStopped = sHostTalkStopped;
+            const U32 wasText = sHostText;
             sHostTalk = (S32)e.id;
             sHostSteps = 0;
             sHostTalkStopped = false;
@@ -1118,12 +1122,40 @@ namespace
             memset(sHostAnswers, 0, sizeof(sHostAnswers));
             if (sFollowTalk == talk)
             {
-                // Told again (this game came back into the level): the copy
-                // here keeps the steps it took and catches up.
-                printf("tssm: coop: talk: the host's talk %d (%08x) is told again; it is followed here already\n",
-                       (int)e.id, (unsigned)talk->id);
+                if (wasTalk == (S32)e.id && !wasStopped && wasText == e.bits)
+                {
+                    // Told again (this game came back into the level): the
+                    // copy here keeps the steps it took and catches up. A
+                    // re-tell never follows a stop.
+                    printf("tssm: coop: talk: the host's talk %d (%08x) is told again; it is followed here already\n",
+                           (int)e.id, (unsigned)talk->id);
+                    fflush(stdout);
+                    break;
+                }
+                // A new talk of the host's on the box this game still follows
+                // (its last one stopped there, or has another text): the copy
+                // here is the last one's, with its text and its steps. It ends
+                // (as the catch-up's time limit would end it), and the new
+                // one starts here as any start does.
+                printf("tssm: coop: talk: the host's talk %d (%08x, text %08x) starts again on the box followed "
+                       "here; the copy here (text %08x%s) ends\n",
+                       (int)e.id, (unsigned)talk->id, (unsigned)e.bits, (unsigned)wasText,
+                       wasStopped ? ", stopped there" : "");
                 fflush(stdout);
-                break;
+                if (talk == sShownTalk)
+                {
+                    EndShown("the host started a new talk on its box");
+                    sFollowTalk = NULL;
+                }
+                else
+                {
+                    sFollowTalk = NULL;
+                    ((ztalkbox*)talk)->stop_talk();
+                }
+                if (sFollowTalk == talk)
+                {
+                    break; // the copy's own stop started the new talk here, which follows the host's
+                }
             }
             if (sFollowTalk != NULL)
             {
@@ -1145,6 +1177,7 @@ namespace
                 fflush(stdout);
             }
             break;
+        }
         case TALK_STEP:
             if (sHostTalk == (S32)e.id && !sHostTalkStopped && e.bits > sHostSteps)
             {
