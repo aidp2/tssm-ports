@@ -72,7 +72,7 @@ namespace
         padInitializeDefault(&pad);
 
         printf("\n\n"
-               "  The SpongeBob SquarePants Movie (port) cannot run in applet mode.\n"
+               "  TSSM Dehydrated cannot run in applet mode.\n"
                "\n"
                "  Opened from the Album, homebrew gets only a small part of the\n"
                "  console's memory, and the game needs much more.\n"
@@ -1024,7 +1024,7 @@ void iSwitchErrorBox(const char* title, const char* message)
     }
 
     ErrorApplicationConfig c;
-    if (R_SUCCEEDED(errorApplicationCreate(&c, title != NULL ? title : "The SpongeBob SquarePants Movie",
+    if (R_SUCCEEDED(errorApplicationCreate(&c, title != NULL ? title : "TSSM Dehydrated",
                                            message != NULL ? message : "")))
     {
         errorApplicationShow(&c);
