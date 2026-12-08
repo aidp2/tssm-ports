@@ -523,7 +523,10 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
 
             // Skip All supplies the same result as a fresh X press, even for a
             // movie that does not accept input. The automatic skip exits before playback.
-            if (skipAll)
+            // Online co-op (docs/MULTIPLAYER.md 29): a guest still plays the host's story
+            // movie, which the host's start and skip lead. Nothing when co-op is off.
+            const bool skipNow = skipAll && (cam == NULL || raster == NULL || !iCoopMovieFollowsHost());
+            if (skipNow)
             {
                 ended_with = XPAD_BUTTON_O;
             }
@@ -555,7 +558,7 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
             }
             if (ended_with != 0)
             {
-                if (skipAll)
+                if (skipNow)
                 {
                     printf("tssm: movie skipped (Skip all movies)\n");
                 }

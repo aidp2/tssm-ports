@@ -202,6 +202,8 @@ namespace
         U32 seq;
         bool playing;
     } sHostMovie;
+    // Protocol 17: the host's talk starts that came (a guest's own movie ends).
+    U32 sHostTalkStarts;
     U32 sRelBadLogged;
     // M3: the host's PICKUPS going out with sOut, and the newest that came in.
     Pickups sOutPick;
@@ -632,6 +634,10 @@ namespace
         // inbox waits for that thread). Its start goes on to the game thread
         // too, numbered (`bits`, this side's own) so it plays the one meant.
         GameEvent copy = e;
+        if (e.type == EV_TALK && e.kind == TALK_START)
+        {
+            sHostTalkStarts++;
+        }
         if (e.type == EV_MOVIE)
         {
             if (e.kind == MOVIE_START)
@@ -2795,6 +2801,12 @@ bool iCoopPushEvent(const GameEvent& e)
         return false;
     }
     return sRelOut.push(e);
+}
+
+U32 iCoopHostTalkStarts()
+{
+    std::lock_guard<std::mutex> hold(sLock);
+    return sHostTalkStarts;
 }
 
 void iCoopHostMovie(U32* id, U32* seq, bool* playing)

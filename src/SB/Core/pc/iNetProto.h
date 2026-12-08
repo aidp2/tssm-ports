@@ -69,7 +69,10 @@ namespace iNet {
 // as its own player sees it (docs/MULTIPLAYER.md 23), and the host's answer to the guest's hit on a
 // crate (EV_HIT_ANSWER), so the guest's slide goes on through a crate the host breaks and stops at one
 // it keeps (docs/MULTIPLAYER.md 24). Those two were built apart, each calling itself 17, which 17
-// and 18 already name; 19 is the first number with all of them (docs/MULTIPLAYER.md 25).
+// and 18 already name; 19 is the first number with all of them (docs/MULTIPLAYER.md 25). v099-c3-talks,
+// built apart from 16 as well, called its format 17 too: only a host's talk that does something goes to
+// the guest, whatever the distance, and EV_TALK's start carries its text (the text asset's ID in `bits`);
+// the host's PLAYER_STATE says while that talk runs (PS_TALK) (docs/MULTIPLAYER.md 29).
 enum : uint16_t
 {
     kProtoVersion = 19
@@ -291,7 +294,10 @@ enum : uint8_t
     // Protocol 9: the sender's game is at the title screen, in no level: the
     // scene is 0 and no other flag is set; the rest of the state means nothing.
     PS_TITLE = 1 << 5,
-    PS_FLAG_MASK = 0x3F,  // bits 6-7 reserved, zero
+    // Protocol 17: the host's talk that the guest sees runs (EV_TALK); from
+    // the host only.
+    PS_TALK = 1 << 6,
+    PS_FLAG_MASK = 0x7F,  // bit 7 reserved, zero
 };
 
 enum : uint8_t
@@ -609,7 +615,7 @@ enum ShowKind : uint8_t
 // EV_TALK (protocol 16): what happened to talk box `id` of the level's talk table.
 enum TalkKind : uint8_t
 {
-    TALK_START = 1, // `bits` 0, `level` 0
+    TALK_START = 1, // `bits` the text's asset ID (0: the box's own text), `level` 0 (protocol 17)
     TALK_STEP = 2,  // the box's wait moved on: `bits` the step's number (1..kMaxTalkSteps), `level` TALKF_*
     TALK_STOP = 3,  // `bits` the steps it took, `level` 0
     TALK_END

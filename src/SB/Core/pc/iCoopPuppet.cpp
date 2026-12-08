@@ -299,6 +299,10 @@ namespace
         {
             flags |= iNet::PS_DEAD;
         }
+        if (iCoopFlowHostTalkShown())
+        {
+            flags |= iNet::PS_TALK; // protocol 17 (docs/MULTIPLAYER.md 29)
+        }
         s->flags = flags;
 
         const xMat4x3& m = *(const xMat4x3*)ent->model->Mat;

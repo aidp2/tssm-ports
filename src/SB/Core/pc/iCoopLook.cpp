@@ -496,6 +496,7 @@ namespace
     const U64 kManualFor = 3000 * kNsPerMs;   // a switch asked for waits this long to be possible
     const U64 kLevelFor = 30000 * kNsPerMs;   // a level's own switch waits this long
     const U64 kSwitchGap = 700 * kNsPerMs;    // switches at most this often
+    const U64 kAfterTalk = 5000 * kNsPerMs;   // a level's own switch is still made this long after a talk
     const U64 kLookEvery = 250 * kNsPerMs;    // EV_LOOK at most this often
     const U64 kLbHold = 600 * kNsPerMs;       // held this long, LB changes the costume
 
@@ -930,6 +931,13 @@ void iCoopLookFrame(U64 now, const PlayerState* partner)
     // The level's (or the session's) start: the setting, once.
     if (sLevelPending && sManualTo < 0)
     {
+        // Protocol 17 (docs/MULTIPLAYER.md 29): a talk holds the switch (below), and the
+        // host's talk shown here can outlast the switch's own wait: it is still made in the
+        // 5 s after the talk.
+        if (iCoopFlowTalkBusy(now) && now > kLevelFor && now - sLevelPendingAt > kLevelFor - kAfterTalk)
+        {
+            sLevelPendingAt = now - (kLevelFor - kAfterTalk);
+        }
         if (now - sLevelPendingAt > kLevelFor || globals.player.model_spongebob == NULL ||
             globals.player.model_patrick == NULL)
         {

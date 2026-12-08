@@ -154,9 +154,10 @@ namespace
     // event with { 1, 9 }), "bowl" (a SpongeBowl ball's hit, as
     // xEntBoulder_Update sends it: its BubbleBowl and then its plain hit, with
     // the player's ball as the sender), "controloff" (ControlOff, as a script
-    // sends it to the player) or "scare" (an enemy waiting to pop out does, as
-    // its trigger tells it). For tools/coop_test.py's level change, cutscene,
-    // hit and rejoin tests (M4, protocol 15, 21.2).
+    // sends it to the player), "scare" (an enemy waiting to pop out does, as
+    // its trigger tells it) or "talk" (StartConversation, as a level's link
+    // sends it to a talk or task box). For tools/coop_test.py's level change,
+    // cutscene, hit, rejoin and talk tests (M4, protocol 15, 21.2, 29).
     const S32 kMaxGameEvents = 8;
     S32 sEventFrames[kMaxGameEvents];
     U32 sEventIds[kMaxGameEvents];
@@ -1291,6 +1292,10 @@ void iTestEventsFrame(S32 frame)
                     {
                         ev = eEventControlOff;
                     }
+                    if (strcmp(what, "talk") == 0)
+                    {
+                        ev = eEventStartConversation;
+                    }
                 }
                 if (ev != 0)
                 {
@@ -1302,7 +1307,7 @@ void iTestEventsFrame(S32 frame)
                 else
                 {
                     printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not "
-                           "frame:id:teleport|cutscene|run|bash|bowl|controloff|scare; ignored\n",
+                           "frame:id:teleport|cutscene|run|bash|bowl|controloff|scare|talk; ignored\n",
                            entry);
                 }
             }

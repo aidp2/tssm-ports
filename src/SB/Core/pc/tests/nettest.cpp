@@ -290,7 +290,9 @@ static void test_wire()
            "position NaN / inf / out of range refused");
     EXPECT(!parse_patched(s, 35, &nan, 4) && !parse_patched(s, 35, &neg, 4) && !parse_patched(s, 35, &over, 4),
            "anim time NaN / negative / over 600 refused");
-    const uint8_t two = 2, flags = 0x40, hp = 33, lower = 'b', zero = 0, dash = '-';
+    // Protocol 17: bit 6 is PS_TALK (the host's; its side is checked in a
+    // payload, test_talk_movie); bit 7 is reserved.
+    const uint8_t two = 2, flags = 0x80, hp = 33, lower = 'b', zero = 0, dash = '-';
     EXPECT(!parse_patched(s, 0, &two, 1), "slot 2 refused");
     EXPECT(!parse_patched(s, 9, &two, 1), "unknown character refused");
     EXPECT(!parse_patched(s, 10, &flags, 1), "reserved flag bits refused");
@@ -2431,19 +2433,42 @@ static void test_talk_movie()
         GameEvent z = e;
         z.bits = 0;
         EXPECT(encode_events(&z, 1, Role::Host, buf, sizeof buf) == 0, "a step numbered 0 refused");
+        // Protocol 17 (29): a start carries its text's asset ID in the
+        // step's place, and no answer.
         GameEvent st = e;
         st.kind = TALK_START;
         st.level = 0;
-        st.bits = 0;
-        EXPECT(encode_events(&st, 1, Role::Host, buf, sizeof buf) > 0 && !event_patched(st, Role::Host, 12, 1) &&
-                   !event_patched(st, Role::Host, 13, 1),
-               "a talk's start carries no answer and no step");
+        st.bits = 0x8A7B6C5D;
+        {
+            size_t m = encode_events(&st, 1, Role::Host, buf, sizeof buf);
+            EXPECT(m > 0 && parse_payload(buf, m, Role::Host, &q) && q.ev[0].kind == TALK_START &&
+                       q.ev[0].bits == 0x8A7B6C5D && event_patched(st, Role::Host, 13, 0x00) &&
+                       event_patched(st, Role::Host, 16, 0xFF) && !event_patched(st, Role::Host, 12, 1),
+                   "a talk's start carries its text (any asset ID, 0 too) and no answer");
+        }
         GameEvent sp = e;
         sp.kind = TALK_STOP;
         sp.level = 0;
         sp.bits = 0;
         EXPECT(encode_events(&sp, 1, Role::Host, buf, sizeof buf) > 0 && !event_patched(sp, Role::Host, 12, 1),
                "a talk's stop carries no answer (its step count may be 0)");
+    }
+    // Protocol 17 (29): PS_TALK, the host's talk the guest sees runs: from
+    // the host only (the parser and the encoder).
+    {
+        static Payload p;
+        payload_clear(&p);
+        p.has = HAS_PSTATE;
+        p.pstate = good_state(0);
+        p.pstate.flags = PS_VISIBLE | PS_TALK;
+        size_t n = encode_payload(p, Role::Host, buf, sizeof buf);
+        EXPECT(n > 0 && parse_payload(buf, n, Role::Host, &q) && (q.pstate.flags & PS_TALK),
+               "PS_TALK from the host round trip");
+        EXPECT(n > 0 && !parse_payload(buf, n, Role::Client, &q) && encode_payload(p, Role::Client, buf, sizeof buf) == 0,
+               "PS_TALK refused from the guest (parser and encoder)");
+        p.pstate.flags = PS_VISIBLE;
+        n = encode_payload(p, Role::Client, buf, sizeof buf);
+        EXPECT(n > 0 && parse_payload(buf, n, Role::Client, &q), "the guest's state without PS_TALK still taken");
     }
     memset(&e, 0, sizeof e);
     e.type = EV_MOVIE;
@@ -2905,10 +2930,10 @@ static void test_join()
                "a state at the title with a level refused (encoder and parser)");
         b = t;
         b.flags = PS_TITLE | PS_VISIBLE;
-        const uint8_t both = PS_TITLE | PS_DEAD, reserved = 0x40;
+        const uint8_t both = PS_TITLE | PS_DEAD, talk = PS_TITLE | PS_TALK, reserved = 0x80;
         EXPECT(encode_player_state(b, buf, sizeof buf) == 0 && !parse_patched(t, 10, &both, 1) &&
-                   !parse_patched(good_state(1), 10, &reserved, 1),
-               "the title with another flag refused; bit 6 reserved");
+                   !parse_patched(t, 10, &talk, 1) && !parse_patched(good_state(1), 10, &reserved, 1),
+               "the title with another flag refused; bit 7 reserved (protocol 17: bit 6 is PS_TALK)");
         b = good_state(1);
         b.scene = 0;
         EXPECT(encode_player_state(b, buf, sizeof buf) == 0, "scene 0 without the title refused");

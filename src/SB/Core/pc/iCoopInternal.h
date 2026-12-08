@@ -33,6 +33,9 @@ bool iCoopTakeRejoined();
 // this session (its start event's `bits` on the game thread), and whether it
 // still plays there.
 void iCoopHostMovie(U32* id, U32* seq, bool* playing);
+// Protocol 17 (docs/MULTIPLAYER.md 29): how many talk starts the host sent
+// this game (any thread): the guest's own movie ends when one comes.
+U32 iCoopHostTalkStarts();
 
 // 0 hosting, 1 joining: the slot this side's PLAYER_STATE carries.
 U8 iCoopLocalSlot();

@@ -210,8 +210,22 @@ bool iCoopRefusePadPress(xBase*, U32)
     return false;
 }
 
-void iCoopTalkStarted(xBase*)
+void iCoopTalkStarting(xBase*)
 {
+}
+
+void iCoopTalkStarted(xBase*, const char*, const void*)
+{
+}
+
+bool iCoopTalkShown(xBase*)
+{
+    return false;
+}
+
+bool iCoopTalkShownEvent(xBase*, U32)
+{
+    return false;
 }
 
 void iCoopTalkStopped(xBase*)
@@ -242,6 +256,11 @@ bool iCoopMovieSkipRefused()
 }
 
 bool iCoopMovieCut()
+{
+    return false;
+}
+
+bool iCoopMovieFollowsHost()
 {
     return false;
 }
