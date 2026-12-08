@@ -1054,8 +1054,16 @@ namespace
             fflush(stdout);
             return;
         }
+        // What an earlier copy opened and never closed (it went without its
+        // stop: a level reset, or a start of this game's own) is closed
+        // first, or this start opens it a second time and one close later
+        // leaves it open (a JSP's count one too low: its part of the world
+        // stays hidden).
+        if (sOpenedCount > 0)
+        {
+            CloseOpened();
+        }
         sShownTalk = talk;
-        sOpenedCount = 0;
         sNotRunLogged = 0;
         sStartingShown = true;
         ((ztalkbox*)talk)->start_talk(text, NULL, NULL);
@@ -2260,9 +2268,23 @@ bool iCoopNoSave()
 
 void iCoopTalkStarting(xBase* talk)
 {
+    if (talk == NULL || sStartingShown)
+    {
+        return;
+    }
+    // A start of this game's own ends the host's talk shown here: on the
+    // same box its stop just ran; another box's start drops it past its stop
+    // (activate). What it opened and did not close is closed now, before the
+    // new talk opens its own (StartShown opens it again if the host's talk
+    // comes back).
+    if (sShownTalk != NULL && sOpenedCount > 0 &&
+        (talk == sShownTalk || (xBase*)ztalkbox::get_active() == sShownTalk))
+    {
+        CloseOpened();
+    }
     // Protocol 17 (21.6): a start of this game's own on the box the host's
     // talk was shown on: its links are this game's own again.
-    if (talk != NULL && talk == sShownTalk && !sStartingShown)
+    if (talk == sShownTalk)
     {
         sShownTalk = NULL;
         sOpenedCount = 0;
