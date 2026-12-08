@@ -26,9 +26,10 @@ Two ways to play
   connect, copy the new `.nro` over your old `tssm.nro` once; settings and saves stay.
   `docs/SWITCH.md` ("Updates", and "Building the TSSM Dehydrated release" for the exact
   commands) has the details.
-- **Build it yourself** from this source, as below. A build of your own is called *The
-  SpongeBob SquarePants Movie Video Game* in the Homebrew Menu, and can have an icon made
-  from a picture of your choice (`docs/ICON.md`). It has no updater unless you turn one on.
+- **Build it yourself** from this source, as below. A build of your own is named
+  *TSSM Dehydrated* in the Homebrew Menu unless you give it a name of your own, and can have
+  an icon made from a picture of your choice (`docs/ICON.md`). It has no updater unless you
+  turn one on.
 
 Either way you bring your own copy of the game's files (below).
 
@@ -110,8 +111,8 @@ Playing
    `SYSTEM.CNF` and `BOOT.HIP`. To switch between releases, choose another folder in the
    settings window's *Game files* tab.
 2. Start the Homebrew Menu **with full memory**: hold R while you start any game from the
-   HOME menu, then pick the game (*TSSM Dehydrated*, or *The SpongeBob SquarePants Movie
-   Video Game* for a build of your own). (From the Album it gets too little memory, and says so.)
+   HOME menu, then pick the game (*TSSM Dehydrated*, or the name you gave a build of your own).
+   (From the Album it gets too little memory, and says so.)
 3. Settings, saves and the log are written into `/switch/tssm/`.
 
 More documentation:

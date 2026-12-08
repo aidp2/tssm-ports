@@ -1630,7 +1630,7 @@ if(TSSM_SWITCH)
   message(STATUS "Switch: icon ${_nro_icon}")
 
   # What the Homebrew Menu shows for the program (docs/SWITCH.md).
-  set(TSSM_SWITCH_NAME "The SpongeBob SquarePants Movie Video Game" CACHE STRING
+  set(TSSM_SWITCH_NAME "TSSM Dehydrated" CACHE STRING
     "The name the Switch's NACP shows")
   set(TSSM_SWITCH_AUTHOR "TSSM port" CACHE STRING "The author the Switch's NACP shows")
   # TSSM_SWITCH_VERSION is set with the build information (above).

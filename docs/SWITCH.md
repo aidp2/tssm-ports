@@ -46,9 +46,8 @@ to start the Homebrew Menu.
 
 **Start it with full memory.** Hold R while you start any game from the HOME
 menu (title takeover); the Homebrew Menu opens instead, then pick the game (*TSSM
-Dehydrated* for the prebuilt .nro, *The SpongeBob SquarePants Movie Video Game* for
-one you built). Opened from the Album, homebrew runs as a small applet with a
-fraction of the memory;
+Dehydrated*, or the name you gave a build of your own). Opened from the Album,
+homebrew runs as a small applet with a fraction of the memory;
 the game says so on screen and + goes back to the Homebrew Menu (X there tries
 anyway, and will most likely run out of memory).
 
@@ -332,7 +331,7 @@ NACP and a 256x256 icon. These CMake options set what the Homebrew Menu shows:
 
 | Option | Default | What |
 |---|---|---|
-| `TSSM_SWITCH_NAME` | `The SpongeBob SquarePants Movie Video Game` | the program's name (the prebuilt release sets `TSSM Dehydrated`, below) |
+| `TSSM_SWITCH_NAME` | `TSSM Dehydrated` | the program's name in the Homebrew Menu (the prebuilt release sets it explicitly, below) |
 | `TSSM_SWITCH_AUTHOR` | `TSSM port` | the author line |
 | `TSSM_SWITCH_VERSION` | `0.9.9` | the version |
 | `TSSM_SWITCH_ICON` | empty | a 256x256 JPEG; empty uses `TSSM_ICON_DIR`'s `icon.jpg` when one was made (docs/ICON.md), otherwise `dist/switch/default_icon.jpg` (the dried sponge and sea star, 256x256) |
