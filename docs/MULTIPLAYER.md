@@ -6830,7 +6830,8 @@ turns too, which the check, by place only, did not see), `drive` 29 of 29, `give
 ## 34. Review fixes for the combined tree (2026-12-08, no wire change)
 
 The review of the combined 0.9.9 tree (v099-int) found these in co-op; each has its test. No
-message changed: protocol version 20 stands.
+message changed: protocol version 20 stands. The new `coop_test.py` variants are `talk-retell`,
+`talk-host-stall`, `talk-defeat` and `movie-cut`; each failed on the tree before its fix.
 
 - **A step jump of a whole ring of talk answers.** The guest keeps the host's answers to a talk's
   steps in a ring of 64 by step number (`iCoopTalkAnswers.h`). Steps the host folded into a later
@@ -6847,7 +6848,8 @@ message changed: protocol version 20 stands.
   with every telling (`TellSynced`), so a guest that starts its copy over (it joined, or came
   back) gets them too. Test: `coop_test.py --variant talk-retell` (TT01's ring talk; the host
   tells it again at once after its yes, `TSSM_TEST_COOP_TALK_RETELL`): on the tree before the
-  fix 11 of 12, the guest's copy took no yes.
+  fix 11 of 12, the guest's copy took no yes. With the host's half alone (the guest still
+  starting over) 13 of 13: the answered step sent again gave the copy its yes; with both, 13 of 13.
 - **A host's stall does not end the talk shown on the guest.** The guest ended the host's talk
   shown here ("the host is gone") once the host's state was 3 s old, also when the host's game
   had only stalled (a hitch: its I/O thread kept saying so); the host, still hearing the guest,
