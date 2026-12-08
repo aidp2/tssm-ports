@@ -517,6 +517,8 @@ namespace
 
 void iCoopGuestThingHit(xBase* from, xBase* to, U32 toEvent)
 {
+    // Every event this game sends comes by here first (docs/MULTIPLAYER.md 33).
+    iCoopWorldGuestEventTo(from, to, toEvent);
     U8 kind = HitKindOf(toEvent);
     if (kind == 0)
     {

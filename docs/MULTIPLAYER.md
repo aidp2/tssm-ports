@@ -6745,3 +6745,44 @@ fly-through holds it); the host ends the talk late (its B at frame 2150, the tal
 30 s); then the guest pauses for 12 s. The guest must switch to Patrick once the pause ends, more
 than 30 s into the level and within 30 s of play, and never give up. On the tree before this
 change the guest never switched.
+
+## 33. The guest's own level scripts no longer move the host's things (no wire change)
+
+`coop_test.py --scene BB01 --variant follow` failed one row on every build since `v099-coop2`,
+mostly with the same numbers: "thing 0 (014afea4) is 9.547 from where it was posed". Thing 0 is
+BB01's `STATUE_01_MECH_01`, a mechanism platform. The level's opening `FLYTHOUGH_SCRIPT` runs it
+at 5 s (it slides down 9.547) and sends it `Reset` at 15 s (back up, to its place in the level
+file). Both games run the level's scripts (7.9), each on its own clock. The guest's statue is the
+host's, posed from the host's snapshots, whose place is drawn about 100 ms late; the guest's own
+`Reset` came in that gap, and `zPlatform_Reset` puts the platform back at its start at once: for
+one frame the guest drew it 9.5 units up, then the host's place again, then the host's own reset.
+The same happens at BB01's start with `WRECKINGBALL_SCRIPT_01`, which resets the wrecking ball's
+collision platform (`WRECKINGBALL_PLAT_02C`) on every swing: those were the 7 to 14 lines per run
+that the check left out in BB01 ("its scripted platforms, not counted"), and which BB01 follow
+showed in some runs instead of the statue. A player could see it: a one-frame jump. The statue's
+comes as the fly-through ends, about 600 units from the players, so hardly ever on screen; the
+wrecking balls are at the level's start and swing all level, and for that frame their collision
+was at the reset place too.
+
+- **The host decides.** Every event the guest's game sends passes `iCoopGuestThingHit`
+  (`zEntEvent`'s co-op hook, since protocol 15); it now also notes an event to a thing the host's
+  game runs (`iCoopWorldGuestEventTo`). Before the frame is drawn, `KeepPoses` (`iCoopWorld.cpp`)
+  puts each such thing that the event moved back at the place and turn the host's pose gave it
+  (its model and frame matrices, then its collision and bound, as `Pose` does), and logs "pose
+  kept: thing N (ID) was moved D by this game's own event E from SENDER". The guest's own copy
+  still takes the event (its motion's state is reset as on the host); only its place is the
+  host's. No decomp file changed.
+- **What stays.** The guest's own player is updated after the level's scripts and before co-op's
+  frame, so in that one frame it still meets the thing where the event put it (as before). Only a
+  hook in `zEntEvent` right after the event could keep that too; the decomp file is left as it is.
+- **The check means something in BB01 again.** `coop_test.py` no longer leaves BB01's pose-check
+  lines out (the `levels` journey and the BB01 fights `drive`, `given`, `car-wreck`,
+  `car-health`): any move of a posed thing that is not put back fails there as everywhere; the
+  row's detail counts the moves put back.
+
+Tests: `--scene BB01 --variant follow` on the tree before this change failed the row (thing 364,
+the wrecking ball's collision, 0.051 from its pose, in one run; thing 364 and the statue's 9.547 in
+another), and `--variant drive` now fails there too (thing 364, 7.737). With the change: BB01 follow
+31 of 31 twice (29 moves put back in each, the statue's 9.547 among them; the wrecking balls' own
+turns too, which the check, by place only, did not see), `drive` 29 of 29, `given` 26 of 26,
+`car-wreck` 28 of 28, `car-health` 27 of 27 and `levels` 47 of 47.

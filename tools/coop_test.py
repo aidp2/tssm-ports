@@ -2689,21 +2689,15 @@ def run(a, scene, variant):
         row("the guest posed the host's things without a gap", not flicker,
             "%d starts and stops%s" % (len(flips), ("; gaps: " + ", ".join(flicker[:4])) if flicker else ""))
         moved = re.findall(r"coop: pose (?:check|outside its samples): .*", guest)
-        known = []
-        if journey or (fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("scripted_movers")):
-            # BB01's platforms run by the level's own scripts (each game's own,
-            # docs/MULTIPLAYER.md 7.9) can be put back by a script of the
-            # guest's for a frame; listed, not counted.
-            level, moved, known = None, [], []
-            for line in guest.splitlines():
-                m = re.search(r"coop: level (\w+) shares", line)
-                if m:
-                    level = m.group(1)
-                elif re.search(r"coop: pose (?:check|outside its samples): ", line):
-                    (known if level == "BB01" else moved).append(line.strip())
+        # docs/MULTIPLAYER.md 33: a move by the guest's own copy of a level
+        # script (BB01's fly-through resets a statue, its wrecking balls reset
+        # every swing) is put back before the frame is drawn ("pose kept");
+        # anything else that moves a posed thing still fails here, in BB01 too.
+        kept = re.findall(r"coop: pose kept: (thing \d+ \(\w+\) was moved [\d.]+ by this game's own event \d+ "
+                          r"from \w+)", guest)
         row("the guest posed the host's things between their samples, and nothing moved them after", not moved,
-            "; ".join(moved[:2]) + ("; in BB01 (its scripted platforms, not counted): %d, e.g. %s" %
-                                    (len(known), known[0]) if known else ""))
+            "; ".join(moved[:2]) + ("; moves by this game's own events put back: %d, e.g. %s" % (len(kept), kept[0])
+                                    if kept else ""))
         if CARRIED.search(host):
             # Owner's test 2026-12-06: DE01's balloon boxes and buttons, DE02's
             # boulder dressing, apart from what carries them on the guest.

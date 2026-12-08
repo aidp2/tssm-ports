@@ -235,7 +235,8 @@ extern bool gCoopGuestHits;
 // host owns, or on a plain object or platform of the state table, whose links
 // start on it, is also asked of the host (EV_THING_HIT), whose own thing then
 // runs them. Any other sender is left alone. Nothing happens here: this game's
-// own event goes on.
+// own event goes on. Every event to a thing the host's game runs is also noted
+// for its pose (docs/MULTIPLAYER.md 33).
 void iCoopGuestThingHit(xBase* from, xBase* to, U32 toEvent);
 
 // --- protocol 9's title hooks: Join level (docs/MULTIPLAYER.md 15.6) ---------------------
