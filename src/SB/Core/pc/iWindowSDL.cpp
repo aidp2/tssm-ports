@@ -1359,16 +1359,17 @@ void iWindowGetSize(S32* width, S32* height)
     }
 }
 
-// Whatever the running backend's EngineOpenParams wants, as iWindow.h says: an
-// SDL_Window* under GL3, which librw wrote into the slot itself, and the HWND
-// behind that window under D3D. Vulkan takes the SDL_Window* as well, one the
-// port made.
+// The window's title as SDL has it; "" before the window exists.
 const char* iWindowGetTitle()
 {
     const char* title = sWindow != NULL ? SDL_GetWindowTitle(sWindow) : NULL;
     return title != NULL ? title : "";
 }
 
+// Whatever the running backend's EngineOpenParams wants, as iWindow.h says: an
+// SDL_Window* under GL3, which librw wrote into the slot itself, and the HWND
+// behind that window under D3D. Vulkan takes the SDL_Window* as well, one the
+// port made.
 void* iWindowNativeHandle()
 {
 #ifdef _WIN32
