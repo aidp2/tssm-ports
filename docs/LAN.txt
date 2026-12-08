@@ -47,9 +47,10 @@ The first time, Windows may ask about the firewall (a "Windows Security"
 window naming tssm.exe). Tick "Private networks" and press "Allow access".
 Please don't press Cancel: Windows then blocks the game. The game never
 changes your firewall by itself. On macOS, if the firewall is on, a window
-asks whether "tssm" may accept incoming network connections: choose "Allow".
-On Linux there is usually nothing to answer; with a firewall such as ufw,
-allow UDP port 2171 in ("sudo ufw allow 2171/udp").
+asks whether "TSSM Dehydrated" may accept incoming network connections:
+choose "Allow". On Linux there is usually nothing to answer; with a firewall
+such as ufw, allow UDP ports 2171 and 2172 in ("sudo ufw allow 2171:2172/udp"):
+the game plays on 2171 and answers the "Games on this network" search on 2172.
 
 A new code is made every time you host.
 
@@ -102,7 +103,9 @@ says more.
 On a PC, Windows may ask about the firewall the first time the list searches
 (a "Windows Security" window naming tssm.exe). Tick "Private networks" and
 press "Allow access"; without it the list stays empty. The same on a Mac with
-its firewall on ("Allow"); on Linux a firewall may need UDP port 2171 open.
+its firewall on ("Allow"). On Linux, the host's firewall needs UDP ports
+2171 and 2172 open (see HOSTING above); if the joining Linux PC's own firewall
+keeps the list empty, join by address (WHEN THE LIST STAYS EMPTY, below).
 
 
 WHAT THE LIST SAYS
