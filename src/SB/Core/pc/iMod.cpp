@@ -632,6 +632,14 @@ namespace
         if (!named.empty())
         {
             sDefaultFolder = named;
+            // RecompLauncher's Open Mods Folder needs the folder its file names
+            // (recomplauncher.json) to exist on a fresh install. Only there.
+            const char* launcher = getenv("RECOMPLAUNCHER");
+            if (env != NULL && env[0] != '\0' && launcher != NULL && launcher[0] != '\0' &&
+                strcmp(launcher, "0") != 0 && !IsDir(named))
+            {
+                iHostMakeDir(named.c_str());
+            }
             if (IsDir(named))
             {
                 sFolder = named;

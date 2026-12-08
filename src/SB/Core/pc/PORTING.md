@@ -166,6 +166,7 @@ resolved branch must have:
 | `tssm_main.cpp` | `bfbb_main.cpp` renamed: crash handler, watchdog, unbuffered stdout, banner; starts the log's tee before anything prints (`iLog.h`), and the crash and abort reports are appended to `crash.log` as well (formatted on the stack) before the log is drained |
 | `iBuildInfo.h`, `tools/build_info.cmake` | what the build is: its time, version (`TSSM_PC_VERSION`) and git commit (`-dirty` when tracked files differ), written into the build directory's `iBuildInfo.cpp` on every build by a CMake target, so the banner (the first line of `last_run.log`), `crash.log`'s report lines and the About tab name the build they are in, not the day one file last recompiled |
 | `iLog.h`, `iLog.cpp` | the game's own log: stdout and stderr each go through a pipe whose thread writes to where they went before and to `last_run.log` (the run before kept as `last_run.prev.log`) in `%APPDATA%\tssm`, or beside `TSSM_SAVE_DIR`'s folder, or at `TSSM_LOG` (`off` for none); held in memory until `iSystemInit` knows the run is the game and not a save tool; one process per log file; `crash.log` beside it |
+| `iRecompLauncher.h`, `iRecompLauncher.cpp` | under RecompLauncher only (`RECOMPLAUNCHER` set): the one-time copy of a player's saves, `config.ini`, `codes.ini` and mods from before 0.9.9 into the launcher's data folder; temporary (`docs/RECOMPLAUNCHER.md`) |
 
 ### TSSM `src/SB/Core/gc`, verbatim (`VERBATIM.txt`)
 

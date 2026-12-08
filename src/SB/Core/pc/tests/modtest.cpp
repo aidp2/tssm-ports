@@ -1583,6 +1583,19 @@ static void TestManager()
     Setenv("TSSM_MODS_DIR", (sScratch + "/does-not-exist").c_str());
     iModInit();
     CHECK(iModCount() == 0 && iModFolder()[0] == '\0', "missing folder");
+
+    // Under RecompLauncher the folder its file names is made, so its Open Mods
+    // Folder button finds it on a fresh install.
+    std::string made = sScratch + "/launcher-mods";
+    iHostRemoveDir(made.c_str());
+    Setenv("RECOMPLAUNCHER", "1");
+    Setenv("TSSM_MODS_DIR", made.c_str());
+    iModInit();
+    iHostFileInfo madeInfo;
+    CHECK(iHostStat(made.c_str(), &madeInfo) && madeInfo.is_dir && iModCount() == 0 &&
+              std::string(iModFolder()) == made,
+          "missing folder under RecompLauncher: made");
+    Setenv("RECOMPLAUNCHER", NULL);
     Setenv("TSSM_MODS_DIR", NULL);
 }
 

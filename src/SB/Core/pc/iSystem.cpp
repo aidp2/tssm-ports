@@ -13,6 +13,7 @@
 #include "iPad.h"
 #include "iPadHost.h"
 #include "iPadStick.h"
+#include "iRecompLauncher.h"
 #include "iSaveCLI.h"
 #include "iSaveStore.h"
 #include "iSaveText.h"
@@ -673,7 +674,18 @@ static S32 iRenderWareInit2()
         {
             snprintf(bundled, sizeof(bundled), "%s/../Resources/gl-pipelines.txt", dir);
         }
-        if (iHostUserDataDir(dir, sizeof(dir)))
+        // Under RecompLauncher a cache goes in its data folder's cache/, which
+        // its backups leave out.
+        const char* launcher = getenv("RECOMPLAUNCHER_DATA");
+        if (launcher != NULL && launcher[0] != '\0')
+        {
+            snprintf(dir, sizeof(dir), "%s/cache", launcher);
+            if (iHostMakeDir(dir))
+            {
+                snprintf(user, sizeof(user), "%s/gl-pipelines.txt", dir);
+            }
+        }
+        else if (iHostUserDataDir(dir, sizeof(dir)))
         {
             snprintf(user, sizeof(user), "%s/" TSSM_USER_DATA_NAME "/gl-pipelines.txt", dir);
         }
@@ -794,6 +806,11 @@ static void ClaimSaveFolder()
 
 void iSystemInit(U32 options)
 {
+    // Under RecompLauncher, a player's data from before 0.9.9 is copied into the
+    // launcher's folder once, before config.ini or the saves are looked at
+    // (iRecompLauncher.h; temporary, does nothing elsewhere).
+    iRecompLauncherCopyOld();
+
     // Before anything that may want a setting, and before iFileInit reads
     // where the assets are.
     iConfigLoad();

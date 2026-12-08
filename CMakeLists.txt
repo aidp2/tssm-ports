@@ -1033,6 +1033,9 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iConfigTable.cpp
   # The game's own log (last_run.log) and where crash.log goes (iLog.h).
   ${PC_DIR}/iLog.cpp
+  # RecompLauncher: the one-time copy of a launcher player's old saves, settings
+  # and mods (iRecompLauncher.h; temporary).
+  ${PC_DIR}/iRecompLauncher.cpp
   ${PC_DIR}/iPadBind.cpp
   ${PC_DIR}/iPadBindTable.cpp
   ${PC_DIR}/iPadLayout.cpp
@@ -1552,6 +1555,44 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   target_compile_options(tssm_configtest PRIVATE ${TSSM_NO_WARNINGS})
   if(WIN32)
     target_link_libraries(tssm_configtest PRIVATE user32 gdi32 ole32 dbghelp)
+  endif()
+endif()
+
+# --- tssm_launchercopytest --------------------------------------------------------
+# The one-time copy of a RecompLauncher player's old saves, settings and mods
+# into the launcher's data folder (iRecompLauncher.h; temporary, removed with it).
+#   build-*/tssm_launchercopytest <scratch folder>
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_launchercopytest ${PC_DIR}/tests/launchercopytest.cpp ${PC_DIR}/gui/iGuiNull.cpp)
+  target_link_libraries(tssm_launchercopytest PRIVATE tssm_platform tssm_rw)
+  target_compile_options(tssm_launchercopytest PRIVATE ${TSSM_NO_WARNINGS})
+  if(WIN32)
+    target_link_libraries(tssm_launchercopytest PRIVATE user32 gdi32 ole32 dbghelp)
+  endif()
+  enable_testing()
+  add_test(NAME tssm_launchercopytest
+           COMMAND tssm_launchercopytest ${CMAKE_CURRENT_BINARY_DIR}/launchercopytest-scratch)
+endif()
+
+# --- tssm_recomplauncher_check ----------------------------------------------------
+# recomplauncher.json (the repository root, shipped in each desktop download)
+# against the settings table and the launcher guide's rules, plus a broken copy
+# that must fail (tools/recomplauncher/validate.py). The launcher's own schema is
+# not in this repository: point TSSM_RECOMPLAUNCHER_SCHEMA at a saved copy to add
+# that check; without it, or without Python's jsonschema, it is skipped.
+set(TSSM_RECOMPLAUNCHER_SCHEMA "" CACHE FILEPATH "RecompLauncher's recomplauncher.schema.json (optional)")
+if(TSSM_BUILD_TESTS)
+  find_package(Python3 3.7 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    enable_testing()
+    set(_tssm_rl_schema)
+    if(TSSM_RECOMPLAUNCHER_SCHEMA)
+      set(_tssm_rl_schema --schema ${TSSM_RECOMPLAUNCHER_SCHEMA})
+    endif()
+    add_test(NAME tssm_recomplauncher_check
+      COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/recomplauncher/validate.py
+              ${CMAKE_CURRENT_SOURCE_DIR}/recomplauncher.json
+              --table ${PC_DIR}/iConfigTable.cpp ${_tssm_rl_schema} --self-test)
   endif()
 endif()
 
