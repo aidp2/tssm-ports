@@ -28,9 +28,60 @@ import re
 import sys
 
 
+# The consoles' builds of the table (the 3DS's and the Switch's branches, Android) have
+# defaults of their own in #ifdef blocks; recomplauncher.json is for the desktop downloads,
+# so those blocks are read as a desktop build reads them. Any other condition is left as it
+# is (every branch kept, as before).
+CONSOLES = ("__3DS__", "__SWITCH__", "__ANDROID__")
+
+
+def desktop_text(text):
+    def evaluate(cond):
+        names = re.findall(r"defined\s*\(\s*(\w+)\s*\)", cond)
+        rest = re.sub(r"defined\s*\(\s*\w+\s*\)", "", cond)
+        if not names or any(n not in CONSOLES for n in names) or re.sub(r"[\s()|&!]", "", rest):
+            return None
+        expr = re.sub(r"defined\s*\(\s*\w+\s*\)", " False ", cond)
+        expr = expr.replace("||", " or ").replace("&&", " and ").replace("!", " not ")
+        return bool(eval(expr, {"__builtins__": {}}, {}))
+
+    out = []
+    stack = []  # per open conditional: [evaluated, a branch taken, this branch read]
+    for line in text.splitlines(keepends=True):
+        m = re.match(r"\s*#\s*(ifdef|ifndef|if|elif|else|endif)\b(.*)", line)
+        if m:
+            kind, cond = m.group(1), m.group(2).strip()
+            if kind in ("ifdef", "ifndef"):
+                cond = ("!" if kind == "ifndef" else "") + "defined(%s)" % cond
+                kind = "if"
+            if kind == "if":
+                v = evaluate(cond)
+                stack.append([v is not None, bool(v), bool(v) if v is not None else True])
+            elif kind == "elif" and stack:
+                top = stack[-1]
+                if top[0]:
+                    v = evaluate(cond)
+                    if v is None:
+                        top[0] = False
+                        top[2] = True
+                    else:
+                        top[2] = (not top[1]) and v
+                        top[1] = top[1] or v
+            elif kind == "else" and stack:
+                top = stack[-1]
+                if top[0]:
+                    top[2] = not top[1]
+            elif kind == "endif" and stack:
+                stack.pop()
+            out.append("\n")
+            continue
+        out.append(line if all(t[2] for t in stack) else "\n")
+    return "".join(out)
+
+
 def read_table(path):
     table = {}
-    text = open(path, encoding="utf-8").read()
+    text = desktop_text(open(path, encoding="utf-8").read())
     pattern = (r'\{ "(\w+)", "(\w+)", ("[^"]*"|TSSM_EXTRAS_DEFAULT),(.*?)ICONFIG_(\w+),\s*'
                r'(NULL|"[^"]*"),\s*([-0-9.f]+|kNone),\s*([-0-9.f]+|kNone)\s*\}')
     for m in re.finditer(pattern, text, re.S):
