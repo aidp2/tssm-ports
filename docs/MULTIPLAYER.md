@@ -6848,3 +6848,13 @@ message changed: protocol version 20 stands.
   back) gets them too. Test: `coop_test.py --variant talk-retell` (TT01's ring talk; the host
   tells it again at once after its yes, `TSSM_TEST_COOP_TALK_RETELL`): on the tree before the
   fix 11 of 12, the guest's copy took no yes.
+- **A host's stall does not end the talk shown on the guest.** The guest ended the host's talk
+  shown here ("the host is gone") once the host's state was 3 s old, also when the host's game
+  had only stalled (a hitch: its I/O thread kept saying so); the host, still hearing the guest,
+  never told the talk again, so the guest stood in plain play while `iCoopFlowTalkBusy` held its
+  placement and character switch until the host's stop. The guest's talk frame now counts the
+  host as present while it is stalled with its last state in this level (`PartnerPresent`:
+  `iCoopPartnerStalled`, as the shared world does through stalls, 5.11); a host that is really
+  gone still ends it. `PartnerHereNow` stays the test for the guest coming in. Test:
+  `coop_test.py --variant talk-host-stall` (the host stops 4 s during its talk): on the tree
+  before the fix 8 of 11, the copy ended as gone and was not shown again.

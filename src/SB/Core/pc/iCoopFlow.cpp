@@ -359,6 +359,18 @@ namespace
                sPartner.scene == globals.sceneCur->sceneID && iCoopAge(now, sPartnerAt) < 3000 * kNsPerMs;
     }
 
+    // As PartnerHereNow, and also while the partner's game is stalled (a hitch,
+    // or a movie of its own: its I/O thread says so four times a second and it
+    // sends no state meanwhile, iCoopPartnerStalled), its last state in this
+    // level. For what lasts through a stall: the talk shown on the guest, and
+    // what the host tells the guest. PartnerHereNow stays the "came in" test.
+    bool PartnerPresent(U64 now)
+    {
+        return iCoopConnected() && sHavePartner && globals.sceneCur != NULL &&
+               sPartner.scene == globals.sceneCur->sceneID &&
+               (iCoopAge(now, sPartnerAt) < 3000 * kNsPerMs || iCoopPartnerStalled(NULL));
+    }
+
     bool RateOk(U64 now, S32* counter, S32 limit)
     {
         if (now - sRateAt >= 1000 * kNsPerMs)
@@ -1511,7 +1523,7 @@ namespace
         if (sPendingShow != NULL)
         {
             bool still = sHostTalk >= 0 && (size_t)sHostTalk < sTalks.size() && sTalks[sHostTalk] == sPendingShow &&
-                         !sHostTalkStopped && PartnerHereNow(now);
+                         !sHostTalkStopped && PartnerPresent(now);
             if (!still || sFollowTalk == sPendingShow)
             {
                 sPendingShow = NULL;
@@ -1559,7 +1571,7 @@ namespace
             // It is shown again (StartShown waits for plain play, closes what
             // the copy opened, and the copy catches up to the host's steps).
             if (shown && !sHostTalkStopped && sPendingShow == NULL && sHostTalk >= 0 &&
-                (size_t)sHostTalk < sTalks.size() && sTalks[sHostTalk] == sFollowTalk && PartnerHereNow(now))
+                (size_t)sHostTalk < sTalks.size() && sTalks[sHostTalk] == sFollowTalk && PartnerPresent(now))
             {
                 printf("tssm: coop: talk: the host's talk %d shown here went without its stop (this game's level "
                        "reset); it is shown again\n",
@@ -1570,7 +1582,7 @@ namespace
             }
             sFollowTalk = NULL;
         }
-        else if (!PartnerHereNow(now))
+        else if (!PartnerPresent(now))
         {
             if (shown)
             {
