@@ -58,6 +58,7 @@ namespace
         S32 frame;           // the frame it was last drawn in
         ImGuiWindow* window; // the window it was drawn in
         ImRect rect;         // where, on screen
+        bool secret;         // a password: no key of it is logged
     };
 
     bool sOpen;
@@ -70,8 +71,8 @@ namespace
     bool sSymbols;
     S32 sOpenFrame;              // the frame the pad opened in: a Start then is not its Done
     S32 sSettle;                 // frames left to bring the field and the pad into view
-    float sShrink;               // pixels the pad and its field were taller than the window: keys shorter
     float sTopContent = -1.0f;   // where the pad began in its window's content last frame
+    float sFieldContent = -1.0f; // where its field began in its window's content last frame
     ImGuiID sDoneId;             // Done was pressed for this field: its TextField says so
     S32 sDoneFrame;
     ImGuiID sChangedId;          // the pad changed this field's text
@@ -81,9 +82,14 @@ namespace
     ImGuiID sFocusEndId;         // the focus was put there: its cursor goes to the text's end
     S32 sScrollEnd;              // frames to show the end of a field of several lines
     char sTyped[64];             // tests: the keys typed
+    S32 sTypedCount;             // tests: keys typed in all
+    char sTypedLast;             // tests: the last key typed
     // As last drawn (PadShown).
     S32 sDrawnFrame = -1;
     float sShownTop, sShownBottom, sViewTop, sViewBottom, sFieldTop, sFieldBottom;
+    float sKeyHigh;   // the keys' height
+    S32 sMoves;       // tests: frames on which what is above the pad moved (DrawPad's `shifted`)
+    S32 sBoxLines;    // the lines a field of several lines shows while the pad types into it
 
     bool TouchWords()
     {
@@ -195,13 +201,47 @@ namespace
         return l;
     }
 
+    // The height the field's row and the pad share: what the window shows of
+    // its content (the title, the tabs and the buttons under them are not
+    // room). A window that grows with what it holds (a popup) is measured by
+    // the screen instead.
+    float ViewHeight()
+    {
+        ImGuiWindow* w = ImGui::GetCurrentWindow();
+        if ((w->Flags & ImGuiWindowFlags_AlwaysAutoResize) != 0)
+        {
+            const ImGuiStyle& style = ImGui::GetStyle();
+            return ImGui::GetMainViewport()->WorkSize.y * 0.85f - 2.0f * style.WindowPadding.y -
+                   3.0f * style.ItemSpacing.y;
+        }
+        return w->InnerClipRect.GetHeight();
+    }
+
+    // The shortest a key gets: a line and a half of text. Below that a key's
+    // letter no longer fits it with a margin and a fingertip covers more than
+    // the key; a field that needs more room shows fewer lines (TextField).
+    float LowestKey()
+    {
+        return floorf(ImGui::GetFontSize() * 1.5f);
+    }
+
+    // The pad's height, from the top of its first row to the help line's last
+    // pixel, for keys `high` tall: as DrawPad places them (whole pixels; the
+    // rows and the wide keys with the keys' gap under them).
+    float PadHeight(const Layout& l, float high)
+    {
+        const float gap = floorf(high * 0.14f);
+        return (float)l.rows * (high + gap) + floorf(high * 0.9f) + gap + ImGui::GetTextLineHeight();
+    }
+
     // The keys' size (width, height): as large as on a phone or a TV, within
-    // the window's height (the field's row above, the rows of keys, the row
-    // of wide keys and the line under them) and its width (the widest row).
-    // A short window (a phone held sideways) keeps the keys' width: they are
-    // then wider than tall, still a finger's size. A window that grows with
-    // what it holds (a popup) is measured by the screen instead.
-    ImVec2 KeySize(const Layout& l, float fieldHeight)
+    // what the window shows (`above`: the field's row, from its top to where
+    // the pad begins; the rows of keys, the row of wide keys and the line
+    // under them) and its width (the widest row). The tallest whole-pixel key
+    // that fits is taken, so the pad's last pixel is in view on the frame it
+    // opens. A short window (a phone held sideways) keeps the keys' width:
+    // they are then wider than tall, still a finger's size.
+    ImVec2 KeySize(const Layout& l, float above)
     {
         const float font = ImGui::GetFontSize();
         const float full = font * (TouchWords() ? 2.6f : 2.1f);
@@ -209,15 +249,12 @@ namespace
         const bool grows = (w->Flags & ImGuiWindowFlags_AlwaysAutoResize) != 0;
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         const ImGuiStyle& style = ImGui::GetStyle();
-        const float height = grows ? vp->WorkSize.y * 0.85f : ImGui::GetWindowHeight();
-        // (and the rows' spacing, so the help line's last pixel fits too)
-        const float room = height - ImGui::GetTextLineHeightWithSpacing() - 2.0f * style.WindowPadding.y -
-                           2.0f * style.ItemSpacing.y - fieldHeight - sShrink;
-        const float tall = (float)l.rows + 1.6f;
-        float high = full;
-        if (high * tall > room)
+        const float room = ViewHeight() - above;
+        const float lowest = LowestKey();
+        float high = floorf(full);
+        while (high > lowest && PadHeight(l, high) > room)
         {
-            high = fmaxf(room / tall, font * 1.5f);
+            high -= 1.0f;
         }
         const float width =
             grows ? vp->WorkSize.x * 0.9f - 2.0f * style.WindowPadding.x : ImGui::GetContentRegionAvail().x;
@@ -252,6 +289,9 @@ namespace
     Spot sSpots[2][kMaxSpots];
     S32 sSpotCount[2];
     S32 sSpotNow; // the set being filled this frame
+    // What is above the pad moved in that frame (DrawPad's `shifted`): the
+    // field's spot is where no finger would aim, for a frame.
+    bool sSpotsAway[2];
 
     // The fields as last drawn, for `check`.
     struct Seen
@@ -396,6 +436,8 @@ namespace
             Changed();
         }
         sShift = false;
+        sTypedCount++;
+        sTypedLast = c;
         const size_t t = strlen(sTyped);
         if (t + 1 < sizeof(sTyped))
         {
@@ -468,6 +510,7 @@ namespace
         sField.buf = NULL;
         sField.id = 0;
         sTopContent = -1.0f;
+        sFieldContent = -1.0f;
     }
 
     // The pad opens for the field being drawn with this id.
@@ -488,8 +531,8 @@ namespace
         sSymbols = false;
         sOpenFrame = ImGui::GetFrameCount();
         sSettle = 5;
-        sShrink = 0.0f;
         sTopContent = -1.0f;
+        sFieldContent = -1.0f;
         printf("tssm: gui: pad: open for '%s' (%s)\n", label, sHow);
         fflush(stdout);
     }
@@ -650,16 +693,35 @@ namespace
         const S32 frame = ImGui::GetFrameCount();
 
         // Something above it grew or shrank while it is open (a game listed
-        // once a search answers): the pad stays where it was on screen.
+        // once a search answers, the Co-op tab's checklist after 5 s): the
+        // pad stays where it was on screen.
         const float top = ImGui::GetCursorPosY();
+        float shifted = 0.0f;
         if (sSettle == 0 && sTopContent >= 0.0f && fabsf(top - sTopContent) > 0.5f)
         {
-            ImGui::SetScrollY(ImGui::GetScrollY() + (top - sTopContent));
+            shifted = top - sTopContent;
+            ImGui::SetScrollY(ImGui::GetScrollY() + shifted);
         }
         sTopContent = top;
         const float padTop = ImGui::GetCursorScreenPos().y;
         const ImVec2 key = KeySize(l, fmaxf(padTop - sField.rect.Min.y, 0.0f));
         const float gap = floorf(key.y * 0.14f);
+        sMoves += shifted != 0.0f ? 1 : 0;
+        if (shifted != 0.0f)
+        {
+            sSpotsAway[sSpotNow] = true;
+        }
+
+        // The scroll above puts the pad back from the next frame on. In this
+        // one it is drawn where it was (the flow under it goes on where it
+        // would be), so a tap pressed or let go on this frame types the key
+        // the finger aimed at: drawn `shifted` away, the key under the finger
+        // was another one or none, and the tap was lost or typed that.
+        const float x0 = ImGui::GetCursorScreenPos().x;
+        if (shifted != 0.0f)
+        {
+            ImGui::SetCursorScreenPos(ImVec2(x0, padTop - shifted));
+        }
 
         ImGui::PushID("tssmpad");
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
@@ -751,19 +813,21 @@ namespace
         // As drawn, for the tests; then the field and the pad into view while
         // it settles (a few frames after it opens).
         ImGuiWindow* win = ImGui::GetCurrentWindow();
-        sShownTop = padTop;
+        sShownTop = padTop - shifted;
         sShownBottom = ImGui::GetItemRectMax().y;
         sFieldTop = sField.rect.Min.y;
         sFieldBottom = sField.rect.Max.y;
         sViewTop = win->InnerClipRect.Min.y;
         sViewBottom = win->InnerClipRect.Max.y;
         sDrawnFrame = frame;
-        // Taller than the window with its field (a pixel's rounding, a tall
-        // field): the keys get shorter by as much in the next frame.
-        const float over = (sShownBottom - sFieldTop) - (sViewBottom - sViewTop);
-        if (over > 0.0f && sShrink < 400.0f)
+        sKeyHigh = key.y;
+        if (shifted != 0.0f)
         {
-            sShrink += over + 1.0f;
+            // Back where the flow goes on, by an item (a pixel's), so the
+            // window's size counts what follows as it will be.
+            ImGui::SetCursorScreenPos(
+                ImVec2(x0, ImGui::GetCursorScreenPos().y + shifted - ImGui::GetStyle().ItemSpacing.y - 1.0f));
+            ImGui::Dummy(ImVec2(0.0f, 1.0f));
         }
         if (sSettle > 0)
         {
@@ -1194,6 +1258,70 @@ namespace
         }
     }
 
+    // Tests (shift=, shiftdown=): space above the pad's field that grows or
+    // shrinks to `sGrowTo` on the frame the next typed tap's release (or
+    // press) reaches ImGui, as the Co-op tab's checklist does 5 s after it
+    // opens. Until the pad closes.
+    float sGrowTo = -1.0f;
+    S32 sGrowStep; // the tap's step (after TapStep) on whose frame it happens: 4 the press, 6 the release
+    bool sGrowArmed;
+    float sGrown;
+
+    // A key the typing tapped: whether the pad typed it. A tap that typed
+    // nothing or another key is a dropped tap (said with the frames on which
+    // what is above the pad moved meanwhile); a password's key is not named.
+    char sTapKey;
+    S32 sTapCount, sTapMoves;
+
+    void TapTyped()
+    {
+        const bool one = sTypedCount == sTapCount + 1;
+        char name[16];
+        if (sField.secret)
+        {
+            snprintf(name, sizeof(name), "key:?");
+        }
+        else
+        {
+            snprintf(name, sizeof(name), "key:%s", sTapKey == '\n' ? "Enter" : sTapKey == ' ' ? "Space" : "");
+            if (sTapKey != '\n' && sTapKey != ' ')
+            {
+                const size_t n = strlen(name);
+                name[n] = sTapKey;
+                name[n + 1] = '\0';
+            }
+        }
+        const S32 moves = sMoves - sTapMoves;
+        if (!one || sTypedLast != sTapKey)
+        {
+            char what[24];
+            if (sTypedCount == sTapCount)
+            {
+                snprintf(what, sizeof(what), "nothing");
+            }
+            else if (sField.secret || sTypedLast < 32 || sTypedLast > 126 || sTypedLast == '\'')
+            {
+                snprintf(what, sizeof(what), "another key");
+            }
+            else
+            {
+                snprintf(what, sizeof(what), "'%c'", sTypedLast);
+            }
+            printf("tssm: gui: pad test: a tap on '%s' typed %s (what is above the pad moved on %d of its "
+                   "frames)\n",
+                   name, what, (int)moves);
+            fflush(stdout);
+        }
+        else if (moves > 0)
+        {
+            printf("tssm: gui: pad test: a tap on '%s' typed its key while what is above the pad moved on %d of "
+                   "its frames\n",
+                   name, (int)moves);
+            fflush(stdout);
+        }
+        sTapKey = 0;
+    }
+
     // The tap's events, through the same path as a finger's (SDL's touch
     // mouse): the press with the move, then the release three presents later,
     // then four presents for the overlay to draw what it did.
@@ -1232,6 +1360,10 @@ namespace
             SDL_PushEvent(&e);
         }
         sTapStep = sTapStep >= 8 ? 0 : sTapStep + 1;
+        if (sTapStep == 0 && sTapKey != 0)
+        {
+            TapTyped();
+        }
     }
 
     // Asks for a tap on what the test names; TRUE once it started.
@@ -1282,6 +1414,9 @@ namespace
         {
             if (TryTap(want, present, true))
             {
+                sTapKey = c;
+                sTapCount = sTypedCount;
+                sTapMoves = sMoves;
                 sTypePos++;
                 sTypeTurns = 0;
             }
@@ -1343,6 +1478,11 @@ namespace
             }
             SDL_Window* w = iGui::Window();
             const bool system = w != NULL && SDL_TextInputActive(w);
+            // ImGui's backend starts SDL's text input only in the window with
+            // the keyboard focus: a test window behind another one (focus is
+            // the desktop's) shows the overlay's request without SDL's state.
+            const bool asks = ImGui::GetIO().WantTextInput;
+            const bool focus = w != NULL && SDL_GetKeyboardFocus() == w;
             if (seen == NULL)
             {
                 printf("tssm: gui: pad test: present %d: check '%s': not shown\n", (int)present, v);
@@ -1350,11 +1490,13 @@ namespace
             else
             {
                 printf("tssm: gui: pad test: present %d: check '%s': %u characters%s%s%s; the pad is %s; "
-                       "the field %s; the system keyboard is %s\n",
+                       "the field %s; the system keyboard is %s (the overlay %s; the window %s the keyboard "
+                       "focus)\n",
                        (int)present, v, (unsigned)seen->length, seen->password ? "" : ": \"",
                        seen->password ? "" : seen->text, seen->password ? "" : "\"",
                        iGui::PadOpenFor(v) ? "open for it" : (sOpen ? "open for another field" : "closed"),
-                       seen->active ? "is being typed in" : "is not being typed in", system ? "on" : "off");
+                       seen->active ? "is being typed in" : "is not being typed in", system ? "on" : "off",
+                       asks ? "asks for it" : "does not ask for it", focus ? "has" : "does not have");
             }
         }
         else if (strcmp(a, "match") == 0)
@@ -1394,11 +1536,19 @@ namespace
             {
                 const bool in = t >= vt - 0.5f && b <= vb + 0.5f && ft >= vt - 0.5f && fb <= vb + 0.5f &&
                                 (fb <= t + 0.5f);
+                // The keys' height against the shortest allowed, and the
+                // lines a box of several lines shows, for the layout's rows.
+                char lines[40] = "";
+                if (sField.spec.flags & iGui::PAD_MULTILINE)
+                {
+                    snprintf(lines, sizeof(lines), "; the box shows %d lines", (int)sBoxLines);
+                }
                 printf("tssm: gui: pad test: present %d: view: the pad for '%s' and its field %s (field %.0f "
-                       "to %.0f, pad %.0f to %.0f, the window shows %.0f to %.0f)\n",
+                       "to %.0f, pad %.0f to %.0f, the window shows %.0f to %.0f); keys %.0f tall, the shortest "
+                       "%.0f%s\n",
                        (int)present, sField.label, in ? "are all in view, the pad under the field" :
                                                         "are NOT all in view",
-                       ft, fb, t, b, vt, vb);
+                       ft, fb, t, b, vt, vb, (double)sKeyHigh, (double)LowestKey(), lines);
             }
         }
         else if (strcmp(a, "typed") == 0)
@@ -1422,6 +1572,18 @@ namespace
                 iGuiTestShot(path, false);
             }
             printf("tssm: gui: pad test: present %d: shot %s%s\n", (int)present, v, ok ? " asked for" : ": ignored");
+        }
+        else if (strcmp(a, "shift") == 0 || strcmp(a, "shiftdown") == 0)
+        {
+            // shift=<pixels>: the space above the open pad's field becomes
+            // that tall on the frame the next typed key's release reaches
+            // ImGui (shiftdown: its press), moving the field and the pad.
+            sGrowTo = fmaxf((float)atof(v), 0.0f);
+            sGrowStep = strcmp(a, "shift") == 0 ? 6 : 4;
+            sGrowArmed = true;
+            printf("tssm: gui: pad test: present %d: the space above the field becomes %.0f pixels on the next "
+                   "key's %s\n",
+                   (int)present, (double)sGrowTo, sGrowStep == 4 ? "press" : "release");
         }
         else if (strcmp(a, "close") == 0)
         {
@@ -1523,6 +1685,7 @@ bool iGui::TextField(const char* label, const char* hint, char* buf, size_t size
         Claim(id, label, buf, size, filter, spec);
     }
     bool target = sOpen && sField.id == id;
+    const bool secret = (flags & ImGuiInputTextFlags_Password) != 0 || (spec->flags & PAD_SECRET) != 0;
     if (target)
     {
         sField.buf = buf;
@@ -1531,6 +1694,7 @@ bool iGui::TextField(const char* label, const char* hint, char* buf, size_t size
         sField.spec = *spec;
         sField.frame = frame;
         sField.window = ImGui::GetCurrentWindow();
+        sField.secret = secret;
     }
     const bool system = first && sSystemId == id;
     ImGuiInputTextFlags f = flags;
@@ -1550,6 +1714,27 @@ bool iGui::TextField(const char* label, const char* hint, char* buf, size_t size
         sFocusEndId = id;
         sSystemFrame = frame; // the focus lands a frame or two later
     }
+    // Tests: the space above the field (shift=).
+    if (target && sGrown > 0.0f)
+    {
+        ImGui::Dummy(ImVec2(1.0f, sGrown));
+    }
+    // Something above the field grew or shrank this frame (DrawPad scrolls
+    // it back from the next frame on): the field and its Keyboard button are
+    // hit-tested where they were, as the pad's keys are, so a finger aimed at
+    // the top row of keys does not land on the field that moved under it.
+    ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 mouse = io.MousePos;
+    if (target)
+    {
+        const float y = ImGui::GetCursorPosY();
+        if (sSettle == 0 && sFieldContent >= 0.0f && fabsf(y - sFieldContent) > 0.5f &&
+            ImGui::IsMousePosValid(&mouse))
+        {
+            io.MousePos.y += y - sFieldContent;
+        }
+        sFieldContent = y;
+    }
     ImVec2 box = multiline;
     if (target)
     {
@@ -1557,9 +1742,20 @@ bool iGui::TextField(const char* label, const char* hint, char* buf, size_t size
         if (lines && first)
         {
             // Three lines while the pad types into it, so the box and the pad
-            // fit on a phone's screen together (the end of the text shows).
-            const float three = ImGui::GetTextLineHeight() * 3.0f + 2.0f * ImGui::GetStyle().FramePadding.y;
-            box.y = box.y > 0.0f ? fminf(box.y, three) : three;
+            // fit on a phone's screen together (the end of the text shows);
+            // fewer where the box and a pad of the shortest keys would not
+            // (the row's spacing, and a pixel for its rounding, between them).
+            const ImGuiStyle& style = ImGui::GetStyle();
+            const float under = style.ItemSpacing.y + 1.0f + PadHeight(Plan(), LowestKey());
+            const float view = ViewHeight();
+            S32 n = 3;
+            while (n > 1 && ImGui::GetTextLineHeight() * (float)n + 2.0f * style.FramePadding.y + under > view)
+            {
+                n--;
+            }
+            const float shown = ImGui::GetTextLineHeight() * (float)n + 2.0f * style.FramePadding.y;
+            box.y = box.y > 0.0f ? fminf(box.y, shown) : shown;
+            sBoxLines = (S32)((box.y - 2.0f * style.FramePadding.y) / ImGui::GetTextLineHeight() + 0.5f);
         }
     }
     bool r;
@@ -1599,8 +1795,7 @@ bool iGui::TextField(const char* label, const char* hint, char* buf, size_t size
     const bool afterEdit = ImGui::IsItemDeactivatedAfterEdit();
     const ImRect rect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     NoteSpot(label, true);
-    NoteField(label, buf, (flags & ImGuiInputTextFlags_Password) != 0 || (spec->flags & PAD_SECRET) != 0,
-              ImGui::GetActiveID() == id);
+    NoteField(label, buf, secret, ImGui::GetActiveID() == id);
 
     if (first && !system)
     {
@@ -1621,6 +1816,7 @@ bool iGui::TextField(const char* label, const char* hint, char* buf, size_t size
                          shownLength > 0 ? shownLength : (int)strlen(label), label);
                 PadOpen(label, pad, how);
                 Claim(id, label, buf, size, filter, spec);
+                sField.secret = secret;
                 target = true;
             }
             else if (pad)
@@ -1698,6 +1894,7 @@ bool iGui::TextField(const char* label, const char* hint, char* buf, size_t size
         ImGui::EndDisabled();
         ImGui::PopID();
     }
+    io.MousePos = mouse;
 
     if (sDoneId == id)
     {
@@ -1867,10 +2064,29 @@ void iGui::PadFrame(S32 present)
     sSpotNow = 1 - sSpotNow;
     sSpotCount[sSpotNow] = 0;
     sSeenCount[sSpotNow] = 0;
+    sSpotsAway[sSpotNow] = false;
 
     TapStep();
     VPadStep();
+    if (sGrowArmed && sTapKey != 0 && sTapStep == sGrowStep)
+    {
+        sGrown = sGrowTo;
+        sGrowArmed = false;
+        printf("tssm: gui: pad test: present %d: the space above the field is now %.0f pixels (on the %s's frame)\n",
+               (int)present, (double)sGrown, sGrowStep == 4 ? "press" : "release");
+        fflush(stdout);
+    }
+    if (!sOpen)
+    {
+        sGrown = 0.0f;
+    }
     if (sTapStep != 0 || sVPad != NULL)
+    {
+        return;
+    }
+    // A finger aims at what has been on screen, not at the one frame in
+    // which what is above the pad moved: the next tap waits a frame.
+    if (sSpotsAway[1 - sSpotNow])
     {
         return;
     }

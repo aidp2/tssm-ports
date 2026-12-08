@@ -6281,8 +6281,9 @@ system keyboard, which covers the lower half of a phone's screen and so the fiel
   closes the pad), Y is Shift (the system keyboard on the code pad), X the symbols' page, Start is
   Done (Join). The pad never covers its field: it is drawn under the field's row and, for five
   frames after it opens, the window scrolls so the field and the whole pad are on screen; on a
-  short screen the keys get shorter (and keep their width), by as much as the pad and its field were
-  taller than the window the frame before. Sliders take no typed value with
+  short screen the keys get shorter (and keep their width), as tall as fit with the field in what
+  the window shows (the code box shows fewer lines below the shortest; see the end of this
+  section). Sliders take no typed value with
   `PadFirst()` (a held A would open the system keyboard over them).
 - **The code pad and the system keyboard together** (the risk v099-coop2 noted): with `PadFirst()`
   the code entry always opens with its pad, and its field never takes the keyboard focus by
@@ -6313,6 +6314,45 @@ also check that the code's field stays in view above the pad. `numbers` (Spinner
 with the pad closed, + with it open and Done, 25 typed and the pad closed without Done) and
 `coop_numbers` (the port typed then another field tapped; the Keyboard button's text going on at
 the end; the close path letting go of the system keyboard) cover the review's fixes.
+
+**The two rows left open** (`v099-i2-pad`, on the merged tree): `codes_touch` (the code box's pad 1
+pixel past the window) and `coop_touch` (a typed character lost now and then).
+
+- **`codes_touch`.** The keys' height was worked out from the whole window's height (its title, tabs
+  and the buttons under them counted as room) and then corrected frame by frame by how far the pad
+  overshot; the correction could not go below the shortest key (a line and a half of text), and at
+  1200x540 and scale 1.5 a three-line box (86 px), its spacing and a pad of the shortest keys (225
+  px) need 321 px of the 320 the tab shows. Now `KeySize` takes the tallest whole-pixel key whose
+  pad (`PadHeight`, the same arithmetic `DrawPad` lays out) fits under the field in what the window
+  shows (`InnerClipRect`; a popup keeps its screen estimate), and the code box shows three lines,
+  fewer when three would not fit over a pad of the shortest keys: 2 lines and 40 px keys there
+  (36 the shortest). The shortest stays a line and a half of text: the key's letter still fits it
+  with a margin, the keys keep their width, and it is reached only in windows under about 450 units
+  tall, which no device's automatic scale gives (the Switch is 720 or 1080 units tall, phones about
+  600).
+- **`coop_touch`.** A real dropped tap, and one test weakness. The Co-op tab's "No games found yet"
+  checklist appears 5 s (wall time) after the tab opens, 204 px at scale 1.5, above the join form;
+  the pad scrolled it back only on the next frame, so on that one frame every key was 204 px lower.
+  A tap whose release (or press) reached ImGui on that frame missed its key (2 of 10 runs of the
+  merged build with a frame log: the release came where the key had been). On that frame the pad is
+  now drawn where it was (the flow under it goes on where it would be), and its field and Keyboard
+  button are hit-tested where they were, so the field does not take a press aimed at the top row.
+  The test weakness: `type` aimed each tap at the previous frame's spots, which could be that one
+  frame's (1 run of 10 tapped where the key had been for 16 ms); it now waits a frame after one in
+  which what is above the pad moved. A third flake in the same run: the Keyboard button's row read
+  SDL's text-input state, which ImGui's backend starts only in the window with the keyboard focus,
+  and a test window can open behind another one (9 of those 10 runs; every time with the window
+  shown without the focus, `SDL_WINDOW_ACTIVATE_WHEN_SHOWN=0`, on the merged build: SDL's text
+  input off, the field typed in); `check` now also says whether the overlay asks for the system
+  keyboard and whether the window has the focus, and "on" is SDL's text input on, or the overlay
+  asking for it in a window without the focus ("off" is now stricter: neither).
+- **Tests.** Every key `type` taps is checked to have typed its character; `view` reads the keys'
+  height against the shortest and a box's lines. `taps_moved` grows the space above the address
+  field by 204 px on a key's release frame, shrinks it on the next press, grows it by 40 (the
+  field then lies over the top row's old place) on a press and shrinks it on a release: all four
+  keys type (with the fix turned off in a control build, all four were lost). `size_switch`,
+  `size_docked`, `size_phone` (a 3120x1440 phone at its automatic 2.375, as 1560x720 at 1.1875)
+  and `size_short` (1200x500 at 1.5) open the Codes tab's three pads at the devices' sizes.
 
 ## 29. Which talks the guest sees, and Skip all movies (protocol version 20)
 

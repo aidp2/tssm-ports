@@ -41,6 +41,25 @@ default): the layout Android and the Switch have, where every field opens the pa
   desktop      a computer's layout (no TSSM_GUI_TOUCH): a tap on Host's address and on the code
                box puts the real keyboard in them (the system's text input on), no pad opens and
                no Keyboard button is drawn: nothing changes on Windows, Linux and macOS.
+  taps_moved   phone, Co-op tab, Host's address: the space above the field grows by 204 pixels (the
+               Co-op tab's checklist, 5 s after the tab opens, at 1.5) on the frame a typed key's
+               release reaches the overlay, shrinks back on the next key's press, grows by 40 (the
+               field then lies over the top row's old place) on a press and shrinks on a release:
+               each of the four keys types (127.), the pad and its field are in view afterwards.
+  size_switch, size_docked, size_phone, size_short
+               phone layout, Codes tab, at the sizes the devices' overlay has: the Switch in the
+               hand (1280x720 at scale 1) and docked (1920x1080 at 1), a 3120x1440 phone at its
+               automatic 2.375 (as 1560x720 at 1.1875: the same layout in units), and a window
+               shorter than any device's (1200x500 at 1.5). The code box, the name and the filter
+               each open their pad: the pad and its field all in view, the keys never shorter than
+               the shortest (a line and a half of text), and the box showing 3 lines (1 in the
+               short window, where 3 would not fit over a pad of the shortest keys).
+
+Every view (the pad and its field all in view) also reads the keys' height against the shortest
+allowed. Every key the `type` steps tap is checked to have typed its character: a tap that types
+nothing or another key is logged, with the frames on which what is above the pad moved meanwhile.
+The `type` steps aim at the keys as they have been on screen, not at a frame in which what is above
+the pad moved (a finger cannot aim at one frame).
 
 Run it under the GPU lock when other jobs use the GPU (--lock: a folder made while a run holds
 it). Exits 0 when every row passed. Only the Python standard library is used.
@@ -89,6 +108,14 @@ def steps(*items):
     return ";".join(items)
 
 
+# The Codes tab's three fields, each with its pad open and looked at.
+SIZE_RUN = dict(tab="codes", exit=420, click="110:Add a code", config=CODES_ON,
+                pad=steps("150:tap=##code", "175:view", "176:shot=size_code", "190:tap=key:Done",
+                          "210:tap=##name", "235:view", "250:tap=key:Done",
+                          "270:tap=##filter", "295:view", "296:shot=size_filter", "310:tap=key:Done",
+                          "330:check=##code"))
+
+
 RUNS = {
     "coop_touch": dict(phone=True, tab="coop", exit=1500,
                        coop="60:name=,hostform,byaddress",
@@ -134,6 +161,16 @@ RUNS = {
                                    "360:tap=kbd:Your name", "390:text=Xy", "410:check=Your name",
                                    "420:close", "440:check=Your name",
                                    "450:tap=Your name", "475:check=Your name")),
+    "taps_moved": dict(phone=True, tab="coop", exit=480, coop="60:name=,hostform,byaddress",
+                       pad=steps("150:tap=Host's address", "175:view",
+                                 "180:shift=204", "181:type=1", "230:shiftdown=0", "231:type=2",
+                                 "280:shiftdown=40", "281:type=7", "330:shift=0", "331:type=.",
+                                 "380:check=Host's address", "381:view", "382:shot=taps_moved")),
+    # The Codes tab at the sizes the devices' overlay has (size: WxH:scale).
+    "size_switch": dict(phone=True, size="1280x720:1", lines=3, **SIZE_RUN),
+    "size_docked": dict(phone=True, size="1920x1080:1", lines=3, **SIZE_RUN),
+    "size_phone": dict(phone=True, size="1560x720:1.1875", lines=3, **SIZE_RUN),
+    "size_short": dict(phone=True, size="1200x500:1.5", lines=1, **SIZE_RUN),
     "desktop": dict(phone=False, tab="coop", exit=500, coop="60:name=Desk,byaddress",
                     pad=steps("150:tap=Host's address", "180:check=Host's address", "190:tap=kbd:Host's address",
                               "330:check=Host's address", "331:view")),
@@ -145,7 +182,7 @@ def run(exe, assets, out, name, spec, lock, timeout):
     for sub in ("save", "mods-none", "frames"):
         os.makedirs(os.path.join(folder, sub), exist_ok=True)
     if spec["phone"]:
-        size, scale = PHONE.split(":")
+        size, scale = spec.get("size", PHONE).split(":")
         w, h = size.split("x")
         video = ("[video]\nmode = windowed\naspect = custom\nwidth = %s\nheight = %s\nbackend = d3d9\n"
                  "[gui]\nscale = %s\n" % (w, h, scale))
@@ -201,18 +238,48 @@ def run(exe, assets, out, name, spec, lock, timeout):
 
 
 CHECK = re.compile(r"pad test: present \d+: check '(.*?)': (\d+) characters(?:: \"([^\"]*)\")?; the pad is ([^;]+); "
-                   r"the field (is being typed in|is not being typed in); the system keyboard is (on|off)")
+                   r"the field (is being typed in|is not being typed in); the system keyboard is (on|off)"
+                   r"(?: \(the overlay (asks for it|does not ask for it); the window (has|does not have) the keyboard "
+                   r"focus\))?")
 
 
 def checks(text):
-    """The check lines in order: (label, length, text or None, pad, typed in, system keyboard)."""
+    """The check lines in order: (label, length, text or None, pad, typed in, SDL's text input on, the overlay
+    asks for text input, the window has the keyboard focus)."""
     return [(m.group(1), int(m.group(2)), m.group(3), m.group(4), m.group(5) == "is being typed in",
-             m.group(6) == "on") for m in CHECK.finditer(text)]
+             m.group(6) == "on", m.group(7) == "asks for it", m.group(8) == "has") for m in CHECK.finditer(text)]
+
+
+def keyboard_on(x):
+    """The system keyboard is on: SDL's text input is on. ImGui's SDL backend starts it only in the window with
+    the keyboard focus, and a test window may open behind another one: there the overlay asking for it is what
+    can be seen (a phone's or a Switch's game always has the focus)."""
+    return x[5] or (x[6] and not x[7])
+
+
+def keyboard_off(x):
+    """The system keyboard is off: SDL's text input off and the overlay not asking for it."""
+    return not x[5] and not x[6]
 
 
 def views(text):
     return re.findall(r"view: the pad for '(.*?)' and its field (are all in view, the pad under the field|"
                       r"are NOT all in view)", text)
+
+
+KEYS = re.compile(r"view: the pad for '(.*?)' and its field .*?; keys (\d+) tall, the shortest (\d+)"
+                  r"(?:; the box shows (\d+) lines)?")
+
+
+def keys(text):
+    """Each view's keys: (label, height, the shortest allowed, the box's lines or None)."""
+    return [(m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4)) if m.group(4) else None)
+            for m in KEYS.finditer(text)]
+
+
+def keys_row(row, v, k):
+    row("every view read the keys' height: never shorter than the shortest (a line and a half of text)",
+        len(k) == len(v) and len(k) > 0 and all(x[1] >= x[2] for x in k), str(k))
 
 
 def judge(name, code, text, folder):
@@ -227,6 +294,10 @@ def judge(name, code, text, folder):
         row("every tap found its target", "; no tap" not in text and "typing stopped" not in text)
     c = checks(text)
     v = views(text)
+    k = keys(text)
+    if "type=" in RUNS[name]["pad"]:
+        lost = re.findall(r"a tap on '(key:.*?)' typed (nothing|another key|'.')", text)
+        row("every key the typing tapped typed its character", not lost, str(lost))
     if name == "coop_touch":
         opened = re.search(r"pad: open for 'Your name' \(a tap on Your name\)", text)
         row("a tap on Your name opened the name pad (the coop tab logs it as the name pad)",
@@ -247,11 +318,12 @@ def judge(name, code, text, folder):
         row("UDP port: Clear, 2290 and Done on its number pad: the port reads 2290",
             len(c) >= 5 and c[4][:3] == ("##UDP port", 4, "2290"), str(c[4:5]))
         row("the system keyboard stayed off while the pads typed",
-            len(c) >= 5 and not any(x[5] for x in c[:5]) and not any(x[4] for x in c[:5]))
+            len(c) >= 5 and all(keyboard_off(x) for x in c[:5]) and not any(x[4] for x in c[:5]))
         row("each pad and its field were all in view, the pad under the field (5 fields)",
             len(v) == 5 and all(x[1].startswith("are all") for x in v), str(v))
+        keys_row(row, v, k)
         row("the Keyboard button beside Your name: the pad closed, the field typed in, the system keyboard on",
-            len(c) >= 6 and c[5][0] == "Your name" and c[5][3] == "closed" and c[5][4] and c[5][5] and
+            len(c) >= 6 and c[5][0] == "Your name" and c[5][3] == "closed" and c[5][4] and keyboard_on(c[5]) and
             "pad: the system keyboard for 'Your name' (its Keyboard button)" in text, str(c[5:6]))
         row("no password reached the log", PASSWORD not in text and HOST_PASSWORD not in text)
     elif name == "coop_pad":
@@ -274,11 +346,14 @@ def judge(name, code, text, folder):
         row("the name field and the filter typed on the pad",
             len(c) >= 5 and c[3][:3] == ("##name", 9, "Two lines") and c[4][:3] == ("##filter", 6, "health"),
             str(c[3:5]))
-        row("the system keyboard stayed off while the pads typed", len(c) >= 5 and not any(x[5] for x in c[:5]))
+        row("the system keyboard stayed off while the pads typed", len(c) >= 5 and all(keyboard_off(x) for x in c[:5]))
         row("the box and its pad were all in view (twice)", len(v) == 2 and all(x[1].startswith("are all") for x in v),
             str(v))
+        keys_row(row, v, k)
+        row("the box showed fewer than 3 lines only because 3 do not fit over a pad of the shortest keys "
+            "(2 at 1200x540, scale 1.5)", len(k) == 2 and all(x[3] == 2 for x in k), str(k))
         row("the box's Keyboard button: the pad closed, the box typed in with the system keyboard",
-            len(c) >= 6 and c[5][0] == "##code" and c[5][3] == "closed" and c[5][4] and c[5][5], str(c[5:6]))
+            len(c) >= 6 and c[5][0] == "##code" and c[5][3] == "closed" and c[5][4] and keyboard_on(c[5]), str(c[5:6]))
     elif name == "codes_pad":
         typed = re.search(r"keys typed on the pad: (\S+)", text)
         row("the d-pad and A typed 1, 2 and Enter, then B deleted the Enter",
@@ -304,16 +379,37 @@ def judge(name, code, text, folder):
             len(c) >= 1 and c[0][:3] == ("##UDP port", 4, "2290") and c[0][3] == "open for another field",
             str(c[:1]))
         row("the Keyboard button after the pad typed Pad: the system keyboard's Xy goes on at the end (PadXy)",
-            len(c) >= 2 and c[1][:3] == ("Your name", 5, "PadXy") and c[1][4] and c[1][5], str(c[1:2]))
+            len(c) >= 2 and c[1][:3] == ("Your name", 5, "PadXy") and c[1][4] and keyboard_on(c[1]), str(c[1:2]))
         row("the pad closed by the overlay's close path: the field let go of the system keyboard",
-            len(c) >= 3 and c[2][0] == "Your name" and not c[2][4] and not c[2][5] and
+            len(c) >= 3 and c[2][0] == "Your name" and not c[2][4] and keyboard_off(c[2]) and
             "pad: the system keyboard's field let go (the test closed it)" in text, str(c[2:3]))
         row("a tap on the field afterwards opens its pad again, not the system keyboard",
-            len(c) >= 4 and c[3][3] == "open for it" and not c[3][4] and not c[3][5] and
+            len(c) >= 4 and c[3][3] == "open for it" and not c[3][4] and keyboard_off(c[3]) and
             text.count("pad: open for 'Your name' (a tap on Your name)") == 2, str(c[3:4]))
+    elif name == "taps_moved":
+        grew = re.findall(r"the space above the field is now (\d+) pixels \(on the (press|release)'s frame\)", text)
+        row("the space above the field changed on the four taps' frames: 204 on a release, 0 on a press, "
+            "40 on a press, 0 on a release",
+            grew == [("204", "release"), ("0", "press"), ("40", "press"), ("0", "release")], str(grew))
+        moved = re.findall(r"a tap on '(key:.)' typed its key while what is above the pad moved on 1 of", text)
+        row("each of the four keys typed although the field and what is above it moved on its frame",
+            moved == ["key:1", "key:2", "key:7", "key:."], str(moved))
+        row("the address reads 127.", len(c) == 1 and c[0][:3] == ("Host's address", 4, "127."), str(c))
+        row("the pad and its field in view before and after", len(v) == 2 and all(x[1].startswith("are all") for x in v),
+            str(v))
+    elif name.startswith("size_"):
+        want = RUNS[name]["lines"]
+        row("the code box, the name and the filter: each pad and its field all in view, the pad under it",
+            len(v) == 3 and [x[0] for x in v] == ["##code", "##name", "##filter"] and
+            all(x[1].startswith("are all") for x in v), str(v))
+        keys_row(row, v, k)
+        row("the code box showed %d line%s with its pad open" % (want, "" if want == 1 else "s"),
+            len(k) == 3 and k[0][3] == want, str(k[:1]))
+        row("the pads closed by Done, the box empty", len(c) == 1 and c[0][:2] == ("##code", 0) and
+            c[0][3] == "closed", str(c))
     elif name == "desktop":
         row("a tap on Host's address put the real keyboard in it: no pad, no Keyboard button",
-            len(c) >= 1 and c[0][0] == "Host's address" and c[0][3] == "closed" and c[0][4] and c[0][5] and
+            len(c) >= 1 and c[0][0] == "Host's address" and c[0][3] == "closed" and c[0][4] and keyboard_on(c[0]) and
             "pad: open for" not in text and "no 'kbd:Host's address' shown; no tap" in text, str(c[:1]))
         row("no pad was drawn", "view: no pad shown" in text)
     return rows
