@@ -5571,7 +5571,7 @@ The owner's test (phone as guest, Switch as host) listed 13 problems. Where each
   (7.2).
 - Talks, story movies, music after a defeat and Rejoin: 21.1 to 21.4 (protocol 16); review fixes
   in 21.5; the talks the guest sees whatever the distance, and Skip all movies, in 21.6
-  (protocol 17).
+  (protocol 17), with their review fixes in 21.7.
 - Not reproduced, no change: the host's camera stuck after hitting a target, and crates stopping
   the host's slide (the owner was asked which target and which slide).
 
@@ -5825,8 +5825,9 @@ heard for 3 s; when the session goes (`iCoopFlowOffline`, also for a guest joini
 of its own that followed goes on at its own pace) or co-op stops; at a level change (the talks
 are the level's); after a Rejoin (the reload). A stop that never came (a lost one, or one the host
 could not send) ends it too: once the host's own state, fresh and in this level, has said for
-1.5 s that it runs no talk the guest sees (no PS_TALK). The host's defeat ends its talk with the
-level reset, and its stop is sent then (above).
+1.5 s that it runs no talk the guest sees (no PS_TALK); the host's talk then counts as over there
+too (21.7). The host's defeat ends its talk with the level reset, and its stop is sent then
+(above).
 
 **Skip all movies.** A guest with `[game] skip_all_movies` on still plays the host's story movies,
 which the host's start and skip lead (21.4): `iFMVPlay` skips a movie by the setting only when it
@@ -5835,8 +5836,8 @@ alone (its own script's start of a movie the host does not play, the upgrade fil
 and a host with it on skips its own movie at once, which ends the guest's copy at once (21.4).
 
 **On the wire (protocol 17).** `EV_TALK`'s `TALK_START` carries the text's asset ID in `bits`
-(0: the box's own text; any value is taken, the guest looks it up in its own files and shows
-nothing for one it lacks); `level` stays 0. `PLAYER_STATE`'s flags bit 6 is `PS_TALK`, refused
+(0: the box's own text; any value is taken, the guest shows the talk only when it names one of
+its own loaded TEXT assets, 21.7); `level` stays 0. `PLAYER_STATE`'s flags bit 6 is `PS_TALK`, refused
 from the guest by the parser and never written by the guest's encoder; bit 7 stays reserved.
 `tests/netfuzzcore.cpp`'s `validate_payload` checks both, and its talk seed has a start with a
 text and a host's state with PS_TALK.
@@ -6005,3 +6006,63 @@ something; the rest stay the game's own that starts them.
   guest draws them where they stand; the generic check "everything the guest drew is where the
   host had it" fails on them (19.96 units). The guest's picture looks right; whether the host's
   capture of a far crate should read its position is left for a co-op world job.
+
+### 21.7 Review fixes for the talks the guest sees (2026-12-08)
+
+A review of 21.6 found seven ways the host's talk shown on the guest could go wrong; each is fixed
+in its own commit, and four new `coop_test.py` variants show the ones a test can stage (each fails
+on the build before the fixes).
+
+- **Co-op stopping during a shown talk.** `iCoopStop` drops co-op's running flag at once, and the
+  next frame's reset ends the shown copy (`EndShown`, "co-op stopped"). Its stop fired OnStop, and
+  OnYes or OnNo when a yes-or-no was open, but the filter (`iCoopTalkShownEvent`) had already
+  stopped filtering once co-op was not running, so links 21.6 keeps on the host (a challenge's
+  start, the next talk) ran in the guest's own game. The filter, the control hold and the teleport
+  guard now go by the shown copy alone (`sShownTalk`, only ever set on a guest), `EndShown` clears
+  it only after the copy's stop and `CloseOpened`, and `iCoopTalkHold` keeps the copy waiting while
+  co-op is not running or not connected, until the reset ends it.
+- **A stop that never reaches the guest.** Two new ways lost it on the host: another box's
+  `start_talk` drops the synced talk without `stop()` (`activate`), and the host forgot it had told
+  the guest whenever the guest's state was 3 s old. The host now keeps a mark that the start went
+  out in this session (`sStartSent`): the steps and the stop then always go (the queue is
+  reliable), only telling it again waits for the guest's presence, and a start that takes the
+  synced talk's place sends its stop first ("another talk took its place"). PS_TALK follows the
+  same mark. On the guest, once the host's fresh state in this level has said for 1.5 s that it
+  runs no talk the guest sees, the host's talk counts as over here ("is over there"), also when no
+  copy runs: before, it stayed open, so `iCoopFlowTalkBusy` held for up to 120 s (no plain play, no
+  placing beside the host, the level's character switch late, in the middle of play), and a later
+  talk of the guest's own on that box with that text was taken for the host's.
+- **The guest's level reset during a shown talk.** `zSceneReset` drops the running talk past
+  `stop()` (`ztalkbox::reset_all`). The copy is now shown again (the usual 0.5 s wait and plain
+  play) while the host's talk still runs, and catches up to the host's steps. In connected, synced
+  co-op the guest's own defeat does not reset its level (it comes back beside the host, 6.4), so
+  this is its own ForceSceneReset or a lost chance with no host to come back beside.
+- **A new host talk on the box the guest follows.** A `TALK_START` is taken as a re-tell only when
+  the last one on that box did not stop and has the same text; else the copy here ends and the new
+  talk starts as any start does. (A STOP and the next START on one box can come in one batch.)
+- **What the shown copy opened.** `CloseOpened` now sends a JSP's increment with its param widget
+  (without it `zEnvEventCB` changes nothing, so geometry the copy hid stayed hidden), and a close
+  matches an Env's record by its widget. The records a copy leaves when it goes without its stop
+  are closed before it is shown again (`StartShown`) or when a start of the guest's own ends it
+  (`iCoopTalkStarting`), so a JSP's count is never left one too low.
+- **The host's text.** The guest shows a host's talk only when its `TALK_START` text is one of its
+  loaded TEXT assets (`IsTextAsset`); `xTextFindString` takes an asset of any type. The wire is
+  unchanged (protocol 17).
+
+**Tests** (`coop_test.py`, TT01's ring talk as `talk-far`, the host 120 units away):
+
+- `--variant talk-leave`: the guest's Co-op tab Stop during the shown talk; its stop still holds
+  back RING_TALKBOX's OnStop (RING_PROMPT_TALKBOX's start).
+- `--variant talk-replace`: the host's combat arena pad prompt (chat) takes the ring talk's place;
+  the host sends the stop, and the guest's copy ends with it (the same steps, within a second).
+- `--variant talk-lost`: the host's stop is dropped (`TSSM_TEST_COOP_TALK_DROPSTOP=1`); the guest's
+  copy ends through the host's state, the host's talk counts as over, and the guest's own start of
+  the same task's talk later is its own.
+- `--variant talk-reset`: the guest's level reset (`TSSM_TEST_RESET`) during the shown talk; it is
+  shown again and ends with the host's.
+
+These run only their own rows (the session ends on purpose in `talk-leave`, the guest's level
+resets in `talk-reset`); the shared world's rows are the other variants'. Not staged by a test: the
+re-tell rule (no level restarts a synced talk on one box that fast, and the hooks cannot make it),
+the widget and the leftover records (a shown talk whose JSP link is left for `CloseOpened`), and a
+modified host's text.
