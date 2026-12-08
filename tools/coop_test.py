@@ -1661,6 +1661,34 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [TALK_GUEST_WALK + 30, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
+    elif variant == "talk-switch":
+        # docs/MULTIPLAYER.md 32: the guest's start-of-level switch when a talk
+        # comes first. Both boot into DE01; the guest's game stops 2 s
+        # (TSSM_TEST_STALL, a hitch) just before the opening fly-through ends,
+        # so Mindy's opening talk is running on the guest before its switch
+        # can be made (the switch waits out the fly-through: the host's is a
+        # cutscene). The host reads slowly (its B late): the talk runs past the
+        # switch's 30 s. Then the guest pauses for 12 s, longer than the 5 s the
+        # switch used to keep after a talk. The switch must still be made, once
+        # the pause ends.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = TALK_SWITCH_RESUME + 480
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(TALK_SWITCH_HOST_B, TALK_SWITCH_HOST_B + 401,
+                                                                            50))
+        sc["guest_script"] = "10:a,%d:start/1,%d:start/1" % (TALK_SWITCH_PAUSE, TALK_SWITCH_RESUME)
+        guest_extra["TSSM_TEST_STALL"] = "%d:%g" % TALK_SWITCH_STALL
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [TALK_SWITCH_HOST_B + 100, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [TALK_SWITCH_HOST_B + 100, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant in TALK_FAR_VARIANTS + TALK_FIX_VARIANTS:
         # Owner 2026-12-07 (docs/MULTIPLAYER.md 29): "Any talks that actually
         # do anything should be synced even at far distances", and "In I'm
@@ -2551,7 +2579,7 @@ def run(a, scene, variant):
             after_ms = 3000
         skip = (lambda sid: s0 - 200 <= sid <= s1 + after_ms) if (s0 and s1) else None
         if journey or (fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("hitch_skip")) or \
-                variant in PRESS_VARIANTS or variant in ("join-title", "target-tour", "tower-fall"):
+                variant in PRESS_VARIANTS or variant in ("join-title", "target-tour", "tower-fall", "talk-switch"):
             # (The press runs too: the button's camera show and its loads
             # stop a game for a moment.)
             # Each level load, and each cutscene that loads at once, stops a
@@ -2610,6 +2638,19 @@ def run(a, scene, variant):
                               windows[-1])
             if windows:
                 skip = lambda sid: any(w0 <= sid <= w1 for w0, w1 in windows)
+        if variant == "talk-switch":
+            # The guest's pause: its game, and the host's things there, keep
+            # still while the host's go on. From its START to a second after
+            # the one that ends it, not compared.
+            p0 = guest.find("press %d:start/1" % TALK_SWITCH_PAUSE)
+            p1 = guest.find("press %d:start/1" % TALK_SWITCH_RESUME)
+            b = [int(m.group(1)) for m in re.finditer(r"coop: sync (\d+) at host ms", guest[:p0])] if p0 >= 0 else []
+            a2 = [int(m.group(1)) for m in re.finditer(r"coop: sync (\d+) at host ms", guest[p1:])] if p1 >= 0 else []
+            if b:
+                w0, w1 = b[-1], (a2[0] + 1000) if a2 else 10 ** 12
+                print("the guest's pause: host ms %d to %d not compared" % (w0, w1))
+                skip_pause = skip
+                skip = lambda sid: w0 <= sid <= w1 or (skip_pause is not None and skip_pause(sid))
         per = {}
         moments, pairs, worst, where = compare_syncs(host, guest, skip, per)
         row("same places at the same moments (sync captures, <= 0.25)%s" % (
@@ -2648,21 +2689,15 @@ def run(a, scene, variant):
         row("the guest posed the host's things without a gap", not flicker,
             "%d starts and stops%s" % (len(flips), ("; gaps: " + ", ".join(flicker[:4])) if flicker else ""))
         moved = re.findall(r"coop: pose (?:check|outside its samples): .*", guest)
-        known = []
-        if journey or (fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("scripted_movers")):
-            # BB01's platforms run by the level's own scripts (each game's own,
-            # docs/MULTIPLAYER.md 7.9) can be put back by a script of the
-            # guest's for a frame; listed, not counted.
-            level, moved, known = None, [], []
-            for line in guest.splitlines():
-                m = re.search(r"coop: level (\w+) shares", line)
-                if m:
-                    level = m.group(1)
-                elif re.search(r"coop: pose (?:check|outside its samples): ", line):
-                    (known if level == "BB01" else moved).append(line.strip())
+        # docs/MULTIPLAYER.md 33: a move by the guest's own copy of a level
+        # script (BB01's fly-through resets a statue, its wrecking balls reset
+        # every swing) is put back before the frame is drawn ("pose kept");
+        # anything else that moves a posed thing still fails here, in BB01 too.
+        kept = re.findall(r"coop: pose kept: (thing \d+ \(\w+\) was moved [\d.]+ by this game's own event \d+ "
+                          r"from \w+)", guest)
         row("the guest posed the host's things between their samples, and nothing moved them after", not moved,
-            "; ".join(moved[:2]) + ("; in BB01 (its scripted platforms, not counted): %d, e.g. %s" %
-                                    (len(known), known[0]) if known else ""))
+            "; ".join(moved[:2]) + ("; moves by this game's own events put back: %d, e.g. %s" % (len(kept), kept[0])
+                                    if kept else ""))
         if CARRIED.search(host):
             # Owner's test 2026-12-06: DE01's balloon boxes and buttons, DE02's
             # boulder dressing, apart from what carries them on the guest.
@@ -2711,6 +2746,8 @@ def run(a, scene, variant):
             talk_far_checks(row, variant, host, guest)
         elif variant == "movie-skipall":
             movie_skipall_checks(row, host, guest)
+        elif variant == "talk-switch":
+            talk_switch_checks(row, host, guest)
         elif variant == "own-show":
             started = guest.find("event 190 to de0789d3 (TSSM_TEST_EVENT)")
             taken = guest.find("coop: a skip by this player was taken: the show is this game's own")
@@ -4784,6 +4821,35 @@ def talk_after_checks(row, guest):
         "moved %s units" % ("%.2f" % d if d is not None else "?"))
 
 
+LEVEL_SWITCH_MADE = re.compile(r"coop: the level's character switch made ([\d.]+) s into the level, after ([\d.]+) s "
+                               r"of play \(last held by ([^)]*)\)")
+
+
+def talk_switch_checks(row, host, guest):
+    """talk-switch (docs/MULTIPLAYER.md 32): the guest's start-of-level switch,
+    still to be made when Mindy's opening talk began (the guest's game
+    stopped as the fly-through ended), waits through a talk that runs past its 30 s and a pause of 12 s
+    after it, and is made when the pause ends: its 30 s count play only."""
+    talk = guest.find("coop: talk: the host's talk")
+    first = guest.find("coop: switched to")
+    row("the switch was still to be made when the talk began (the guest's game stopped as the fly-through ended)",
+        "(TSSM_TEST_STALL)" in guest and talk >= 0 and (first < 0 or first > talk),
+        "talk at %d, the first switch at %d in the guest's log" % (talk, first))
+    end = re.search(r"coop: talk: the host's talk \d+ (?:ended here after|stopped after \d+ steps; it stops here)", guest)
+    paused = [f for f in own_flags(guest) if f & 4]
+    row("the guest paused after the talk for longer than 5 s", end is not None and len(paused) >= 36,
+        "%d of its own states paused" % len(paused))
+    made = LEVEL_SWITCH_MADE.search(guest)
+    sw = guest.find("coop: switched to Patrick (a guest takes the other character than the host's)")
+    row("the level's switch was made after the talk and the pause, past 30 s in the level but within 30 s of play",
+        made is not None and end is not None and sw > end.start() and float(made.group(1)) > 30.0 and
+        float(made.group(2)) <= 30.0 and "a pause" in made.group(3),
+        made.group(0)[6:] if made else "no switch (%s)" % (
+            re.search(r"coop: the level's character switch was not made[^\n]*", guest).group(0)[6:]
+            if "switch was not made" in guest else "and no line saying it was given up"))
+    row("the switch was not given up", "coop: the level's character switch was not made" not in guest, "")
+
+
 def event_number(name):
     """The game's own number of event eEvent<name> (xEvent.h's order)."""
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "SB", "Core", "x", "xEvent.h")
@@ -6069,6 +6135,13 @@ TALK_FAR.update({
                        guest_env={"TSSM_TEST_RESET": "1500"}),
 })
 TALK_GUEST_WALK = 1050
+# talk-switch (docs/MULTIPLAYER.md 32): the guest's stall (frame, seconds) as
+# the opening fly-through ends, the host's B (the talk's end) late, and the
+# guest's pause after the talk, 12 s.
+TALK_SWITCH_STALL = (680, 2)
+TALK_SWITCH_HOST_B = 2150
+TALK_SWITCH_PAUSE = 2300
+TALK_SWITCH_RESUME = 3020
 TALK_AFTER_WALK = 1910
 # Owner's test 2026-12-06 (item 13): the guest's Rejoin; HERO is the player
 # object of every level.
@@ -6738,7 +6811,7 @@ def main():
                     FIX_FIGHTS +
                     LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie", "target-tour",
                                                                        "tower-fall") +
-                    TALK_FAR_VARIANTS + ("movie-skipall",) + TALK_FIX_VARIANTS,
+                    TALK_FAR_VARIANTS + ("movie-skipall",) + TALK_FIX_VARIANTS + ("talk-switch",),
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")

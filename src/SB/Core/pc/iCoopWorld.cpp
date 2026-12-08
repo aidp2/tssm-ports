@@ -222,6 +222,16 @@ namespace
         // pose (0 until then): re-measured each pose they would creep.
         F32 frameLen[3];
         F32 modelLen[3];
+        // docs/MULTIPLAYER.md 33: the state, model and frame matrices Pose last
+        // set, and an event of this game's own that reached it since (0: none),
+        // with its sender: what it changes at once (a script's Reset puts a
+        // platform at its start and its flags at the level file's) is undone
+        // before the frame is drawn (KeepPoses).
+        WState posedW;
+        xMat4x3 posedMat;
+        xMat4x3 posedFrameMat;
+        U32 ownEvent;
+        U32 ownEventFrom;
     };
 
     enum : U8
@@ -764,6 +774,7 @@ namespace
             sGuest[i].heard = false;
             sGuest[i].hostShown = -1;
             sGuest[i].hostSolid = -1;
+            sGuest[i].ownEvent = 0;
             for (S32 k = 0; k < 3; k++)
             {
                 sGuest[i].frameLen[k] = 0.0f;
@@ -2456,6 +2467,87 @@ namespace
         g.posed[1] = mm.pos.y;
         g.posed[2] = mm.pos.z;
         g.posedFrame = sFrameNo;
+        g.posedW = w;
+        g.posedMat = mm;
+        if (f != NULL)
+        {
+            g.posedFrameMat = f->mat;
+        }
+        g.ownEvent = 0; // one sent before this pose moved nothing it still shows
+    }
+
+    bool SameMat(const xMat4x3& a, const xMat4x3& b)
+    {
+        const xVec3* ra[4] = { &a.right, &a.up, &a.at, &a.pos };
+        const xVec3* rb[4] = { &b.right, &b.up, &b.at, &b.pos };
+        for (int k = 0; k < 4; k++)
+        {
+            if (fabsf(ra[k]->x - rb[k]->x) > 1e-3f || fabsf(ra[k]->y - rb[k]->y) > 1e-3f ||
+                fabsf(ra[k]->z - rb[k]->z) > 1e-3f)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    U32 sKeptLogged;
+
+    // docs/MULTIPLAYER.md 33: the guest runs the level's own scripts too (each
+    // game's own, 7.9), and a script's event to a thing the host's game runs
+    // can move it at once (a Reset puts a platform back at its start, as
+    // BB01's opening fly-through does to a statue and its wrecking balls do
+    // every swing). Its own update is not run here, so that lasted one frame,
+    // out of step with the host's (the host's same script runs on its own
+    // clock): the host's place is put back before the frame is drawn.
+    void KeepPoses(F32 dt)
+    {
+        for (size_t i = 0; i < sThings.size(); i++)
+        {
+            GuestThing& g = sGuest[i];
+            if (g.ownEvent == 0)
+            {
+                continue;
+            }
+            U32 event = g.ownEvent;
+            g.ownEvent = 0;
+            const Thing& th = sThings[i];
+            xEnt* e = th.ent;
+            if (th.kind == K_BREAKABLE || g.posedFrame == 0 || e->model == NULL || e->model->Mat == NULL)
+            {
+                continue;
+            }
+            ApplyFlags(th, g, g.posedW);
+            xMat4x3& mm = *(xMat4x3*)e->model->Mat;
+            xEntFrame* f = e->frame;
+            if (SameMat(mm, g.posedMat) && (f == NULL || SameMat(f->mat, g.posedFrameMat)))
+            {
+                continue;
+            }
+            F32 d = sqrtf(Dist2(mm.pos, g.posed));
+            mm = g.posedMat;
+            U32 mode = 0;
+            if (f != NULL)
+            {
+                mode = f->mode;
+                f->mat = g.posedFrameMat;
+                f->oldmat = g.posedFrameMat;
+                f->mode = mode | 0x30000; // as Pose: the frame is not copied over the model's scale
+            }
+            xEntEndUpdate(e, globals.sceneCur, dt);
+            if (f != NULL)
+            {
+                f->mode = mode;
+            }
+            if (iCoopLogEvery() > 0 && sKeptLogged < 32)
+            {
+                sKeptLogged++;
+                printf("tssm: coop: pose kept: thing %d (%08x) was moved %.3f by this game's own event %u from "
+                       "%08x; put back at the host's place\n",
+                       (int)i, (unsigned)th.id, d, (unsigned)event, (unsigned)g.ownEventFrom);
+                fflush(stdout);
+            }
+        }
     }
 
     // Protocol 9 (15.3): a breakable whole on both games, shown and solid as
@@ -3227,6 +3319,10 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         }
         fflush(stdout);
     }
+    if (wasSync)
+    {
+        KeepPoses(globals.update_dt);
+    }
     if (wasSync && iCoopLogEvery() > 0)
     {
         GuestPoseCheck();
@@ -3406,6 +3502,21 @@ bool iCoopWorldGuestOwns(xBase* b)
     }
     S32 i = Lookup(b);
     return i >= 0 && sThings[i].kind != K_BREAKABLE;
+}
+
+void iCoopWorldGuestEventTo(xBase* from, xBase* to, U32 event)
+{
+    if (!sGuestSync || to == NULL)
+    {
+        return;
+    }
+    S32 i = Lookup(to);
+    if (i < 0 || sThings[i].kind == K_BREAKABLE || sGuest[i].posedFrame == 0)
+    {
+        return;
+    }
+    sGuest[i].ownEvent = event != 0 ? event : ~0u;
+    sGuest[i].ownEventFrom = from != NULL ? from->id : 0;
 }
 
 bool iCoopWorldNoDamage(xBase* b)

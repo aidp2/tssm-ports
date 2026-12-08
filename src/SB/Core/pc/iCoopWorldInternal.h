@@ -37,6 +37,11 @@ bool iCoopWorldTable(U32* scene, U32* hash, S32* count);
 // Guest: the host's things are posed from its snapshots this frame.
 bool iCoopWorldGuestSynced();
 
+// Guest, zEntEvent (through iCoopGuestThingHit), for every event this game
+// sends: one to a thing the host's game runs is noted, so a move it makes at
+// once is undone before the frame is drawn (docs/MULTIPLAYER.md 33).
+void iCoopWorldGuestEventTo(xBase* from, xBase* to, U32 event);
+
 // Guest (protocol 19, docs/MULTIPLAYER.md 24): this player's slide hit
 // crate `id` and the claim went to the host: the copy lets this player
 // through until the host's answer.

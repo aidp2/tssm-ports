@@ -6388,9 +6388,9 @@ the talk the guest sees runs.
 - A talk of the guest's own that does something waits 1.5 s for the host's word (21.3); one that
   only chats is the guest's own at once.
 - The level's automatic character switch waits for a talk (21.3, `iCoopFlowTalkBusy`), and a
-  host's talk shown here may outlast the switch's own 30 s: it is still made in the 5 s after the
-  talk (`iCoopLook.cpp`, `kAfterTalk`; seen in BB03, whose opening fly-through and Mindy's talk
-  together took longer).
+  host's talk shown here may outlast the switch's own 30 s (seen in BB03, whose opening
+  fly-through and Mindy's talk together took longer). The talks' branch made it in the 5 s after
+  the talk; since 32 the 30 s count play only, so it is made whenever the talk ends.
 - A movie of the guest's own (its own script's) ends when the host's talk that does something, or
   another movie of the host's, starts after it (`iCoopMovieCut`, from the I/O thread's count of
   the host's talk starts); a talk of the guest's own closes when the host's movie plays on it.
@@ -6713,3 +6713,76 @@ Events (type, bytes with the type and scene, who sends it):
 `a7b6130da4377aa88bfdde78eff6237e`, a fingerprint's version code `d69f9509`). A protocol 19 build
 and this one refuse each other at the handshake, and the co-op version code is new, so the PC, the
 phone and the Switch are built from this tree together.
+
+## 32. The level's character switch counts play only (no wire change)
+
+The review of 2026-12-08 (the combined tree's open items). A guest on auto takes the other
+character than the host's at the start of each level (7.4); the switch waits for the host's
+look from that level and for a talk (21.3), and was given up, with no log line, 30 s after the
+level started. `v099-c3-talks` (29) let it be made in the 5 s after a talk, but only talk time was
+kept: a fly-through or cutscene after the talk, a pause, the level holding the player's control or
+a movie (`iCoopLookFrame` does not run while one plays) longer than those 5 s still lost it, and
+the guest stayed the host's character for the whole level.
+
+- **The 30 s count play only** (`iCoopLook.cpp`, `LevelHeld`). Each frame the switch's wait is
+  held, not counted, while a talk runs here (the guest's own or the host's shown,
+  `iCoopFlowTalkBusy`), a cutscene or fly-through runs here or (`PS_CUTSCENE`) on the host in this
+  level, the game is paused or out of play, the level holds this player's control, or the frame
+  took over 250 ms (a movie or a stall). The switch is made as before once none of them is on, so
+  a switch never comes in the middle of play, and is always made after a talk, however long.
+  4fdeb9db's 5 s (`kAfterTalk`) is gone.
+- **Not in the frame after a stall.** In the first frame after the guest's game stopped for over
+  3 s, the host's state is too old for `iCoopFlowTalkBusy` to count the host's talk, and the switch
+  was made there, in the middle of the talk. The switch is now made only in a frame nothing holds.
+- **Log lines.** "the level's character switch made N s into the level, after M s of play (last
+  held by ...)" after the switch, and "was not made: no chance in its 30 s of play (why; N s in the
+  level)" when it is given up.
+
+Test: `coop_test.py --variant talk-switch` (DE01): the guest's game stops for 2 s
+(`TSSM_TEST_STALL`, a hitch) just before the opening fly-through ends, so the host's talk with
+Mindy is already running there when the guest could first switch (until then the host's
+fly-through holds it); the host ends the talk late (its B at frame 2150, the talk past the old
+30 s); then the guest pauses for 12 s. The guest must switch to Patrick once the pause ends, more
+than 30 s into the level and within 30 s of play, and never give up. On the tree before this
+change the guest never switched.
+
+## 33. The guest's own level scripts no longer move the host's things (no wire change)
+
+`coop_test.py --scene BB01 --variant follow` failed one row on every build since `v099-coop2`,
+mostly with the same numbers: "thing 0 (014afea4) is 9.547 from where it was posed". Thing 0 is
+BB01's `STATUE_01_MECH_01`, a mechanism platform. The level's opening `FLYTHOUGH_SCRIPT` runs it
+at 5 s (it slides down 9.547) and sends it `Reset` at 15 s (back up, to its place in the level
+file). Both games run the level's scripts (7.9), each on its own clock. The guest's statue is the
+host's, posed from the host's snapshots, whose place is drawn about 100 ms late; the guest's own
+`Reset` came in that gap, and `zPlatform_Reset` puts the platform back at its start at once: for
+one frame the guest drew it 9.5 units up, then the host's place again, then the host's own reset.
+The same happens at BB01's start with `WRECKINGBALL_SCRIPT_01`, which resets the wrecking ball's
+collision platform (`WRECKINGBALL_PLAT_02C`) on every swing: those were the 7 to 14 lines per run
+that the check left out in BB01 ("its scripted platforms, not counted"), and which BB01 follow
+showed in some runs instead of the statue. A player could see it: a one-frame jump. The statue's
+comes as the fly-through ends, about 600 units from the players, so hardly ever on screen; the
+wrecking balls are at the level's start and swing all level, and for that frame their collision
+was at the reset place too.
+
+- **The host decides.** Every event the guest's game sends passes `iCoopGuestThingHit`
+  (`zEntEvent`'s co-op hook, since protocol 15); it now also notes an event to a thing the host's
+  game runs (`iCoopWorldGuestEventTo`). Before the frame is drawn, `KeepPoses` (`iCoopWorld.cpp`)
+  puts each such thing that the event moved back at the place and turn the host's pose gave it
+  (its model and frame matrices, then its collision and bound, as `Pose` does), and logs "pose
+  kept: thing N (ID) was moved D by this game's own event E from SENDER". The guest's own copy
+  still takes the event (its motion's state is reset as on the host); only its place is the
+  host's. No decomp file changed.
+- **What stays.** The guest's own player is updated after the level's scripts and before co-op's
+  frame, so in that one frame it still meets the thing where the event put it (as before). Only a
+  hook in `zEntEvent` right after the event could keep that too; the decomp file is left as it is.
+- **The check means something in BB01 again.** `coop_test.py` no longer leaves BB01's pose-check
+  lines out (the `levels` journey and the BB01 fights `drive`, `given`, `car-wreck`,
+  `car-health`): any move of a posed thing that is not put back fails there as everywhere; the
+  row's detail counts the moves put back.
+
+Tests: `--scene BB01 --variant follow` on the tree before this change failed the row (thing 364,
+the wrecking ball's collision, 0.051 from its pose, in one run; thing 364 and the statue's 9.547 in
+another), and `--variant drive` now fails there too (thing 364, 7.737). With the change: BB01 follow
+31 of 31 twice (29 moves put back in each, the statue's 9.547 among them; the wrecking balls' own
+turns too, which the check, by place only, did not see), `drive` 29 of 29, `given` 26 of 26,
+`car-wreck` 28 of 28, `car-health` 27 of 27 and `levels` 47 of 47.
