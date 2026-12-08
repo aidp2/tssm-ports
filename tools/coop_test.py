@@ -2389,7 +2389,7 @@ def run(a, scene, variant):
             target_tour_checks(row, host)
         if variant in MUSIC_VARIANTS:
             music_end_check(row, guest)
-        elif variant in ("talk", "talk-full"):
+        if variant in ("talk", "talk-full"):
             talk_checks(row, host, guest)
             if variant == "talk-full":
                 talk_full_checks(row, host)
