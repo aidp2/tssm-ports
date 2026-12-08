@@ -11,7 +11,10 @@ OUT-ZIP    TSSM-Dehydrated-<version>-Windows-x64.zip or -Windows-x86.zip (the na
            because the launchers and the release page go by it.
 
 The zip has no folder on top: tssm.exe and recomplauncher.json (from the repository root, read
-by RecompLauncher beside the program, docs/RECOMPLAUNCHER.md) at the top, then the texts.
+by RecompLauncher beside the program, docs/RECOMPLAUNCHER.md) at the top, then the texts, then
+the co-op guides the Co-op tab names (docs/HOSTING.txt, JOINING.txt, LAN.txt) and Local co-op.bat
+(docs/), which the build copies beside tssm.exe (CMake target tssm_guides, not built by
+--target tssm), as the earlier zips had them.
 Members are in a fixed order with one fixed date (SOURCE_DATE_EPOCH if set, else the date of
 the code's last commit), so the same input makes the same zip.
 """
@@ -25,6 +28,7 @@ import zipfile
 PROGRAM = ["tssm.exe", "avcodec-63.dll", "avformat-63.dll", "avutil-61.dll",
            "swresample-7.dll", "swscale-10.dll"]
 TEXTS = ["README.txt", "LEGAL-NOTICE.md", "THIRD-PARTY-NOTICES.txt"]
+GUIDES = ["HOSTING.txt", "JOINING.txt", "LAN.txt", "Local co-op.bat"]
 NAME = re.compile(r"^TSSM-Dehydrated-\d+(\.\d+)+-Windows-(x64|x86)\.zip$")
 
 
@@ -51,6 +55,10 @@ def main():
     if not os.path.isfile(manifest):
         sys.exit("no recomplauncher.json at the repository root")
 
+    for g in GUIDES:
+        if not os.path.isfile(os.path.join(root, "docs", g)):
+            sys.exit("no docs/%s in the repository" % g)
+
     stamp = os.environ.get("SOURCE_DATE_EPOCH")
     if not stamp:
         stamp = subprocess.run(["git", "-C", root, "log", "-1", "--format=%ct"],
@@ -61,6 +69,7 @@ def main():
 
     members = [(n, os.path.join(bin_dir, n)) for n in PROGRAM]
     members += [(n, os.path.join(texts_dir, n)) for n in TEXTS]
+    members += [(n, os.path.join(root, "docs", n)) for n in GUIDES]
     members.append(("recomplauncher.json", manifest))
     members += [("licenses/" + n, os.path.join(lic_dir, n)) for n in licenses]
 
