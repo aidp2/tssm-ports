@@ -5301,9 +5301,14 @@ def talk_end_checks(row, host, guest):
                        % idx).search(guest, told.end() if told else len(guest))
     shown = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here[^\n]*\(text (\w+)\)" % (idx, talk)).search(
         guest, told.end() if told else len(guest))
-    row("on the guest, whose control a script holds, the host's end talk waits (not shown while it is held)",
-        told is not None and told.start() < free and waits is not None and "control" in waits.group(1) and
-        waits.start() < free and shown is not None and shown.start() > free,
+    # The guest is busy from its 2600: a script holds its control, and in DE01 its game's own tutorial hint
+    # (TUTORIAL_TALKBOX, from a timer) runs from about its 2690; the log names the first reason it finds.
+    ctl = [int(x.group(7), 16) for x in CAMGROUP.finditer(guest) if held < x.start() < free]
+    row("on the guest, busy (a script holds its control, its own hint talk runs), the host's end talk waits "
+        "(not shown, nothing of the guest's closed) until it is free",
+        told is not None and told.start() < free and waits is not None and waits.start() < free and
+        ("control" in waits.group(1) or "talk of this player's own" in waits.group(1)) and bool(ctl) and
+        all(c & 0x2 for c in ctl) and shown is not None and shown.start() > free,
         "told %s; %s; shown %s" % ("before the guest's control came back" if told and told.start() < free else "late",
                                    waits.group(0)[6:] if waits else "no wait logged",
                                    "after its control came back" if shown and shown.start() > free else
@@ -6575,10 +6580,12 @@ TALK_REMINDER["talk-race"] = {
 # end (TSSM_TEST_EVENT taskend, as the success talk's stop leaves it) and talks
 # to Mindy at its 1720: the end talk, which it asks the host to lead; the host
 # pages it with A from 1900 (the guest's A does nothing then). Then the guest's
-# control is held (a script's ControlOff, at its 2600) and the host's game talks
+# control is held (a script's ControlOff, at its 2600; DE01's own tutorial hint
+# also starts on the guest's game at about its 2690) and the host's game talks
 # to her at its 2720, its own task at the end too: the host's end talk waits to
-# be shown on the guest until its control is back (ControlOn, at its 3000), and
-# is shown then, in step; the host pages it from 3200. Both walk at the end.
+# be shown on the guest, closing nothing of the guest's, until the guest is free
+# (ControlOn at its 3000), and is shown then, in step; the host pages it from
+# 3200. Both walk at the end.
 TALK_REMINDER["talk-end"] = {
     "scene": "DE01", "talk": "b7f75a12", "task": "32d75649", "exit": 4300, "frame": 2000,
     "guest_ask": 1720, "guest_hold": 2600, "guest_free": 3000, "host_end": 2720,
