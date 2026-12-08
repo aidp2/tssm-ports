@@ -976,7 +976,10 @@ datagrams 30 times a second (36 KB/s).
   movement, in the frames both update (`xEntMove`). Owner's test 2026-12-06:
   on the guest they drifted off their balloons, up to 9 units. So the frame
   is posed at its own scale (an unscaled pose carried a rotation-attached
-  child by the change of scale too: a third of its offset), the guest marks
+  child by the change of scale too: a third of its offset; the row lengths,
+  frame's and model's, are those of its first pose, kept: measured again from
+  each pose they crept by up to a few percent on a thing held still for long,
+  `tssm_poserowstest`), the guest marks
   every shared thing that carries one and keeps it updated whatever the
   camera's distance (base flag 0x80 while it poses the host's things, and so
   its update group with it), and holds such a carrier still while its group
