@@ -121,7 +121,9 @@ android {
         minSdk = 24
         targetSdk = 35
 
-        versionCode = 24
+        // 25: above every APK given out so far, the 0.9.9 test builds of
+        // the co-op package included (24).
+        versionCode = 25
         versionName = '0.9.9'
 
         // A test build's own version (tssm.versionCode, tssm.versionName).
