@@ -1483,7 +1483,7 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [TALK_GUEST_WALK + 30, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
-    elif variant in TALK_FAR_VARIANTS:
+    elif variant in TALK_FAR_VARIANTS + TALK_FIX_VARIANTS:
         # Owner 2026-12-07 (docs/MULTIPLAYER.md 21.6): "Any talks that actually
         # do anything should be synced even at far distances", and "In I'm
         # ready depression though, the Mindy talk there should be synced".
@@ -1506,6 +1506,10 @@ def run(a, scene, variant):
         guest_place = ""
         host_extra = {"TSSM_TEST_EVENT": f["event"]}
         guest_extra = {}
+        # The review of 2026-12-08 (TALK_FIX_VARIANTS): each side's own test
+        # settings for the ways the talk ends.
+        host_extra.update(f.get("host_env", {}))
+        guest_extra.update(f.get("guest_env", {}))
         timing = {
             "host": {"exit": exit_frame + 200, "frames": [f["frame"], exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
@@ -2155,6 +2159,13 @@ def run(a, scene, variant):
             re.search(r"no_time_limit\s*=\s*on", cfg) is None, "")
     elif variant == "ghost":
         ghost_checks(row, a, host, guest)
+    elif variant in TALK_FIX_VARIANTS:
+        # Only these rows: the session ends on purpose in talk-leave, and the
+        # guest's own level reset in talk-reset; the shared world's rows are
+        # the other variants'.
+        row("host connected", "coop: connected (hosting)" in host)
+        row("guest connected", "coop: connected (joined)" in guest)
+        talk_fix_checks(row, variant, host, guest)
     elif variant == "kick":
         row("host connected", "coop: connected (hosting)" in host)
         row("guest connected", "coop: connected (joined)" in guest)
@@ -4103,6 +4114,92 @@ def talk_far_checks(row, variant, host, guest):
         row("the guest walks while the host's chat-only talk is open", d4 > 1.0, "%.2f units" % d4)
 
 
+def talk_fix_checks(row, variant, host, guest):
+    """talk-leave, talk-replace, talk-lost, talk-reset (the review of
+    2026-12-08, docs/MULTIPLAYER.md 21.7): TT01's ring talk, started by the
+    host 120 units from the guest and shown on the guest, ended in a way the
+    plain talk-far does not take. talk-leave: the guest stops co-op during it;
+    its copy's stop must still send only the talk's look (RING_TALKBOX's
+    OnStop starts RING_PROMPT_TALKBOX, which stays held back). talk-replace:
+    the host's chat-only prompt takes the talk's place without its stop; the
+    host must still send the stop, and the guest's copy end with it.
+    talk-lost: the host's stop is dropped (TSSM_TEST_COOP_TALK_DROPSTOP); the
+    guest's copy ends through the host's state, and the guest's own talk on
+    that box later is its own, not taken for the host's. talk-reset: the
+    guest's level is reset during it (TSSM_TEST_RESET, as its own
+    ForceSceneReset); the host's talk is shown again and ends with the host's."""
+    f = TALK_FAR[variant]
+    talk = f["talk"]
+    shown_re = r"coop: talk: the host's talk (\d+) \(%s\) is shown here" % talk
+    shown = re.search(shown_re, guest)
+    row("the host's talk went to the guest, which shows it (no copy of its own ran)",
+        shown is not None and re.search(r"coop: talk: talk \d+ \(%s\) sent to the guest" % talk, host) is not None,
+        shown.group(0)[6:] if shown else "not shown")
+    idx = int(shown.group(1)) if shown else -1
+    t0 = shown.end() if shown else len(guest)
+    stops = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4) or "") for m in re.finditer(
+        r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)( \([^)\n]*\))?", host)]
+    ends = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.start()) for m in re.finditer(
+        r"coop: talk: the host's talk (\d+) (?:ended here after|stopped after) (\d+) steps(?:; it stops here too)? "
+        r"\(clock ms (\d+)\)", guest)]
+    own = [(m.start(), int(m.group(2)), (float(m.group(5)), float(m.group(6)), float(m.group(7))))
+           for m in STATE.finditer(guest) if m.group(1) == "self"]
+
+    def walks_after(at):
+        after = [p for a, _, p in own if a > at]
+        return max((math.dist(after[0], p) for p in after[30:200]), default=0.0) if after else 0.0
+
+    if variant == "talk-leave":
+        stop = guest.find("coop tab (test): Stop pressed", t0)
+        ended = guest.find("coop: talk: the host's talk %d shown here ends: co-op stopped" % idx, max(stop, 0))
+        row("the guest stopped co-op while the host's talk was shown, and the shown copy ended with it",
+            shown is not None and stop >= 0 and ended >= 0 and not any(e[3] < stop for e in ends if e[0] == idx),
+            "Stop at %d, the copy's end at %d" % (stop, ended))
+        held = re.search(r"coop: talk: the host's talk shown here does not send event %d to %s here \(event %d\)" % (
+            event_number("StartConversation"), f["prompt"], event_number("TalkBox_OnStop")), guest[max(ended, 0):])
+        row("the copy's stop, after co-op stopped, still sent only the talk's look (its OnStop's prompt held back)",
+            ended >= 0 and held is not None, held.group(0)[6:] if held else "the stop's links ran in the guest's game")
+    elif variant == "talk-replace":
+        chat = f["chat"]
+        stays = re.search(r"coop: talk: talk \d+ \(%s, text \w+\) only chats; it stays this game's own" % chat, host)
+        row("the host's chat-only prompt took the talk's place (it stays the host's own)",
+            stays is not None and "(%s) is shown here" % chat not in guest, stays.group(0)[6:] if stays else "-")
+        hs = [s for s in stops if s[0] == idx and "another talk took its place" in s[3]]
+        row("the host told the guest its talk stopped when another took its place",
+            bool(hs), "talk %d, %d steps, clock ms %d" % hs[0][:3] if hs else "no stop sent for the replaced talk")
+        pair = [e for e in ends if hs and e[0] == idx and e[1] == hs[0][1] and abs(e[2] - hs[0][2]) <= 1000]
+        row("the guest's copy ended with that stop (the same steps, within a second)", bool(pair),
+            "guest: %s" % ([e[:3] for e in pair[:1]] or [e[:3] for e in ends[:2]] or "no end with the host's"))
+        row("the guest walks after the host's talk", walks_after(pair[0][3] if pair else len(guest)) > 1.0, "")
+    elif variant == "talk-lost":
+        dropped = host.find("coop: talk (test): a stop for the guest is dropped")
+        row("the host's stop was dropped (TSSM_TEST_COOP_TALK_DROPSTOP)", dropped >= 0, "")
+        nostate = guest.find("coop: talk: the host's talk %d shown here ends: the host's state says it runs no talk" %
+                             idx, t0)
+        row("the guest's copy ended through the host's state (PS_TALK gone)", nostate >= 0, "")
+        mark = guest.find("coop: talk: the host's talk %d is over there" % idx, t0)
+        row("the guest counts the host's talk as over (no 120 s busy, no hijack)", mark >= 0, "")
+        mine = guest.find("event %d to %s (TSSM_TEST_EVENT)" % (event_number("StartConversation"), f["task"]),
+                          max(nostate, 0))
+        later = guest[mine:] if mine >= 0 else ""
+        taken = re.search(r"coop: talk: the host's talk %d \(%s\) (?:started here too|started here late)" % (idx, talk),
+                          later)
+        row("the guest's own talk on that box later is its own (not taken for the host's lost one)",
+            mine >= 0 and taken is None, taken.group(0)[6:] if taken else ("started" if mine >= 0 else "not started"))
+    elif variant == "talk-reset":
+        reset = guest.find("the level is reset as after a lost chance (TSSM_TEST_RESET)", t0)
+        again = re.search(shown_re, guest[reset:]) if reset >= 0 else None
+        row("the guest's level was reset during the shown talk, and the host's talk was shown again after it",
+            reset >= 0 and again is not None and not any(e[3] < reset for e in ends if e[0] == idx),
+            again.group(0)[6:] if again else ("reset at %d; not shown again" % reset))
+        hs = [s for s in stops if s[0] == idx]
+        pair = [e for e in ends if hs and e[0] == idx and e[3] > reset >= 0 and e[1] == hs[0][1] and
+                abs(e[2] - hs[0][2]) <= 1000]
+        row("the copy shown again ended with the host's talk (the same steps, within a second)", bool(pair),
+            "host: %s; guest: %s" % (hs[:1] or "never stopped", [e[:3] for e in pair[:1]] or "no end after the reset"))
+        row("the guest walks after the host's talk", walks_after(pair[0][3] if pair else len(guest)) > 1.0, "")
+
+
 def movie_skipall_checks(row, host, guest):
     """movie-skipall (owner 2026-12-07, "Follow host always"): a guest with
     Skip all movies on still plays the host's movie, its own A does not skip
@@ -4879,6 +4976,9 @@ MOVIE_SKIPALL_OWN = 2300
 # it; the guest walks and presses A throughout (its frozen span is read from
 # its log). talk-far adds a talk that only chats ("chat", a pad's prompt).
 TALK_FAR_VARIANTS = ("talk-depression", "talk-far")
+# The review of 2026-12-08 (docs/MULTIPLAYER.md 21.7): the same ring talk as
+# talk-far, ended in other ways (talk_fix_checks).
+TALK_FIX_VARIANTS = ("talk-leave", "talk-replace", "talk-lost", "talk-reset")
 
 
 def _walks(first, last):
@@ -4915,6 +5015,40 @@ TALK_FAR = {
         "guest_script": "10:a,950:b/1,1030:b/1," + _walks(1400, 2850),
     },
 }
+# The review of 2026-12-08 (TALK_FIX_VARIANTS): TT01's ring talk as in
+# talk-far ("task": RING_TASKBOX, which the test's StartConversation starts;
+# "prompt": RING_PROMPT_TALKBOX, which RING_TALKBOX's OnStop starts). The
+# guest's frames run about 50 behind the host's; its copy is shown from about
+# its frame 1300.
+_RING = {"scene": "TT01", "talk": "6432e770", "task": "df12e3a7", "prompt": "3d6f7a17",
+         "host_place": "1150:107.1:21.0:-3.2:0", "frame": 1700}
+TALK_FAR.update({
+    # The guest's Co-op tab Stop (iCoopStop) at its frame 1550, while the
+    # host still reads (its A from 1900).
+    "talk-leave": dict(_RING, exit=2500, event="1300:df12e3a7:talk",
+                       host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1900, 2301, 100)),
+                       guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2450),
+                       guest_env={"TSSM_TEST_COOP_TAB": "1550:stop"}),
+    # The host's combat arena pad prompt (AM02_TALKBOX, chat) at its frame
+    # 1600 takes the ring talk's place; the host presses nothing after.
+    "talk-replace": dict(_RING, exit=2500, event="1300:df12e3a7:talk,1600:92a1b11a:talk", chat="92a1b11a",
+                         host_script="10:a,950:b/1,1030:b/1",
+                         guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2450)),
+    # The host reads and answers yes as in talk-far, its stop dropped; the
+    # guest starts the same task's talk itself at its frame 2150, after its
+    # copy ended.
+    "talk-lost": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
+                      host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1700, 2101, 100)),
+                      guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
+                      host_env={"TSSM_TEST_COOP_TALK_DROPSTOP": "1"},
+                      guest_env={"TSSM_TEST_EVENT": "2150:df12e3a7:talk"}),
+    # The guest's level is reset at its frame 1500 (in plain play), while
+    # the host still reads (its A from 1900).
+    "talk-reset": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
+                       host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1900, 2301, 100)),
+                       guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
+                       guest_env={"TSSM_TEST_RESET": "1500"}),
+})
 TALK_GUEST_WALK = 1050
 # Owner's test 2026-12-06 (item 13): the guest's Rejoin; HERO is the player
 # object of every level.
@@ -5562,7 +5696,7 @@ def main():
                                           "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
                     LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie") +
-                    TALK_FAR_VARIANTS + ("movie-skipall",),
+                    TALK_FAR_VARIANTS + ("movie-skipall",) + TALK_FIX_VARIANTS,
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")

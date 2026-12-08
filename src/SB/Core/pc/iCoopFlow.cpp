@@ -467,8 +467,34 @@ namespace
         return iCoopPushEvent(e);
     }
 
+    // TSSM_TEST_COOP_TALK_DROPSTOP=n (tools/coop_test.py talk-lost): the
+    // host's first n talk stops are not sent, as a stop that never reaches
+    // the guest would be.
+    bool DropStopTest()
+    {
+        static S32 drop = -1;
+        if (drop < 0)
+        {
+            const char* v = getenv("TSSM_TEST_COOP_TALK_DROPSTOP");
+            drop = v != NULL && atoi(v) > 0 ? atoi(v) : 0;
+        }
+        if (drop <= 0)
+        {
+            return false;
+        }
+        drop--;
+        printf("tssm: coop: talk (test): a stop for the guest is dropped (TSSM_TEST_COOP_TALK_DROPSTOP, %d more)\n",
+               (int)drop);
+        fflush(stdout);
+        return true;
+    }
+
     void PushTalk(S32 idx, U8 kind, U32 step, U8 answer)
     {
+        if (kind == TALK_STOP && DropStopTest())
+        {
+            return;
+        }
         GameEvent e;
         memset(&e, 0, sizeof(e));
         e.type = EV_TALK;
