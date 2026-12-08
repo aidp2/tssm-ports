@@ -39,6 +39,13 @@ extern "C"
 #include <string>
 #include <vector>
 
+// iFMVDecoder.h asks iFMV.cpp, which this test does not link, which byte red goes in: the
+// answer off OpenGL (IRASTERFILL_RED), as the decoder used before it asked.
+S32 iFMVRasterRed()
+{
+    return 2;
+}
+
 static int sChecks;
 static int sFailures;
 
