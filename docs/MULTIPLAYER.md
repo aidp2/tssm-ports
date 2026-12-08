@@ -5689,7 +5689,7 @@ both: the guest's is taken for the host's and ends with the host's skip, within 
 ### 21.5 Review fixes (2026-12-07)
 
 A review of the owner's-test fixes (items 1 to 13) found two real bugs and a few small ones. No
-wire change: still protocol 16.
+wire change: still protocol 16 (the combined 0.9.9 tree's is 17: section 22).
 
 - **A talk step or stop the host could not queue was lost.** The guest's copy of a followed talk
   waits for the host's later steps and its stop, with no time limit (21.3), so a lost stop froze the
@@ -5746,3 +5746,14 @@ the reward. Two of those runs show a lead worth a look: a host defeated after th
 signal but before the level's end (its talk 8 had started) never left DE01; the reset undid the
 end and nothing sent it again. Not fixed here (it is outside the review's findings, and it is
 not yet known whether the single-player game behaves the same if its player is defeated then).
+
+## 22. The combined 0.9.9 tree (protocol version 17)
+
+`v099-combo` puts 21's co-op fixes (`v099-coop2`, protocol 16), the SpongeBowl's two options
+(`v099-bowl`) and the mod text, movie test and start-up work (`v099-sbmr`) together on `v099-dev`.
+`v099-bowl` had put the SpongeBowl's port word bits 13 and 14 (19, 17.1) into protocol 14 in place,
+while 21 moved the protocol to 15 and 16, and a protocol 16 build refuses those bits. So the
+combined tree is protocol 17 (`kProtoVersion` in `iNetProto.h`); nothing else on the wire changed
+for it. A build of 21's branch alone and a build of this tree refuse each other at the handshake (a
+different version), and the co-op version code is new, so the PC, the phone and the Switch are
+built from this tree together.
