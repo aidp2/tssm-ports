@@ -702,6 +702,15 @@ target_sources(tssm_rw PRIVATE ${PC_DIR}/iXboxWaterGrid.cpp)
 # (src/SB/Core/pc/README.md, "Building the TSSM Dehydrated release").
 set(TSSM_PC_TITLE "TSSM Dehydrated" CACHE STRING
   "The program's name: window titles, the launcher, the overlay, message boxes, tssm.exe's version information")
+# The default before 0.9.9. A CACHE set never replaces a value already in a
+# build folder's cache, so a reused folder would keep it; the owner ruled that
+# name out (the official name shows only once the game files are accepted).
+if(TSSM_PC_TITLE STREQUAL "The SpongeBob SquarePants Movie Video Game")
+  message(STATUS "TSSM_PC_TITLE: the old default name is replaced by \"TSSM Dehydrated\"")
+  set(TSSM_PC_TITLE "TSSM Dehydrated" CACHE STRING
+    "The program's name: window titles, the launcher, the overlay, message boxes, tssm.exe's version information"
+    FORCE)
+endif()
 set(TSSM_PC_VERSION "0.9.8" CACHE STRING
   "The version in tssm.exe's version information: up to four numbers, such as 0.9.1")
 set(TSSM_VERSION_LINE "" CACHE STRING
