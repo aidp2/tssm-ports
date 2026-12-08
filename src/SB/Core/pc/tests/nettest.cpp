@@ -290,7 +290,7 @@ static void test_wire()
            "position NaN / inf / out of range refused");
     EXPECT(!parse_patched(s, 35, &nan, 4) && !parse_patched(s, 35, &neg, 4) && !parse_patched(s, 35, &over, 4),
            "anim time NaN / negative / over 600 refused");
-    // Protocol 17: bit 6 is PS_TALK (the host's; its side is checked in a
+    // Protocol 20: bit 6 is PS_TALK (the host's; its side is checked in a
     // payload, test_talk_movie); bit 7 is reserved.
     const uint8_t two = 2, flags = 0x80, hp = 33, lower = 'b', zero = 0, dash = '-';
     EXPECT(!parse_patched(s, 0, &two, 1), "slot 2 refused");
@@ -1473,23 +1473,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 19: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 19, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 20: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 20, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 19[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 20[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "288d947e13c8a88c329209a30c384d50",
+    EXPECT(hex(id, kBuildIdSize) == "a7b6130da4377aa88bfdde78eff6237e",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "75d327eed0bd69f7997ae75bdf15d245", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "4e7ddaad9cc44f93f00f3e38befc8165", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "a27fce85218b80cc13c23cb7f07371ea", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "d69f95097505cb37a16ec43ff6ba78fd", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "a27fce85") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "d69f9509") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
@@ -2433,7 +2433,7 @@ static void test_talk_movie()
         GameEvent z = e;
         z.bits = 0;
         EXPECT(encode_events(&z, 1, Role::Host, buf, sizeof buf) == 0, "a step numbered 0 refused");
-        // Protocol 17 (29): a start carries its text's asset ID in the
+        // Protocol 20 (29): a start carries its text's asset ID in the
         // step's place, and no answer.
         GameEvent st = e;
         st.kind = TALK_START;
@@ -2453,7 +2453,7 @@ static void test_talk_movie()
         EXPECT(encode_events(&sp, 1, Role::Host, buf, sizeof buf) > 0 && !event_patched(sp, Role::Host, 12, 1),
                "a talk's stop carries no answer (its step count may be 0)");
     }
-    // Protocol 17 (29): PS_TALK, the host's talk the guest sees runs: from
+    // Protocol 20 (29): PS_TALK, the host's talk the guest sees runs: from
     // the host only (the parser and the encoder).
     {
         static Payload p;
@@ -2933,7 +2933,7 @@ static void test_join()
         const uint8_t both = PS_TITLE | PS_DEAD, talk = PS_TITLE | PS_TALK, reserved = 0x80;
         EXPECT(encode_player_state(b, buf, sizeof buf) == 0 && !parse_patched(t, 10, &both, 1) &&
                    !parse_patched(t, 10, &talk, 1) && !parse_patched(good_state(1), 10, &reserved, 1),
-               "the title with another flag refused; bit 7 reserved (protocol 17: bit 6 is PS_TALK)");
+               "the title with another flag refused; bit 7 reserved (protocol 20: bit 6 is PS_TALK)");
         b = good_state(1);
         b.scene = 0;
         EXPECT(encode_player_state(b, buf, sizeof buf) == 0, "scene 0 without the title refused");

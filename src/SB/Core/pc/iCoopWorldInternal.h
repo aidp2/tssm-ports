@@ -332,9 +332,9 @@ void iCoopFlowSceneExit();
 // A new session or the end of one.
 void iCoopFlowReset();
 // Once a frame from iCoopWorldFrame while there is no session (it may come
-// back): protocol 17 (29), the host's talk shown here ends.
+// back): protocol 20 (29), the host's talk shown here ends.
 void iCoopFlowOffline();
-// Protocol 17 (29): the host, TRUE while its talk that the guest sees runs
+// Protocol 20 (29): the host, TRUE while its talk that the guest sees runs
 // (its state's PS_TALK).
 bool iCoopFlowHostTalkShown();
 

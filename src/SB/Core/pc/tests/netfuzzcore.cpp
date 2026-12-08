@@ -94,7 +94,7 @@ void validate_payload(const Payload& p, Role from)
             CHECK(scene_valid(s.scene));
         CHECK(s.character < CHAR_END);
         CHECK((s.flags & ~PS_FLAG_MASK) == 0);
-        // Protocol 17: only the host runs a talk the other sees.
+        // Protocol 20: only the host runs a talk the other sees.
         if (s.flags & PS_TALK) CHECK(from == Role::Host);
         for (int i = 0; i < 3; i++) check_float(s.pos[i], kWorldLimit);
         check_float(s.anim_time, kAnimTimeLimit);
@@ -197,7 +197,7 @@ void validate_payload(const Payload& p, Role from)
                 CHECK(from == Role::Host && scene_valid(e.scene) && e.id < kMaxTalks && e.kind >= TALK_START &&
                       e.kind < TALK_END);
                 if (e.kind == TALK_START)
-                    CHECK(e.level == 0); // `bits`: its text's asset ID (protocol 17)
+                    CHECK(e.level == 0); // `bits`: its text's asset ID (protocol 20)
                 else if (e.kind == TALK_STEP)
                     CHECK(e.bits >= 1 && e.bits <= kMaxTalkSteps && (e.level & ~TALKF_MASK) == 0);
                 else
@@ -1926,7 +1926,7 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
         g[0].table = 0x7A1CB0C5;
         g[0].id = 3;
         g[0].kind = TALK_START;
-        g[0].bits = 0x3D6F7A17; // protocol 17: its text
+        g[0].bits = 0x3D6F7A17; // protocol 20: its text
         g[1] = g[0];
         g[1].kind = TALK_STEP;
         g[1].bits = 1;
@@ -1947,7 +1947,7 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
         sp.ev_count = 5;
         for (int i = 0; i < 5; i++)
             sp.ev[i] = g[i];
-        sp.pstate.flags |= PS_TALK; // protocol 17: the host's talk the guest sees runs
+        sp.pstate.flags |= PS_TALK; // protocol 20: the host's talk the guest sees runs
         n = encode_payload(sp, Role::Host, b, sizeof b);
         s.emplace_back(b, b + n);
     }

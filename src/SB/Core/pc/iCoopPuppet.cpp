@@ -301,7 +301,7 @@ namespace
         }
         if (iCoopFlowHostTalkShown())
         {
-            flags |= iNet::PS_TALK; // protocol 17 (docs/MULTIPLAYER.md 29)
+            flags |= iNet::PS_TALK; // protocol 20 (docs/MULTIPLAYER.md 29)
         }
         s->flags = flags;
 

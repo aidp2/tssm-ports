@@ -692,7 +692,7 @@ bool event_valid(const GameEvent& e, Role from)
     case EV_LOOK: return e.kind < CHAR_END && e.level < kCostumeChoices && e.sub < kCostumeChoices;
     case EV_TALK:
         if (e.id >= kMaxTalks || e.kind < TALK_START || e.kind >= TALK_END) return false;
-        if (e.kind == TALK_START) return e.level == 0; // `bits`: the text's asset ID (protocol 17)
+        if (e.kind == TALK_START) return e.level == 0; // `bits`: the text's asset ID (protocol 20)
         if (e.kind == TALK_STEP) return e.bits >= 1 && e.bits <= kMaxTalkSteps && (e.level & ~TALKF_MASK) == 0;
         return e.bits <= kMaxTalkSteps && e.level == 0;
     case EV_MOVIE: return e.id != 0 && e.id < kMaxMovies && e.kind >= MOVIE_START && e.kind < MOVIE_END;
@@ -2191,7 +2191,7 @@ bool parse_payload(const uint8_t* d, size_t n, Role from, Payload* p)
         case MSG_PLAYER_STATE:
             if (len != kPlayerStateSize) return false;
             get_pstate(b, &p->pstate);
-            // Protocol 17: only the host runs a talk the other sees.
+            // Protocol 20: only the host runs a talk the other sees.
             if ((p->pstate.flags & PS_TALK) && from != Role::Host) return false;
             break;
         case MSG_SNAPSHOT: get_snapshot(b, &p->snap); break;

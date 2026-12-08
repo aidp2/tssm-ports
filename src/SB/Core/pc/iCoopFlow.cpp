@@ -116,7 +116,7 @@ namespace
         {
             return;
         }
-        // Protocol 17 (29): the talks held by place belong to the level that went.
+        // Protocol 20 (29): the talks held by place belong to the level that went.
         TalksSceneChanged();
         sShowScene = sc;
         sShowSceneId = sc != NULL ? sc->sceneID : 0;
@@ -285,7 +285,7 @@ namespace
     xBase* sOwnTalk;
     U64 sOwnTalkAt;
 
-    // --- protocol 17: which talks the guest sees (29) --------------------------------------
+    // --- protocol 20: which talks the guest sees (29) --------------------------------------
     const U64 kShowWait = 500 * kNsPerMs;     // the host's talk waits this long for the guest's own copy
     const U64 kHostNoTalk = 1500 * kNsPerMs;  // the host's state has said this long that it runs none
     const U64 kCatchUpMax = 3000 * kNsPerMs;  // a copy that has not taken the host's steps this long after its stop
@@ -338,7 +338,7 @@ namespace
     U32 sPlayedMovie;
     U64 sPlayedAt;
     U64 sMovieRefusedAt;
-    // Protocol 17 (29): the guest's own movie ends when the host's talk or
+    // Protocol 20 (29): the guest's own movie ends when the host's talk or
     // another movie of the host's starts after it: their counts at its start.
     U32 sOwnMovieTalks;
     U32 sOwnMovieSeq;
@@ -588,7 +588,7 @@ namespace
         fflush(stdout);
     }
 
-    // --- protocol 17: which talks the guest sees (docs/MULTIPLAYER.md 29) ----------------------
+    // --- protocol 20: which talks the guest sees (docs/MULTIPLAYER.md 29) ----------------------
     //
     // A host's talk that does something goes to the guest whatever the
     // distance; one that only chats stays the game's own that starts it. The
@@ -1137,7 +1137,7 @@ namespace
         {
         case TALK_START:
         {
-            // Protocol 17 (29): only a talk that does something comes, with
+            // Protocol 20 (29): only a talk that does something comes, with
             // its text (`bits`); told again when this game comes into the
             // level while it runs there.
             const S32 wasTalk = sHostTalk;
@@ -1280,7 +1280,7 @@ namespace
             printf("tssm: coop: movie: the host's movie %u (%s) plays here too; only the host skips it\n",
                    (unsigned)e.id, file->fileName);
             fflush(stdout);
-            // Protocol 17 (29): a talk of this game's own closes first (the
+            // Protocol 20 (29): a talk of this game's own closes first (the
             // host's wins); the host's talk followed here goes on after it.
             ztalkbox* act = ztalkbox::get_active();
             if (act != NULL && (xBase*)act != sFollowTalk)
@@ -1572,7 +1572,7 @@ void iCoopFlowFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         sPartnerAt = partnerAt;
     }
     BuildShows();
-    // Protocol 17 (29): talks.
+    // Protocol 20 (29): talks.
     if (Guest())
     {
         GuestTalkFrame(now);
@@ -2361,7 +2361,7 @@ void iCoopTalkStarting(xBase* talk)
     {
         CloseOpened();
     }
-    // Protocol 17 (29): a start of this game's own on the box the host's
+    // Protocol 20 (29): a start of this game's own on the box the host's
     // talk was shown on: its links are this game's own again.
     if (talk == sShownTalk)
     {
@@ -2392,7 +2392,7 @@ void iCoopTalkStarted(xBase* talk, const char* text, const void* cb)
         {
             HostSyncedEnded(" (another talk took its place)");
         }
-        // Protocol 17 (29): only a talk that does something goes to the
+        // Protocol 20 (29): only a talk that does something goes to the
         // guest (HostTalkFrame tells it, now or when the guest comes in).
         sToldTalk = NULL;
         sSyncedTalk = NULL;
@@ -2757,7 +2757,7 @@ bool iCoopMovieCut()
 {
     if (!HostsMovie())
     {
-        // Protocol 17 (29): this game's own movie ends when the host's talk
+        // Protocol 20 (29): this game's own movie ends when the host's talk
         // that does something, or another movie of the host's, starts after
         // it (the host's wins; it plays here next).
         if (iCoopRunning() && Guest() && sPlayingMovie != 0 && iCoopConnected())

@@ -579,7 +579,7 @@ PLAYER_STATE (42 bytes in M1-M3; 43 from M4; 53 from protocol 19):
 | 1 | frame | u32 | sender's frame counter; not newer than the last accepted one (serial-number compare) means "drop, newest wins" |
 | 5 | scene | u32 | scene ID; each of the 4 bytes in `A-Z 0-9` |
 | 9 | character | u8 | 0 SpongeBob, 1 Patrick |
-| 10 | flags | u8 | bit 0 visible, bit 1 special mode, bit 2 paused, bit 3 in cutscene, bit 4 dead or respawning; bits 5-7 zero |
+| 10 | flags | u8 | bit 0 visible, bit 1 special mode, bit 2 paused, bit 3 in cutscene, bit 4 dead or respawning; bit 5 at the title (protocol 9, alone, scene 0); bit 6 the host's talk the guest sees runs (protocol 20, `PS_TALK`, from the host only; 29); bit 7 zero |
 | 11 | position | f32 x 3 | finite, each within +-100,000 |
 | 23 | yaw | u16 | 65,536 = full turn |
 | 25 | velocity | i16 x 3 | hundredths of a unit per second |
@@ -1810,7 +1810,7 @@ the middle of a level is worn from the next level (7.4).
 - **Talk boxes** (Mindy, the task screen, hints) were each player's own: each
   read at their own pace, while the other played on; the host's world goes on
   for both. Since protocol 16 a talk box that runs on both follows the host's
-  pace on the guest (21.3), and since protocol 17 a host's talk that does
+  pace on the guest (21.3), and since protocol 20 a host's talk that does
   something is shown on the guest whatever the distance (29). This was chosen over pausing both: in this game a talk box opens
   from the player's own position and buttons, and pausing the other player
   for someone else's reading would be worse than each reading their own.
@@ -5396,7 +5396,7 @@ Three more 0.9.9 options:
 | `[game] patrick_smash_cancel` | the host's | bit 23 of the record's port word (`ICHEATS_SHARED_GP_SMASH_CANCEL`, in `kCheatsPortGameplay`), the same way; a joiner's Patrick's smash row shows the host's, greyed. Protocol 14 was never published, so the bit joined it in place; the co-op version (the build ID) tells the builds apart |
 | `[game] spongebob_air_bash` | the host's | bit 30 of the record's port word (`ICHEATS_SHARED_GP_AIR_BASH`, `kCheatsPortAirBash`: bits 18 to 23 were taken and 24 to 29 are the springboard's percent, so it sits above them), the same way; a joiner's SpongeBob's bash row shows the host's, greyed. It joined protocol 14 in place as the smash cancel did |
 | `[game] spongebowl_instant`, `[game] spongebowl_multiple` | the host's | bits 13 and 14 of the record's port word (`ICHEATS_SHARED_GP_BOWL_INSTANT`, `ICHEATS_SHARED_GP_BOWL_MULTIPLE`, `kCheatsPortBowl`): above bit 18 only bit 31 was left, and the tests keep it as the bit no host may send, so the two sit in the room below 16 that the port's three cheats (bits 0 to 2) leave; the same way. They came in protocol 17: they were made beside 21's protocol 15 and 16 and joined it after, so a protocol 16 build, which refuses these bits, says the other game is a different version at the handshake instead. A joiner's SpongeBowl rows show the host's, greyed. Each game bowls its own balls: a guest's older balls are its own game's, as its first one is, and each hit of theirs on a host's enemy is a claim (`EV_HIT`, `ATK_BOWL`; the upgraded ball's zap `ATK_ZAP`) checked and applied as in 6.2, with its limits (one claim per enemy per 0.3 s on the guest, 12 claims a second on the host): those are claims, not balls. From protocol 18 each game draws the other's balls, the first one and every older one, and their pops, explosions, lightning and zaps (`BOWLS`, section 22); what it draws hits nothing |
-| `[game] skip_all_movies` | each player's own | a movie plays inside each game's own `iFMVPlay` (a level script's PlayMovie runs in the game whose script it is; 15.5), and the session rides out the other game being inside one (`STALL`, 5.11), so a skipped movie is the same as a player pressing X. Since protocol 17 a guest's setting does not skip the host's story movies (29) |
+| `[game] skip_all_movies` | each player's own | a movie plays inside each game's own `iFMVPlay` (a level script's PlayMovie runs in the game whose script it is; 15.5), and the session rides out the other game being inside one (`STALL`, 5.11), so a skipped movie is the same as a player pressing X. Since protocol 20 a guest's setting does not skip the host's story movies (29) |
 | `[ghost] time_trial` | each player's own | each records and keeps their own runs, beside their own save |
 | `[ghost] coop` | the host's | the host's MODE says it at the start of every session and whenever it changes, ghost on or off (and its BEST, `kBestMine`); a guest's row is greyed from the moment it joins and shows it (`docs/GHOST.md`, "Co-op") |
 
@@ -5595,7 +5595,7 @@ The owner's test (phone as guest, Switch as host) listed 13 problems. Where each
   (7.2).
 - Talks, story movies, music after a defeat and Rejoin: 21.1 to 21.4 (protocol 16); review fixes
   in 21.5; the talks the guest sees whatever the distance, and Skip all movies, in 29
-  (protocol 17 on `v099-c3-talks`), with their review fixes in 30.
+  (protocol 17 on `v099-c3-talks`, part of 20 here, 31), with their review fixes in 30.
 - Not reproduced, no change: the host's camera stuck after hitting a target (the owner was asked
   which target). The owner's answer about the target (the guest's, in DE02) and about DE01's
   opening talk: 27.
@@ -5666,7 +5666,7 @@ middle of the talk. Until now talk boxes were each player's own (7.3).
   of the guest's own that starts while the host is in its level waits 1.5 s for the host's word
   (the host's start may still be coming); then it is the guest's own, at its own pace. The guest
   never starts a talk only the host has (a talk the host walks up to alone stays the host's).
-  Since protocol 17 (29) only a talk that does something is sent, and the guest shows it even
+  Since protocol 20 (29) only a talk that does something is sent, and the guest shows it even
   where no copy of its own runs; a talk that only chats is each game's own.
 - **Placing and the rest wait for a talk** (`iCoopFlowTalkBusy`): putting an arriving guest beside
   the host (also while something holds the guest's control, such as a talk's countdown), the
@@ -5698,7 +5698,7 @@ end, a power-up's) never played on the guest, and the guest skipped its own copy
   `iFMVPlay`). A start of the guest's own script for the movie it just played as the host's is not
   played again, and the host's start of one the guest already played with it is not either.
 - A guest with **Skip all movies** on skips them as before (its own setting wins); a host with it
-  on ends the guest's copy at once. Since protocol 17 (29) the guest's setting no longer skips
+  on ends the guest's copy at once. Since protocol 20 (29) the guest's setting no longer skips
   the host's movies (the owner: "Follow host always").
 - The upgrade film and the title movies are not the dispatcher's and are never shared.
 
@@ -6135,12 +6135,13 @@ SHA-256("tssm-coop build/2 <fingerprint> proto <kProtoVersion>") (`iNet::build_i
 `version_code`), where the fingerprint is `tools/coop_id.cmake`'s SHA-256 of the git object IDs of
 the game code's trees and the covered co-op and protocol files (14.1). The merged tree's covered
 files differ from every branch's and its protocol is 19, so its code is new on both counts; the
-known answers of `tssm_nettest` [2e] are at protocol 19.
+known answers of `tssm_nettest` [2e] were at protocol 19 there; since 31 the tree is protocol 20 and
+[2e]'s answers are at 20.
 
 ## 26. The combined 0.9.9 tree (protocol version 17)
 
 This section describes `v099-combo`'s tree before the merge into this tree; its 17 is `v099-combo`'s
-number, and the merged tree is protocol 19 (25).
+number; the merged tree was protocol 19 (25) and is 20 since the talks came in (31).
 
 `v099-combo` puts 21's co-op fixes (`v099-coop2`, protocol 16), the SpongeBowl's two options
 (`v099-bowl`) and the mod text, movie test and start-up work (`v099-sbmr`) together on `v099-dev`.
@@ -6313,9 +6314,10 @@ with the pad closed, + with it open and Done, 25 typed and the pad closed withou
 `coop_numbers` (the port typed then another field tapped; the Keyboard button's text going on at
 the end; the close path letting go of the system keyboard) cover the review's fixes.
 
-## 29. Which talks the guest sees, and Skip all movies (protocol version 17 on its branch)
+## 29. Which talks the guest sees, and Skip all movies (protocol version 20)
 
-Written as 21.6 on `v099-c3-talks`, whose wire format was called 17 there, and numbered after 28 here.
+Written as 21.6 on `v099-c3-talks`, whose wire format was called 17 there, and numbered after 28 here;
+in this tree its two wire changes are part of protocol 20 (31).
 
 The owner was asked whether the guest should also see talks the host starts alone (21.3 shared
 only a talk both games ran). The answer (2026-12-07): "No, just the mandatory ones at the
@@ -6410,14 +6412,14 @@ is not the host's (`iCoopMovieFollowsHost`). The setting still skips the movies 
 alone (its own script's start of a movie the host does not play, the upgrade film, the title's),
 and a host with it on skips its own movie at once, which ends the guest's copy at once (21.4).
 
-**On the wire (protocol 17).** `EV_TALK`'s `TALK_START` carries the text's asset ID in `bits`
+**On the wire (protocol 20).** `EV_TALK`'s `TALK_START` carries the text's asset ID in `bits`
 (0: the box's own text; any value is taken, the guest shows the talk only when it names one of
 its own loaded TEXT assets, 30); `level` stays 0. `PLAYER_STATE`'s flags bit 6 is `PS_TALK`, refused
 from the guest by the parser and never written by the guest's encoder; bit 7 stays reserved.
 `tests/netfuzzcore.cpp`'s `validate_payload` checks both, and its talk seed has a start with a
 text and a host's state with PS_TALK.
 
-**Tests.** `tssm_nettest` ([2] reserved bit 7, [2e] protocol 17's IDs, [2h3] a start with its text,
+**Tests.** `tssm_nettest` ([2] reserved bit 7, [2e] protocol 20's IDs, [2h3] a start with its text,
 PS_TALK from the host only). `coop_test.py`:
 
 - `--variant talk-depression` (BB03): the host's game runs Mindy's trigger script
@@ -6624,7 +6626,7 @@ on the build before the fixes).
   (`iCoopTalkStarting`), so a JSP's count is never left one too low.
 - **The host's text.** The guest shows a host's talk only when its `TALK_START` text is one of its
   loaded TEXT assets (`IsTextAsset`); `xTextFindString` takes an asset of any type. The wire is
-  unchanged (protocol 17).
+  unchanged (protocol 20).
 
 **Tests** (`coop_test.py`, TT01's ring talk as `talk-far`, the host 120 units away):
 
@@ -6644,3 +6646,70 @@ resets in `talk-reset`); the shared world's rows are the other variants'. Not st
 re-tell rule (no level restarts a synced talk on one box that fast, and the hooks cannot make it),
 the widget and the leftover records (a shown talk whose JSP link is left for `CloseOpened`), and a
 modified host's text.
+
+## 31. The 0.9.9 release format: protocol version 20
+
+Protocol 20 is the format 0.9.9 is released with. `v099-int` holds the seven co-op pieces of the
+owner's test list: the SpongeBowl balls (22, with `v099-combo`'s 26), the host's second after a
+guest's token (the end of 21.5), the leaning car (23), the slide through crates (24), the tower and
+the opening talk (27), the on-screen keyboard (28) and the talks the guest sees (29, 30). The talks
+were built from protocol 16 and called their format 17, which `v099-combo` (26) and then 19 (25)
+already name; the number is how two games refuse a partner whose messages differ (4.4), so the
+merged format takes the next free one. 27 and 28 changed nothing on the wire.
+
+What 20 adds over 19, both from 29: `PLAYER_STATE`'s flags bit 6 is `PS_TALK`, the host's talk
+that the guest sees runs (from the host only: the guest's encoder never writes it and the parser
+refuses it from the guest; never with bit 5, the title); and `EV_TALK`'s `TALK_START` carries its
+text's asset ID in `bits` (0: the box's own text; `level` still 0). No message or event was added
+and no size changed: `PLAYER_STATE` stays 53 bytes and `EV_TALK` 17. `kSnapBodyMax` stays 1,084:
+with the snapshot's 3-byte header, a `PLAYER_STATE` with its header (56), a `PING` and a `PONG`
+(7 each), a `STALL` (5) and a `REL_ACK` (5) it is 1,167 bytes, `kMaxPayload` exactly
+(1,200 - 17 - 16).
+
+Messages (type, who sends it):
+
+| Type | Message | From |
+|---|---|---|
+| 1 | `INPUT` | reserved: refused |
+| 2 | `PLAYER_STATE` (53 bytes) | both (`PS_TALK` the host only) |
+| 3 | `SNAPSHOT` | host |
+| 4 | `EVENT` | both |
+| 5 | `REL_ACK` | both |
+| 6 | `SNAP_ACK` | guest |
+| 7, 8 | `PING`, `PONG` | both |
+| 9 | `DISCONNECT` | both |
+| 10 | `STALL` | both |
+| 11 | `PICKUPS` | host |
+| 12 | `PROGRESS` | host |
+| 13 | `COUNTERS` | host |
+| 14 | `LEVEL_BLOCK` | host |
+| 15 | `LEVEL_STATE` | host |
+| 16 | `SAVE_PART` | host |
+| 17 | `GHOST` | both |
+| 18 | `BOWLS` | both |
+
+Events (type, bytes with the type and scene, who sends it):
+
+| Type | Event | Bytes | From |
+|---|---|---|---|
+| 1 | `EV_HIT` | 31 | guest |
+| 2 | `EV_DAMAGE` | 22 | host |
+| 3 | `EV_PICKUP` | 12 | guest |
+| 4 | `EV_GRANT` | 12 | host |
+| 5, 6, 7 | `EV_LEVEL`, `EV_READY`, `EV_GO` | 5 | host, guest, host |
+| 8 | `EV_SHOW` | 13 | host |
+| 9 | `EV_LOOK` | 8 | either |
+| 10, 11 | `EV_UPGRADE`, `EV_UPGRADE_ACK` | 7, 8 | guest, host |
+| 12, 13 | `EV_LEVEL_STATE_REQ`, `EV_LEVEL_STATE_ACK` | 7, 8 | guest |
+| 14, 15 | `EV_PRESS`, `EV_PRESS_ACK` | 27, 12 | guest, host |
+| 16, 17 | `EV_JOIN_REQ`, `EV_JOIN_ACK` | 7, 8 | guest |
+| 18 | `EV_EXTRAS` | 11 and the cheats record | host |
+| 19 | `EV_THING_HIT` | 25 | guest |
+| 20 | `EV_TALK` | 17 (a start's `bits`: its text, protocol 20) | host |
+| 21 | `EV_MOVIE` | 8 | host |
+| 22 | `EV_HIT_ANSWER` | 12 | host |
+
+`tssm_nettest` [2e]'s known answers are at protocol 20 (the ID of an unknown build
+`a7b6130da4377aa88bfdde78eff6237e`, a fingerprint's version code `d69f9509`). A protocol 19 build
+and this one refuse each other at the handshake, and the co-op version code is new, so the PC, the
+phone and the Switch are built from this tree together.

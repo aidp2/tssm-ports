@@ -931,7 +931,7 @@ void iCoopLookFrame(U64 now, const PlayerState* partner)
     // The level's (or the session's) start: the setting, once.
     if (sLevelPending && sManualTo < 0)
     {
-        // Protocol 17 (docs/MULTIPLAYER.md 29): a talk holds the switch (below), and the
+        // Protocol 20 (docs/MULTIPLAYER.md 29): a talk holds the switch (below), and the
         // host's talk shown here can outlast the switch's own wait: it is still made in the
         // 5 s after the talk.
         if (iCoopFlowTalkBusy(now) && now > kLevelFor && now - sLevelPendingAt > kLevelFor - kAfterTalk)

@@ -24,7 +24,8 @@
 // host), and Join level's SAVE_PART (host to guest), EV_JOIN_REQ and
 // EV_JOIN_ACK (from the guest) and PS_TITLE; protocol 10 adds EV_EXTRAS (from
 // the host); protocol 14 adds GHOST (either side); protocol 18 adds BOWLS (either side); protocol 19
-// adds EV_HIT_ANSWER (from the host) and PLAYER_STATE's rot and lean. INPUT, reserved for later, is a
+// adds EV_HIT_ANSWER (from the host) and PLAYER_STATE's rot and lean; protocol 20 adds PLAYER_STATE's
+// PS_TALK (from the host) and EV_TALK's text on a start. INPUT, reserved for later, is a
 // protocol violation until its parser, tests and fuzz targets exist.
 #ifndef INETPROTO_H
 #define INETPROTO_H
@@ -72,10 +73,12 @@ namespace iNet {
 // and 18 already name; 19 is the first number with all of them (docs/MULTIPLAYER.md 25). v099-c3-talks,
 // built apart from 16 as well, called its format 17 too: only a host's talk that does something goes to
 // the guest, whatever the distance, and EV_TALK's start carries its text (the text asset's ID in `bits`);
-// the host's PLAYER_STATE says while that talk runs (PS_TALK) (docs/MULTIPLAYER.md 29).
+// the host's PLAYER_STATE says while that talk runs (PS_TALK) (docs/MULTIPLAYER.md 29). 20: 19's format
+// with those two talk changes, the 0.9.9 release format; 17 and 19 already name others, so the merged
+// format takes the next free number (docs/MULTIPLAYER.md 31).
 enum : uint16_t
 {
-    kProtoVersion = 19
+    kProtoVersion = 20
 };
 extern const uint8_t kMagic[4]; // "TSCP"
 
@@ -294,7 +297,7 @@ enum : uint8_t
     // Protocol 9: the sender's game is at the title screen, in no level: the
     // scene is 0 and no other flag is set; the rest of the state means nothing.
     PS_TITLE = 1 << 5,
-    // Protocol 17: the host's talk that the guest sees runs (EV_TALK); from
+    // Protocol 20: the host's talk that the guest sees runs (EV_TALK); from
     // the host only.
     PS_TALK = 1 << 6,
     PS_FLAG_MASK = 0x7F,  // bit 7 reserved, zero
@@ -453,6 +456,7 @@ enum EventType : uint8_t
     // Protocol 16
     EV_TALK = 20,  // host to guest: talk box `id` of the level's talk table (hash `table`) started, moved on
                    // (`bits`: the step's number from 1, `level`: TALKF_*) or stopped (`kind`: TALK_*)
+                   // (protocol 20: a start's `bits` is its text's asset ID)
     EV_MOVIE = 21, // host to guest: story movie `id` (the game's movie number) started or ended (`kind`: MOVIE_*)
     // Protocol 19
     EV_HIT_ANSWER = 22, // host to guest: after the guest's EV_HIT on crate `id` of the table `table`, whether the
@@ -615,7 +619,7 @@ enum ShowKind : uint8_t
 // EV_TALK (protocol 16): what happened to talk box `id` of the level's talk table.
 enum TalkKind : uint8_t
 {
-    TALK_START = 1, // `bits` the text's asset ID (0: the box's own text), `level` 0 (protocol 17)
+    TALK_START = 1, // `bits` the text's asset ID (0: the box's own text), `level` 0 (protocol 20)
     TALK_STEP = 2,  // the box's wait moved on: `bits` the step's number (1..kMaxTalkSteps), `level` TALKF_*
     TALK_STOP = 3,  // `bits` the steps it took, `level` 0
     TALK_END

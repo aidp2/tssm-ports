@@ -202,7 +202,7 @@ namespace
         U32 seq;
         bool playing;
     } sHostMovie;
-    // Protocol 17: the host's talk starts that came (a guest's own movie ends).
+    // Protocol 20: the host's talk starts that came (a guest's own movie ends).
     U32 sHostTalkStarts;
     U32 sRelBadLogged;
     // M3: the host's PICKUPS going out with sOut, and the newest that came in.

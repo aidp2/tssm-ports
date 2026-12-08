@@ -307,7 +307,7 @@ bool iCoopMaySkipShow();
 // the host has not moved on) or 2 (move on, with `*answer`: 1 yes, 2 quit, as
 // the host's did); iCoopTalkStepped, when a wait moved on (the host sends it).
 //
-// Protocol 17 (docs/MULTIPLAYER.md 29): the host sends only a talk that does
+// Protocol 20 (docs/MULTIPLAYER.md 29): the host sends only a talk that does
 // something (`text`, the start's text, and `cb`, its callback, decide), with
 // its text; a guest whose copy does not run shows it: iCoopTalkShown is TRUE
 // for that copy (its teleport tag does nothing and it takes the player's
@@ -334,7 +334,7 @@ bool iCoopMovieSkipStart(U32 movie);
 void iCoopMovieStopped(U32 movie);
 bool iCoopMovieSkipRefused();
 bool iCoopMovieCut();
-// Protocol 17 (docs/MULTIPLAYER.md 29): TRUE while a guest's movie is the
+// Protocol 20 (docs/MULTIPLAYER.md 29): TRUE while a guest's movie is the
 // host's: Skip all movies does not skip it (the host's start and skip lead).
 bool iCoopMovieFollowsHost();
 
