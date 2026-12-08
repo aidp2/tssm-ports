@@ -34,6 +34,7 @@
 // password against a local co-op host (tools/coop_test.py).
 
 #include "iCoopLocalCore.h"
+#include "iCoopTalkAnswers.h"
 #include "iNetCrypto.h"
 #include "iNetDisc.h"
 #include "iNetProto.h"
@@ -2384,6 +2385,51 @@ static void test_press()
         g = f, g.takes = 0x281DF, g.reach = 7.0f + kPressSlack + 0.5f;
         EXPECT(press_answer(m, g) == PRA_REACH, "a melee hit reaches 7 (and the slack)");
     }
+}
+
+// The guest's ring of the host's talk answers (iCoopTalkAnswers.h): steps the
+// host folded into a later one read no answer, also across a jump of the whole
+// ring or more (the review of 2026-12-08: a jump of 64 or more left the old
+// step's slot as it was).
+static void test_talk_answers()
+{
+    printf("[2h4] the guest's ring of the host's talk answers\n");
+    uint8_t ring[kTalkAnswerRing];
+    uint32_t steps = 0;
+    memset(ring, 0, sizeof ring);
+    TalkAnswersStep(ring, &steps, 1, TALKF_YES);
+    TalkAnswersStep(ring, &steps, 3, 0);
+    EXPECT(steps == 3 && TalkAnswerOf(ring, 1) == TALKF_YES && TalkAnswerOf(ring, 2) == 0,
+           "a folded step reads no answer; the answered one keeps its yes");
+    TalkAnswersStep(ring, &steps, 2, TALKF_QUIT);
+    EXPECT(steps == 3 && TalkAnswerOf(ring, 2) == 0, "an older step changes nothing");
+
+    memset(ring, 0, sizeof ring);
+    steps = 0;
+    TalkAnswersStep(ring, &steps, 1, TALKF_YES);
+    TalkAnswersStep(ring, &steps, 66, 0);
+    EXPECT(TalkAnswerOf(ring, 65) == 0, "a jump of 65: step 65 (step 1's slot) reads no answer, got %u",
+           (unsigned)TalkAnswerOf(ring, 65));
+    bool clear = true;
+    for (uint32_t s = 2; s < 66; s++)
+        clear = clear && TalkAnswerOf(ring, s) == 0;
+    EXPECT(clear && steps == 66, "a jump of 65: every step jumped over reads no answer");
+
+    memset(ring, 0, sizeof ring);
+    steps = 0;
+    TalkAnswersStep(ring, &steps, 1, TALKF_YES);
+    TalkAnswersStep(ring, &steps, 65, TALKF_QUIT);
+    EXPECT(TalkAnswerOf(ring, 65) == TALKF_QUIT && TalkAnswerOf(ring, 64) == 0,
+           "a jump of 64: the new step's answer in step 1's slot");
+
+    memset(ring, 0, sizeof ring);
+    steps = 0;
+    TalkAnswersStep(ring, &steps, 1, TALKF_YES);
+    TalkAnswersStop(ring, &steps, 65);
+    EXPECT(steps == 65 && TalkAnswerOf(ring, 65) == 0, "a stop 64 steps on: step 65 reads no answer, got %u",
+           (unsigned)TalkAnswerOf(ring, 65));
+    TalkAnswersStop(ring, &steps, 60);
+    EXPECT(steps == 65, "an older stop changes nothing");
 }
 
 // Protocol 15 (docs/MULTIPLAYER.md 15.12): the guest's hits on the host's
@@ -6574,6 +6620,7 @@ int main(int argc, char** argv)
     test_press();
     test_thing_hit();
     test_talk_movie();
+    test_talk_answers();
     test_bowls();
     test_hit_answer();
     test_join();

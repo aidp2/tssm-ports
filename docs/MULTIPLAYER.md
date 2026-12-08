@@ -6826,3 +6826,15 @@ another), and `--variant drive` now fails there too (thing 364, 7.737). With the
 31 of 31 twice (29 moves put back in each, the statue's 9.547 among them; the wrecking balls' own
 turns too, which the check, by place only, did not see), `drive` 29 of 29, `given` 26 of 26,
 `car-wreck` 28 of 28, `car-health` 27 of 27 and `levels` 47 of 47.
+
+## 34. Review fixes for the combined tree (2026-12-08, no wire change)
+
+The review of the combined 0.9.9 tree (v099-int) found these in co-op; each has its test. No
+message changed: protocol version 20 stands.
+
+- **A step jump of a whole ring of talk answers.** The guest keeps the host's answers to a talk's
+  steps in a ring of 64 by step number (`iCoopTalkAnswers.h`). Steps the host folded into a later
+  one (21.3, `PushTalk`) are cleared, but a jump of 64 or more left one slot, the old step's own,
+  with its answer, which a later step then read. A jump that wide clears the whole ring now.
+  Only possible with 65 or more waits in one talk while the queue to the guest is stuck; never
+  seen in play. `tssm_nettest` [2h3b], 7 checks (3 failed with the old bound).

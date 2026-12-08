@@ -27,6 +27,7 @@
 #include "iCoop.h"
 #include "iCoopInternal.h"
 #include "iCoopLocal.h"
+#include "iCoopTalkAnswers.h"
 #include "iCoopWorldInternal.h"
 #include "iWindow.h"
 
@@ -275,7 +276,7 @@ namespace
     // its steps so far with their answers, and whether it stopped there.
     S32 sHostTalk = -1;
     U32 sHostSteps;
-    U8 sHostAnswers[64];
+    U8 sHostAnswers[kTalkAnswerRing];
     bool sHostTalkStopped;
     U64 sHostTalkAt;
     // Guest: the talk box here that follows the host's (the same one), and
@@ -1212,26 +1213,14 @@ namespace
             if (sHostTalk == (S32)e.id && !sHostTalkStopped && e.bits > sHostSteps)
             {
                 // Steps the host folded into this one had no answer.
-                for (U32 s = sHostSteps + 1; s < e.bits && s < sHostSteps + 64; s++)
-                {
-                    sHostAnswers[s & 63] = 0;
-                }
-                sHostSteps = e.bits;
-                sHostAnswers[e.bits & 63] = e.level;
+                TalkAnswersStep(sHostAnswers, &sHostSteps, e.bits, e.level);
             }
             break;
         case TALK_STOP:
             if (sHostTalk == (S32)e.id)
             {
                 sHostTalkStopped = true;
-                if (e.bits > sHostSteps)
-                {
-                    for (U32 s = sHostSteps + 1; s <= e.bits && s < sHostSteps + 64; s++)
-                    {
-                        sHostAnswers[s & 63] = 0;
-                    }
-                    sHostSteps = e.bits;
-                }
+                TalkAnswersStop(sHostAnswers, &sHostSteps, e.bits);
                 sHostStopAt = iCoopNowNs();
                 printf("tssm: coop: talk: the host's talk %d stopped there after %u steps\n", (int)e.id,
                        (unsigned)e.bits);
@@ -2525,7 +2514,7 @@ S32 iCoopTalkHold(xBase* talk, U8* answer)
         if (sFollowSteps < sHostSteps)
         {
             sFollowSteps++;
-            *answer = sHostAnswers[sFollowSteps & 63];
+            *answer = TalkAnswerOf(sHostAnswers, sFollowSteps);
             return 2;
         }
         return 1;
