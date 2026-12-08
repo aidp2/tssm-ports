@@ -56,7 +56,10 @@ JOINING
 Open the overlay (F1, or Back+Start) and go to the Co-op tab. Type your name
 if you like ("Name pad" opens an on-screen keyboard for it; on a computer a
 controller's A on the name opens it by itself: the d-pad moves, A types, B
-deletes, Y is Shift, Start is done). Under "Join a game", the list "Games on this network" fills by
+deletes, Y is Shift, Start is done). On a phone or a Switch every field opens
+that on-screen keyboard when you tap it or press A on it; the small
+"Keyboard" button beside a field opens the phone's or the Switch's own
+keyboard instead. Under "Join a game", the list "Games on this network" fills by
 itself within a few seconds (the first time, the game checks its own files
 first: "checking your game files...").
 
@@ -72,7 +75,9 @@ type the join code from the host's screen (8 letters and digits):
   keyboard of the code's letters and digits (I, L, O and U, which a code
   never has, are greyed). On a controller: the d-pad moves, A types, B
   deletes (on an empty code B closes the pad), Y opens the keyboard, Start
-  joins. "Code pad" opens it with a mouse too.
+  joins. "Code pad" opens it with a mouse too. On a phone or a Switch it
+  always opens; "Keyboard" (on the pad, or beside the field) opens the
+  device's own keyboard instead.
 
 Capitals, spaces and dashes do not matter, and the letters O, I and L count
 as the digits 0 and 1, so a code read aloud works however it is typed.
@@ -185,7 +190,9 @@ It uses its usual folder, /switch/tssm (saves, settings and game files).
 There is no second program to install.
 
 - The overlay opens when you hold - and press +. Then the Co-op tab, as
-  above. The code pad works with the stick, the d-pad and touch.
+  above. The code pad, and the on-screen keyboard of every other field,
+  works with the stick, the d-pad and touch; "Keyboard" beside a field opens
+  the Switch's own keyboard.
 - The buttons go by position, as in the game: where this guide says A,
   press B (the bottom button), and where it says B, press A. Y is X, and
   Start is +. The tab's own hints use the Switch's names ("B joins.").

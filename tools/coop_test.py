@@ -434,6 +434,16 @@ M5's join flow and dropped connections (docs/MULTIPLAYER.md 8.8):
                             stays all on screen while the list fills in again;
                             the right code joins. With --phone, at a phone's
                             layout.
+  --variant lan-typed       the code entry typed on the overlay's pad for real
+                            (docs/GUI.md "Typing"): the host's code is 1QAZ2WSX
+                            (TSSM_TEST_COOP_CODE); a virtual controller goes to
+                            the Ready row and presses A (the entry and its pad
+                            open, the cursor on 1), types 1QAZ with A and the
+                            d-pad; then taps (SDL's touch mouse, through
+                            TSSM_GUI_PAD_TEST) type 2WSX and press the pad's
+                            Join: the guest joins. The pad and the code's field
+                            stay all on screen. With --phone, at a phone's
+                            layout (every field types on the pad there).
   --variant kick            BB02: the host kicks the guest (TSSM_TEST_COOP_KICK)
                             once both are in view: the guest is told "the host
                             removed you", does not join again by itself, and
@@ -660,7 +670,11 @@ SESSION_TIMEOUT_S = 10  # iNetSession.h's kSessionTimeout
 TAB_HOST, TAB_JOIN, TAB_AGAIN, TAB_OPTIONS = 300, 450, 750, 1500  # the tab variant's frames
 LAN_PORT_OFFSET = 100  # every run's discovery port (loopback only): the game port plus this, never 2172
 # The home network's short variants: no shared play to check, only the tab.
-LAN_SHORT = ("lan-version", "lan-files", "lan-full", "lan-none", "lan-hidden", "lan-retry", "lan-pads")
+LAN_SHORT = ("lan-version", "lan-files", "lan-full", "lan-none", "lan-hidden", "lan-retry", "lan-pads",
+             "lan-typed")
+# lan-typed: a host code whose keys are all in the pad's first two columns
+# (1 Q A Z, 2 W S X), so the controller's path to each is straight down or up.
+LAN_TYPED_CODE = "1QAZ2WSX"
 LAN_VARIANTS = ("lan",) + LAN_SHORT
 LAN_NAV = "down.down"  # the virtual controller's way from the tab's first stop to the list's row
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -2014,7 +2028,7 @@ def run(a, scene, variant):
     holder = None
     # "Host on this network"'s code: 8 symbols since the owner's test of
     # 2026-12-06 (item 1: a shorter code to type).
-    lan_code = join_code(8)
+    lan_code = join_code(8) if variant != "lan-typed" else LAN_TYPED_CODE
     if variant in LAN_VARIANTS:
         # The home network through the loopback test hooks only: the host's
         # answers on 127.0.0.1 at a test port, the guest asking 127.0.0.1.
@@ -2079,6 +2093,17 @@ def run(a, scene, variant):
             guest_extra["TSSM_TEST_COOP_TAB"] = (
                 "150:name=LanGuest,open=on;160:shot=lan_none_searching;660:listed,shot=lan_none_checklist;"
                 "700:open=off;750:address=127.0.0.1:%d,password=%s,join" % (a.port, lan_code))
+        elif variant == "lan-typed":
+            # The code typed on the pad for real: the controller's A on the
+            # row opens the entry with its pad (the cursor on 1); A, down and
+            # up type 1QAZ; taps type 2WSX and press the pad's Join.
+            host_extra["TSSM_TEST_COOP_TAB"] = lan_host
+            guest_extra["TSSM_TEST_COOP_TAB"] = (
+                "150:name=LanGuest,open=on;420:listed;430:vpad=%s.a.a.down.a.down.a.down.a;560:padview;"
+                "800:padview;900:open=off" % LAN_NAV)
+            # The check after the typing reads SDL's own text-input state, so
+            # the system keyboard staying off is seen, not only not logged.
+            guest_extra["TSSM_GUI_PAD_TEST"] = "620:type=2WSX;690:check=Join code;700:tap=key:Done"
         elif variant == "lan-retry":
             # A tap picks the row; the code entry opens with the keyboard on
             # its field, and the wrong code is typed frames later. Try again
@@ -4223,6 +4248,10 @@ def lan_short_checks(row, variant, host, guest, third, host_dir, guest_dir, thir
                            guest[max(again, 0):])
         row("the code pad was all on screen when it opened and after the list filled in",
             len(views) == 2 and all(v[0] == "is all in view" for v in views), "; ".join(a + b for a, b in views))
+        fields = re.findall(r"padview: the code's field (is in view above the pad|is NOT in view above the pad)",
+                            guest[max(again, 0):])
+        row("the code's field stayed in view above the pad both times",
+            len(fields) == 2 and all(f == "is in view above the pad" for f in fields), str(fields))
         row("the right code joined after Try again", "coop: connected (joined)" in guest and
             guest.count("coop: connected (joined)") == 1, "")
         miss = shots(guest_dir, ("lan_retry_refused", "lan_retry_pad"))
@@ -4244,10 +4273,40 @@ def lan_short_checks(row, variant, host, guest, third, host_dir, guest_dir, thir
         view = re.search(r"padview: the code pad (is all in view|is NOT all in view|no code pad shown)", guest)
         row("the QWERTY code pad was all on screen", view is not None and view.group(1) == "is all in view",
             view.group(0) if view else "")
+        field = re.search(r"padview: the code's field (is in view above the pad|is NOT in view above the pad)", guest)
+        row("the code's field was in view above the pad", field is not None and field.group(1).startswith("is in"),
+            field.group(0) if field else "")
         row("the host's 8-symbol code, typed on the pad, joined",
             "coop tab (test): 8 code pad keys pressed" in guest and guest.count("coop: connected (joined)") == 1, "")
         miss = shots(guest_dir, ("lan_pads_namepad", "lan_pads_name", "lan_pads_code"))
         row("pictures of the name pad, its result and the code pad", not miss, "missing %s" % miss if miss else "")
+    elif variant == "lan-typed":
+        entry = guest.find("coop tab: the code entry for Host's game, with the code pad")
+        opened = guest.find("pad: open for 'Join code'", max(entry, 0))
+        row("the controller's A on the Ready row opened the code entry with its pad",
+            0 <= entry < opened, "entry at %d, pad at %d" % (entry, opened))
+        done = re.search(r"presses are done; the code reads (\d+) characters; keys it pressed on the pads: (\w+)",
+                         guest)
+        row("A, down and up typed 1QAZ from the cursor's start on 1 (the code reads 4)",
+            done is not None and done.group(1) == "4" and done.group(2) == "1QAZ",
+            done.group(0) if done else "-")
+        typed = guest.find("pad test: present", max(opened, 0))
+        row("taps on the pad's keys typed the rest and pressed its Join",
+            "typed on the pad" in guest and "a tap on 'key:Done'" in guest and "typing stopped" not in guest and
+            "; no tap" not in guest, "")
+        row("the code typed on the pad joined, once", guest.count("coop: connected (joined)") == 1 and
+            "joining Host's game from the list" in guest and "was refused" not in guest, "")
+        views = re.findall(r"padview: the code pad (is all in view|is NOT all in view|no code pad shown)", guest)
+        fields = re.findall(r"padview: the code's field (is in view above the pad|is NOT in view above the pad)", guest)
+        row("the pad and the code's field were all on screen while typing",
+            len(views) >= 1 and views[0] == "is all in view" and len(fields) >= 1 and fields[0].startswith("is in"),
+            "%s %s" % (views, fields))
+        check = re.search(r"pad test: present \d+: check 'Join code': (\d+) characters; the pad is ([^;]+); "
+                          r"the field (is being typed in|is not being typed in); the system keyboard is (on|off)", guest)
+        row("the system keyboard was never asked for, and SDL's text input was off while the pad typed",
+            "pad: the system keyboard for" not in guest and check is not None and check.group(4) == "off" and
+            check.group(2) == "open for it" and check.group(3) == "is not being typed in",
+            check.group(0) if check else "no check line")
     elif variant == "lan-hidden":
         row("Host over the internet: hosting, not visible on this network",
             re.search(r"coop tab \(test\): Host pressed\s*$", host, re.M) is not None and

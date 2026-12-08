@@ -473,7 +473,8 @@ namespace
                    "settings now: their tick is that setting, the same as in its own tab. A greyed "
                    "row says why it has no tick yet.");
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
-        ImGui::InputTextWithHint("##filter", "filter", sFilter, sizeof(sFilter));
+        iGui::TextField("##filter", "filter", sFilter, sizeof(sFilter));
+        iGui::PadHere();
 
         static const char* const kHelp[] = {
             "Their ticks are settings the port already has.",
@@ -558,10 +559,16 @@ namespace
         iGui::Note("Paste one code (\"04xxxxxx yyyyyyyy\" lines), or a block from a Dolphin game "
                    "settings file with [Gecko] or [ActionReplay] and $names. X digits are a value "
                    "you choose after adding it.");
-        ImGui::InputTextMultiline("##code", sAddText, sizeof(sAddText),
-                                  ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetTextLineHeight() * 8.0f));
+        // On a phone and the Switch the code is typed on the pad: hex digits,
+        // spaces and Enter at the end of the text (or pasted with the system
+        // keyboard, its Keyboard button).
+        static const iGui::PadSpec kCodeBox = { NULL, 0, iGui::PAD_MULTILINE | iGui::PAD_CLEAR, NULL, NULL, NULL };
+        iGui::TextField("##code", NULL, sAddText, sizeof(sAddText), 0, NULL, &kCodeBox,
+                        ImVec2(ImGui::GetFontSize() * 24.0f, ImGui::GetTextLineHeight() * 8.0f));
+        iGui::PadHere();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
-        ImGui::InputTextWithHint("##name", "name (for one code)", sAddName, sizeof(sAddName));
+        iGui::TextField("##name", "name (for one code)", sAddName, sizeof(sAddName));
+        iGui::PadHere();
         static const char* const kFormats[] = { "Detect the format", "Gecko", "Action Replay" };
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
         if (ImGui::BeginCombo("##format", kFormats[sAddFormat]))
@@ -833,7 +840,7 @@ namespace
                                                                                  (S32)max;
             int v = (int)m->code.value;
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 8.0f);
-            if (ImGui::InputInt(label, &v, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue) ||
+            if (iGui::IntField(label, &v, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue) ||
                 ImGui::IsItemDeactivatedAfterEdit())
             {
                 v = v < lo ? lo : v > hi ? hi : v;
@@ -842,6 +849,7 @@ namespace
                     iCodesSetValue(i, (U32)v);
                 }
             }
+            iGui::PadHere();
         }
 
         if (!m->reports.empty() && ImGui::TreeNode("##lines", "What each line does"))
@@ -900,9 +908,11 @@ namespace
         if (sRequestFor == i)
         {
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 20.0f);
-            ImGui::InputTextWithHint("##note", "a note for the request (optional)", sNote, sizeof(sNote));
+            iGui::TextField("##note", "a note for the request (optional)", sNote, sizeof(sNote));
             ImGui::SameLine();
-            if (ImGui::Button("Save"))
+            const bool save = ImGui::Button("Save");
+            iGui::PadHere();
+            if (save)
             {
                 char shown[256], why[256];
                 if (iCodesSaveRequest(i, sNote, shown, sizeof(shown), why, sizeof(why)))
@@ -948,7 +958,9 @@ namespace
         iGui::Note("On the 3DS, put codes in codes.ini on the SD card (beside config.ini), in "
                    "Dolphin's format; they show here to turn on and off.");
 #else
-        if (ImGui::Button(sAdding ? "Close the code box" : "Add a code"))
+        const bool addPressed = ImGui::Button(sAdding ? "Close the code box" : "Add a code");
+        iGui::TestClickTarget("Add a code");
+        if (addPressed)
         {
             sAdding = !sAdding;
         }

@@ -377,7 +377,8 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       home until the wind-down there, so both count on (it can get dizzy on the way home). The
       time is the game's clock, so it is the same at any frame rate. The seconds are a number
       box: its - and + buttons (1 second a press, 5 with Ctrl) work with a mouse, touch or a
-      controller; typing a value needs a keyboard. A hand-typed value in config.ini outside 1 to
+      controller; on a computer typing a value needs a keyboard, on the phone and the Switch a tap
+      or A on it opens the on-screen keyboard's digits ("Typing" below). A hand-typed value in config.ini outside 1 to
       60 is used as the nearest end. In co-op the host runs the enemies, so the host's setting
       is the one in force; a joiner's row says **Host decides** and its seconds box is hidden while
       the session lasts. Applies at once (`zNMETypeStdSpinner.cpp`, `zNMEGoalSpinBattle::Process`).
@@ -522,8 +523,10 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   again** opens the code entry again, empty. The search stops once the tab is no longer shown.
   **Name pad** beside "Your name" opens the same QWERTY layout for the name, with **Shift**,
   **Space**, **Delete**, **Done** and `. - _` (on a controller Y is Shift and Start is Done); on
-  Windows, Linux and macOS a controller's A on "Your name" opens it by itself, while the phone and
-  the Switch keep their own keyboard there.
+  Windows, Linux and macOS a controller's A on "Your name" opens it by itself. On the phone and
+  the Switch every field of the tab (the name, the code, the address, the passwords, the port)
+  opens its on-screen keyboard by a tap or A, and a small **Keyboard** button beside it opens the
+  system's keyboard instead ("Typing" below).
   The code field asks the system keyboard for a
   visible password, capitals and no autocorrect. **Join by address** (folded) is the internet's
   form: the host's numeric address and the code, **Join**. **Host a game**: **Host on this
@@ -641,6 +644,47 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   exactly as written there, `timestamp` in `xTimestamp.cpp`; the screen that once showed it is gone
   from the release), and the full license text of every third-party component.
 
+### Typing
+
+Owner's test 2026-12-06: "Phone and switch need to have an on screen keyboard for everything, with
+a small button for opening the system keyboard."
+
+- **Windows, Linux and macOS:** every text field takes the real keyboard, as before. The
+  on-screen keyboard opens there only in the Co-op tab: by the **Name pad** and **Code pad**
+  buttons, a controller's A on "Your name", and the code entry when a controller or a tap opened
+  it (A or a tap on a Ready row, Join, or Try again; see "Co-op" above). A mouse click or the
+  real keyboard never opens it.
+- **Android and the Switch:** every text field of the overlay is shown, not typed in: a tap or a
+  controller's A on it opens the port's **on-screen keyboard** right under it, so it never covers
+  the field (the tab scrolls so both are on screen), and the field is lit while the keyboard types
+  into it. The small **Keyboard** button beside each field opens the system's keyboard in it
+  instead (the on-screen one closes; the field goes to the top third of the screen, above a
+  phone's keyboard; the cursor is at the end of the text, so the keyboard goes on from it). The
+  field stays with the system keyboard until it lets go, the overlay closes or the field is no
+  longer shown; then a tap opens the on-screen keyboard again. One keyboard at a time: a tap on another field moves it there.
+- **The keyboard:** QWERTY in straight columns (`1234567890`, `QWERTYUIOP`, `ASDFGHJKL`,
+  `ZXCVBNM`, then `. - _` where the field takes them), so the d-pad moves straight up and down.
+  Only the keys the field takes are lit; the rest are greyed and the controller's cursor passes
+  over them. Under the keys: **Shift** (a capital for the next letter; on by itself for a name's
+  first letter), **#+=** (a page with every other printable symbol, in three rows of 11, 11 and
+  10; **ABC** goes back), **Space**, **Delete**, **Enter** (the Codes
+  tab's code box: a new line), **Done**. A number field (the port, a code's value, the custom
+  window size, a Spinner's seconds) has the digits and `-` (and `.` for seconds) with **Delete**,
+  **Clear** and **Done**; its - and + buttons stay. The number takes each key as it is typed (as
+  a computer's number field does), so moving on to another field, **Use** or **Start hosting**
+  without Done keeps it; - and + change the number shown on the keyboard too. The join code's pad keeps its own keys
+  (**Delete**, **Clear**, **Keyboard**, **Join**). The keyboard types at the end of the text and
+  Delete takes the last character: a field shown read-only has no cursor to move, and a code or a
+  name is typed from its start (the system keyboard moves the cursor, if it is needed).
+- **A controller:** the d-pad moves, A types, B deletes (on an empty field B closes the keyboard),
+  Y is Shift (on the code pad: the system keyboard), X the symbols' page, Start is Done (Join on
+  the code pad). On the Switch the buttons go by position: B types, A deletes, X is Shift, Y the
+  symbols, + is done.
+- **Sliders** on the phone and the Switch take no typed value (a held A on one would open the
+  system keyboard over it); the d-pad and a finger set them.
+
+The 3DS has a keyboard flow of its own (its branch).
+
 ### The launcher
 
 The launcher shows on its own when the game's files are not where `config.ini` says. On a first run,
@@ -745,6 +789,7 @@ All of the GUI is under `src/SB/Core/pc/gui/` and is port-only. The table below 
 | `iGuiCheats.cpp` | the Cheats tab, on `iCheats.h` |
 | `iGuiCodes.cpp` | the Codes tab, on `iCodesState.h` (the list, My codes, the request file) |
 | `iGuiTabs.cpp` | the list of tabs the overlay and the launcher both show (`iGui::TabAt`; a new tab, such as co-op's, is a row there), and the About tab |
+| `iGuiPad.cpp` | the on-screen keyboard for every text field ("Typing"): `iGui::TextField`, `IntField`, `FloatField` (ImGui's own fields on a computer), `PadOpen`, `PadHere` (the pad under its field's row), `SliderFlags`, and `TSSM_GUI_PAD_TEST` |
 | `iGuiUtil.cpp` | the look, scaling, the system's folder and file dialogs, whole-file reads and writes through SDL, the asset-folder check and the PNG writer |
 | `iGuiSelfTest.cpp` | `TSSM_GUI_SELFTEST` |
 | `iGuiNull.cpp` | the whole interface as no-ops, built with `TSSM_GUI=OFF`, except that config.ini's volumes still reach the audio listener |
@@ -847,7 +892,19 @@ are handled.
   `window height / 1080`, and caps it so a window of about 900x620 units fits. The result is rounded to
   eighths. `[gui] scale` overrides it.
 - The overlay's font is ImGui's scalable default (`AddFontDefaultVector`) at 16 px times the scale.
-- On Android, `ImGuiConfigFlags_IsTouchScreen` and larger touch padding are set.
+- On Android, `ImGuiConfigFlags_IsTouchScreen` and larger touch padding are set. `TSSM_GUI_TOUCH=1`
+  sets it on a computer too, with the phone's on-screen keyboard for every field
+  (`iGui::PadFirst`), so tests and captures see the phone's layout.
+- **Text fields** go through `iGui::TextField` (and `IntField` / `FloatField` for numbers), never
+  `ImGui::InputText` directly: on a computer it is that call, unchanged; with `PadFirst()` the field
+  is drawn `ImGuiInputTextFlags_ReadOnly`, so ImGui never asks the SDL backend for text input
+  (`ImGui_ImplSDL3_PlatformSetImeData` starts it only for an editable active field), its activation
+  opens the pad instead (`ClearActiveID` in the same frame), and the small Keyboard button makes it
+  editable and focuses it. The caller puts `iGui::PadHere()` where the row after the field begins.
+  The pad reads which keys to light from the field's own character filter (`PadSpec::keys`
+  overrides it) and writes into the field's buffer at its end; an active field (the real keyboard
+  on a computer) takes the new text through `ReloadUserBufAndMoveToEnd`. Sliders take
+  `iGui::SliderFlags(...)` (`ImGuiSliderFlags_NoInput` with `PadFirst()`).
 
 ### Panels other modules fill
 
@@ -980,6 +1037,8 @@ All of these are environment variables.
 | `TSSM_GUI_CODES_OPEN=1` | open every heading of the Codes tab's list, for a capture |
 | `TSSM_GUI_CODES_SCROLL=<0..1>` | the same as `TSSM_GUI_SAVES_SCROLL`, for the Codes tab |
 | `TSSM_GUI_CLICK=<n>:<label>[,...]` | from the n-th present on, a real left click on the overlay button with that label (the Upgrades button beside Resume, the Cheats tab's Give points and group headings; its switches by the code's or the Extras item's name, a port cheat's config word such as `infinite_health`, a button choice's key such as `cheats.quick_death_button` and then the choice's own words, such as `D-pad down`; at most 8): SDL's mouse events pushed into the queue as a mouse's are, at the button's middle, once it is drawn (scrolled into view first). The log names each click, and a button not drawn within 120 presents of its time (`tools/player_opts_runs.py`) |
+| `TSSM_GUI_TOUCH=1` | a phone's layout on a computer: touch sizes and words, and the on-screen keyboard for every text field, with the Keyboard buttons ("Typing"; `tools/pad_test.py`, `coop_test.py --phone`) |
+| `TSSM_GUI_PAD_TEST=<n>:<action>[;...]` | from the n-th present on, in order (`gui/iGuiPad.cpp`): `tap=<target>` (SDL's touch-mouse events at a field by its label, `kbd:<label>` its Keyboard button, `key:<c>` a key of the pad, `key:Shift` / `Symbols` / `Space` / `Delete` / `Clear` / `Enter` / `Keyboard` / `Done`; brought into view first), `type=<text>` (taps on the pad's keys, Shift and the symbols' page as needed; `\|` is Enter; no key is logged), `vpad=<a.b.x.y.start.back.up.down.left.right, name*N>` (a virtual controller, 4 presents down, 4 up), `check=<label>` (the field's length, its text unless it is a password or a join code, whether the pad is open for it, whether it is typed in, whether the system keyboard is on), `match=<label>\|<text>` (whether it reads that text, neither logged), `view` (whether the pad and its field are all in view, the pad under it), `typed` (the keys the pad typed since the last), `shot=<name>`, `close` |
 | `TSSM_GUI_CAPTURE=<file.png>` | write the window's back buffer, with the game's picture and the overlay exactly as presented, after the overlay has been open for N frames. A `%s` in the name becomes the tab's name, or `launcher` (`launcher_<tab>` with `TSSM_GUI_TAB`). Also opens the overlay. |
 | `TSSM_GUI_CAPTURE_FRAMES=<n>` | N for the capture above. Default 30. |
 | `TSSM_GUI_HUD_CAPTURE=<n>:<file.png>` | write the window at present n with the overlay closed: the game's picture and the co-op HUD layer (name tag, notices) exactly as presented. Only while co-op is on (the HUD layer is what draws then). |
