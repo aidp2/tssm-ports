@@ -6,7 +6,10 @@
 // Old data and an empty new place give the data in the new place and the old
 // untouched; a new place with data gets nothing; RECOMPLAUNCHER unset copies
 // nothing and makes no folder; a copy that fails midway leaves nothing behind,
-// and the next start does it.
+// and the next start does it. A mod's saves go inside the new saves folder.
+// The same place spelled another way, one place inside the other, a file where
+// a folder goes and a folder where a file goes get nothing; with only some of
+// the variables set, only those things are copied.
 
 #include "iHost.h"
 #include "iRecompLauncher.h"
@@ -407,7 +410,108 @@ static void TestModName()
           "no config: none");
 }
 
-// 8. The game's own entry point, from the environment: only under the launcher.
+// 8. Places that must not be copied to: the same folder spelled another way,
+// one inside the other, a file where a folder goes and a folder where a file
+// goes. Nothing is copied and both places stay as they were.
+static void TestGuards()
+{
+    printf("-- places that must not be copied to\n");
+    std::string dir = Case("guards");
+    OldData(dir + "/old");
+    std::string same = dir + "/old/saves/";
+#ifdef _WIN32
+    for (char& c : same)
+        c = c == '/' ? '\\' : c;
+    same.replace(same.size() - 6, 5, "SAVES");
+#endif
+    iRecompLauncherPlaces p = {};
+    std::string oldSaves = dir + "/old/saves";
+    p.oldSaves = oldSaves.c_str();
+    p.newSaves = same.c_str();
+    CHECK(iRecompLauncherCopy(&p) == 0, "the same folder spelled another way (%s): nothing", same.c_str());
+    std::string inside = dir + "/old/saves/new";
+    p.newSaves = inside.c_str();
+    CHECK(iRecompLauncherCopy(&p) == 0 && !Exists(inside) && !Exists(inside + ".copying"),
+          "the new place inside the old: nothing");
+    std::string outside = dir + "/old";
+    std::string deeper = dir + "/old/saves/A";
+    p.oldSaves = deeper.c_str();
+    p.newSaves = outside.c_str();
+    CHECK(iRecompLauncherCopy(&p) == 0, "the old place inside the new: nothing");
+
+    Write(dir + "/new/saves", "a file");
+    p.oldSaves = oldSaves.c_str();
+    std::string newSaves = dir + "/new/saves";
+    p.newSaves = newSaves.c_str();
+    CHECK(iRecompLauncherCopy(&p) == 0 && Read(newSaves) == "a file", "a file where the saves go: left alone");
+
+    MakeDirs(dir + "/new/config.ini/inside");
+    std::string oldConfig = dir + "/old/exe/config.ini";
+    std::string newConfig = dir + "/new/config.ini";
+    iRecompLauncherPlaces q = {};
+    q.oldConfig = oldConfig.c_str();
+    q.newConfig = newConfig.c_str();
+    iHostFileInfo info;
+    CHECK(iRecompLauncherCopy(&q) == 0 && iHostStat(newConfig.c_str(), &info) && info.is_dir &&
+              Exists(newConfig + "/inside"),
+          "a folder where config.ini goes: left alone");
+    CHECK(OldUntouched(dir + "/old") && !Exists(dir + "/old/saves/A/78-GGVE-SpongeBobMovie01.gci.copying"),
+          "old files untouched");
+}
+
+// 9. Only some of the variables set: the things whose variables are set are
+// copied, the rest skipped.
+static void TestPartialEnvironment()
+{
+    printf("-- only some of the variables\n");
+    std::string dir = Case("partial");
+    std::string user = dir + "/user";
+#if defined(_WIN32)
+    iHostSetEnv("APPDATA", user.c_str());
+#elif defined(__APPLE__)
+    iHostSetEnv("HOME", (dir + "/home").c_str());
+    user = dir + "/home/Library/Application Support";
+#else
+    iHostSetEnv("XDG_DATA_HOME", user.c_str());
+#endif
+    const std::string old = user + "/" TSSM_USER_DATA_NAME;
+    Write(old + "/saves/A/78-GGVE-SpongeBobMovie01.gci", "slot one");
+    Write(old + "/mods/hat/hat.HIP", "mod");
+    char exe[600];
+    const bool exeMods = iHostExeDir(exe, sizeof exe) && iHostPathExists((std::string(exe) + "/mods").c_str());
+    const std::string data = dir + "/recompdata";
+    iHostSetEnv("TSSM_LOCAL_COOP", NULL);
+    iHostSetEnv("TSSM_CONFIG_READONLY", NULL);
+    iHostSetEnv("RECOMPLAUNCHER", "1");
+
+    iHostSetEnv("TSSM_SAVE_DIR", (data + "/saves").c_str());
+    iHostSetEnv("TSSM_CONFIG", NULL);
+    iHostSetEnv("TSSM_MODS_DIR", NULL);
+    iRecompLauncherCopyOld();
+    CHECK(Read(data + "/saves/A/78-GGVE-SpongeBobMovie01.gci") == "slot one", "TSSM_SAVE_DIR only: the saves");
+    CHECK(!Exists(data + "/mods") && !Exists(data + "/config.ini"), "and nothing else");
+
+    if (exeMods)
+    {
+        printf("  (mods part skipped: there is a mods folder beside this program)\n");
+    }
+    else
+    {
+        iHostSetEnv("TSSM_SAVE_DIR", NULL);
+        iHostSetEnv("TSSM_MODS_DIR", (data + "/mods").c_str());
+        iRecompLauncherCopyOld();
+        CHECK(Read(data + "/mods/hat/hat.HIP") == "mod", "TSSM_MODS_DIR only: the mods");
+    }
+    CHECK(Read(old + "/saves/A/78-GGVE-SpongeBobMovie01.gci") == "slot one" &&
+              Read(old + "/mods/hat/hat.HIP") == "mod",
+          "old files untouched");
+
+    iHostSetEnv("RECOMPLAUNCHER", NULL);
+    iHostSetEnv("TSSM_SAVE_DIR", NULL);
+    iHostSetEnv("TSSM_MODS_DIR", NULL);
+}
+
+// 10. The game's own entry point, from the environment: only under the launcher.
 static void TestEnvironment()
 {
     printf("-- from the environment\n");
@@ -481,6 +585,8 @@ int main(int argc, char** argv)
     TestFailure();
     TestModSaves();
     TestModName();
+    TestGuards();
+    TestPartialEnvironment();
     TestEnvironment();
 
     printf("%d checks, %d failed\n", sChecks, sFailures);
