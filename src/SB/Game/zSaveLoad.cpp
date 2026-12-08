@@ -1559,7 +1559,15 @@ S32 zSaveLoad_GameSelect(S32 mode)
             {
                 damaged_save_name = xTextFindString(xStrHash("SV DAMAGED SAVE NAME TXT"), NULL);
                 strcpy(zSaveLoadGameTable[i].label, damaged_save_name);
+#ifdef PLATFORM_PC
+                // PLATFORM_PC: the damaged-save text is longer than date[32] on some European
+                // discs (French Xbox 41 bytes, French GameCube 36, Spanish PS2 32), and glibc's
+                // checked strcpy aborts on that. Nothing shows a damaged slot's date.
+                snprintf(zSaveLoadGameTable[i].date, sizeof(zSaveLoadGameTable[i].date), "%s",
+                         damaged_save_name);
+#else
                 strcpy(zSaveLoadGameTable[i].date, damaged_save_name);
+#endif
                 zSaveLoadGameTable[i].progress = 0;
                 zSaveLoadGameTable[i].size = 0;
                 zSaveLoadGameTable[i].thumbIconIndex = -1;
