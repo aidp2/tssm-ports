@@ -6388,9 +6388,9 @@ the talk the guest sees runs.
 - A talk of the guest's own that does something waits 1.5 s for the host's word (21.3); one that
   only chats is the guest's own at once.
 - The level's automatic character switch waits for a talk (21.3, `iCoopFlowTalkBusy`), and a
-  host's talk shown here may outlast the switch's own 30 s: it is still made in the 5 s after the
-  talk (`iCoopLook.cpp`, `kAfterTalk`; seen in BB03, whose opening fly-through and Mindy's talk
-  together took longer).
+  host's talk shown here may outlast the switch's own 30 s (seen in BB03, whose opening
+  fly-through and Mindy's talk together took longer). The talks' branch made it in the 5 s after
+  the talk; since 32 the 30 s count play only, so it is made whenever the talk ends.
 - A movie of the guest's own (its own script's) ends when the host's talk that does something, or
   another movie of the host's, starts after it (`iCoopMovieCut`, from the I/O thread's count of
   the host's talk starts); a talk of the guest's own closes when the host's movie plays on it.
@@ -6713,3 +6713,35 @@ Events (type, bytes with the type and scene, who sends it):
 `a7b6130da4377aa88bfdde78eff6237e`, a fingerprint's version code `d69f9509`). A protocol 19 build
 and this one refuse each other at the handshake, and the co-op version code is new, so the PC, the
 phone and the Switch are built from this tree together.
+
+## 32. The level's character switch counts play only (no wire change)
+
+The review of 2026-12-08 (the combined tree's open items). A guest on auto takes the other
+character than the host's at the start of each level (7.4); the switch waits for the host's
+look from that level and for a talk (21.3), and was given up, with no log line, 30 s after the
+level started. `v099-c3-talks` (29) let it be made in the 5 s after a talk, but only talk time was
+kept: a fly-through or cutscene after the talk, a pause, the level holding the player's control or
+a movie (`iCoopLookFrame` does not run while one plays) longer than those 5 s still lost it, and
+the guest stayed the host's character for the whole level.
+
+- **The 30 s count play only** (`iCoopLook.cpp`, `LevelHeld`). Each frame the switch's wait is
+  held, not counted, while a talk runs here (the guest's own or the host's shown,
+  `iCoopFlowTalkBusy`), a cutscene or fly-through runs here or (`PS_CUTSCENE`) on the host in this
+  level, the game is paused or out of play, the level holds this player's control, or the frame
+  took over 250 ms (a movie or a stall). The switch is made as before once none of them is on, so
+  a switch never comes in the middle of play, and is always made after a talk, however long.
+  4fdeb9db's 5 s (`kAfterTalk`) is gone.
+- **Not in the frame after a stall.** In the first frame after the guest's game stopped for over
+  3 s, the host's state is too old for `iCoopFlowTalkBusy` to count the host's talk, and the switch
+  was made there, in the middle of the talk. The switch is now made only in a frame nothing holds.
+- **Log lines.** "the level's character switch made N s into the level, after M s of play (last
+  held by ...)" after the switch, and "was not made: no chance in its 30 s of play (why; N s in the
+  level)" when it is given up.
+
+Test: `coop_test.py --variant talk-switch` (DE01): the guest's game stops for 2 s
+(`TSSM_TEST_STALL`, a hitch) just before the opening fly-through ends, so the host's talk with
+Mindy is already running there when the guest could first switch (until then the host's
+fly-through holds it); the host ends the talk late (its B at frame 2150, the talk past the old
+30 s); then the guest pauses for 12 s. The guest must switch to Patrick once the pause ends, more
+than 30 s into the level and within 30 s of play, and never give up. On the tree before this
+change the guest never switched.
