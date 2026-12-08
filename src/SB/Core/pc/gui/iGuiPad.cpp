@@ -26,6 +26,7 @@
 
 #include "gui/iGui.h"
 #include "gui/iGuiInternal.h"
+#include "iConfig.h"
 
 #include <float.h>
 #include <math.h>
@@ -889,6 +890,14 @@ namespace
         return ((c >= '0' && c <= '9') || c == '-' || c == '.') ? 0 : 1;
     }
 
+    // Tests: a number's - or + button, as "step-:" or "step+:" and the field's label.
+    void NoteStep(const char* which, const char* field)
+    {
+        char spot[80];
+        snprintf(spot, sizeof(spot), "%s%s", which, field);
+        NoteSpot(spot, true);
+    }
+
     // The text a number field's pad types into, while it is open for it.
     char sNumberText[32];
     ImGuiID sNumberId;
@@ -961,12 +970,14 @@ namespace
                 *v -= step;
                 changed = true;
             }
+            NoteStep("step-:", field);
             ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
             if (ImGui::Button("+", ImVec2(button, button)))
             {
                 *v += step;
                 changed = true;
             }
+            NoteStep("step+:", field);
             ImGui::PopItemFlag();
         }
         const char* end = ImGui::FindRenderedTextEnd(label);
@@ -1370,6 +1381,56 @@ namespace
         else if (strcmp(a, "close") == 0)
         {
             iGui::PadClose("the test closed it");
+        }
+        else if (strcmp(a, "text") == 0)
+        {
+            // What the system keyboard sends: characters for the field with
+            // the keyboard's focus (ImGui's text input, as SDL's text events
+            // reach it). Letters, digits and . : - only, so no secret is typed.
+            bool ok = v[0] != '\0' && strlen(v) < 32;
+            for (const char* c = v; ok && *c != '\0'; c++)
+            {
+                ok = IsLetter(*c) || (*c >= '0' && *c <= '9') || *c == '.' || *c == ':' || *c == '-';
+            }
+            if (ok)
+            {
+                ImGui::GetIO().AddInputCharactersUTF8(v);
+            }
+            printf("tssm: gui: pad test: present %d: the system keyboard's text %s\n", (int)present,
+                   ok ? v : "ignored");
+        }
+        else if (strcmp(a, "saved") == 0)
+        {
+            // saved=<key>: the key's line in config.ini on disk (the file the
+            // game wrote last), or that the file has none.
+            const char* path = iConfigPath();
+            FILE* f = path != NULL ? fopen(path, "rb") : NULL;
+            char line[256];
+            bool found = false;
+            const size_t n = strlen(v);
+            while (f != NULL && n > 0 && !found && fgets(line, sizeof(line), f) != NULL)
+            {
+                const char* p = line;
+                while (*p == ' ' || *p == '\t')
+                {
+                    p++;
+                }
+                if (strncmp(p, v, n) == 0 && (p[n] == ' ' || p[n] == '='))
+                {
+                    found = true;
+                    line[strcspn(line, "\r\n")] = '\0';
+                    printf("tssm: gui: pad test: present %d: saved '%s': the file reads \"%s\"\n", (int)present,
+                           v, p);
+                }
+            }
+            if (f != NULL)
+            {
+                fclose(f);
+            }
+            if (!found)
+            {
+                printf("tssm: gui: pad test: present %d: saved '%s': not in the file\n", (int)present, v);
+            }
         }
         else
         {

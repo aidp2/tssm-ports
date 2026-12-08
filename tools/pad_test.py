@@ -29,6 +29,15 @@ default): the layout Android and the Switch have, where every field opens the pa
                system keyboard in it.
   codes_pad    phone, Codes tab, a controller: the code box's pad opened by a tap, then the
                d-pad and A type 1, 2 and Enter, B deletes, Start is done.
+  numbers      phone, Enhancements tab, Spinners' seconds (spinner_dizzy on): a tap on + with the
+               pad closed saves the seconds to config.ini; + with the field's pad open shows the new
+               value in the pad's copy, and Done keeps it; 25 typed on the pad and the pad closed
+               without Done: the seconds read 25 and are saved.
+  coop_numbers phone, Co-op tab, host form: 2290 typed on the port's pad, then a tap on Password
+               without Done: the port reads 2290. Pad typed on the name pad, then the Keyboard
+               button: the system keyboard's text goes on at the end (PadXy). The pad's close path
+               (as the overlay closing calls it) lets go of the system keyboard, and a tap on the
+               field opens its pad again.
   desktop      a computer's layout (no TSSM_GUI_TOUCH): a tap on Host's address and on the code
                box puts the real keyboard in them (the system's text input on), no pad opens and
                no Keyboard button is drawn: nothing changes on Windows, Linux and macOS.
@@ -111,6 +120,20 @@ RUNS = {
     "codes_pad": dict(phone=True, tab="codes", exit=800, click="110:Add a code", config=CODES_ON,
                       pad=steps("150:tap=##code", "180:vpad=down.a.right.a.down*4.right*5.a.b.start",
                                 "500:check=##code", "501:typed")),
+    "numbers": dict(phone=True, tab="enhancements", exit=520, config="[gameplay]\nspinner_dizzy = on\n",
+                    pad=steps("150:tap=step+:##spinnerdizzysecs", "190:saved=spinner_dizzy_seconds",
+                              "200:check=##spinnerdizzysecs",
+                              "210:tap=##spinnerdizzysecs", "235:tap=step+:##spinnerdizzysecs",
+                              "260:check=##spinnerdizzysecs", "270:tap=key:Done", "290:check=##spinnerdizzysecs",
+                              "300:tap=##spinnerdizzysecs", "325:tap=key:Clear", "340:type=25", "380:close",
+                              "400:check=##spinnerdizzysecs", "410:saved=spinner_dizzy_seconds")),
+    "coop_numbers": dict(phone=True, tab="coop", exit=560, coop="60:name=,hostform",
+                         pad=steps("150:tap=##UDP port", "175:tap=key:Clear", "190:type=2290",
+                                   "240:tap=Password", "265:check=##UDP port", "270:tap=key:Done",
+                                   "280:tap=Your name", "305:type=Pad", "340:tap=key:Done",
+                                   "360:tap=kbd:Your name", "390:text=Xy", "410:check=Your name",
+                                   "420:close", "440:check=Your name",
+                                   "450:tap=Your name", "475:check=Your name")),
     "desktop": dict(phone=False, tab="coop", exit=500, coop="60:name=Desk,byaddress",
                     pad=steps("150:tap=Host's address", "180:check=Host's address", "190:tap=kbd:Host's address",
                               "330:check=Host's address", "331:view")),
@@ -262,6 +285,32 @@ def judge(name, code, text, folder):
             typed is not None and typed.group(1) == "12|", typed.group(1) if typed else "-")
         row("Start was done: the box reads 12, the pad closed",
             len(c) >= 1 and c[0][:3] == ("##code", 2, "12") and c[0][3] == "closed", str(c[:1]))
+    elif name == "numbers":
+        saved = re.findall(r"saved 'spinner_dizzy_seconds': (?:the file reads \"[^\"]*?= *([0-9.]+)\"|not in the file)",
+                           text)
+        row("a tap on + (the pad closed) saved the seconds to config.ini: 11",
+            len(saved) >= 1 and saved[0] != "" and float(saved[0]) == 11.0, str(saved[:1]))
+        row("the field reads 11.0 after the +", len(c) >= 1 and c[0][:3] == ("##spinnerdizzysecs", 4, "11.0"),
+            str(c[:1]))
+        row("+ with the field's pad open: the field (the pad's copy) reads 12.0 at once",
+            len(c) >= 2 and c[1][2] == "12.0" and c[1][3] == "open for it", str(c[1:2]))
+        row("Done after the +: the value stays 12.0", len(c) >= 3 and c[2][2] == "12.0" and c[2][3] == "closed",
+            str(c[2:3]))
+        row("25 typed on the pad and the pad closed without Done: the value reads 25.0 and is saved",
+            len(c) >= 4 and c[3][2] == "25.0" and c[3][3] == "closed" and len(saved) >= 2 and saved[1] != "" and
+            float(saved[1]) == 25.0, "%s %s" % (c[3:4], saved[1:2]))
+    elif name == "coop_numbers":
+        row("2290 typed on the port's pad, then a tap on Password (no Done): the port reads 2290",
+            len(c) >= 1 and c[0][:3] == ("##UDP port", 4, "2290") and c[0][3] == "open for another field",
+            str(c[:1]))
+        row("the Keyboard button after the pad typed Pad: the system keyboard's Xy goes on at the end (PadXy)",
+            len(c) >= 2 and c[1][:3] == ("Your name", 5, "PadXy") and c[1][4] and c[1][5], str(c[1:2]))
+        row("the pad closed by the overlay's close path: the field let go of the system keyboard",
+            len(c) >= 3 and c[2][0] == "Your name" and not c[2][4] and not c[2][5] and
+            "pad: the system keyboard's field let go (the test closed it)" in text, str(c[2:3]))
+        row("a tap on the field afterwards opens its pad again, not the system keyboard",
+            len(c) >= 4 and c[3][3] == "open for it" and not c[3][4] and not c[3][5] and
+            text.count("pad: open for 'Your name' (a tap on Your name)") == 2, str(c[3:4]))
     elif name == "desktop":
         row("a tap on Host's address put the real keyboard in it: no pad, no Keyboard button",
             len(c) >= 1 and c[0][0] == "Host's address" and c[0][3] == "closed" and c[0][4] and c[0][5] and
