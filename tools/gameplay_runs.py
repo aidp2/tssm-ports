@@ -217,8 +217,9 @@ Nothing looks for how many balls the game can hold.
   With --base-exe, bowl_off and bowlup_off are run with that build too. bowl_off is compared as
   airfall_off is: the same states in the same order, within a few frames, in the same places.
   bowlup_off by its bowls: a press on the frame the upgraded ball ends sets it off or bowls, so
-  runs of the unmodified build differ from each other by a press; as many bowls give or take one,
-  each within a press of the other's, the bowl's states in the same order.
+  runs of the unmodified build differ from each other by a press, and each such press moves every
+  later bowl; as many bowls give or take one, the first within a press of the other's, each later
+  one as long after the one before, within a press, the bowl's states in the same order.
 
 Run it under the GPU lock when other jobs use the GPU. Exits 0 when every row passed. Only the
 Python standard library is used.
@@ -1304,8 +1305,13 @@ def compare_bowl_starts(mine, base, rows, fps):
     """bowlup_off against the build without the settings. With the upgraded ball, a press while
     it rolls sets it off and the next bowls, so a press that lands on the frame the ball ends
     either sets it off or bowls: runs of the unmodified build differ from each other by a press
-    (12 frames at 60 fps; measured, three runs of it). So: as many bowls, give or take one, each
-    within a press of the other build's, and the same states between them."""
+    (12 frames at 60 fps; measured, three runs of it). A press that falls the other way moves every
+    later bowl by it, so two of them in one run add up: the unmodified build against itself on the
+    GameCube files at 120 fps started its bowls at 2961, 3129, 3321, 3513, 3681 in one run and
+    2961, 3153, 3345, 3537, 3729 in another (48 frames apart at the fifth, each wait 0 or 24 frames,
+    one press, apart). So: as many bowls, give or take one, the first within a press of the other
+    build's, each later one as long after the one before as in the other build, within a press, and
+    the same states between them."""
     def starts(log):
         return [b[0] for a, b in zip(log, log[1:]) if b[6] == "BbowlStart01" and
                 a[6] != "BbowlStart01"]
@@ -1313,9 +1319,13 @@ def compare_bowl_starts(mine, base, rows, fps):
     rows.add("the same bowls as the build without the settings, give or take one",
              bool(a) and abs(len(a) - len(b)) <= 1, "%d against %d" % (len(a), len(b)))
     slack = scaled(BOWL_EVERY, fps) + max(2, scaled(2, fps))
-    off = [(x, y) for x, y in zip(a, b) if abs(x - y) > slack]
-    rows.add("each within a press (%d frames) of the other build's" % slack, not off,
-             "apart: %s" % off[:4])
+    waits = lambda s: [y - x for x, y in zip(s, s[1:])]
+    first = [(x, y) for x, y in zip(a[:1], b[:1]) if abs(x - y) > slack]
+    off = [(i + 2, x, y) for i, (x, y) in enumerate(zip(waits(a), waits(b))) if abs(x - y) > slack]
+    rows.add("the first bowl within a press (%d frames) of the other build's, each later one as "
+             "long after the one before, within a press" % slack, bool(a) and not first and not off,
+             "first %s; waits apart (bowl, frames, other build's frames): %s" % (
+                 (a[:1], b[:1]), off[:4]))
     seq = lambda log: [s for s in (r[6] for r in log) if s.startswith("Bbowl")]
     def runs(log):
         out = []
