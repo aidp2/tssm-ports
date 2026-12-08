@@ -15,7 +15,7 @@
 static void iSC_usage()
 {
 #if defined(__3DS__) || defined(__SWITCH__)
-    printf("The SpongeBob SquarePants Movie (port) -- save tools\n"
+    printf(TSSM_GAME_TITLE " (port) -- save tools\n"
 #else
     printf(TSSM_GAME_TITLE " (PC) -- save tools\n"
 #endif

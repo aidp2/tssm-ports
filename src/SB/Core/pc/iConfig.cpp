@@ -1115,7 +1115,7 @@ bool iConfigWriteDefaults(const char* path)
 
     // TSSM-ADAPTED: the program this file belongs to.
 #if defined(__SWITCH__) || defined(__3DS__)
-    fprintf(f, "; The SpongeBob SquarePants Movie (port) -- settings.\n");
+    fprintf(f, "; %s (port) -- settings.\n", TSSM_GAME_TITLE);
 #else
     fprintf(f, "; %s, PC port -- settings.\n", TSSM_GAME_TITLE);
 #endif
