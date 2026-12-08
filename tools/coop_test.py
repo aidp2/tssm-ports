@@ -2615,7 +2615,12 @@ def bowls_seen_one(row, sender, viewer, who, other, several):
             d = to_path(p, paths.get(s, []))
             if d > 0.25:
                 off.append("ball %d at ms %d: %.2f off its way" % (s, ms, d))
-    ok = len(drawn) >= 5 and len(count_bad) <= len(drawn) // 10 and not off and (most >= 2 or not several)
+    # Enough drawn frames to judge: five, or each ball that rolled drawn at least once (the zap
+    # fight rolls three short balls, each on one or two of the log frames, every tenth).
+    rolled = set(s for _, r in times for s in r)
+    shown = set(s for _, balls in drawn for s, _ in balls)
+    enough = len(drawn) >= 5 or (bool(rolled) and rolled <= shown)
+    ok = enough and len(count_bad) <= len(drawn) // 10 and not off and (most >= 2 or not several)
     row("the %s drew %s's balls as many as rolled 100 ms before (%d of %d drawn frames), each on its way "
         "(within 0.25 units)%s" % (other, who, len(drawn) - len(count_bad), len(drawn),
                                     ", several at once" if several else ""),
