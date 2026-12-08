@@ -128,7 +128,7 @@ static iRecompLauncherPlaces Places(const std::string& oldDir, const std::string
     keep[7] = newDir + "/codes.ini";
     keep[8] = oldDir + "/exe/mods";
     keep[9] = newDir + "/mods";
-    iRecompLauncherPlaces p;
+    iRecompLauncherPlaces p = {};
     p.oldSaves = keep[0].c_str();
     p.newSaves = keep[1].c_str();
     p.oldLocal2 = keep[2].c_str();
@@ -324,7 +324,90 @@ static void TestFailure()
           "the leftover is gone");
 }
 
-// 6. The game's own entry point, from the environment: only under the launcher.
+// 6. A mod in use: its saves and Player 2's folder go inside the new saves
+// folder (iSaveStoreRoot keeps them there under the launcher), after the
+// disc's, which still copy although the mod's now sit in their new folder.
+static void TestModSaves()
+{
+    printf("-- a mod's saves\n");
+    std::string dir = Case("modsaves");
+    OldData(dir + "/old");
+    Write(dir + "/old/user/mods/hat/saves/A/78-GGVE-SpongeBobMovie01.gci", "hat slot");
+    Write(dir + "/old/user/mods/hat/local2/player2.ini", "hat p2");
+    std::string keep[14];
+    iRecompLauncherPlaces p = Places(dir + "/old", dir + "/new", keep);
+    keep[10] = dir + "/old/user/mods/hat/saves";
+    keep[11] = dir + "/new/saves/mods/hat/saves";
+    keep[12] = dir + "/old/user/mods/hat/local2";
+    keep[13] = dir + "/new/saves/mods/hat/local2";
+    p.oldModSaves = keep[10].c_str();
+    p.newModSaves = keep[11].c_str();
+    p.oldModLocal2 = keep[12].c_str();
+    p.newModLocal2 = keep[13].c_str();
+    CHECK(iRecompLauncherCopy(&p) == 7, "the five things and the mod's two copied");
+    CHECK(Read(dir + "/new/saves/A/78-GGVE-SpongeBobMovie01.gci") == "slot one", "the disc's save");
+    CHECK(Read(dir + "/new/saves/mods/hat/saves/A/78-GGVE-SpongeBobMovie01.gci") == "hat slot",
+          "the mod's save, apart");
+    CHECK(Read(dir + "/new/saves/mods/hat/local2/player2.ini") == "hat p2", "the mod's Player 2");
+    CHECK(Read(dir + "/old/user/mods/hat/saves/A/78-GGVE-SpongeBobMovie01.gci") == "hat slot" &&
+              OldUntouched(dir + "/old"),
+          "old files untouched");
+    CHECK(iRecompLauncherCopy(&p) == 0, "second start copies nothing");
+
+    // The disc's saves failing: the mod's wait, or the new saves folder would
+    // hold them and the next start would never copy the disc's.
+    std::string dir2 = Case("modsavesfail");
+    OldData(dir2 + "/old");
+    Write(dir2 + "/old/user/mods/hat/saves/A/78-GGVE-SpongeBobMovie01.gci", "hat slot");
+    std::string keep2[14];
+    iRecompLauncherPlaces p2 = Places(dir2 + "/old", dir2 + "/new", keep2);
+    keep2[10] = dir2 + "/old/user/mods/hat/saves";
+    keep2[11] = dir2 + "/new/saves/mods/hat/saves";
+    p2.oldModSaves = keep2[10].c_str();
+    p2.newModSaves = keep2[11].c_str();
+    p2.oldLocal2 = p2.oldConfig = p2.oldCodes = p2.oldMods = NULL;
+    {
+        Unreadable lock(dir2 + "/old/saves/A/78-GGVE-SpongeBobMovie01.gci");
+        if (lock.on)
+        {
+            CHECK(iRecompLauncherCopy(&p2) == 0, "the disc's saves failed: nothing copied");
+            CHECK(!Exists(dir2 + "/new/saves/mods"), "the mod's saves waited");
+        }
+        else
+        {
+            printf("  (failure part skipped: this system would not make a file unreadable)\n");
+        }
+    }
+    CHECK(iRecompLauncherCopy(&p2) == 2, "the next start copies both");
+    CHECK(Read(dir2 + "/new/saves/A/78-GGVE-SpongeBobMovie01.gci") == "slot one" &&
+              Read(dir2 + "/new/saves/mods/hat/saves/A/78-GGVE-SpongeBobMovie01.gci") == "hat slot",
+          "both in place");
+}
+
+// 7. The mod an old config.ini had in use, by folder name.
+static void TestModName()
+{
+    printf("-- the old config's mod\n");
+    std::string dir = Case("modname");
+    char name[64];
+    Write(dir + "/a.ini", "[assets]\npath = E:/game\nmod = E:/mods/Hat Mod/\nmods = on\n");
+    CHECK(iRecompLauncherModName((dir + "/a.ini").c_str(), name, sizeof name) &&
+              strcmp(name, "Hat Mod") == 0,
+          "a path: its last folder (got %s)", name);
+    Write(dir + "/b.ini", "[ASSETS]\nMod = hat\n");
+    CHECK(iRecompLauncherModName((dir + "/b.ini").c_str(), name, sizeof name) && strcmp(name, "hat") == 0,
+          "a name, any case of section and key (got %s)", name);
+    Write(dir + "/c.ini", "[assets]\nmod = hat\nmods = Off\n");
+    CHECK(!iRecompLauncherModName((dir + "/c.ini").c_str(), name, sizeof name) && name[0] == '\0',
+          "mods off: none (got %s)", name);
+    Write(dir + "/d.ini", "[assets]\nmod =\n[game]\nmod = hat\n");
+    CHECK(!iRecompLauncherModName((dir + "/d.ini").c_str(), name, sizeof name), "no mod: none");
+    CHECK(!iRecompLauncherModName((dir + "/missing.ini").c_str(), name, sizeof name) &&
+              !iRecompLauncherModName("", name, sizeof name),
+          "no config: none");
+}
+
+// 8. The game's own entry point, from the environment: only under the launcher.
 static void TestEnvironment()
 {
     printf("-- from the environment\n");
@@ -396,6 +479,8 @@ int main(int argc, char** argv)
     TestLauncherConfig();
     TestNothingOld();
     TestFailure();
+    TestModSaves();
+    TestModName();
     TestEnvironment();
 
     printf("%d checks, %d failed\n", sChecks, sFailures);

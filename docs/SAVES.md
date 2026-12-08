@@ -215,7 +215,9 @@ leaves the CRC to the load.
 `<root>` is `--save-dir` if given; else `TSSM_SAVE_DIR` if set; else config.ini's
 `[game] save_folder`; else the per-user data folder's `tssm/saves`
 (`%APPDATA%\tssm\saves` on Windows, `~/.local/share/tssm/saves` on Linux), or
-`tssm/mods/<name>/saves` while a mod is in use. A folder that
+`tssm/mods/<name>/saves` while a mod is in use. Under RecompLauncher (`RECOMPLAUNCHER`
+set, not local co-op's Player 2) a mod's saves are `<TSSM_SAVE_DIR>/mods/<name>/saves`
+(docs/RECOMPLAUNCHER.md). A folder that
 cannot be made (a drive that is not there, a name already taken by a file, no
 permission) is said in the log at start-up: `tssm: saves: cannot make the save
 folder <root>; ...`. When only `<root>/second` cannot be made, the line says that

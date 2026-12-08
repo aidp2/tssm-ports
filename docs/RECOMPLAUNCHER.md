@@ -70,6 +70,11 @@ So at the start of the game (`iSystemInit`, before `config.ini` is read),
 - The old places are as the game used to look for them: `config.ini` beside the program
   (macOS: Application Support), its `[game] save_folder` and `[assets] mods_folder` if set,
   else the per-user folder's `saves`, and `mods` beside the program or in the per-user folder.
+- A mod in use (`[assets] mod` in the old `config.ini`, unless `[assets] mods` was off) kept its
+  saves apart, in the per-user `mods/<name>/saves` (or in `[game] save_folder`, shared with the
+  disc's, when that was set). They and that mod's `local2` go to
+  `{data}/saves/mods/<name>/saves` and `.../local2`, after the disc's saves and not while those
+  failed (the new saves folder would then hold something, and the disc's would never copy).
 - Copy, never move: the old files stay as they were. One log line (`last_run.log`) for each
   thing copied or failed.
 - A copy goes to `<new place>.copying` and is renamed into place only when complete. If it
@@ -87,6 +92,11 @@ lines and the one call in `iSystemInit`.
 
 Each acts only under the launcher:
 
+- **A mod's saves** (`iSaveStore.cpp`, `iSaveStoreRoot`): one `TSSM_SAVE_DIR` cannot keep the
+  disc's saves and a mod's apart, so with `RECOMPLAUNCHER` set (not `0`, not Player 2) and a
+  mod in use they are `{data}/saves/mods/<name>/saves`, as `<user>/mods/<name>/saves` is
+  without the launcher, inside the folder the launcher backs up. Outside the launcher
+  `TSSM_SAVE_DIR` means what it always did (the tests rely on it).
 - **Mods folder** (`iMod.cpp`, `FindFolder`): with `RECOMPLAUNCHER` set, the folder
   `TSSM_MODS_DIR` names is made when missing, so Open Mods Folder works on a fresh install.
 - **Code request files** (`iCodesState.cpp`, `iCodesRequestFolder`): in

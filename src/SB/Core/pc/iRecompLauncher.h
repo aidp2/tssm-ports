@@ -1,6 +1,8 @@
 #ifndef IRECOMPLAUNCHER_H
 #define IRECOMPLAUNCHER_H
 
+#include <stddef.h>
+
 // PC-only: the one-time copy for players RecompLauncher installed before 0.9.9.
 //
 // From 0.9.9 the release carries recomplauncher.json (the repository root), and
@@ -28,6 +30,10 @@ struct iRecompLauncherPlaces
     const char* newCodes;
     const char* oldMods;   // folders
     const char* newMods;
+    const char* oldModSaves;  // the mod in use's saves and Player 2's folder, inside newSaves
+    const char* newModSaves;  // (iSaveStore.cpp, iSaveStoreRoot); copied after the saves, and
+    const char* oldModLocal2; // not when their copy failed
+    const char* newModLocal2;
 };
 
 // Copies (never moves) each old place that has data to its new place when the
@@ -37,6 +43,10 @@ struct iRecompLauncherPlaces
 // complete, so a failure leaves the new place as it was and the next start
 // tries again. Returns how many were copied.
 int iRecompLauncherCopy(const iRecompLauncherPlaces* places);
+
+// The mod an old config.ini had in use ([assets] mod, unless [assets] mods was
+// off), by folder name as iSaveStore.cpp names its saves. False: none.
+bool iRecompLauncherModName(const char* config, char* out, size_t size);
 
 // Under RecompLauncher only (RECOMPLAUNCHER set, not local co-op's Player 2):
 // works out the old and new places and calls iRecompLauncherCopy. Does nothing

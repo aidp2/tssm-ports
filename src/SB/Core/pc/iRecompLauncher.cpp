@@ -158,6 +158,19 @@ namespace
         return true;
     }
 
+    // Every folder above `p` that is missing.
+    void MakeParents(const std::string& p)
+    {
+        const std::string parent = Parent(p);
+        iHostFileInfo info;
+        if (parent == p || parent == "." || Stat(parent, &info))
+        {
+            return;
+        }
+        MakeParents(parent);
+        iHostMakeDir(parent.c_str());
+    }
+
     // Only ever given this file's own "<new>.copying".
     void RemoveTree(const std::string& p)
     {
@@ -213,7 +226,7 @@ namespace
         }
         const std::string tmp = to + ".copying";
         RemoveTree(tmp); // a copy a start before this one did not finish
-        iHostMakeDir(Parent(to).c_str());
+        MakeParents(to); // a mod's saves sit two folders inside the new saves
         bool ok = CopyTree(from, tmp);
         if (ok && Stat(to, &info))
         {
@@ -337,11 +350,57 @@ namespace
     }
 }
 
+bool iRecompLauncherModName(const char* config, char* out, size_t size)
+{
+    if (size > 0)
+    {
+        out[0] = '\0';
+    }
+    if (!Set(config) || size == 0)
+    {
+        return false;
+    }
+    std::string mods = IniValue(config, "assets", "mods", NULL);
+    mods.erase(mods.find_last_not_of(" \t") + 1);
+    for (char& c : mods)
+    {
+        c = (char)tolower((unsigned char)c);
+    }
+    if (mods == "0" || mods == "off" || mods == "false" || mods == "no")
+    {
+        return false;
+    }
+    std::string mod = IniValue(config, "assets", "mod", NULL);
+    mod.erase(mod.find_last_not_of(" \t") + 1);
+    mod = Clean(mod.c_str());
+    const size_t cut = mod.find_last_of("/:");
+    if (cut != std::string::npos)
+    {
+        mod.erase(0, cut + 1);
+    }
+    if (mod.empty() || mod.size() >= size)
+    {
+        return false;
+    }
+    snprintf(out, size, "%s", mod.c_str());
+    return true;
+}
+
 int iRecompLauncherCopy(const iRecompLauncherPlaces* p)
 {
     int copied = 0;
-    copied += CopyFolder("the saves", p->oldSaves, p->newSaves) == kCopied;
+    const int saves = CopyFolder("the saves", p->oldSaves, p->newSaves);
+    copied += saves == kCopied;
     copied += CopyFolder("local co-op Player 2's folder", p->oldLocal2, p->newLocal2) == kCopied;
+    // A mod's go inside the new saves folder: after the disc's, and not while
+    // those failed (the next start would find the new folder taken and never
+    // copy the disc's).
+    if (saves != kFailed)
+    {
+        copied += CopyFolder("the mod's saves", p->oldModSaves, p->newModSaves) == kCopied;
+        copied += CopyFolder("the mod's local co-op Player 2 folder", p->oldModLocal2, p->newModLocal2) ==
+                  kCopied;
+    }
     copied += CopyOneFile("config.ini", p->oldConfig, p->newConfig, true) == kCopied;
     copied += CopyOneFile("codes.ini", p->oldCodes, p->newCodes, false) == kCopied;
     copied += CopyFolder("the mods", p->oldMods, p->newMods) == kCopied;
@@ -384,11 +443,24 @@ void iRecompLauncherCopyOld()
     std::string oldSaves = oldConfig.empty() ? std::string()
                                              : Clean(IniValue(oldConfig, "game", "save_folder",
                                                               NULL).c_str());
+    const bool saveFolderSet = !oldSaves.empty();
     if (oldSaves.empty() && !user.empty())
     {
         oldSaves = user + "/saves";
     }
     std::string oldLocal2 = oldSaves.empty() ? std::string() : Parent(oldSaves) + "/local2";
+
+    // The mod in use then. Its saves were the per-user <user>/mods/<name>/saves,
+    // or [game] save_folder (shared with the disc's) when that was set.
+    char modBuf[256];
+    const std::string mod =
+        iRecompLauncherModName(oldConfig.c_str(), modBuf, sizeof(modBuf)) ? modBuf : std::string();
+    std::string oldModSaves, oldModLocal2;
+    if (!mod.empty())
+    {
+        oldModSaves = saveFolderSet ? oldSaves : (user.empty() ? std::string() : user + "/mods/" + mod + "/saves");
+        oldModLocal2 = oldModSaves.empty() ? std::string() : Parent(oldModSaves) + "/local2";
+    }
 
     std::string oldMods = oldConfig.empty() ? std::string()
                                             : Clean(IniValue(oldConfig, "assets", "mods_folder",
@@ -409,12 +481,19 @@ void iRecompLauncherCopyOld()
     const char* newConfig = getenv("TSSM_CONFIG");
     std::string newLocal2 = Set(newSaves) ? Parent(Clean(newSaves)) + "/local2" : std::string();
     std::string newCodes = Set(newConfig) ? Parent(Clean(newConfig)) + "/codes.ini" : std::string();
+    std::string newModSaves =
+        Set(newSaves) && !mod.empty() ? Clean(newSaves) + "/mods/" + mod + "/saves" : std::string();
+    std::string newModLocal2 = newModSaves.empty() ? std::string() : Parent(newModSaves) + "/local2";
 
     iRecompLauncherPlaces p;
     p.oldSaves = oldSaves.c_str();
     p.newSaves = newSaves;
     p.oldLocal2 = oldLocal2.c_str();
     p.newLocal2 = newLocal2.c_str();
+    p.oldModSaves = oldModSaves.c_str();
+    p.newModSaves = newModSaves.c_str();
+    p.oldModLocal2 = oldModLocal2.c_str();
+    p.newModLocal2 = newModLocal2.c_str();
     p.oldConfig = oldConfig.c_str();
     p.newConfig = newConfig;
     p.oldCodes = oldCodes.c_str();
