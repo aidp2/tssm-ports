@@ -5074,6 +5074,13 @@ def talk_fix_checks(row, variant, host, guest):
                               idx, host)
             row("the host told its talk again at once after its yes (TSSM_TEST_COOP_TALK_RETELL)", again is not None,
                 again.group(0)[6:] if again else "no re-tell")
+            # A guest that starts its copy over (it joined, or came back) gets
+            # the answers with the re-tell.
+            carried = re.search(r"coop: talk: talk %d \(\w+\) sent to the guest \(clock ms \d+\) again \(test\); "
+                                r"with its (\d+) answered step\(s\), the last (\d+)" % idx, host)
+            row("the host's re-tell carried its answered step",
+                again is not None and carried is not None and carried.group(2) == again.group(1),
+                carried.group(0)[6:] if carried else "no answered step with the re-tell")
             kept = re.search(r"coop: talk: the host's talk %d \(%s\) is told again; it is followed here already" % (
                 idx, talk), guest[t0:])
             row("the guest took the re-tell as the same talk (its copy kept its place)", kept is not None,
@@ -5093,15 +5100,20 @@ def talk_fix_checks(row, variant, host, guest):
             row("the guest's copy stayed shown through the host's stall (not ended as gone)", gone < 0,
                 "ended as gone at %d" % gone if gone >= 0 else "")
         else:
-            down = guest.find("coop: this player was defeated; it comes back beside the host", t0)
+            hit = guest.find("coop: talk (test): this player is defeated as the host's talk %s starts" % talk)
+            down = guest.find("coop: this player was defeated; it comes back beside the host", max(hit, 0))
             back = re.compile(r"coop: this player is back \(respawn \d+\), health \d+").search(guest, max(down, 0))
             t1 = pair[0][3] if pair else None
-            row("the guest was defeated during the shown talk and came back beside the host before it ended",
-                down >= 0 and back is not None and t1 is not None and back.start() < t1,
+            row("the guest was defeated as the host's talk started, and came back beside the host before it ended",
+                hit >= 0 and down >= 0 and back is not None and t1 is not None and back.start() < t1,
                 "defeated at %d, back at %s, the copy's end at %s" % (down, back.start() if back else "-", t1))
-            # Its own states from a moment after it came back (the place
-            # beside the host settles) to the copy's end.
-            inside = [(fr, p) for at, fr, p in own if back is not None and t1 is not None and back.end() < at < t1]
+            row("the host's talk was shown on the guest only once it was back (not while it was down)",
+                shown is not None and back is not None and shown.start() > back.start(),
+                "shown at %s, back at %s" % (shown.start() if shown else "-", back.start() if back else "-"))
+            # Its own states from a moment after it was both back (the place
+            # beside the host settles) and in the shown talk, to the copy's end.
+            start = max(back.end(), shown.end()) if back is not None and shown is not None else None
+            inside = [(fr, p) for at, fr, p in own if start is not None and t1 is not None and start < at < t1]
             inside = inside[30:]
             worst = max((math.dist(inside[0][1], p) for _, p in inside), default=None) if inside else None
             span = inside[-1][0] - inside[0][0] if inside else 0
@@ -6248,14 +6260,16 @@ TALK_FAR.update({
                             ",".join("%d:a/1" % f for f in range(1900, 2301, 100)),
                             guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
                             host_env={"TSSM_TEST_STALL": "1600:4"}),
-    # talk-defeat: the guest is defeated at its frame 1500 while the host's
-    # talk is shown on it (its A from 1900); once back beside the host it must
-    # stay held by the talk (walking and pressing A all along) until the host's
-    # talk ends.
+    # talk-defeat: the guest is defeated as the host's talk's start comes
+    # (TSSM_TEST_COOP_DEFEAT_ON_TALK; while a talk is shown the game takes no
+    # damage, so a defeat that matters comes just before it). The talk must be
+    # shown only once the guest is back beside the host, and then hold it
+    # (walking and pressing A all along) until the host's talk ends (its A from
+    # 1900).
     "talk-defeat": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
                         host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1900, 2301, 100)),
                         guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
-                        guest_env={"TSSM_TEST_HEALTH": "1500:0"}),
+                        guest_env={"TSSM_TEST_COOP_DEFEAT_ON_TALK": "6432e770"}),
 })
 TALK_GUEST_WALK = 1050
 # talk-switch (docs/MULTIPLAYER.md 32): the guest's stall (frame, seconds) as

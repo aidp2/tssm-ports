@@ -1123,6 +1123,29 @@ namespace
         sHostNoTalkSince = 0;
     }
 
+    // TSSM_TEST_COOP_DEFEAT_ON_TALK=<talk box ID, hex> (tools/coop_test.py
+    // talk-defeat): this player is defeated (the game's own eEventKill) as the
+    // host's start of that talk comes, as an enemy's hit a moment before would.
+    void DefeatOnTalkTest(xBase* talk)
+    {
+        static U32 id = 1;
+        if (id == 1)
+        {
+            const char* v = getenv("TSSM_TEST_COOP_DEFEAT_ON_TALK");
+            id = v != NULL ? (U32)strtoul(v, NULL, 16) : 0;
+        }
+        if (id == 0 || talk->id != id || xglobals->___player_ent_dont_use_directly == NULL)
+        {
+            return;
+        }
+        id = 0;
+        printf("tssm: coop: talk (test): this player is defeated as the host's talk %08x starts "
+               "(TSSM_TEST_COOP_DEFEAT_ON_TALK)\n",
+               (unsigned)talk->id);
+        fflush(stdout);
+        zEntEvent(xglobals->___player_ent_dont_use_directly, eEventKill);
+    }
+
     void GuestTalkEvent(const GameEvent& e, U64)
     {
         BuildShows();
@@ -1151,6 +1174,7 @@ namespace
             sHostText = e.bits;
             sHostNoTalkSince = 0;
             memset(sHostAnswers, 0, sizeof(sHostAnswers));
+            DefeatOnTalkTest(talk);
             if (sFollowTalk == talk)
             {
                 if (wasTalk == (S32)e.id && !wasStopped && wasText == e.bits)

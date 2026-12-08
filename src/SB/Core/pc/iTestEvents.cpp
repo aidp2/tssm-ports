@@ -1277,10 +1277,6 @@ void iTestEventsFrame(S32 frame)
                 unsigned param = 0;
                 if (sscanf(entry, "%d:%x:%15[a-z]%u", &f, &id, what, &param) >= 3 && f > 1)
                 {
-                    if (strcmp(what, "movie") == 0 && param > 0)
-                    {
-                        ev = eEventPlayMovie;
-                    }
                     ev = strcmp(what, "teleport") == 0 ? (U32)eEventTeleportPlayer
                                                        : (strcmp(what, "cutscene") == 0
                                                               ? 0xbeu
@@ -1304,6 +1300,10 @@ void iTestEventsFrame(S32 frame)
                     if (strcmp(what, "talk") == 0)
                     {
                         ev = eEventStartConversation;
+                    }
+                    if (strcmp(what, "movie") == 0 && param > 0)
+                    {
+                        ev = eEventPlayMovie;
                     }
                 }
                 if (ev != 0)
