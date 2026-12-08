@@ -293,6 +293,9 @@ namespace
     // (the game's own eEventKill).
     S32 sHealthFrame;
     S32 sHealthValue;
+    S32 sHealthAfterTokenMs;
+    S32 sPreviousTokens = -1;
+    long long sHealthDueMs;
     // TSSM_TEST_HEALTH_KEEP=n: the player's health is put back to its maximum whenever it falls
     // below n (a test's bystander that must not be defeated, so its level is not reset).
     S32 sHealthKeep;
@@ -1254,8 +1257,16 @@ void iTestEventsFrame(S32 frame)
             sCrashFrame = atoi(crash);
         }
         const char* health = getenv("TSSM_TEST_HEALTH");
-        if (health != NULL && (sscanf(health, "%d:%d", &sHealthFrame, &sHealthValue) != 2 ||
-                               sHealthFrame < 2 || sHealthValue < 0))
+        if (health != NULL && strncmp(health, "token+", 6) == 0)
+        {
+            if (sscanf(health + 6, "%d:%d", &sHealthAfterTokenMs, &sHealthValue) != 2 ||
+                sHealthAfterTokenMs < 1 || sHealthValue < 0)
+            {
+                sHealthAfterTokenMs = 0;
+            }
+        }
+        else if (health != NULL && (sscanf(health, "%d:%d", &sHealthFrame, &sHealthValue) != 2 ||
+                                    sHealthFrame < 2 || sHealthValue < 0))
         {
             sHealthFrame = 0;
         }
@@ -1656,6 +1667,23 @@ void iTestEventsFrame(S32 frame)
         fflush(stdout);
     }
 
+    if (sHealthAfterTokenMs > 0 && globals.player.s != NULL && gGameState == eGameState_Play)
+    {
+        S32 tokens = globals.player.InvGoofyGoober;
+        if (sPreviousTokens >= 0 && tokens > sPreviousTokens)
+        {
+            sHealthDueMs = ClockMs() + sHealthAfterTokenMs;
+            printf("tssm: test: frame %d: tokens %d -> %d, health event due at clock ms %lld\n",
+                   (int)frame, (int)sPreviousTokens, (int)tokens, sHealthDueMs);
+            sHealthAfterTokenMs = 0;
+        }
+        sPreviousTokens = tokens;
+    }
+    if (sHealthDueMs != 0 && ClockMs() >= sHealthDueMs)
+    {
+        sHealthFrame = frame;
+        sHealthDueMs = 0;
+    }
     static S32 sHealthAsked;
     BowlGateHold(frame, &sHealthFrame, &sHealthAsked);
     if (sHealthFrame != 0 && frame == sHealthFrame && globals.player.s != NULL &&

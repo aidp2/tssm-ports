@@ -2370,6 +2370,13 @@ namespace
         {
             zEntEventAllOfType(eEventTokenPickupComplete, eBaseTypeDispatcher);
         }
+        // This player's own reward leaves it a second with no damage
+        // (ControlOffTimer), the whole of a main token's end fade; a hit in
+        // that fade spends the portal's one try and the level never ends.
+        if (globals.player.ControlOffTimer < 1.0f)
+        {
+            globals.player.ControlOffTimer = 1.0f;
+        }
         printf(
             "tssm: coop: the guest's token: its reward is over, the level goes on (as for this player's own)%s",
             done.size() > 1 ? " (two or more)" : "");

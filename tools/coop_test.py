@@ -12,12 +12,12 @@
                                          far-area|both-hit|drive|arena|boxes|boxes-resync|
                                          breakables|zap|tokens|maintoken|given|upgrade|
                                          own-level|maintoken-death|keep-reset|arena-waves|
-                                         maintoken-stop]
+                                         maintoken-stop|maintoken-fade]
                               [--fight combat|respawn|host-death|bowl|host-paused|levels|
                                        far-area|both-hit|drive|arena|boxes|boxes-resync|
                                        breakables|zap|tokens|maintoken|given|upgrade|
                                        own-level|maintoken-death|keep-reset|arena-waves|
-                                       maintoken-stop]
+                                       maintoken-stop|maintoken-fade]
                               [--stall SECONDS] [--stall-frame N] [--hitch [FRAME:]SEC]
                               [--guest-exe build-x86/tssm.exe] [--all] [--stall-all]
                               [--drag-all]
@@ -229,6 +229,9 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             (the Co-op tab's Stop) while the guest's reward
                             plays: the token's level signal still fires on
                             the host, with co-op off.
+  --variant maintoken-fade  DE01: as maintoken, but the host is defeated
+                            in the end fade after the guest's reward: as after
+                            its own reward the hit is ignored, the level ends.
   --variant car-wreck       BB01: the guest's Patty Wagon is wrecked (one
                             hit at one hit point, TSSM_TEST_HEALTH 0): it
                             comes back beside the host's, whole, with no lost
@@ -3052,11 +3055,13 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
     elif fight == "maintoken-death":
         took = host.find("coop: the guest took pickup 206 ")
         died = host.find("the player is defeated (TSSM_TEST_HEALTH)")
+        reset = host.find("a lost chance: the level is reset", died)
         done = host.find("coop: the guest's token: its reward is over")
         lvl = host.find("going to DE02; the guest is told (EV_LEVEL)")
         row("the host was defeated during the guest's token reward; once it played again its level still ended",
-            0 <= took < died < done < lvl and "level DE02 shares" in guest and "level DE02 shares" in host,
-            "taken at %d, defeated at %d, the token's signal at %d, the level end at %d" % (took, died, done, lvl))
+            0 <= took < died < reset < done < lvl and "level DE02 shares" in guest and "level DE02 shares" in host,
+            "taken at %d, defeated at %d, reset at %d, the token's signal at %d, the level end at %d" %
+            (took, died, reset, done, lvl))
         gave = guest.find("coop: the host gave this player pickup 206 ")
         went = guest.find("coop: the host is going to DE02 (EV_LEVEL)")
         shots = re.findall(r"capture: frame \d+ -> (.*?sync_\d+\.png)", guest[gave:went]) if 0 <= gave < went else []
@@ -3075,6 +3080,25 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
                                    if up else ("refused, the screen left as it was" if refused else "not tried")) +
             "%d frames between the token and the host's level end; brightness %s" % (
                 len(lum), [round(v, 1) if v is not None else None for v in lum][:16]))
+    elif fight == "maintoken-fade":
+        done = host.find("coop: the guest's token: its reward is over")
+        died = host.find("the player is defeated (TSSM_TEST_HEALTH)")
+        lvl = host.find("going to DE02; the guest is told (EV_LEVEL)")
+        watch = [(m.start(), int(m.group(1)), int(m.group(2))) for m in
+                 re.finditer(r"tssm: watch: frame (\d+) player \S+ \S+ \S+ health (\d+)", host)]
+        def at(pos):
+            # The last watched frame before a place in the log.
+            f = [w[1] for w in watch if w[0] < pos] if pos >= 0 else []
+            return f[-1] if f else None
+        after = [w[2] for w in watch if 0 <= died < w[0] and (lvl < 0 or w[0] < lvl)]
+        row("the host's defeat came after the guest's token reward and before its level ended (the end fade)",
+            0 <= done < died < lvl,
+            "frames: the reward over %s, the kill %s, the level end %s; the host's health after the kill: %s" % (
+                at(done), at(died), at(lvl), sorted(set(after)) or "not watched"))
+        row("as after its own reward the hit was ignored: no lost chance, no level reset",
+            died >= 0 and "a lost chance: the level is reset" not in host and bool(after) and min(after) > 0,
+            "level resets on the host: %d" % host.count("a lost chance: the level is reset"))
+        row("both players went to DE02", "level DE02 shares" in guest and "level DE02 shares" in host, "")
     elif fight == "maintoken-stop":
         took = host.find("coop: the guest took pickup 206 ")
         stop = host.find("coop tab (test): Stop pressed")
@@ -4536,7 +4560,7 @@ FIGHTS = {"combat": "combat", "respawn": "respawn", "host-death": "host-death", 
 # Protocol 7's fixes (docs/MULTIPLAYER.md 13): each a fight of its own.
 FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "zap", "tokens",
               "maintoken", "given", "upgrade", "upgrade-health", "own-level", "maintoken-death", "keep-reset", "arena-waves",
-              "maintoken-stop", "car-wreck", "oob", "car-health")
+              "maintoken-stop", "maintoken-fade", "car-wreck", "oob", "car-health")
 FIGHTS.update({k: k for k in FIX_FIGHTS})
 
 
@@ -4911,11 +4935,22 @@ FIGHT_SETUPS = {
         "exit": 3500,
         "hitch_skip": True,
         "host_script_more": ",1100:b/1",
-        "host_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_HEALTH": "1640:0",
+        "host_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_HEALTH": "token+5000:0",
                        "TSSM_COOP_SYNC_CAPTURE": "1000:70"},
         # Captures all the way to the level end (the guest's screen there).
         "guest_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_FACE": "1300-1600/20:7ecc0fde:0.3",
                         "TSSM_COOP_SYNC_CAPTURE": "1000:70"},
+    },
+    # DE01: as maintoken, the host defeated 6.25 s after it counted the
+    # guest's token: after the reward's end (5.8 s), inside the 1 s end fade.
+    # The watch lines give the frames and the host's health.
+    "maintoken-fade": {
+        "exit": 3200,
+        "hitch_skip": True,
+        "host_script_more": ",1100:b/1",
+        "host_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_HEALTH": "token+6250:0",
+                       "TSSM_TEST_WATCH": "1300-2400/1:32745c7c"},
+        "guest_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_FACE": "1300-1600/20:7ecc0fde:0.3"},
     },
     # DE01: as maintoken, the host's Co-op tab's Stop 1.75 s after it counted
     # the guest's token, inside the token's 5.8 s.

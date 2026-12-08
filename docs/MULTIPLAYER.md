@@ -3515,6 +3515,7 @@ them):
 | `own-level` | BB02, following off: the host leaves, the guest's own progress is back, its crates' shiny objects are in its autosave after the session |
 | `maintoken-death` | DE01: the host defeated 5 s into the guest's main-token reward: its level still ends; the guest's screen comes up after its own fade |
 | `maintoken-stop` | DE01: the host stops hosting 1.75 s into the guest's main-token reward: the token's level signal still fires on the host with co-op off |
+| `maintoken-fade` | DE01: the host defeated in the end fade after the guest's main-token reward: the hit is ignored as after the host's own reward, no level reset, both go to DE02 |
 | `keep-reset` | DE01: the guest's level reset (a lost chance) in the shared level writes its block; leaving, the block it had before the host's world is put back |
 | `arena-waves` | AM01: the guest's kills count "N left" down; the host's own counters end each wave (`TSSM_TEST_SEND`: the count to 1, then a decrement) and, after wave 3, the arena. Every count the host had for 100 ms and every change of its two boxes shows on the guest within 500 ms; the guest's own decrement of wave 1's counter is held, and it shows no wave text of its own |
 
@@ -5746,6 +5747,17 @@ the reward. Two of those runs show a lead worth a look: a host defeated after th
 signal but before the level's end (its talk 8 had started) never left DE01; the reset undid the
 end and nothing sent it again. Not fixed here (it is outside the review's findings, and it is
 not yet known whether the single-player game behaves the same if its player is defeated then).
+
+That lead, since: in single player a player defeated in that fade loses the level's end the same
+way (the portal at the fade's end takes the player only with health left, and the reset after
+the defeat does not start the end again), but it all but never happens there: while a reward
+holds the player, the game keeps `ControlOffTimer` at one second, and when it lets go that second
+runs out while the main token's one-second end fade plays, and the game ignores damage until it
+has. Only a hit on the fade's last frame lands. The host was never in the guest's reward, so its
+timer was 0 and any hit in the whole fade cost both players the level. When the host sends the
+end of the guest's reward (`HostTokensDone`) it now gives its player that same second (never less
+than it already had; a fall still defeats it, as in single player). Test: `coop_test.py --variant maintoken-fade` (the host's kill 6.25 s after
+it counted the token, inside the fade).
 
 ## 22. Each player sees the other's SpongeBowl balls (protocol version 18)
 
