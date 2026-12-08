@@ -161,6 +161,11 @@ void iCoopWorldReset();
 // the host at the end of this frame; its state still says defeated.
 bool iCoopCombatRespawning();
 
+// Protocol 21 (iCoopPuppet.cpp, docs/MULTIPLAYER.md 34): this game's player is
+// not on foot: it drives, slides, rolls as the ball, or is in a bungee, a cruise
+// bubble or out of bounds.
+bool iCoopLocalNotOnFoot();
+
 // This game ran no frame for `gap` ns until `now` (a held window, a hitch, a
 // load): what arrived meanwhile is the partner's newest, not stale (5.11).
 void iCoopWorldLocalStall(U64 now, U64 gap);

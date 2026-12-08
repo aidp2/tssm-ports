@@ -1473,23 +1473,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 20: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 20, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 21: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 21, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 20[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 21[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "a7b6130da4377aa88bfdde78eff6237e",
+    EXPECT(hex(id, kBuildIdSize) == "11783767905c58d0b8821de539e1cf86",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "4e7ddaad9cc44f93f00f3e38befc8165", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "bdf272a52c8565e30b3382b4b96cf754", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "d69f95097505cb37a16ec43ff6ba78fd", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "bdb71f1dc0859e4e7bf133ec870d3a0c", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "d69f9509") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "bdb71f1d") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
@@ -2452,6 +2452,36 @@ static void test_talk_movie()
         sp.bits = 0;
         EXPECT(encode_events(&sp, 1, Role::Host, buf, sizeof buf) > 0 && !event_patched(sp, Role::Host, 12, 1),
                "a talk's stop carries no answer (its step count may be 0)");
+        // Protocol 21 (34): the guest's TALK_ASK, its only talk event, with
+        // its text (never 0) and no answer; never from the host.
+        GameEvent ask = e;
+        ask.kind = TALK_ASK;
+        ask.level = 0;
+        ask.bits = 0x0A7A160A;
+        {
+            uint8_t again[kMaxPayload];
+            size_t m = encode_events(&ask, 1, Role::Client, buf, sizeof buf);
+            EXPECT(m == 3 + kEventHeaderSize + 17 && parse_payload(buf, m, Role::Client, &q) && q.ev_count == 1 &&
+                       q.ev[0].type == EV_TALK && q.ev[0].kind == TALK_ASK && q.ev[0].id == 255 &&
+                       q.ev[0].table == e.table && q.ev[0].bits == 0x0A7A160A && q.ev[0].level == 0 &&
+                       encode_payload(q, Role::Client, again, sizeof again) == m && !memcmp(again, buf, m),
+                   "a guest's ask round trip (%zu bytes)", m);
+            EXPECT(m > 0 && buf[3 + kEventHeaderSize + 11] == TALK_ASK && !parse_payload(buf, m, Role::Host, &q) &&
+                       encode_events(&ask, 1, Role::Host, buf, sizeof buf) == 0,
+                   "an ask refused from the host (parser and encoder)");
+            EXPECT(!event_patched(ask, Role::Client, 12, 1) && !event_patched(ask, Role::Client, 11, TALK_START) &&
+                       !event_patched(ask, Role::Client, 11, TALK_STEP) &&
+                       !event_patched(ask, Role::Client, 11, TALK_STOP) &&
+                       !event_patched(ask, Role::Client, 11, TALK_END) && event_patched(ask, Role::Client, 16, 0xFF),
+                   "an ask carries no answer; the guest sends no start, step or stop");
+            GameEvent none = ask;
+            none.bits = 0;
+            EXPECT(encode_events(&none, 1, Role::Client, buf, sizeof buf) == 0, "an ask without a text refused");
+            GameEvent far = ask;
+            far.id = kMaxTalks;
+            EXPECT(encode_events(&far, 1, Role::Client, buf, sizeof buf) == 0,
+                   "an ask's place within the talk table (256 refused)");
+        }
     }
     // Protocol 20 (29): PS_TALK, the host's talk the guest sees runs: from
     // the host only (the parser and the encoder).
@@ -6430,6 +6460,10 @@ static void test_fuzz(uint64_t iters, Rng& rng)
         return;
     }
     auto seeds = fuzz_seeds(rig);
+    size_t empty = 0;
+    for (const auto& seed : seeds)
+        empty += seed.empty() ? 1 : 0;
+    EXPECT(empty == 0, "every fuzz seed was encoded (%zu of %zu empty)", empty, seeds.size());
     double t0 = wall_ms();
     std::vector<uint8_t> d;
     for (uint64_t i = 0; i < iters; i++)

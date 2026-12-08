@@ -326,6 +326,25 @@ namespace
     Opened sOpened[16];
     S32 sOpenedCount;
 
+    // --- protocol 21: the guest's task talks that only repeat the task (34) ------------------
+    // Host: the guest's newest ask (TALK_ASK) to lead its talk on box sAskTalk
+    // with the text sAskText, and when it came (acted on for kAskFresh: the
+    // guest's own copy waits kOwnTalkWait for the host's word); the host's copy
+    // of the guest's talk, which it leads (its pace is the host's; it sends
+    // only its look and sound, takes the host's control and does not move the
+    // host's player), and while it is being started. sOpened holds what it
+    // opened (only one of sShownTalk, a guest's, and sLeadTalk, a host's, is
+    // ever set).
+    const U64 kAskFresh = 1000 * kNsPerMs;
+    const S32 kAsksPerSecond = 4;
+    xBase* sAskTalk;
+    U32 sAskText;
+    U64 sAskAt;
+    U64 sAskRateAt;
+    S32 sAsksThisSecond;
+    xBase* sLeadTalk;
+    bool sStartingLead;
+
     // --- protocol 16: story movies (21.4) ----------------------------------------------------
     // Host: the movie it told the guest of. Guest: the dispatcher movie that
     // plays here, the host's start it is (0: this game's own, not the
@@ -578,13 +597,13 @@ namespace
         }
     }
 
-    void Follow(xBase* talk, S32 idx, const char* how)
+    void Follow(xBase* talk, S32 idx, const char* how, U32 text)
     {
         sFollowTalk = talk;
         sFollowSteps = 0;
         sOwnTalk = NULL;
-        printf("tssm: coop: talk: the host's talk %d (%08x) %s; its pace is the host's\n", (int)idx,
-               (unsigned)talk->id, how);
+        printf("tssm: coop: talk: the host's talk %d (%08x) %s; its pace is the host's (text %08x)\n", (int)idx,
+               (unsigned)talk->id, how, (unsigned)text);
         fflush(stdout);
     }
 
@@ -874,6 +893,36 @@ namespace
         return false;
     }
 
+    // Protocol 21 (34): how a talk is shared. The owner's answer of
+    // 2026-12-08, "Share reminder talks": a task's talk that only repeats the
+    // task (its reminder or end stage: Mindy's when she is spoken to again, a
+    // challenge's when it is done) goes to the other player too,
+    // whoever starts it. The host's goes to the guest as a talk that does
+    // something does; the guest's is led by the host (TALK_ASK).
+    enum TalkShare
+    {
+        SHARE_NONE, // only chats: the game's own that starts it
+        SHARE_DOES, // does something (29)
+        SHARE_TASK, // a task's talk that only repeats the task (34)
+    };
+
+    TalkShare TalkSharing(xBase* talk, const char* text, const ztaskbox* task, char* why, size_t whyLen)
+    {
+        if (TalkDoesSomething(talk, text, task, why, whyLen))
+        {
+            return SHARE_DOES;
+        }
+        // Its begin stage is not: in the game's data it is only Mindy's line
+        // for the wrong character, which speaks to the one who walked up.
+        if (task != NULL && (task->state == ztaskbox::STATE_REMINDER || task->state == ztaskbox::STATE_END))
+        {
+            snprintf(why, whyLen, "its task's %s stage, a task's talk that only repeats it",
+                     (U32)task->state < 6 ? kStageNames[task->state] : "?");
+            return SHARE_TASK;
+        }
+        return SHARE_NONE;
+    }
+
     // The text asset `text` is (0: none, or not a level's text).
     U32 TextIdOf(const char* text)
     {
@@ -1108,6 +1157,216 @@ namespace
         (void)now;
     }
 
+    // --- protocol 21: the host leads the guest's task talk that only repeats it (34) -----------
+
+    bool LeadRunning()
+    {
+        return sLeadTalk != NULL && (ztalkbox*)sLeadTalk == ztalkbox::get_active();
+    }
+
+    // The host: its copy of the guest's talk ends before its own stop (co-op
+    // stopped, the session went); what it opened is closed.
+    void EndLead(const char* why)
+    {
+        if (!LeadRunning())
+        {
+            if (sLeadTalk != NULL && sOpenedCount > 0)
+            {
+                CloseOpened();
+            }
+            sLeadTalk = NULL;
+            return;
+        }
+        xBase* t = sLeadTalk;
+        printf("tssm: coop: talk: the guest's talk %d led here ends: %s (clock ms %llu)\n", (int)TalkIndex(t), why,
+               (unsigned long long)(iCoopNowNs() / kNsPerMs));
+        fflush(stdout);
+        // Its own stop still sends only the talk's look: sLeadTalk goes after it.
+        ((ztalkbox*)t)->stop_talk();
+        CloseOpened();
+        sLeadTalk = NULL;
+    }
+
+    // The stage of a task of this level whose talk box is `talk` that names
+    // the text `text` (its own text or one of its group's), or -1.
+    S32 TaskStageOf(const xBase* talk, U32 text)
+    {
+        zScene* sc = globals.sceneCur;
+        if (sc == NULL || text == 0)
+        {
+            return -1;
+        }
+        for (U16 i = 0; i < sc->num_base; i++)
+        {
+            xBase* b = sc->base[i];
+            if (b == NULL || b->baseType != eBaseTypeTaskBox)
+            {
+                continue;
+            }
+            const ztaskbox* k = (const ztaskbox*)b;
+            if (k->asset == NULL || k->asset->talk_box != talk->id)
+            {
+                continue;
+            }
+            for (S32 st = 0; st < 6; st++)
+            {
+                U32 id = k->asset->stages[st];
+                if (id == 0)
+                {
+                    continue;
+                }
+                if (id == text)
+                {
+                    return st;
+                }
+                xBase* g = zSceneFindObject(id);
+                if (g != NULL && g->baseType == eBaseTypeGroup)
+                {
+                    U32 n = xGroupGetCount((xGroup*)g);
+                    for (U32 m = 0; m < n && m < 64; m++)
+                    {
+                        if (xGroupGetItem((xGroup*)g, m) == text)
+                        {
+                            return st;
+                        }
+                    }
+                }
+            }
+        }
+        return -1;
+    }
+
+    // Why the host cannot lead the guest's talk now (NULL: it can): it plays
+    // on foot, nothing else holds it. A talk of its own wins (the guest's then
+    // is its own, as before 34); a cutscene, a movie, a pause, a level change,
+    // a defeat, a car, a slide or the ball, or a script's or the game's hold on
+    // its control (a hit's knock-back, a bowl, a challenge's countdown) would
+    // be cut into.
+    const char* HostBusyForAsk()
+    {
+        zScene* sc = globals.sceneCur;
+        if (ztalkbox::get_active() != NULL)
+        {
+            return "it runs a talk of its own";
+        }
+        if (sc == NULL || gGameState != eGameState_Play || zGameIsPaused() || sc->pendingPortal != NULL)
+        {
+            return "it is paused or out of play";
+        }
+        if (globals.cmgr != NULL || zCameraIsFlyCamRunning())
+        {
+            return "a cutscene or fly-through runs";
+        }
+        if (globals.player.s == NULL || globals.player.s->Health == 0)
+        {
+            return "its player is defeated";
+        }
+        if (iCoopLocalNotOnFoot())
+        {
+            return "its player is not on foot (a car, a slide, the ball or the like)";
+        }
+        if (globals.player.ControlOff != 0)
+        {
+            return "something holds its player's control";
+        }
+        return NULL;
+    }
+
+    // The host, each frame: the guest's ask, while fresh, is led as soon as
+    // the host is free; else it lapses and the guest's talk is its own.
+    void HostAskFrame(U64 now)
+    {
+        if (sAskTalk == NULL)
+        {
+            return;
+        }
+        xBase* talk = sAskTalk;
+        S32 idx = TalkIndex(talk);
+        const char* busy = HostBusyForAsk();
+        if (!PartnerHereNow(now) || idx < 0)
+        {
+            busy = "the guest is not in this level";
+        }
+        if (busy != NULL)
+        {
+            if (now - sAskAt >= kAskFresh)
+            {
+                printf("tssm: coop: talk: the guest's talk %d (%08x, text %08x) is not led here: %s; it stays the "
+                       "guest's own\n",
+                       (int)idx, (unsigned)talk->id, (unsigned)sAskText, busy);
+                fflush(stdout);
+                sAskTalk = NULL;
+            }
+            return;
+        }
+        sAskTalk = NULL;
+        const char* text = xTextFindString(sAskText, NULL);
+        if (text == NULL)
+        {
+            return;
+        }
+        if (sOpenedCount > 0)
+        {
+            CloseOpened();
+        }
+        sLeadTalk = talk;
+        sNotRunLogged = 0;
+        sStartingLead = true;
+        ((ztalkbox*)talk)->start_talk(text, NULL, NULL);
+        sStartingLead = false;
+        if (!LeadRunning())
+        {
+            sLeadTalk = NULL;
+            printf("tssm: coop: talk: the guest's talk %d did not start here\n", (int)idx);
+            fflush(stdout);
+        }
+    }
+
+    // The host: the guest's ask (its game started a task's talk that only
+    // repeats the task). Taken only for a task of this level whose talk box
+    // it is, at its reminder or end stage, with one of that stage's
+    // texts, and only when the talk does nothing (a hostile guest cannot make
+    // the host's game run a link, nor show a text of another kind).
+    void HostTalkAsk(const GameEvent& e, U64 now)
+    {
+        BuildShows();
+        if (now - sAskRateAt >= 1000 * kNsPerMs)
+        {
+            sAskRateAt = now;
+            sAsksThisSecond = 0;
+        }
+        if (++sAsksThisSecond > kAsksPerSecond)
+        {
+            return;
+        }
+        if (globals.sceneCur == NULL || e.scene != globals.sceneCur->sceneID || e.table != sTalkHash ||
+            e.id >= sTalks.size())
+        {
+            printf("tssm: coop: talk: the guest's ask for another level or talk table was ignored\n");
+            fflush(stdout);
+            return;
+        }
+        xBase* talk = sTalks[e.id];
+        S32 st = IsTextAsset(e.bits) ? TaskStageOf(talk, e.bits) : -1;
+        const char* text = st >= 0 ? xTextFindString(e.bits, NULL) : NULL;
+        char why[96];
+        why[0] = '\0';
+        bool ok = text != NULL &&
+                  (st == ztaskbox::STATE_REMINDER || st == ztaskbox::STATE_END) &&
+                  !TalkDoesSomething(talk, text, NULL, why, sizeof(why));
+        printf("tssm: coop: talk: the guest asks to lead its talk %d (%08x, text %08x)%s (clock ms %llu)\n",
+               (int)e.id, (unsigned)talk->id, (unsigned)e.bits,
+               ok ? "" : "; refused: not a task's text that only repeats it", (unsigned long long)(now / kNsPerMs));
+        fflush(stdout);
+        if (ok)
+        {
+            sAskTalk = talk;
+            sAskText = e.bits;
+            sAskAt = now;
+            HostAskFrame(now);
+        }
+    }
+
     void TalksSceneChanged()
     {
         sSyncedTalk = NULL;
@@ -1120,6 +1379,8 @@ namespace
         sOpenedCount = 0;
         sHostTalk = -1;
         sHostNoTalkSince = 0;
+        sAskTalk = NULL;
+        sLeadTalk = NULL;
     }
 
     void GuestTalkEvent(const GameEvent& e, U64)
@@ -1193,7 +1454,7 @@ namespace
             }
             if ((ztalkbox*)talk == ztalkbox::get_active() && (e.bits == 0 || e.bits == sOwnText))
             {
-                Follow(talk, (int)e.id, "plays here too");
+                Follow(talk, (int)e.id, "plays here too", sOwnText);
                 sPendingShow = NULL;
             }
             else
@@ -1323,6 +1584,10 @@ void iCoopFlowReset()
     // A host's talk shown here ends with the session (its look only: its
     // links would not run at this player's own pace).
     EndShown("co-op stopped");
+    // Protocol 21 (34): the host's copy of the guest's talk ends with the
+    // session too (it is the guest's talk); an ask waiting lapses.
+    EndLead("co-op stopped");
+    sAskTalk = NULL;
     sToldTalk = NULL;
     sStartSent = false;
     sHostTalk = -1;
@@ -1345,6 +1610,8 @@ void iCoopFlowOffline()
     // copy of this game's own that followed the host's goes on at its own
     // pace (iCoopTalkHold), so nothing waits for the host meanwhile.
     EndShown("the session is gone");
+    EndLead("the session is gone");
+    sAskTalk = NULL;
     sPendingShow = NULL;
     sShownTalk = NULL;
     sFollowTalk = NULL;
@@ -1389,6 +1656,21 @@ namespace
         {
             HostSyncedEnded(" (it ended without its stop: a level reset)");
         }
+        // Protocol 21 (34): the host's copy of the guest's talk is over (its
+        // own stop, or a level reset dropped it): what it opened and did not
+        // close is closed. Then the guest's newest ask, if the host is free.
+        if (sLeadTalk != NULL && !LeadRunning())
+        {
+            printf("tssm: coop: talk: the guest's talk %d led here is over (clock ms %llu)\n",
+                   (int)TalkIndex(sLeadTalk), (unsigned long long)(now / kNsPerMs));
+            fflush(stdout);
+            if (sOpenedCount > 0)
+            {
+                CloseOpened();
+            }
+            sLeadTalk = NULL;
+        }
+        HostAskFrame(now);
         bool here = PartnerHereNow(now);
         bool cameIn = here && !sPartnerWasHere;
         sPartnerWasHere = here;
@@ -1663,6 +1945,12 @@ void iCoopFlowEvent(const GameEvent& e, U64 now)
 {
     if (!Guest())
     {
+        // Protocol 21 (34): the guest's only flow event, its ask to lead its
+        // task talk (the parser takes no other EV_TALK from the guest).
+        if (e.type == EV_TALK && e.kind == TALK_ASK)
+        {
+            HostTalkAsk(e, now);
+        }
         return;
     }
     char scene[5];
@@ -2347,9 +2635,22 @@ bool iCoopNoSave()
 
 void iCoopTalkStarting(xBase* talk)
 {
-    if (talk == NULL || sStartingShown)
+    if (talk == NULL || sStartingShown || sStartingLead)
     {
         return;
+    }
+    // Protocol 21 (34), the host: a start of its own ends its copy of the
+    // guest's talk likewise (its look closed; the new talk is the host's own).
+    if (sLeadTalk != NULL && (talk == sLeadTalk || (xBase*)ztalkbox::get_active() == sLeadTalk))
+    {
+        if (sOpenedCount > 0)
+        {
+            CloseOpened();
+        }
+        printf("tssm: coop: talk: the guest's talk %d led here ends: a talk of this game's own starts\n",
+               (int)TalkIndex(sLeadTalk));
+        fflush(stdout);
+        sLeadTalk = NULL;
     }
     // A start of this game's own ends the host's talk shown here: on the
     // same box its stop just ran; another box's start drops it past its stop
@@ -2400,15 +2701,32 @@ void iCoopTalkStarted(xBase* talk, const char* text, const void* cb)
         sSyncedSteps = 0;
         char why[96];
         U32 tid = TextIdOf(text);
-        if (!TalkDoesSomething(talk, text, RunningTask(talk, cb), why, sizeof(why)))
+        if (sStartingLead && talk == sLeadTalk)
+        {
+            // Protocol 21 (34): the guest's task talk, led here: the guest's
+            // own copy follows this one's pace.
+            printf("tssm: coop: talk: talk %d (%08x, text %08x) is the guest's task talk, led here; the guest sees "
+                   "it\n",
+                   (int)idx, (unsigned)talk->id, (unsigned)tid);
+            fflush(stdout);
+            sSyncedTalk = talk;
+            sSyncedText = tid;
+            sPartnerWasHere = PartnerHereNow(now);
+            HostTalkFrame(now);
+            return;
+        }
+        // Protocol 21 (34): a task's talk that only repeats the task goes to
+        // the guest too (the owner, 2026-12-08: "Share reminder talks").
+        TalkShare share = TalkSharing(talk, text, RunningTask(talk, cb), why, sizeof(why));
+        if (share == SHARE_NONE)
         {
             printf("tssm: coop: talk: talk %d (%08x, text %08x) only chats; it stays this game's own\n", (int)idx,
                    (unsigned)talk->id, (unsigned)tid);
             fflush(stdout);
             return;
         }
-        printf("tssm: coop: talk: talk %d (%08x, text %08x) does something (%s); the guest sees it\n", (int)idx,
-               (unsigned)talk->id, (unsigned)tid, why);
+        printf("tssm: coop: talk: talk %d (%08x, text %08x) %s (%s); the guest sees it\n", (int)idx,
+               (unsigned)talk->id, (unsigned)tid, share == SHARE_DOES ? "does something" : "is shared", why);
         fflush(stdout);
         sSyncedTalk = talk;
         sSyncedText = tid;
@@ -2419,8 +2737,10 @@ void iCoopTalkStarted(xBase* talk, const char* text, const void* cb)
     sOwnTalk = NULL;
     if (sStartingShown && talk == sShownTalk)
     {
-        Follow(talk, (int)idx, sHostSteps > 0 ? "is shown here (no copy of its own ran); it catches up"
-                                              : "is shown here (no copy of its own ran)");
+        Follow(talk, (int)idx,
+               sHostSteps > 0 ? "is shown here (no copy of its own ran); it catches up"
+                              : "is shown here (no copy of its own ran)",
+               sHostText);
         return;
     }
     sFollowTalk = NULL;
@@ -2431,7 +2751,7 @@ void iCoopTalkStarted(xBase* talk, const char* text, const void* cb)
     }
     if (sHostTalk == idx && !sHostTalkStopped && (sHostText == 0 || sHostText == sOwnText))
     {
-        Follow(talk, (int)idx, sHostSteps > 0 ? "started here late; it catches up" : "started here too");
+        Follow(talk, (int)idx, sHostSteps > 0 ? "started here late; it catches up" : "started here too", sOwnText);
         sPendingShow = NULL;
         return;
     }
@@ -2447,10 +2767,33 @@ void iCoopTalkStarted(xBase* talk, const char* text, const void* cb)
     // word may still be on its way (a level's opening starts the same talk on
     // both), so it waits a moment. One that only chats is this game's own.
     char why[96];
-    if (TalkDoesSomething(talk, text, RunningTask(talk, cb), why, sizeof(why)))
+    TalkShare share = TalkSharing(talk, text, RunningTask(talk, cb), why, sizeof(why));
+    if (share != SHARE_NONE)
     {
         sOwnTalk = talk;
         sOwnTalkAt = now;
+    }
+    // Protocol 21 (34): a task's talk of this game's own that only repeats
+    // the task is shared too: the host is asked to lead it, and its start
+    // (TALK_START, within the wait above) makes this copy follow its pace. A
+    // host that is busy leaves it this game's own, as before.
+    if (share == SHARE_TASK && sOwnText != 0 && PartnerHereNow(now) && globals.sceneCur != NULL &&
+        scene_valid(globals.sceneCur->sceneID))
+    {
+        GameEvent e;
+        memset(&e, 0, sizeof(e));
+        e.type = EV_TALK;
+        e.scene = globals.sceneCur->sceneID;
+        e.table = sTalkHash;
+        e.id = (U16)idx;
+        e.kind = TALK_ASK;
+        e.bits = sOwnText;
+        bool sent = iCoopPushEvent(e);
+        printf("tssm: coop: talk: talk %d (%08x, text %08x) is shared (%s); the host is asked to lead it%s (clock "
+               "ms %llu)\n",
+               (int)idx, (unsigned)talk->id, (unsigned)sOwnText, why, sent ? "" : ": the queue is full, not sent",
+               (unsigned long long)(now / kNsPerMs));
+        fflush(stdout);
     }
 }
 
@@ -2539,14 +2882,17 @@ void iCoopTalkStepped(xBase* talk, bool yes, bool quit)
 // until its copy has ended (EndShown, a start of this game's own on the box,
 // a level change, co-op's reset): so a copy that ends because co-op stopped
 // or the session went still sends only its look, in its own stop too.
+//
+// Protocol 21 (34): the host's copy of the guest's task talk (sLeadTalk, only
+// ever set on the host) is held and filtered the same way.
 bool iCoopTalkShown(xBase* talk)
 {
-    return talk != NULL && talk == sShownTalk;
+    return talk != NULL && (talk == sShownTalk || talk == sLeadTalk);
 }
 
 bool iCoopTalkShownEvent(xBase* origin, U32 event)
 {
-    if (origin == NULL || origin != sShownTalk)
+    if (origin == NULL || (origin != sShownTalk && origin != sLeadTalk))
     {
         return false;
     }

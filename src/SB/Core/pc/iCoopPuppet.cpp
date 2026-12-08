@@ -568,6 +568,12 @@ namespace
 
 } // namespace
 
+bool iCoopLocalNotOnFoot()
+{
+    bool character = gCurrentPlayer == eCurrentPlayerSpongeBob || gCurrentPlayer == eCurrentPlayerPatrick;
+    return !character || LocalSpecialMode(iCoopLookLocalModel() == SPONGEBALL_NORMAL);
+}
+
 void iCoopPuppetSceneExit()
 {
     // The partner's model is built from the level's memory, which goes with
