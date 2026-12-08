@@ -5096,7 +5096,7 @@ void i3DSUpdateRemountRomfs()
 void i3DSErrorBox(const char* title, const char* message)
 {
     const bool hadGfx = BoxOpen();
-    BoxLine("\n %s\n\n", title != NULL ? title : "The SpongeBob SquarePants Movie");
+    BoxLine("\n %s\n\n", title != NULL ? title : "TSSM Dehydrated");
     BoxWrap(message);
     BoxLine("\n Press START to close.\n");
     BoxWait(hadGfx);
