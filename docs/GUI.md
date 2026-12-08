@@ -601,15 +601,19 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
 Owner's test 2026-12-06: "Phone and switch need to have an on screen keyboard for everything, with
 a small button for opening the system keyboard."
 
-- **Windows, Linux and macOS:** every text field takes the real keyboard, as before. The Co-op
-  tab's **Name pad** and **Code pad** buttons open the on-screen keyboard there (a controller's A
-  on "Your name" too), and nothing else does.
+- **Windows, Linux and macOS:** every text field takes the real keyboard, as before. The
+  on-screen keyboard opens there only in the Co-op tab: by the **Name pad** and **Code pad**
+  buttons, a controller's A on "Your name", and the code entry when a controller or a tap opened
+  it (A or a tap on a Ready row, Join, or Try again; see "Co-op" above). A mouse click or the
+  real keyboard never opens it.
 - **Android and the Switch:** every text field of the overlay is shown, not typed in: a tap or a
   controller's A on it opens the port's **on-screen keyboard** right under it, so it never covers
   the field (the tab scrolls so both are on screen), and the field is lit while the keyboard types
   into it. The small **Keyboard** button beside each field opens the system's keyboard in it
   instead (the on-screen one closes; the field goes to the top third of the screen, above a
-  phone's keyboard). One keyboard at a time: a tap on another field moves it there.
+  phone's keyboard; the cursor is at the end of the text, so the keyboard goes on from it). The
+  field stays with the system keyboard until it lets go, the overlay closes or the field is no
+  longer shown; then a tap opens the on-screen keyboard again. One keyboard at a time: a tap on another field moves it there.
 - **The keyboard:** QWERTY in straight columns (`1234567890`, `QWERTYUIOP`, `ASDFGHJKL`,
   `ZXCVBNM`, then `. - _` where the field takes them), so the d-pad moves straight up and down.
   Only the keys the field takes are lit; the rest are greyed and the controller's cursor passes
@@ -618,7 +622,9 @@ a small button for opening the system keyboard."
   10; **ABC** goes back), **Space**, **Delete**, **Enter** (the Codes
   tab's code box: a new line), **Done**. A number field (the port, a code's value, the custom
   window size, a Spinner's seconds) has the digits and `-` (and `.` for seconds) with **Delete**,
-  **Clear** and **Done**; its - and + buttons stay. The join code's pad keeps its own keys
+  **Clear** and **Done**; its - and + buttons stay. The number takes each key as it is typed (as
+  a computer's number field does), so moving on to another field, **Use** or **Start hosting**
+  without Done keeps it; - and + change the number shown on the keyboard too. The join code's pad keeps its own keys
   (**Delete**, **Clear**, **Keyboard**, **Join**). The keyboard types at the end of the text and
   Delete takes the last character: a field shown read-only has no cursor to move, and a code or a
   name is typed from its start (the system keyboard moves the cursor, if it is needed).

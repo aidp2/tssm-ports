@@ -5769,6 +5769,13 @@ system keyboard, which covers the lower half of a phone's screen and so the fiel
 - **The code pad and the system keyboard together** (the risk v099-coop2 noted): with `PadFirst()`
   the code entry always opens with its pad, and its field never takes the keyboard focus by
   itself, so the system keyboard opens only from **Keyboard**, and the pad closes then.
+- **After the review:** a number typed on the pad is applied key by key (as ImGui's `InputInt`
+  applies typed digits), so tapping another field, **Use** or **Start hosting** without Done keeps
+  it; - and + mark their edit (as `InputScalar`'s own do), so a Spinner's seconds changed by them
+  are saved when the button is let go, and with the pad open they refresh the pad's copy of the
+  number, which Done used to put back. A field left with the system keyboard goes back to the pad
+  when the overlay closes or the field is not drawn for three frames, and the Keyboard button puts
+  the cursor at the end of the text with nothing selected (ImGui's focus selects all).
 - Nothing on the wire changed (still protocol 16). No decomp source changed.
 
 Tests (`tools/pad_test.py`, one copy of the game; `tools/coop_test.py`): `TSSM_GUI_PAD_TEST`
@@ -5782,5 +5789,9 @@ code box's two lines with Enter, Delete and Done, its name and the list's filter
 the controller; `desktop`: on a computer's layout a tap puts the real keyboard in the field and no
 pad or Keyboard button appears. `coop_test.py --variant lan-typed` (both layouts): the host's code
 `1QAZ2WSX`; the controller's A on the Ready row opens the entry and its pad, the d-pad and A type
-`1QAZ`, taps type `2WSX` and press the pad's Join: the guest joins. `lan-pads` and `lan-retry`
-also check that the code's field stays in view above the pad.
+`1QAZ`, taps type `2WSX` and press the pad's Join: the guest joins; a `check` after the typing
+reads SDL's own text-input state, which must be off. `lan-pads` and `lan-retry`
+also check that the code's field stays in view above the pad. `numbers` (Spinners' seconds: + saved
+with the pad closed, + with it open and Done, 25 typed and the pad closed without Done) and
+`coop_numbers` (the port typed then another field tapped; the Keyboard button's text going on at
+the end; the close path letting go of the system keyboard) cover the review's fixes.
