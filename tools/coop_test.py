@@ -4070,20 +4070,24 @@ def talk_far_checks(row, variant, host, guest):
         bool(hs) and bool(pair) and pair[0][1] == hs[0][1] and hs[0][1] >= 1,
         "host: %s; guest: %s" % (hs[:1] or "never stopped", [e[:3] for e in pair[:1]] or [e[:3] for e in ends[:2]]))
     # The guest's own states (frame, position) in its log's order, and the
-    # host's as the guest drew it, by the guest's frame.
+    # host's as the guest drew it, also in its log's order: a partner
+    # sample's frame is the host's own, which can run 100 or more frames
+    # apart from the guest's.
     own = [(m.start(), int(m.group(2)), (float(m.group(5)), float(m.group(6)), float(m.group(7))))
            for m in STATE.finditer(guest) if m.group(1) == "self"]
-    seen = states(guest, "partner")
+    seen = [(m.start(), (float(m.group(5)), float(m.group(6)), float(m.group(7))))
+            for m in STATE.finditer(guest) if m.group(1) == "partner"]
     t0 = shown.end() if shown else None
     mine = [e for e in ends if e[0] == idx and t0 is not None and e[3] > t0]
     t1 = mine[0][3] if mine else None  # its end here, in time or not (the row above judges that)
-    inside = [(fr, p) for at, fr, p in own if t0 is not None and t1 is not None and t0 < at < t1]
+    inside = [(fr, p, at) for at, fr, p in own if t0 is not None and t1 is not None and t0 < at < t1]
     inside = inside[15:]  # the talk's own start (its ControlOff) settles first
     if inside:
         first = inside[0][1]
-        worst = max(math.dist(first, p) for _, p in inside)
+        worst = max(math.dist(first, x[1]) for x in inside)
         span = inside[-1][0] - inside[0][0]
-        hp = [p for fr, (p, _) in sorted(seen.items()) if abs(fr - inside[0][0]) <= 10]
+        # The host as the guest drew it next, at that moment of the guest's log.
+        hp = [p for at, p in seen if at > inside[0][2]]
         far = math.dist(first, hp[0]) if hp else 0.0
     else:
         worst, span, far = None, 0, 0.0
