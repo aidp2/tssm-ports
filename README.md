@@ -32,10 +32,10 @@ Two ways to play
   reach GitHub on a real 3DS, and 0.9.7 counts its new icon as art of its own, so it only
   says that a new version is out. `docs/3DS.md` ("Updates", and "Building the TSSM Dehydrated release" for the
   exact commands) has the details.
-- **Build it yourself** from this source, as below. A build of your own is called *The
-  SpongeBob SquarePants Movie Video Game*, and can make its HOME Menu icon and its
-  animated Patty Wagon banner from your own game files (step 6 below). It has no updater
-  unless you turn one on.
+- **Build it yourself** from this source, as below. A build of your own is named
+  *TSSM Dehydrated* unless you give it a name of your own, and can make its HOME Menu icon
+  and its animated Patty Wagon banner from your own game files (step 6 below). It has no
+  updater unless you turn one on.
 
 Either way you bring your own copy of the game's files (below).
 

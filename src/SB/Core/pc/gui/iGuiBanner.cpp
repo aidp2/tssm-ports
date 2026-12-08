@@ -165,7 +165,7 @@ void iGui::SettingsBanner()
     }
     if (st.nameKind == 1)
     {
-        Note("The SpongeBob SquarePants Movie Videogame");
+        Note("The SpongeBob SquarePants Movie");
     }
     if (st.nameKind == 2)
     {

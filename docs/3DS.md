@@ -24,9 +24,9 @@ on the screen.
 1. A New 3DS, New 3DS XL or New 2DS XL running Luma3DS.
 2. `tssm.cia` or `tssm.3dsx` (or both): the prebuilt *TSSM Dehydrated* ones from this
    repository's Releases page, or your own, built as described under *Building*. Your own
-   is named *The SpongeBob SquarePants Movie Video Game*, and can take its HOME Menu icon
-   and animated banner from your game files (*An icon from your own game files*, *An
-   animated HOME Menu banner from your own game files*).
+   is named *TSSM Dehydrated* unless you give it a name of your own (`TSSM_3DS_TITLE`),
+   and can take its HOME Menu icon and animated banner from your game files (*An icon from
+   your own game files*, *An animated HOME Menu banner from your own game files*).
 3. Your own copy of the game's **Xbox**, **GameCube** or **PlayStation 2** files (the same
    files the PC, Android and Switch builds use).
 4. For sound, the console's DSP firmware dump, `sdmc:/3ds/dspfirm.cdc`. Make it once:
@@ -45,7 +45,7 @@ cases apart and the bottom screen says the right one.
 
 **The .cia.** Copy `tssm.cia` anywhere on the SD card (for example `/cias/`), open a CIA
 installer such as FBI, find the file and choose *Install CIA*. The HOME Menu then has
-"The SpongeBob SquarePants Movie Video Game" ("TSSM Dehydrated" for the prebuilt one) with
+"TSSM Dehydrated" (or the name you gave your own build) with
 a sponge block icon (or an icon made from your own game files: see *An icon from your own
 game files*). A newer `tssm.cia` installs
 over the old one the same way; the settings and saves are files on the SD card
@@ -543,7 +543,7 @@ of `CMakeLists.txt` (`CMAKE_SYSTEM_NAME` `Nintendo3DS`, from devkitPro's `3DS.cm
 SDL 3 from the prefix, the citro3d renderer (`TSSM_RENDER_BACKENDS=C3D`), the settings
 menu on the bottom screen (`TSSM_GUI`), FFmpeg's movie decoder when the prefix has it, no
 host tools or unit tests. The .3dsx carries a RomFS with the libraries' licences only, an
-SMDH with the name "The SpongeBob SquarePants Movie Video Game" (`TSSM_3DS_TITLE` replaces
+SMDH with the name "TSSM Dehydrated" (`TSSM_3DS_TITLE` replaces
 it), the description "Homebrew port <version>" (`TSSM_3DS_VERSION`), the author "aidp2"
 (`TSSM_3DS_AUTHOR`) and a 48x48
 icon: the one made from your own game files with `TSSM_3DS_ICON` (see *An icon from your
@@ -553,8 +553,8 @@ own game files*), or else `TSSM_ICON_DIR`'s `icon-48.png` when one was made
 ### The .cia
 
 `tssm.cia` is the same `tssm.elf` and RomFS as the .3dsx, packed by makerom with
-`tools/3ds/tssm.rsf`, an SMDH made by bannertool (name and description "The SpongeBob
-SquarePants Movie Video Game", publisher "aidp2" (`TSSM_3DS_AUTHOR`), region free, New 3DS
+`tools/3ds/tssm.rsf`, an SMDH made by bannertool (name and description "TSSM
+Dehydrated", publisher "aidp2" (`TSSM_3DS_AUTHOR`), region free, New 3DS
 only, no system save data; `tools/3ds/smdh_names.py` then writes the whole name, which
 bannertool cuts at 32 characters) and a banner. The banner picture, the icon and the
 banner's sound are the port's own, made by `tools/3ds/draw_cia_art.ps1` (a sponge block

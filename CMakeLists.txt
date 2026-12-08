@@ -2054,7 +2054,7 @@ if(TSSM_3DS)
   # (docs/3DS.md, "Building the TSSM Dehydrated release").
   set(TSSM_3DS_TITLE "" CACHE STRING
     "The game's name on the 3DS (SMDH short and long title, the About tab's heading, the text screens); empty: the usual name")
-  set(_3ds_name "The SpongeBob SquarePants Movie Video Game")
+  set(_3ds_name "TSSM Dehydrated")
   if(TSSM_3DS_TITLE)
     string(LENGTH "${TSSM_3DS_TITLE}" _3ds_name_len)
     if(_3ds_name_len GREATER 64 OR TSSM_3DS_TITLE MATCHES "\"")

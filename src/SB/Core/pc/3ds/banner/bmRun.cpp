@@ -172,7 +172,7 @@ SmdhNames namesFor(const MakerSettings& s, const std::string& buildName)
     SmdhNames n;
     std::u16string name;
     if (s.nameKind == 1)
-        name = utf8ToU16("The SpongeBob SquarePants Movie Videogame", 63);
+        name = utf8ToU16("The SpongeBob SquarePants Movie", 63);
     else if (s.nameKind == 2)
         name = utf8ToU16(trim(s.nameText), 48);
     if (name.empty())
