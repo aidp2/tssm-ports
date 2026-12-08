@@ -896,6 +896,28 @@ namespace
         return 0;
     }
 
+    // Whether `id` is one of the loaded TEXT assets (the guest checks the
+    // host's TALK_START text with it: xTextFindString takes an asset of any
+    // type, and would read a texture's or a model's bytes as text).
+    bool IsTextAsset(U32 id)
+    {
+        if (id == 0)
+        {
+            return false;
+        }
+        S32 n = xSTAssetCountByType('TEXT');
+        for (S32 i = 0; i < n; i++)
+        {
+            PKRAssetTOCInfo info;
+            memset(&info, 0, sizeof(info));
+            if (xSTGetAssetInfoByType('TEXT', i, &info) && info.aid == id)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // The task box whose talk this is (it set the talk's callback and runs).
     const ztaskbox* RunningTask(const xBase* talk, const void* cb)
     {
@@ -1045,6 +1067,14 @@ namespace
                 sPendingShow = talk;
                 return;
             }
+        }
+        if (sHostText != 0 && !IsTextAsset(sHostText))
+        {
+            printf("tssm: coop: talk: the host's text %08x is not a text asset of this game's files; its talk is not "
+                   "shown\n",
+                   (unsigned)sHostText);
+            fflush(stdout);
+            return;
         }
         const char* text = sHostText != 0 ? xTextFindString(sHostText, NULL) : NULL;
         if (sHostText != 0 && text == NULL)
