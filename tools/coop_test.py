@@ -1507,9 +1507,9 @@ def run(a, scene, variant):
         host_extra = {"TSSM_TEST_EVENT": f["event"]}
         guest_extra = {}
         timing = {
-            "host": {"exit": exit_frame + 200, "frames": [f["walk"] + 30, exit_frame - 200],
+            "host": {"exit": exit_frame + 200, "frames": [f["frame"], exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
-            "join": {"exit": exit_frame, "frames": [f["walk"] + 30, exit_frame - 200],
+            "join": {"exit": exit_frame, "frames": [f["frame"], exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
     elif variant == "movie-skipall":
@@ -4029,11 +4029,12 @@ def event_number(name):
 def talk_far_checks(row, variant, host, guest):
     """talk-depression, talk-far (docs/MULTIPLAYER.md 21.6): the host's talk
     that does something, far from the guest, is shown on the guest: the guest
-    stays frozen and in place (not teleported to the talk), its A presses and
-    walk do nothing, its copy sends only the talk's look and sound, and it
-    ends with the host's (the same steps, within a second); then the guest
+    stays frozen and in place (not teleported to the talk) while it keeps
+    walking and pressing A, its copy sends only the talk's look and sound, and
+    it ends with the host's (the same steps, within a second); then the guest
     walks. talk-far: the host's yes starts the ring challenge there only, and
-    a talk that only chats stays the host's own."""
+    a talk that only chats stays the host's own. The two games' frames drift
+    apart, so the talk's span on the guest is read from its own log."""
     f = TALK_FAR[variant]
     talk = f["talk"]
     does = re.search(r"coop: talk: talk (\d+) \(%s, text (\w+)\) does something \(([^)]*)\); the guest sees it" % talk,
@@ -4044,27 +4045,9 @@ def talk_far_checks(row, variant, host, guest):
         does is not None and sent is not None and shown is not None,
         "%s; %s; %s" % (does.group(0)[6:] if does else "the host's talk not classed as doing something",
                         "sent" if sent else "not sent", "shown" if shown else "not shown"))
-    own = states(guest, "self")
-    seen = states(guest, "partner")
-
-    def at(table, first, last):
-        got = [p for fr, (p, _) in sorted(table.items()) if first <= fr < last]
-        return got[-1] if got else None
-
-    g0, h0 = at(own, f["walk"] - 60, f["walk"]), at(seen, f["walk"] - 60, f["walk"])
-    far = math.dist(g0, h0) if g0 and h0 else 0.0
-    row("the host is far from the guest during its talk (more than 30 units)", far > 30.0, "%.1f units" % far)
-    g1 = at(own, f["walk"] + 70, f["walk"] + 120)
-    d = math.dist(g0, g1) if g0 and g1 else None
-    row("the guest stays frozen in the host's talk (its A presses and walk do nothing)",
-        d is not None and d < 0.2, "moved %s units" % ("%.2f" % d if d is not None else "?"))
-    gb = at(own, f["before"] - 60, f["before"])
-    d2 = math.dist(gb, g1) if gb and g1 else None
-    row("the guest stays where it was (the host's talk does not move it)", d2 is not None and d2 < 0.5,
-        "%s units from before the talk" % ("%.2f" % d2 if d2 is not None else "?"))
     stops = [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in re.finditer(
         r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)]
-    ends = [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in re.finditer(
+    ends = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.start()) for m in re.finditer(
         r"coop: talk: the host's talk (\d+) (?:ended here after|stopped after) (\d+) steps(?:; it stops here too)? "
         r"\(clock ms (\d+)\)", guest)]
     idx = int(shown.group(1)) if shown else -1
@@ -4072,13 +4055,37 @@ def talk_far_checks(row, variant, host, guest):
     pair = [e for e in ends if hs and e[0] == idx and abs(e[2] - hs[0][2]) <= 1000]
     row("the guest's copy ended with the host's talk (the same steps, within a second)",
         bool(hs) and bool(pair) and pair[0][1] == hs[0][1] and hs[0][1] >= 1,
-        "host: %s; guest: %s" % (hs[:1] or "never stopped", pair[:1] or ends[:2]))
+        "host: %s; guest: %s" % (hs[:1] or "never stopped", [e[:3] for e in pair[:1]] or [e[:3] for e in ends[:2]]))
+    # The guest's own states (frame, position) in its log's order, and the
+    # host's as the guest drew it, by the guest's frame.
+    own = [(m.start(), int(m.group(2)), (float(m.group(5)), float(m.group(6)), float(m.group(7))))
+           for m in STATE.finditer(guest) if m.group(1) == "self"]
+    seen = states(guest, "partner")
+    t0 = shown.end() if shown else None
+    mine = [e for e in ends if e[0] == idx and t0 is not None and e[3] > t0]
+    t1 = mine[0][3] if mine else None  # its end here, in time or not (the row above judges that)
+    inside = [(fr, p) for at, fr, p in own if t0 is not None and t1 is not None and t0 < at < t1]
+    inside = inside[15:]  # the talk's own start (its ControlOff) settles first
+    if inside:
+        first = inside[0][1]
+        worst = max(math.dist(first, p) for _, p in inside)
+        span = inside[-1][0] - inside[0][0]
+        hp = [p for fr, (p, _) in sorted(seen.items()) if abs(fr - inside[0][0]) <= 10]
+        far = math.dist(first, hp[0]) if hp else 0.0
+    else:
+        worst, span, far = None, 0, 0.0
+    row("the host is far from the guest during its talk (more than 30 units)", far > 30.0, "%.1f units" % far)
+    row("the guest stays frozen and in place in the host's talk (it walks and presses A all along)",
+        worst is not None and worst < 0.2 and span >= 100,
+        "moved at most %s units over %d of its frames" % ("%.2f" % worst if worst is not None else "?", span))
+    after = [(fr, p) for at, fr, p in own if t1 is not None and at > t1]
+    moved = max((math.dist(after[0][1], p) for _, p in after[30:200]), default=0.0) if after else 0.0
+    row("the guest walks after the host's talk (not left frozen)", moved > 1.0, "%.2f units" % moved)
     row("the guest's copy did not run the talk's own doings (only its look and sound)",
         "coop: talk: the host's talk shown here does not send event" in guest and
         "coop: talk: the host is gone" not in guest, "")
-    g2, g3 = at(own, f["after"] - 60, f["after"]), at(own, f["after"] + 70, f["after"] + 150)
-    d3 = math.dist(g2, g3) if g2 and g3 else 0.0
-    row("the guest walks after the host's talk (not left frozen)", d3 > 1.0, "%.2f units" % d3)
+
+    own_by_frame = states(guest, "self")
     if variant == "talk-far":
         # The yes runs the challenge's start script (RingChallengeStart and
         # the Sonic Wave's launch) on the host; the guest's copy holds it back.
@@ -4091,8 +4098,8 @@ def talk_far_checks(row, variant, host, guest):
         row("a talk of the host's that only chats stays its own (not sent, not shown)",
             stays is not None and "(%s) sent to the guest" % chat not in host and "(%s) is shown here" % chat not in guest
             and "(%s, text" % chat not in guest, stays.group(0)[6:] if stays else "not classed as chat")
-        g4, g5 = at(own, f["chat_at"] + 40, f["chat_at"] + 50), at(own, f["chat_at"] + 120, f["chat_at"] + 200)
-        d4 = math.dist(g4, g5) if g4 and g5 else 0.0
+        span = [p for fr, (p, _) in sorted(own_by_frame.items()) if f["chat_walk"][0] <= fr < f["chat_walk"][1]]
+        d4 = max((math.dist(span[0], p) for p in span), default=0.0)
         row("the guest walks while the host's chat-only talk is open", d4 > 1.0, "%.2f units" % d4)
 
 
@@ -4868,33 +4875,44 @@ MOVIE_BB02_ID = 50
 # script, after the host's movie has played on both (Skip all movies skips it).
 MOVIE_SKIPALL_OWN = 2300
 # Owner 2026-12-07 (docs/MULTIPLAYER.md 21.6): talks that do something, far
-# from the guest. "talk": the talk box's asset ID; "before": a guest frame
-# before the host's talk; "walk": the guest walks (and presses A) in the talk;
-# "after": the guest walks once it is over. talk-far adds a talk that only
-# chats ("chat", a pad's prompt the host's game starts at "chat_at").
+# from the guest. "talk": the talk box's asset ID; "frame": a capture during
+# it; the guest walks and presses A throughout (its frozen span is read from
+# its log). talk-far adds a talk that only chats ("chat", a pad's prompt).
 TALK_FAR_VARIANTS = ("talk-depression", "talk-far")
+
+
+def _walks(first, last):
+    """The guest walks (40 frames in every 50, up and down in turn, so no wall
+    stops it) and presses A from `first` to `last`, through the host's talk
+    and after it."""
+    return ",".join("%d:%s/40" % (f, "up" if (f - first) % 100 == 0 else "down")
+                    for f in range(first, last + 1, 50)) + "," + ",".join(
+        "%d:a/1" % f for f in range(first + 45, last + 1, 100))
+
+
 TALK_FAR = {
     # BB03's MINDY_FORCE_SCRIPT (ControlOff, Mindy's camera, then at 3 s
     # ABILITY_TASKBOX's talk on ABILITY_TALKBOX, which teleports the player to
     # Mindy, 110 units from the level's start).
     "talk-depression": {
-        "scene": "BB03", "talk": "0a7a160a", "exit": 2700, "one_char": "Patrick", "before": 1250, "walk": 1750, "after": 2350,
+        "scene": "BB03", "talk": "0a7a160a", "exit": 2700, "frame": 1800,
         "event": "1300:1cf7becf:run",
         "host_script": "10:a," + ",".join("%d:a/1" % f for f in range(1700, 2201, 60)),
-        "guest_script": "10:a," + ",".join("%d:a/1" % f for f in range(1500, 1701, 40)) + ",1750:up/60,2350:up/60",
+        "guest_script": "10:a," + _walks(1500, 2600),
     },
     # TT01's Sonic Wave ring challenge: RING_TASKBOX's talk (its description,
     # then yes or no) on RING_TALKBOX, with the host at the challenge's pad;
-    # the host's A pages on and answers yes. Then AM02_TALKBOX, the combat
-    # arena pad's prompt, which only chats.
+    # the host's A pages on and answers yes (its start script,
+    # CHALLENGE_START_SCRIPT, starts the challenge). Then AM02_TALKBOX, the
+    # combat arena pad's prompt, which only chats; the guest walks while it is
+    # open ("chat_walk", guest frames).
     "talk-far": {
-        "scene": "TT01", "talk": "6432e770", "exit": 2900, "before": 1250, "walk": 1650, "after": 2250,
+        "scene": "TT01", "talk": "6432e770", "exit": 2900, "frame": 1700,
         "host_place": "1150:107.1:21.0:-3.2:0",
         "event": "1300:df12e3a7:talk,2400:92a1b11a:talk",
-        "chat": "92a1b11a", "chat_at": 2400, "start_script": "13b9fa6c",
+        "chat": "92a1b11a", "chat_walk": (2600, 2800), "start_script": "13b9fa6c",
         "host_script": "10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1700, 2101, 100)),
-        "guest_script": "10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1500, 1601, 40)) +
-                        ",1650:up/60,2250:up/60,2450:down/60",
+        "guest_script": "10:a,950:b/1,1030:b/1," + _walks(1400, 2850),
     },
 }
 TALK_GUEST_WALK = 1050

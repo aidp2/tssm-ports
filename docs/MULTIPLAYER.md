@@ -5810,6 +5810,10 @@ the talk the guest sees runs.
   is logged ("the host's talk shown here does not send event N to ID here").
 - A talk of the guest's own that does something waits 1.5 s for the host's word (21.3); one that
   only chats is the guest's own at once.
+- The level's automatic character switch waits for a talk (21.3, `iCoopFlowTalkBusy`), and a
+  host's talk shown here may outlast the switch's own 30 s: it is still made in the 5 s after the
+  talk (`iCoopLook.cpp`, `kAfterTalk`; seen in BB03, whose opening fly-through and Mindy's talk
+  together took longer).
 - A movie of the guest's own (its own script's) ends when the host's talk that does something, or
   another movie of the host's, starts after it (`iCoopMovieCut`, from the I/O thread's count of
   the host's talk starts); a talk of the guest's own closes when the host's movie plays on it.
@@ -5995,3 +5999,9 @@ something; the rest stay the game's own that starts them.
   still loading waits to be shown (or is told again when the guest comes into the level); one
   that ends meanwhile is never shown there.
 - A host's text the guest's files lack (another region's or a mod's) is not shown.
+- Found by `talk-depression`, not changed (the same on the build before 21.6): with the host 110
+  units away by Mindy, the host's capture of BB03's six supply crates by the level's start
+  (things 12 to 17) reads position 0, so its `world sent` log gives them at the origin while the
+  guest draws them where they stand; the generic check "everything the guest drew is where the
+  host had it" fails on them (19.96 units). The guest's picture looks right; whether the host's
+  capture of a far crate should read its position is left for a co-op world job.
