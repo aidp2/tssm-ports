@@ -1,4 +1,4 @@
-# The SpongeBob SquarePants Movie: PC port
+# TSSM Dehydrated
 
 TSSM Dehydrated is the best way to play *The SpongeBob SquarePants Movie* game on a PC: a native
 Windows version, built from the
@@ -26,9 +26,12 @@ Two ways to play
   `TSSM-Dehydrated-0.9.8-Windows-32bit.zip` (32-bit). It is this branch, built under that
   neutral name with the port's own simple icon, and has no game data. It has no updater: a
   new version is a new zip.
-- **Build it yourself** from this source, as below. A build of your own is called *The
-  SpongeBob SquarePants Movie Video Game*, and can carry an icon made from a picture of your
-  choice (`docs/ICON.md`).
+- **Build it yourself** from this source, as below. A build of your own is called *TSSM
+  Dehydrated* too, unless you give it a name of your own (`TSSM_PC_TITLE`), and can carry an
+  icon made from a picture of your choice (`docs/ICON.md`).
+
+Once it has found your game files, the program's windows call it *The SpongeBob SquarePants
+Movie: Dehydrated*; before that, and in what it ships with, it is *TSSM Dehydrated*.
 
 Either way you bring your own copy of the game's files, from an Xbox, GameCube or PlayStation 2 disc
 (below).

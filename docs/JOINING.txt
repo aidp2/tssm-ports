@@ -1,5 +1,5 @@
 JOINING A CO-OP GAME
-The SpongeBob SquarePants Movie, PC port: online co-op for two players
+TSSM Dehydrated: online co-op for two players
 
 This guide is for the player who joins the host's game. The host has their
 own guide, HOSTING.txt. You do not need to change anything on your router.

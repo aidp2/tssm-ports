@@ -1,4 +1,4 @@
-# Controls: The SpongeBob SquarePants Movie, PC port
+# Controls: TSSM Dehydrated
 
 This file describes every control the game reads and what each one does. It also describes how each
 button was established and how to change the controls.

@@ -1363,6 +1363,12 @@ void iWindowGetSize(S32* width, S32* height)
 // SDL_Window* under GL3, which librw wrote into the slot itself, and the HWND
 // behind that window under D3D. Vulkan takes the SDL_Window* as well, one the
 // port made.
+const char* iWindowGetTitle()
+{
+    const char* title = sWindow != NULL ? SDL_GetWindowTitle(sWindow) : NULL;
+    return title != NULL ? title : "";
+}
+
 void* iWindowNativeHandle()
 {
 #ifdef _WIN32

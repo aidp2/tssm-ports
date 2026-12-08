@@ -1,5 +1,5 @@
 CO-OP ON YOUR HOME NETWORK
-The SpongeBob SquarePants Movie, PC port: co-op for two players
+TSSM Dehydrated: co-op for two players
 
 Two devices on the same Wi-Fi (or the same home network) find each other's
 games in a list. One player hosts with one press, the other picks the game
