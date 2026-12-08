@@ -1,8 +1,8 @@
 
 """Generate Gecko field registrations from a local, configured GGVE78 build.
 
-Example: python tools/gecko/fieldmap.py --gc E:/tssm-rel/v099/ghost-dol
-    --work D:/TSSM/work/gecko-engine/probe
+Example: python tools/gecko/fieldmap.py --gc path/to/configured-gc-tree
+    --work path/to/scratch-dir
 
 MWCC compiles the actual translation units with one extra array of field
 addresses. ELF relocations give the root-relative retail offsets, including for
