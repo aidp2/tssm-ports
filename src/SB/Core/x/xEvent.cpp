@@ -57,11 +57,12 @@ void zEntEvent(xBase* from, U32 fromEvent, xBase* to, U32 toEvent, const F32* to
     // One flag test otherwise; the flag is never set while co-op is off.
     S32 coopScope = gCoopEventScope ? iCoopScopeEnter(from, to, toEvent) : 0;
     // Protocol 15 (15.12): on a guest, a hit the game's own code sent (no
-    // sender) to a thing the host's game runs is also asked of the host. One
-    // flag test otherwise; the flag is never set while co-op is off.
-    if (from == NULL && gCoopGuestHits)
+    // sender, or a SpongeBowl ball, which sends its own) to a thing the
+    // host's game runs is also asked of the host. One flag test otherwise;
+    // the flag is never set while co-op is off.
+    if (gCoopGuestHits)
     {
-        iCoopGuestThingHit(to, toEvent);
+        iCoopGuestThingHit(from, to, toEvent);
     }
 #endif
 

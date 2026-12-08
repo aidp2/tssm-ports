@@ -1402,6 +1402,31 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [1150, 1330, 2350, 2650], "hud": exit_frame - 100,
                      "gui": exit_frame - 60},
         }
+    elif variant == "thing-hit-bowl":
+        # PT01: the guest (SpongeBob, its own [coop] character) is put on top
+        # of SECRET_PADDLE_MECH_01, a mover whose only link starts on the
+        # SpongeBowl's hit, and its ball hits it as xEntBoulder_Update does
+        # (the ball the sender, TSSM_TEST_EVENT's bowl): the hit is asked of
+        # the host, whose own paddle runs its link.
+        mod = boot_mod(assets, out, "PT01")
+        exit_frame = PRESS_EXIT
+        sc = {"exit": exit_frame, "host_script": SCENES["PT01"]["host_script"],
+              "guest_script": SCENES["PT01"]["guest_script"]}
+        dest = "PT01"
+        watch = "%d-%d/10:%s" % (THING_HIT_BOWL_FRAME - 100, exit_frame - 50, THING_HIT_BOWL_ID)
+        host_place = "1200:%s" % PRESS_VIEW
+        guest_place = ""
+        host_extra = {"TSSM_TEST_WATCH": watch, "TSSM_TEST_HEALTH_KEEP": "3"}
+        guest_extra = {"TSSM_TEST_WATCH": watch, "TSSM_TEST_HEALTH_KEEP": "3",
+                       "TSSM_TEST_PLACE_ON": "1250:%s:0.5:0" % THING_HIT_BOWL_ID,
+                       "TSSM_TEST_EVENT": "%d:%s:bowl" % (THING_HIT_BOWL_FRAME, THING_HIT_BOWL_ID),
+                       "CONFIG": "[coop]\ncharacter = spongebob\n"}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [THING_HIT_BOWL_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [THING_HIT_BOWL_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant in THING_HIT_VARIANTS:
         # DE01 after its opening: the host stays at the start, the guest is put
         # by the first flip platform and bashes it (the Bash's own hit event,
@@ -2134,6 +2159,13 @@ def run(a, scene, variant):
             other, hostchar = "SpongeBob", "Patrick"
             row("guest kept SpongeBob, the other character than the host's Patrick",
                 sw is None or sw.group(1) == "SpongeBob", sw.group(0) if sw else "no switch")
+        elif variant == "thing-hit-bowl":
+            # The guest's own [coop] character is SpongeBob, as PT01 starts
+            # the host: it keeps him (no switch), and each draws the other as
+            # SpongeBob.
+            other = hostchar = "SpongeBob"
+            row("guest kept SpongeBob, its own [coop] character (the host's too)", sw is None,
+                sw.group(0) if sw else "no switch")
         elif fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("one_char"):
             # A one-character level (the Patty Wagon, an arena): no switch.
             other = hostchar = FIGHT_SETUPS[fight]["one_char"]
@@ -2348,6 +2380,8 @@ def run(a, scene, variant):
             save_checks(row, host, guest, host_dir, guest_dir)
         elif variant in PRESS_VARIANTS:
             press_checks(row, variant, host, guest)
+        elif variant == "thing-hit-bowl":
+            thing_hit_bowl_checks(row, host, guest)
         elif variant in THING_HIT_VARIANTS:
             thing_hit_checks(row, host, guest)
         elif variant == "pad":
@@ -3894,6 +3928,24 @@ def thing_hit_checks(row, host, guest):
     row("and on the guest (the host's snapshots)", g is not None and g > 0.5, gd)
 
 
+def thing_hit_bowl_checks(row, host, guest):
+    """thing-hit-bowl: the guest's SpongeBowl ball hits the host's mover (the
+    ball is the hit's sender, as xEntBoulder_Update sends it); the hit is asked
+    of the host and the host's own paddle runs its link."""
+    sent = re.search(r"tssm: test: frame \d+: the SpongeBowl ball ([0-9a-f]{8}) hits %s" % THING_HIT_BOWL_ID, guest)
+    row("the guest's SpongeBowl ball hit the paddle (TSSM_TEST_EVENT bowl)",
+        sent is not None and sent.group(1) != "00000000", sent.group(0)[6:] if sent else "no ball hit")
+    asked = re.search(r"coop: hit: (shared|state table) thing (\d+) \(%s\) hit here \(event 358\); asked of the "
+                      r"host \(by the SpongeBowl ball\)" % THING_HIT_BOWL_ID, guest)
+    applied = re.search(r"coop: hit: the guest's hit on (shared|state table) thing (\d+) \(%s, event 358, (\S+) "
+                        r"away\) applied in PT01: (\d+) events ran in its scope" % THING_HIT_BOWL_ID, host)
+    row("the ball's hit was asked of the host, and the host's paddle ran it",
+        asked is not None and applied is not None and asked.groups()[:2] == applied.groups()[:2],
+        "asked: %s; applied: %s" % (asked.group(0)[11:] if asked else "no", applied.group(0)[11:] if applied else "no"))
+    row("no hit of the guest's refused", not re.search(r"coop: hit: the guest's hit on .* refused: ", host),
+        "; ".join(re.findall(r"coop: hit: the guest's hit on .* refused: .*", host))[:200])
+
+
 def movie_checks(row, host, guest):
     """movie (item 12): the host's story movies play on the guest, only the
     host skips them, and the guest's copy ends with the host's (within a
@@ -4712,7 +4764,13 @@ THING_HIT_FRAME = 1400
 # hide it (and blow it up): the guest is put on it first.
 THING_HIT_PLAIN_ID = "c20a4288"
 THING_HIT_PLAIN_FRAME = 1850
-THING_HIT_VARIANTS = ("thing-hit",)
+# And a guest's SpongeBowl ball on PT01's SECRET_PADDLE_MECH_01 (at 56.3,
+# 15.7, 23.4; its one link starts on the SpongeBowl's hit and runs
+# SECRET_SCRIPT_01): the ball sends its hits as their sender, which the hook
+# first left out (review of v099-combo).
+THING_HIT_BOWL_ID = "cfdf1859"
+THING_HIT_BOWL_FRAME = 1650
+THING_HIT_VARIANTS = ("thing-hit", "thing-hit-bowl")
 # Owner's test 2026-12-06 (item 8): DE01's floating-block challenge pad
 # (WARP_FLOATINGBLOCK_TRIG_01 opens FLOATINGBLOCK_WARP_TALKBOX_01, whose R runs
 # FB_WARP_TIMER_01: ControlOff, then TeleportPlayer to FB01_PORTAL_01).

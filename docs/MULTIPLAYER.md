@@ -5167,7 +5167,8 @@ sea-monster heads, the eyestalk boss and the bridge paddle, B401's table.
 
 - **Guest.** `zEntEvent` (a `PLATFORM_PC` block in `xEvent.cpp`, one flag
   test while co-op is off): an event with no sender (the game's own code
-  sent it: an attack's hit, a throw's, the cruise bubble's) that is one of
+  sent it: an attack's hit, a throw's, the cruise bubble's), or one this
+  player's SpongeBowl ball sent (since 22.1), that is one of
   the game's hit events (`HE_*`: the plain hit, melee, bounce, Bash, bowl,
   slam, throw, cruise bubble, cartwheel), to an enabled entity with a link
   that starts on it, is also asked of the host when the thing is a mover of
@@ -5198,7 +5199,8 @@ sea-monster heads, the eyestalk boss and the bridge paddle, B401's table.
   `FLIPPLAT_MECH_03` (`TSSM_TEST_EVENT`'s `bash`, the Bash's own hit event
   from below) and then `WOODPLAT_SIMP_01` standing on it; the platform turns
   on both games (`TSSM_TEST_WATCH` now logs each object's up axis) and the
-  wood platform is gone on the host.
+  wood platform is gone on the host. `--variant thing-hit-bowl` (PT01, 22.1):
+  the guest's SpongeBowl ball hits `SECRET_PADDLE_MECH_01`.
 
 ## 16. On the 0.9.4 base: one set of Xbox extras for both games (protocol version 10)
 
@@ -5757,3 +5759,27 @@ combined tree is protocol 17 (`kProtoVersion` in `iNetProto.h`); nothing else on
 for it. A build of 21's branch alone and a build of this tree refuse each other at the handshake (a
 different version), and the co-op version code is new, so the PC, the phone and the Switch are
 built from this tree together.
+
+### 22.1 A guest's SpongeBowl ball on the host's movers (no wire change)
+
+A review of the combined tree found that 15.12's hook took only hits with no sender. A rolling
+SpongeBowl ball sends its two hits (BubbleBowl, then the plain hit) with itself as the sender
+(`xEntBoulder_Update`), so a guest's ball never asked the host: only the upgraded ball's blast,
+sent with no sender, did. The movers and plain objects whose only link starts on the SpongeBowl's
+hit (by the level data: PT01's `SECRET_PADDLE_MECH_01`, PT03's paddle wheels, TR02's bridge paddle,
+sea-monster heads, `WALLSURF_CANNON_SIMP_0` and `MONSTER_2_SIMP`, TR03's eyestalk boss and
+sea-monster heads) moved only in the guest's own game, and the host's snapshots put them back.
+Every ball was like this, the first one included; it did not come from "Multiple bowling balls".
+
+Now `zEntEvent` passes the sender to `iCoopGuestThingHit`, which also takes a hit whose sender is
+this player's ball (`zEntPlayerGetBBowl()`, which is the older ball whose update runs, with
+"Multiple bowling balls"); any other sender is still left alone, so a level's own boulder never
+makes a claim. Nothing changed on the wire or on the host: the claim is 15.12's `EV_THING_HIT`,
+checked with 15.12's bowl reach (60 from the guest, as its enemy claims have, and 3 of slack; the
+game ends a ball 60 from SpongeBob) and its limits. The guest's log line ends "(by the SpongeBowl
+ball)". Single player and co-op off are unchanged: the hook is one flag test, never set then.
+
+Test: `coop_test.py --variant thing-hit-bowl` (PT01; the guest is SpongeBob by its own `[coop]
+character` and is put on the paddle; `TSSM_TEST_EVENT`'s new `bowl` sends the ball's two hits as
+`xEntBoulder_Update` does): the guest asks the host and the host's paddle runs its link. Before
+the fix it failed there ("asked: no; applied: no").
