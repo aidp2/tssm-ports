@@ -119,8 +119,8 @@ The game never changes your firewall by itself. Only you do, here.
 
 On Linux there is usually no firewall in the way. If you use one (ufw, for
 example), allow UDP port 2171 in: "sudo ufw allow 2171/udp". On macOS, if the
-firewall is on, the first time you host a window asks whether "tssm" may
-accept incoming network connections: choose "Allow".
+firewall is on, the first time you host a window asks whether "TSSM Dehydrated"
+may accept incoming network connections: choose "Allow".
 
 
 4. FIND YOUR PUBLIC ADDRESS
