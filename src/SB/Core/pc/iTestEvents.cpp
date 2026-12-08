@@ -43,6 +43,7 @@
 #include "xSnd.h"
 #include "zCutsceneMgr.h"
 #include "zTalkBox.h"
+#include "zTextBox.h"
 #include "zWad2.h"
 
 extern F32 gRealTimeElapsed;
@@ -272,12 +273,25 @@ namespace
     // TSSM_TEST_CRASH as a frame number (above 1).
     S32 sCrashFrame;
 
-    // TSSM_TEST_HOLD=first-last: from first to last, put the player back at the latest
-    // TSSM_TEST_PLACE spot every frame (camera included), so the view stays still while the
-    // world goes on: a conveyor cannot carry the player off, and two frames a few apart differ
-    // only by what animates.
-    S32 sHoldFirst;
-    S32 sHoldLast;
+    // TSSM_TEST_HOLD=first-last[,first-last...]: from first to last (up to four ranges), put
+    // the player back at the latest TSSM_TEST_PLACE spot every frame (camera included), so the
+    // view stays still while the world goes on: a conveyor cannot carry the player off, and two
+    // frames a few apart differ only by what animates.
+    S32 sHoldFirst[4];
+    S32 sHoldLast[4];
+    S32 sHoldCount;
+
+    bool Held(S32 frame)
+    {
+        for (S32 i = 0; i < sHoldCount; i++)
+        {
+            if (frame >= sHoldFirst[i] && frame <= sHoldLast[i])
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     // TSSM_TEST_POWERUP=frame:level: at that frame, set every move's power-up (PowerUp[0..7])
     // to level (1 normal, 2 upgraded), e.g. for Patrick's upgraded cartwheel and its shield.
@@ -381,7 +395,8 @@ namespace
     // and every n frames: whether each plays, its volume and target, the pause, whether a
     // cutscene or a talk box is up. For tools/coop_test.py's music checks.
     // TSSM_TEST_CAMLOG also logs the camera group: how many cameras it holds, the
-    // priority of the one it shows, the player's place and its control-off owners.
+    // priority of the one it shows, the player's place and its control-off owners; and the
+    // text boxes shown, by asset ID (a talk's prompt left up shows there).
     S32 sMusicLogEvery;
     char sMusicLast[160];
 
@@ -1264,10 +1279,15 @@ void iTestEventsFrame(S32 frame)
             sMusicLogEvery = atoi(musicLog);
         }
         const char* hold = getenv("TSSM_TEST_HOLD");
-        if (hold != NULL && sscanf(hold, "%d-%d", &sHoldFirst, &sHoldLast) == 2)
+        for (const char* h = hold; h != NULL && sHoldCount < 4; h = strchr(h, ','), h = h != NULL ? h + 1 : NULL)
         {
-            printf("tssm: test: holding the player still from frame %d to %d\n", (int)sHoldFirst,
-                   (int)sHoldLast);
+            if (sscanf(h, "%d-%d", &sHoldFirst[sHoldCount], &sHoldLast[sHoldCount]) != 2)
+            {
+                break;
+            }
+            printf("tssm: test: holding the player still from frame %d to %d\n", (int)sHoldFirst[sHoldCount],
+                   (int)sHoldLast[sHoldCount]);
+            sHoldCount++;
         }
         const char* carLog = getenv("TSSM_TEST_CARLOG");
         if (carLog != NULL && sscanf(carLog, "%d-%d", &sCarLogFirst, &sCarLogLast) != 2)
@@ -1711,7 +1731,7 @@ void iTestEventsFrame(S32 frame)
             latest = i;
         }
     }
-    if (latest >= 0 && frame >= sHoldFirst && frame <= sHoldLast && sPlaces[latest].frame != frame)
+    if (latest >= 0 && Held(frame) && sPlaces[latest].frame != frame)
     {
         Place(frame, sPlaces[latest], true);
     }
@@ -1745,6 +1765,18 @@ void iTestEventsFrame(S32 frame)
                    "%.2f), control off %08x\n",
                    (int)frame, (int)group->size, group->primary != NULL ? (int)group->primary->cfg_common.priority : -1,
                    (double)at.x, (double)at.y, (double)at.z, (unsigned)globals.player.ControlOff);
+            // And the text boxes shown (a talk's prompt and quit boxes among them), by asset ID.
+            char ids[160];
+            S32 n = 0, len = 0;
+            ids[0] = 0;
+            for (const ztextbox* t = ztextbox_shown_pc(); t != NULL; t = t->next, n++)
+            {
+                if (len < (S32)sizeof(ids) - 12)
+                {
+                    len += snprintf(ids + len, sizeof(ids) - len, " %08x", (unsigned)t->id);
+                }
+            }
+            printf("tssm: test: frame %d: text boxes shown: %d%s\n", (int)frame, (int)n, ids);
         }
         fflush(stdout);
     }
