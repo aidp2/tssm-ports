@@ -976,6 +976,10 @@ namespace
             {
                 *v -= step;
                 changed = true;
+                // As InputScalar's own - and +: a repeat button is active from
+                // its press, so a caller saves when it lets go
+                // (IsItemDeactivatedAfterEdit), which needs the edit marked.
+                ImGui::MarkItemEdited(ImGui::GetItemID());
                 if (sNumberId == id)
                 {
                     // The pad's copy is stale: it is taken again from the new
@@ -989,6 +993,7 @@ namespace
             {
                 *v += step;
                 changed = true;
+                ImGui::MarkItemEdited(ImGui::GetItemID());
                 if (sNumberId == id)
                 {
                     sNumberId = 0;
