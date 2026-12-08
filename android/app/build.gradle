@@ -21,7 +21,7 @@ plugins {
 //                  default one in src/main/res.
 //   tssm.label     The app's name (its label): under the launcher icon, in
 //                  the recent apps and in Settings. Plain text. Default
-//                  "The SpongeBob SquarePants Movie Video Game" (app_name in
+//                  "TSSM Dehydrated" (app_name in
 //                  src/main/res/values/strings.xml). The game's own windows
 //                  (the settings window's title, the About tab, message
 //                  boxes) take the same name, as CMake's TSSM_PC_TITLE.

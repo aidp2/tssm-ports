@@ -3,8 +3,7 @@
 The PC port (`src/SB/Core/pc`), built as an Android app. It is treedome's
 Android layer (the BfBB PC port, CC0), adapted to TSSM.
 
-- App name: **The SpongeBob SquarePants Movie Video Game** (`-Ptssm.label` gives a
-  build another; the prebuilt APKs on the Releases page are *TSSM Dehydrated*)
+- App name: **TSSM Dehydrated** (`-Ptssm.label` gives a build another)
 - Package (application id): `io.github.tssmport.game`
 - No game data in the APK. The player supplies the files from their own copy
   of the Xbox, GameCube or PlayStation 2 release of The SpongeBob
@@ -87,7 +86,7 @@ from the `.so` in the APK.
 | `-Ptssm.ffmpeg` | none | A folder holding `<abi>/include` and `<abi>/lib` for each ABI, from `tools/android/build_ffmpeg.sh`. Passed as `TSSM_FFMPEG_ROOT`. The environment variable `TSSM_FFMPEG_ANDROID` works too. Without it the movies are skipped. |
 | `-Ptssm.icon` | none | A folder made by `tools/make_icons.ps1` from a picture, outside the repository. Its `android/res` overrides the launcher icon (debug and release). Without it the APK has the default icon. [ICON.md](ICON.md). |
 | `-Ptssm.releaseDebugKey` | `false` | `true` signs the release APKs with the SDK's debug key (`~/.android/debug.keystore`), the key the debug APKs have, so either kind updates the other in place and the co-op app's save sharing (same key only) still works. Without it the release APKs are unsigned. |
-| `-Ptssm.label` | `The SpongeBob SquarePants Movie Video Game` | The app's name (its label), as plain text: under the launcher icon, in the recent apps, in Settings and in the import screen's All files access hint. It replaces `app_name` from `src/main/res/values/strings.xml`. |
+| `-Ptssm.label` | `TSSM Dehydrated` | The app's name (its label), as plain text: under the launcher icon, in the recent apps, in Settings and in the import screen's All files access hint. It replaces `app_name` from `src/main/res/values/strings.xml`. |
 | `-Ptssm.update` | `false` | `true` builds in the updater ([Updates](#updates)): the settings window's Updates section (`TSSM_UPDATE` for CMake), its Java in `src/update/java`, and its permissions from `src/update/AndroidManifest.xml` (`INTERNET`, `ACCESS_NETWORK_STATE`, `REQUEST_INSTALL_PACKAGES`). It needs `-Ptssm.ffmpeg` (libavutil's SHA-256), and `-Ptssm.abis` of `arm64-v8a` and `armeabi-v7a` only (the releases have no APK for another ABI; Gradle stops with a message). `true` in the TSSM Dehydrated release (below). Leave it off for a build of your own: with it on, the app offers to replace itself with the public release's APK. |
 | `-Ptssm.versionName`, `-Ptssm.versionCode` | `app/build.gradle`'s | Another version for a test build, such as the updater's test kit (an older version that updates itself). Releases leave them alone. |
 

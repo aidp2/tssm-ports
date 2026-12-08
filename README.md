@@ -27,9 +27,9 @@ Two ways to play
   (`docs/ANDROID.md`, "Release APKs") with `-Ptssm.releaseDebugKey=true`,
   `"-Ptssm.label=TSSM Dehydrated"`, `-Ptssm.update=true` and FFmpeg for the movies; the
   icon, a dried sponge and a sea star, is the repository's own.
-- **Build it yourself** from this source, as below. A build of your own is called *The
-  SpongeBob SquarePants Movie Video Game*, and can have a launcher icon made from a picture
-  of your choice (`docs/ICON.md`). It has no updater unless you turn one on.
+- **Build it yourself** from this source, as below. A build of your own is named
+  *TSSM Dehydrated* unless you give it a name of your own, and can have a launcher icon made
+  from a picture of your choice (`docs/ICON.md`). It has no updater unless you turn one on.
 
 Either way you bring your own copy of the game's files (below).
 
