@@ -20,6 +20,7 @@
     {"name": "aidp2", "link": "https://github.com/aidp2"}
   ],
   "links": [
+    {"label": "Decompilation", "url": "https://github.com/aidp2/tssm-decomp-fork"},
     {"label": "Downloads", "url": "https://github.com/aidp2/tssm-ports/releases"},
     {"label": "Report a bug", "url": "https://github.com/aidp2/tssm-ports/issues"}
   ],
