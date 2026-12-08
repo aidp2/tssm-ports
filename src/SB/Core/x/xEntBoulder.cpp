@@ -510,9 +510,18 @@ void xEntBoulder_Update(xEntBoulder* ent, xScene* sc, F32 dt)
             xEnt* xb = (xEnt*)ent->collis->colls[i].optr;
             if (!((ent->basset->flags & 0x4) && xb->baseType == eBaseTypeDestructObj) &&
                 ent == zEntPlayerGetBBowl() && (xb->moreFlags & 0x10) &&
-                (xb->baseType != eBaseTypeBoulder || (((xEntBoulder*)xb)->basset->flags & 0x100)))
+                (xb->baseType != eBaseTypeBoulder || (((xEntBoulder*)xb)->basset->flags & 0x100))
+#ifdef PLATFORM_PC
+                // "Multiple bowling balls": one of SpongeBob's balls does not knock out another
+                // (the original has only one out).
+                && !zEntPlayerPcBowlOwnPair(ent, xb)
+#endif
+            )
             {
                 F32 hitParams[4] = { 1.0f, 9.0f, 0.0f, 0.0f };
+#ifdef PLATFORM_PC
+                gPcBowlHits++; // TSSM_TEST_BOWLLOG
+#endif
                 zEntEvent(ent, xb, eEventHit_BubbleBowl, hitParams, NULL, 0);
                 zEntEvent(ent, xb, eEventHit, hitParams, NULL, 0);
                 if (ent->timeToLive > 0.05f)
@@ -555,6 +564,9 @@ void xEntBoulder_Update(xEntBoulder* ent, xScene* sc, F32 dt)
             {
                 if (ent == zEntPlayerGetBBowl())
                 {
+#ifdef PLATFORM_PC
+                    gPcBowlHits++; // TSSM_TEST_BOWLLOG
+#endif
                     npc->Damage(DMGTYP_BUBBOWL, ent, &ent->collis->colls[i].hdng, -1,
                                 ePowerupLevelNormal);
                 }

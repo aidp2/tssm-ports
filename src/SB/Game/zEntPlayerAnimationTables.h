@@ -1256,6 +1256,15 @@ xAnimTable* zEntPlayer_AnimTable()
     xAnimTableNewTransition(table, "BbowlToss01", "BbowlRecover01", NULL, BbowlTossEndCB, 0x10, 0,
                             0.0f, 0.0f, 1, 0, 0.15f, NULL);
 
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: instant bowling (zEntPlayer.cpp's PcInstantBowlCheck): the ball leaves as the
+    // button is let go, the toss skipped; ahead of the wind-up's own transitions. The check fails
+    // while the setting is off, which leaves the original table.
+    xAnimTableNewTransition(table, "BbowlStart01 BbowlWindup01", "BbowlRecover01",
+                            PcInstantBowlCheck, PcInstantBowlCB, 0, 0, 0.0f, 0.0f, 2, 0, 0.15f,
+                            NULL);
+#endif
+
     xAnimTableNewTransition(table, "BbowlRecover01", "Walk01", BbowlRecoverWalkCheck, NULL, 0, 0,
                             0.0f, 0.0f, 1, 0, 0.15f, NULL);
     xAnimTableNewTransition(table, "BbowlRecover01", "Run01", BbowlRecoverRunCheck, NULL, 0, 0,

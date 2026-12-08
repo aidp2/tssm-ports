@@ -84,6 +84,19 @@ namespace
         return env != NULL && env[0] != '\0';
     }
 
+    // Whether Play would start the game: the folder it would read holds the
+    // game's files. The setting's own folder may be fine while TSSM_ASSETS
+    // points somewhere that is not; Play then drops the variable for this run.
+    bool Playable()
+    {
+        char why[512];
+        const char* configured = iConfigGetString("assets.path", "");
+        const bool configuredOk =
+            iGui::CheckAssetFolder(configured[0] != '\0' ? configured : ".", why, sizeof(why));
+        const bool effectiveOk = iGui::CheckAssetFolder(EffectiveRoot(), why, sizeof(why));
+        return effectiveOk || (EnvOverrides() && configuredOk);
+    }
+
     // One tab's content, or the line that says why it cannot be used yet.
     void DrawTabBody(const iGui::Tab& tab, const char* notYet)
     {
@@ -122,7 +135,7 @@ namespace
         ImGui::Begin("launcher", NULL, flags);
 
         ImGui::PushFont(NULL, ImGui::GetStyle().FontSizeBase * 1.6f);
-        ImGui::TextColored(ImVec4(0.96f, 0.82f, 0.25f, 1.0f), TSSM_GAME_TITLE);
+        ImGui::TextColored(ImVec4(0.96f, 0.82f, 0.25f, 1.0f), "%s", iHostDisplayTitle());
         ImGui::PopFont();
         ImGui::PushTextWrapPos(0.0f);
 #ifdef __SWITCH__
@@ -135,14 +148,7 @@ namespace
 #endif
         ImGui::PopTextWrapPos();
 
-        // The setting's own folder may be fine while TSSM_ASSETS points
-        // somewhere that is not; Play then drops the variable for this run.
-        char why[512];
-        const char* configured = iConfigGetString("assets.path", "");
-        const bool configuredOk =
-            iGui::CheckAssetFolder(configured[0] != '\0' ? configured : ".", why, sizeof(why));
-        const bool effectiveOk = iGui::CheckAssetFolder(EffectiveRoot(), why, sizeof(why));
-        *playable = effectiveOk || (EnvOverrides() && configuredOk);
+        *playable = Playable();
 
         if (iGui::SaveError() != NULL)
         {
@@ -398,6 +404,10 @@ void iGuiLauncherRun()
         content = 1.0f;
     }
 
+    // The launcher's check of the folder Play would use is where the game's
+    // files are accepted before the game starts (iHost.h): the long name
+    // only once they are there.
+    iHostSetGameFilesAccepted(Playable());
     int windowW = (int)(960 * content);
     int windowH = (int)(720 * content);
 #ifdef __SWITCH__
@@ -410,7 +420,7 @@ void iGuiLauncherRun()
     }
 #endif
     SDL_Window* window =
-        SDL_CreateWindow(TSSM_GAME_TITLE, windowW, windowH,
+        SDL_CreateWindow(iHostDisplayTitle(), windowW, windowH,
                          SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
     SDL_Renderer* renderer = window != NULL ? SDL_CreateRenderer(window, NULL) : NULL;
     if (renderer == NULL)
@@ -447,7 +457,8 @@ void iGuiLauncherRun()
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
 
-    printf("tssm: gui: launcher open (renderer %s)\n", SDL_GetRendererName(renderer));
+    printf("tssm: gui: launcher open (renderer %s), titled %s\n", SDL_GetRendererName(renderer),
+           SDL_GetWindowTitle(window));
     fflush(stdout);
 
     // Without the game's files there is one thing to do first: the folder,
@@ -540,6 +551,13 @@ void iGuiLauncherRun()
         {
             scale = want;
             iGui::ApplyScale(scale);
+        }
+
+        // A folder chosen (or lost) since the last frame: the window's title
+        // follows, and the heading drawn below with it.
+        if (iHostSetGameFilesAccepted(Playable()))
+        {
+            SDL_SetWindowTitle(window, iHostDisplayTitle());
         }
 
         ImGui_ImplSDLRenderer3_NewFrame();

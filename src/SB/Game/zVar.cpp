@@ -234,8 +234,16 @@ namespace
         {
             text = xTextFindString(0xA681D36F, NULL);
         }
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: European card names run past buffer (German PS2 32 bytes, Spanish 54), and
+        // glibc's checked strcpy aborts on that. The text asset stays loaded while it is shown,
+        // so it is handed over as it is (a missing text shows nothing instead of crashing).
+        (void)buffer;
+        return text;
+#else
         strcpy(buffer, text);
         return buffer;
+#endif
     }
 
     char* var_text_MCSelectedGame()

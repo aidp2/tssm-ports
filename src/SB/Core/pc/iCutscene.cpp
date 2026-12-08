@@ -28,8 +28,8 @@ void iCSSoundSetup(xCutscene* csn)
 
     eMyRegion = xSTGetLocalizationEnum();
 
-    csn->SndAssetID[0] = csn->Info->AudioTracks[eMyRegion].uLeftSoundId;
-    csn->SndAssetID[1] = csn->Info->AudioTracks[eMyRegion].uRightSoundId;
+    csn->SndAssetID[0] = xCutsceneInfoTrack(csn->Info, eMyRegion)[0];
+    csn->SndAssetID[1] = xCutsceneInfoTrack(csn->Info, eMyRegion)[1];
 
     xASSERT(csn->SndNumChannel == 0);
 
@@ -60,10 +60,10 @@ void iCSSoundSetup(xCutscene* csn)
 
         for (i = 0; i < eRegionCount; i++)
         {
-            if (firstSoundID == csn->Info->AudioTracks[i].uLeftSoundId)
+            if (firstSoundID == xCutsceneInfoTrack(csn->Info, i)[0])
             {
-                csn->SndAssetID[0] = csn->Info->AudioTracks[i].uLeftSoundId;
-                csn->SndAssetID[1] = csn->Info->AudioTracks[i].uRightSoundId;
+                csn->SndAssetID[0] = xCutsceneInfoTrack(csn->Info, i)[0];
+                csn->SndAssetID[1] = xCutsceneInfoTrack(csn->Info, i)[1];
             }
         }
     }

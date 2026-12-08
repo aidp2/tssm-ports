@@ -622,8 +622,28 @@ static void TestXboxPad()
     // The prompts' glyph choices.
     CheckStr(iPadPromptsLabelFor("xbox", "a"), "xbox:A", "xbox icons keep the disc's A");
     CheckStr(iPadPromptsLabelFor("playstation", "b"), "Circle", "PlayStation icons: B is circle");
-    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "SPC", "keyboard icons: A is Space");
-    CheckStr(iPadPromptsLabelFor("keyboard", "x"), "LMB", "keyboard icons: X is the left button");
+    // The space bar and the mouse are pictures; the label names which.
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "space", "keyboard icons: A is the space bar");
+    CheckStr(iPadPromptsLabelFor("keyboard", "x"), "mouseL",
+             "keyboard icons: X is the mouse's left button");
+    CheckStr(iPadPromptsLabelFor("keyboard", "b"), "mouseR",
+             "keyboard icons: B is the mouse's right button (its first key)");
+    CheckStr(iPadPromptsLabelFor("keyboard", "lt"), "mouseM",
+             "keyboard icons: LT is the mouse's middle button");
+    // They follow a remapped key, both ways.
+    Check(iPadControlsSet(IPAD_BIND_KEYBOARD, rowA, "k", err, sizeof(err)), "A on K");
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "k", "remapped: A's key is a K cap");
+    Check(iPadControlsSet(IPAD_BIND_KEYBOARD, rowA, "wheeldown", err, sizeof(err)),
+          "A on the wheel");
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "mouseWD", "remapped: A is the wheel, down");
+    Check(iPadControlsSet(IPAD_BIND_KEYBOARD, rowA, "wheelup", err, sizeof(err)), "A on the wheel up");
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "mouseWU", "remapped: A is the wheel, up");
+    iPadControlsReset(IPAD_BIND_KEYBOARD, rowA);
+    const S32 rowX = iPadControlsFindRow("x");
+    Check(iPadControlsSet(IPAD_BIND_KEYBOARD, rowX, "space", err, sizeof(err)), "X on Space");
+    CheckStr(iPadPromptsLabelFor("keyboard", "x"), "space", "remapped: X is the space bar");
+    iPadControlsReset(IPAD_BIND_KEYBOARD, rowX);
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "space", "reset: A is the space bar again");
 
     // The PS2 release's font.HIP has PS2 pictures: the playstation set picks
     // them by where each button is, and the others are drawn.
@@ -641,7 +661,7 @@ static void TestXboxPad()
     CheckStr(iPadPromptsLabelFor("playstation", "black"), "playstation:R1",
              "PS2 font: black (RB) is the disc's R1");
     CheckStr(iPadPromptsLabelFor("xbox", "b"), "B", "PS2 font: xbox icons are drawn");
-    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "SPC", "PS2 font: keyboard icons as ever");
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "space", "PS2 font: keyboard icons as ever");
     iPadPromptsSetPS2Font(false);
     CheckStr(iPadPromptsLabelFor("xbox", "a"), "xbox:A", "Xbox font again: the disc's A");
 

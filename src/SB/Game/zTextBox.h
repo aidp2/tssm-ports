@@ -147,6 +147,8 @@ struct ztextbox : xBase
 // Lays a box out from its asset and text as its first render does (iChallenges.cpp draws
 // copies of a level's timer boxes).
 void ztextbox_layout_pc(ztextbox& e);
+// The first of the text boxes shown now; each one's next is the one after it.
+const ztextbox* ztextbox_shown_pc();
 #endif
 
 #endif

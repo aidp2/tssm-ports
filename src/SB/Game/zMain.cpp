@@ -1322,6 +1322,49 @@ void zMainShowProgressBar(S32 percentage)
     spotToInsertColor = percentageDone / 10;
 
     str = xTextFindString("startup_loading_text", NULL);
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: loadingText holds 11 characters and the split assumes 10, as "Loading...".
+    // European texts are longer (German "Ladevorgang ..." 15, Italian 14, French 22) and overran
+    // it (glibc's checked strcpy aborts there on Linux); Dutch "Laden..." is shorter, so from 90%
+    // the split lay past its end and the memcpy length went negative. The text is copied up to
+    // what beforeText/afterText hold, never cutting a two-byte character, and the split keeps
+    // the original one character per 10% but stops at the text's end: a 10-character text
+    // looks as before, a longer one keeps its last characters in the second colour, as the
+    // console showed them.
+    {
+        const char* src = (str != NULL) ? str : "          ";
+        S32 len = 0;
+        S32 spot = 0;
+        S32 chars = 0;
+
+        while (src[len] != '\0')
+        {
+            S32 step = ((U8)src[len] >= 0x80 && src[len + 1] != '\0') ? 2 : 1;
+            if (len + step > (S32)sizeof(beforeText) - 1)
+            {
+                break;
+            }
+            len += step;
+            if (++chars == spotToInsertColor)
+            {
+                spot = len;
+            }
+        }
+        if (chars < spotToInsertColor)
+        {
+            spot = len;
+        }
+
+        (void)loadingText;
+        memset(textToShow, 0, sizeof(textToShow));
+        memcpy(beforeText, src, spot);
+        beforeText[spot] = '\0';
+        memcpy(afterText, src + spot, len - spot);
+        afterText[len - spot] = '\0';
+        snprintf(textToShow, sizeof(textToShow), "{font=0}{h*2}{w*2}%s{color=FFFFFFFF}%s{~:c}",
+                 beforeText, afterText);
+    }
+#else
     if (str == NULL)
     {
         strcpy(loadingText, "          ");
@@ -1337,6 +1380,7 @@ void zMainShowProgressBar(S32 percentage)
     beforeText[spotToInsertColor] = '\0';
     memcpy(afterText, &loadingText[spotToInsertColor], strlen(loadingText) - spotToInsertColor);
     sprintf(textToShow, "{font=0}{h*2}{w*2}%s{color=FFFFFFFF}%s{~:c}", beforeText, afterText);
+#endif
 
     RwCamera* cam;
     RwRGBA bg = { 0, 0, 0, 0 };

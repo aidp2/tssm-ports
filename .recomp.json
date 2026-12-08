@@ -1,0 +1,29 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "The SpongeBob SquarePants Movie",
+  "wikidata": "Q7765991",
+  "project": "TSSM Dehydrated",
+  "system": "GameCube",
+  "type": "port",
+  "status": "released",
+  "targets": ["Windows", "Linux", "macOS", "Android", "Switch", "3DS"],
+  "toolchain": ["librw", "SDL"],
+  "approach": "A native port built on the matching decompilation of the GameCube game, with its own platform layer; it loads the player's own Xbox, GameCube or PlayStation 2 game files.",
+  "original": [
+    {"region": "USA", "serial": "GGVE78"},
+    {"region": "USA", "serial": "SLUS-209.04"}
+  ],
+  "launchers": [
+    {"path": "recomplauncher.json", "in": "repo", "format": "RecompLauncher"}
+  ],
+  "maintainers": [
+    {"name": "aidp2", "link": "https://github.com/aidp2"}
+  ],
+  "links": [
+    {"label": "Decompilation", "url": "https://github.com/aidp2/tssm-decomp-fork"},
+    {"label": "Downloads", "url": "https://github.com/aidp2/tssm-ports/releases"},
+    {"label": "Report a bug", "url": "https://github.com/aidp2/tssm-ports/issues"}
+  ],
+  "tags": ["online co-op", "widescreen", "high frame rate", "mods", "controller"],
+  "notes": "Plays the whole game with the US Xbox disc, the GameCube disc (GGVE78) or the PlayStation 2 disc (SLUS-209.04); bring your own game files. On the 3DS it needs a New 3DS. 0.9.9 adds online co-op (not on the 3DS). Next: European discs and a game language setting."
+}

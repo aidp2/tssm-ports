@@ -1,4 +1,4 @@
-# The SpongeBob SquarePants Movie: Nintendo Switch port
+# TSSM Dehydrated: Nintendo Switch port
 
 *The SpongeBob SquarePants Movie* game as a Nintendo Switch homebrew program
 (`tssm.nro`), built from the matching decompilation of the GameCube game
@@ -30,6 +30,10 @@ Two ways to play
   *TSSM Dehydrated* in the Homebrew Menu unless you give it a name of your own, and can have
   an icon made from a picture of your choice (`docs/ICON.md`). It has no updater unless you
   turn one on.
+
+Once it has found your game files, the program calls it *The SpongeBob SquarePants Movie:
+Dehydrated* (the settings window's title and About tab); before that, and in the Homebrew Menu
+and what it ships with, it is *TSSM Dehydrated*.
 
 Either way you bring your own copy of the game's files (below).
 

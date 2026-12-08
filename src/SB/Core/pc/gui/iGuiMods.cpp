@@ -414,7 +414,7 @@ namespace
         ImGui::Checkbox("Follow", &sFollowLog);
 #else
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
-        ImGui::InputTextWithHint("##filter", "filter", sFilter, sizeof(sFilter));
+        iGui::TextField("##filter", "filter", sFilter, sizeof(sFilter));
         ImGui::SameLine();
         ImGui::Checkbox("Follow", &sFollowLog);
         ImGui::SameLine();
@@ -443,9 +443,10 @@ namespace
             iGui::OpenFolder(path);
         }
         ImGui::EndDisabled();
+        iGui::PadHere();
 #endif
 
-        if (ImGui::BeginChild("log", ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * 10.0f),
+        if (ImGui::BeginChild("log",ImVec2(0.0f, ImGui::GetTextLineHeightWithSpacing() * 10.0f),
                               ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar))
         {
             for (S32 i = 0; i < n; i++)

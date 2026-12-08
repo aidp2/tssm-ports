@@ -299,7 +299,9 @@ those three as well.
 - Enhancements > Gameplay changes ride in the same word from bit 18 (`ICHEATS_SHARED_GP_*`:
   the Manliness cap, the sliding and driving health, Patrick's air spin and belly flop on R, the
   bash momentum (bit 22), Patrick's smash cancel (bit 23), the springboard percent in bits 24 to
-  29 and the bash in midair (bit 30)), read through `iGameplayShared.h`; the guest's own
+  29 and the bash in midair (bit 30)), and below 16 the SpongeBowl's instant bowling (bit 13)
+  and multiple balls (bit 14), in the room the port's three cheats (bits 0 to 2) leave free
+  (bit 31 is kept free), read through `iGameplayShared.h`; the guest's own
   wait and its rows are greyed. The Manliness sound is only heard, so each player's own
   (`docs/MULTIPLAYER.md` 17).
 - When the session ends, `iCheatsGameReleaseHost` (through `iCheatsSharedRelease`) gives the

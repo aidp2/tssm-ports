@@ -500,6 +500,12 @@ bool iHostCommandLine(S32* argc, char*** argv)
     return __system_argv != NULL;
 }
 
+bool iHostFromSystemCodePage(char*, size_t)
+{
+    // A file name here is the bytes it is; there is no second code page.
+    return false;
+}
+
 struct iHostDir
 {
     DIR* d;
