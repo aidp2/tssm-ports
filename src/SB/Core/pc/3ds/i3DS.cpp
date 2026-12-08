@@ -272,7 +272,7 @@ namespace
 #ifdef TSSM_3DS_TITLE_TEXT
 #define TSSM_3DS_SCREEN_NAME(indent) indent TSSM_3DS_TITLE_TEXT "\n"
 #else
-#define TSSM_3DS_SCREEN_NAME(indent) indent "The SpongeBob SquarePants Movie\n" indent "(homebrew port)\n"
+#define TSSM_3DS_SCREEN_NAME(indent) indent "TSSM Dehydrated\n" indent "(homebrew port)\n"
 #endif
 
     // New 3DS only: an Old 3DS has a third of the CPU and half the memory a .3dsx gets
