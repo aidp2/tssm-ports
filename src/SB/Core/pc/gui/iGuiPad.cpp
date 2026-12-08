@@ -929,11 +929,18 @@ namespace
         static const iGui::PadSpec kNumber = { NULL, 16, iGui::PAD_CLEAR | iGui::PAD_APPLY_ON_LEAVE, NULL, NULL,
                                                NULL };
         char* buf = sNumberId == id ? sNumberText : shown;
+        // A key the pad typed into this number's copy (last frame): the value
+        // takes it at once, as ImGui's own InputInt does while it is typed in.
+        // The field may stop being drawn, or Use or Start hosting read the
+        // value, before any Done.
+        const bool padTyped = sNumberId == id && sChangedId == id;
         ImGui::SetNextItemWidth(fmaxf(width, button));
         bool changed = false;
-        if (iGui::TextField(field, NULL, buf, sizeof(sNumberText),
+        const bool entered =
+            iGui::TextField(field, NULL, buf, sizeof(sNumberText),
                             ImGuiInputTextFlags_CallbackCharFilter | ImGuiInputTextFlags_EnterReturnsTrue,
-                            real ? FloatFilter : IntFilter, &kNumber))
+                            real ? FloatFilter : IntFilter, &kNumber);
+        if (entered || (padTyped && buf == sNumberText))
         {
             char* end = NULL;
             const double typedValue = strtod(buf, &end);
@@ -942,7 +949,7 @@ namespace
                 *v = typedValue;
                 changed = true;
             }
-            if (buf == sNumberText)
+            if (entered && buf == sNumberText)
             {
                 sNumberId = 0;
             }
@@ -959,7 +966,7 @@ namespace
         }
         else if (!mine && sNumberId == id)
         {
-            sNumberId = 0; // closed without Done: the value stays
+            sNumberId = 0; // closed without Done: the value has what was typed
         }
         if (steps)
         {
