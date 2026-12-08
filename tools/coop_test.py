@@ -1793,6 +1793,35 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [MOVIE_CUT_OWN + 120, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
+    elif variant == "movie-reminder":
+        # The review of 2026-12-08 (docs/MULTIPLAYER.md 35): as movie-cut, the
+        # guest's own movie 50 at its MOVIE_CUT_OWN, its copy of DE01's main
+        # task put at the end just before (TSSM_TEST_EVENT taskend). About 8 s
+        # into the movie the host's game puts its task at the end too and talks
+        # to Mindy: her end talk, which only repeats the task (shared, 35). It
+        # must not end the guest's movie; the guest shows it after the movie,
+        # while the host still reads it (its A from MOVIE_REMINDER_PAGES).
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = MOVIE_REMINDER_EXIT
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = SCENES["DE01"]["host_script"] + "," + ",".join(
+            "%d:a/1" % f for f in range(MOVIE_REMINDER_PAGES, MOVIE_REMINDER_PAGES + 501, 60))
+        sc["guest_script"] = SCENES["DE01"]["guest_script"]
+        host_extra = {"TSSM_TEST_EVENT": "%d:%s:taskend,%d:%s:talk" % (
+            MOVIE_CUT_HOST - 20, DE01_MAIN_TASK, MOVIE_CUT_HOST, DE01_MAIN_TASK)}
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:taskend,%d:%s:movie%d" % (
+            MOVIE_CUT_OWN - 50, DE01_MAIN_TASK, MOVIE_CUT_OWN, MOVIE_CUT_DISP, MOVIE_BB02_ID)}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [MOVIE_CUT_OWN + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [MOVIE_CUT_OWN + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant == "rejoin":
         # Owner's test 2026-12-06 (item 13): DE01 after its opening, beside the
         # host; the guest's control is taken (a script's ControlOff, as a stuck
@@ -2811,6 +2840,8 @@ def run(a, scene, variant):
             movie_skipall_checks(row, host, guest)
         elif variant == "movie-cut":
             movie_cut_checks(row, host, guest)
+        elif variant == "movie-reminder":
+            movie_reminder_checks(row, host, guest)
         elif variant == "talk-switch":
             talk_switch_checks(row, host, guest)
         elif variant == "own-show":
@@ -5187,6 +5218,53 @@ def movie_cut_checks(row, host, guest):
     row("the host's movie 20 then played on the guest", cut is not None and plays is not None, "")
 
 
+def movie_reminder_checks(row, host, guest):
+    """movie-reminder (the review of 2026-12-08, docs/MULTIPLAYER.md 35): the
+    host's talk that only repeats a task (DE01's end talk), started while the
+    guest's own story movie plays, does not end that movie (a reminder does
+    not cut into what the guest does); the movie plays to its end, and the
+    talk is shown on the guest after it, with the host's text, and ends with
+    the host's."""
+    talk = DE01_MAIN_TALK
+    own = re.search(r"coop: movie: this player's own start of movie 50 plays \(clock ms (\d+)\)", guest)
+    row("the guest's own movie 50 played (its own dispatcher's start)", own is not None, own.group(0)[6:] if own else "")
+    hev = host.find("tssm: test: frame %d: event %d to " % (MOVIE_CUT_HOST, event_number("StartConversation")))
+    m = re.compile(r"coop: talk: talk (\d+) \(%s, text (\w+)\) (is shared|does something|only chats)( \(([^)]*)\))?"
+                   % talk).search(host, hev if hev >= 0 else len(host))
+    sent = re.compile(r"coop: talk: talk %s \(%s\) sent to the guest \(clock ms (\d+)\)" % (
+        m.group(1) if m else "-1", talk)).search(host, m.end() if m else len(host))
+    over = re.search(r"coop: movie: this player's own movie 50 is over \(clock ms (\d+)\)", guest)
+    row("the host's end talk is shared (its task's end stage) and went to the guest while the guest's movie played",
+        m is not None and m.group(3) == "is shared" and "end" in (m.group(5) or "") and sent is not None and
+        own is not None and over is not None and int(own.group(1)) < int(sent.group(1)) < int(over.group(1)),
+        "%s; sent at %s, the movie from %s to %s" % (m.group(0)[6:] if m else "no host talk",
+                                                     sent.group(1) if sent else "-", own.group(1) if own else "-",
+                                                     over.group(1) if over else "-"))
+    idx = int(m.group(1)) if m else -1
+    text = m.group(2) if m else "-"
+    cut = re.search(r"coop: movie: this player's own movie 50 ends: the host's (\w+) wins", guest)
+    on = re.search(r"coop: movie: the host's talk %d \(%s, text %s\) only repeats its task: this player's own movie 50 "
+                   r"plays on" % (idx, talk, text), guest)
+    took = int(over.group(1)) - int(own.group(1)) if over and own else None
+    row("the guest's movie was not ended by the talk and played to its own end (25 s)",
+        cut is None and on is not None and took is not None and took >= 22000,
+        "%s; %s; the movie lasted %s ms" % (cut.group(0)[6:] if cut else "not cut",
+                                            "the talk passed over" if on else "no pass-over logged", took))
+    shown = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here[^\n]*\(text (\w+)\)" % (idx, talk)).search(
+        guest, over.end() if over else len(guest))
+    row("after the movie the guest shows the host's talk with the same text",
+        shown is not None and shown.group(1) == text,
+        "host text %s; guest %s" % (text, shown.group(0)[6:] if shown else "not shown after the movie"))
+    stop = re.compile(r"coop: talk: talk %d stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)" % idx).search(
+        host, sent.end() if sent else len(host))
+    end = re.compile(r"coop: talk: the host's talk %d (?:ended here after|stopped after) (\d+) steps(?:; it stops here "
+                     r"too)? \(clock ms (\d+)\)" % idx).search(guest, shown.end() if shown else len(guest))
+    row("the guest's copy ended with the host's talk (the same steps, within a second)",
+        stop is not None and end is not None and stop.group(1) == end.group(1) and int(stop.group(1)) >= 1 and
+        abs(int(stop.group(2)) - int(end.group(2))) <= 1000,
+        "host: %s; guest: %s" % (stop.group(0)[6:] if stop else "never stopped", end.group(0)[6:] if end else "never ended"))
+
+
 def _talk_left(log, t0, t1):
     """What a talk left on one copy, from its TSSM_TEST_CAMLOG lines: the
     text boxes shown between log offsets t0 and t1 (the talk's), and the
@@ -6593,6 +6671,13 @@ MOVIE_CUT_DISP = "69997903"
 RING_START_SCRIPT = "13b9fa6c"
 MOVIE_CUT_OWN = 1300
 MOVIE_CUT_HOST = 1800
+# movie-reminder (the review of 2026-12-08): DE01's main task
+# (MAINTASK_TASKBOX) and its talk box; the host pages the end talk from its
+# MOVIE_REMINDER_PAGES, after the guest's movie (25 s from MOVIE_CUT_OWN).
+DE01_MAIN_TASK = "32d75649"
+DE01_MAIN_TALK = "b7f75a12"
+MOVIE_REMINDER_PAGES = 3100
+MOVIE_REMINDER_EXIT = 4000
 # The owner's answer of 2026-12-08 (docs/MULTIPLAYER.md 35), "Share reminder
 # talks": Mindy's talk when spoken to again, started once by each player.
 # talk-end (the review of 2026-12-08): DE01's end talk, whose text is also its
@@ -7438,7 +7523,7 @@ def main():
                     FIX_FIGHTS +
                     LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie", "target-tour",
                                                                        "tower-fall") +
-                    TALK_FAR_VARIANTS + ("movie-skipall",) + TALK_FIX_VARIANTS + ("talk-switch", "movie-cut") +
+                    TALK_FAR_VARIANTS + ("movie-skipall",) + TALK_FIX_VARIANTS + ("talk-switch", "movie-cut", "movie-reminder") +
                     TALK_REMINDER_VARIANTS,
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",

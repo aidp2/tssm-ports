@@ -204,6 +204,10 @@ namespace
     } sHostMovie;
     // Protocol 20: the host's talk starts that came (a guest's own movie ends).
     U32 sHostTalkStarts;
+    // The newest of them, by their number (n % kTalkStartRing): the guest's
+    // own movie checks each for a reminder, which does not end it (35).
+    const U32 kTalkStartRing = 16;
+    GameEvent sHostTalkStartRing[kTalkStartRing];
     U32 sRelBadLogged;
     // M3: the host's PICKUPS going out with sOut, and the newest that came in.
     Pickups sOutPick;
@@ -636,6 +640,7 @@ namespace
         GameEvent copy = e;
         if (e.type == EV_TALK && e.kind == TALK_START)
         {
+            sHostTalkStartRing[sHostTalkStarts % kTalkStartRing] = e;
             sHostTalkStarts++;
         }
         if (e.type == EV_MOVIE)
@@ -2807,6 +2812,17 @@ U32 iCoopHostTalkStarts()
 {
     std::lock_guard<std::mutex> hold(sLock);
     return sHostTalkStarts;
+}
+
+bool iCoopHostTalkStart(U32 n, GameEvent* e)
+{
+    std::lock_guard<std::mutex> hold(sLock);
+    if (n >= sHostTalkStarts || sHostTalkStarts - n > kTalkStartRing)
+    {
+        return false;
+    }
+    *e = sHostTalkStartRing[n % kTalkStartRing];
+    return true;
 }
 
 void iCoopHostMovie(U32* id, U32* seq, bool* playing)

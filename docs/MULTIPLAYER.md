@@ -6958,6 +6958,23 @@ far, as soon as the guest is free, and not at all if it ends first (logged on th
 repeats its task; it waits to be shown here"). A talk of the host's that does something still
 wins over the guest's own talk, as in 29.
 
+**A story movie of the guest's own** (the review of 2026-12-08, after the merge). 34 lets the
+host's talk reach a guest that is in a movie of its own, and a talk of the host's ends that
+movie (29, `iCoopMovieCut`). But a reminder must not cut into what the guest does, and before
+this fix every host talk start counted: a host's reminder, started at any point in the guest's
+movie, ended it and showed Mindy's reminder instead. Now the guest's game checks each host talk
+start that comes during its movie as `GuestTalkEvent` would (`HostTalkOnlyRepeats`, with its own
+copy of the task): one that only repeats a task is passed over (logged on the guest: "only
+repeats its task: this player's own movie N plays on"), and the movie plays to its end; the talk
+then waits as above, and is shown after the movie if the host still runs it. A host's talk that
+does something, or another movie of the host's, still ends it. The I/O thread keeps the host's
+16 newest talk starts for this (`iCoopHostTalkStart`); a start older than those counts as one
+that does something. The guest also logs the end of a movie of its own ("this player's own movie
+N is over"). Test: `coop_test.py --variant movie-reminder` (DE01, as `movie-cut`: the guest's
+own movie 50 with its main task at the end; about 8 s into it the host's end talk with Mindy,
+which the host pages after the movie): on the tree before the fix 25 of 29, the guest's movie
+ended for the talk 7.4 s in ("the host's talk wins"); after it, all rows pass.
+
 **The guest's reminder talk.** Before, a guest's own talk never reached the host. Now the guest's
 game, when it starts a reminder talk of its own, sends the host a word (`TALK_ASK`, below) and
 holds its talk for up to 1.5 s, as it already did for a talk that does something. If the host is

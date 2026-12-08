@@ -36,6 +36,9 @@ void iCoopHostMovie(U32* id, U32* seq, bool* playing);
 // Protocol 20 (docs/MULTIPLAYER.md 29): how many talk starts the host sent
 // this game (any thread): the guest's own movie ends when one comes.
 U32 iCoopHostTalkStarts();
+// The host's talk start number `n` (0: the first this session), while it is
+// among the newest 16 (any thread); FALSE when it has not come or is older.
+bool iCoopHostTalkStart(U32 n, iNet::GameEvent* e);
 
 // 0 hosting, 1 joining: the slot this side's PLAYER_STATE carries.
 U8 iCoopLocalSlot();

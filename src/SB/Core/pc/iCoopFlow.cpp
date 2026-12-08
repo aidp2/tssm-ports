@@ -501,7 +501,9 @@ namespace
     // The host: the guest is in this level, or arriving with it. A guest whose
     // game is stalled there counts (a movie of its own sends no state while it
     // plays): the host's talk or movie then still reaches it, and ends that
-    // movie (iCoopMovieCut). Its "came in" afterwards still tells the talk again.
+    // movie (iCoopMovieCut), unless the talk only repeats a task there (35:
+    // it waits for the movie's end). Its "came in" afterwards still tells the
+    // talk again.
     bool HostTells(U64 now)
     {
         if (Guest() || !iCoopConnected() || globals.sceneCur == NULL || !scene_valid(globals.sceneCur->sceneID))
@@ -3338,6 +3340,12 @@ void iCoopMovieStopped(U32 movie)
         sPlayedMovie = movie;
         sPlayedAt = iCoopNowNs();
     }
+    else if (sPlayingMovie == movie && movie != 0)
+    {
+        printf("tssm: coop: movie: this player's own movie %u is over (clock ms %llu)\n", (unsigned)movie,
+               (unsigned long long)(iCoopNowNs() / kNsPerMs));
+        fflush(stdout);
+    }
     sPlayingMovie = 0;
     sPlayingSeq = 0;
 }
@@ -3395,19 +3403,52 @@ bool iCoopMovieFollowsHost()
     return HostsMovie();
 }
 
+namespace
+{
+    // The guest's own movie: whether the host's talk start `e` only repeats
+    // a task here (as GuestTalkEvent finds it), so does not end the movie.
+    bool MovieTalkOnlyRepeats(const GameEvent& e)
+    {
+        BuildShows();
+        if (globals.sceneCur == NULL || e.scene != globals.sceneCur->sceneID || e.table != sTalkHash ||
+            e.id >= sTalks.size() || !HostTalkOnlyRepeats(sTalks[e.id], e.bits))
+        {
+            return false;
+        }
+        printf("tssm: coop: movie: the host's talk %d (%08x, text %08x) only repeats its task: this player's own "
+               "movie %u plays on (clock ms %llu)\n",
+               (int)e.id, (unsigned)sTalks[e.id]->id, (unsigned)e.bits, (unsigned)sPlayingMovie,
+               (unsigned long long)(iCoopNowNs() / kNsPerMs));
+        fflush(stdout);
+        return true;
+    }
+} // namespace
+
 bool iCoopMovieCut()
 {
     if (!HostsMovie())
     {
         // Protocol 20 (29): this game's own movie ends when the host's talk
         // that does something, or another movie of the host's, starts after
-        // it (the host's wins; it plays here next).
+        // it (the host's wins; it plays here next). Protocol 21 (35): a
+        // host's talk that only repeats a task does not cut into it; it waits
+        // (GuestTalkFrame) and is shown after the movie if it still runs.
         if (iCoopRunning() && Guest() && sPlayingMovie != 0 && iCoopConnected())
         {
             U32 id = 0, seq = 0;
             bool playing = false;
             iCoopHostMovie(&id, &seq, &playing);
-            bool talk = iCoopHostTalkStarts() != sOwnMovieTalks;
+            bool talk = false;
+            const U32 starts = iCoopHostTalkStarts();
+            while (sOwnMovieTalks != starts && !talk)
+            {
+                GameEvent e;
+                talk = !iCoopHostTalkStart(sOwnMovieTalks, &e) || !MovieTalkOnlyRepeats(e);
+                if (!talk)
+                {
+                    sOwnMovieTalks++;
+                }
+            }
             bool movie = playing && seq != sOwnMovieSeq && id != sPlayingMovie;
             if (talk || movie)
             {
