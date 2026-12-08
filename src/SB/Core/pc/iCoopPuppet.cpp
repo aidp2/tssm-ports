@@ -570,8 +570,11 @@ namespace
 
 bool iCoopLocalNotOnFoot()
 {
+    // LocalSpecialMode's `ball` says the partner draws this player as the
+    // plain ball model (the SpongeBall swap cheat), which leaves the ball out;
+    // here every ball counts.
     bool character = gCurrentPlayer == eCurrentPlayerSpongeBob || gCurrentPlayer == eCurrentPlayerPatrick;
-    return !character || LocalSpecialMode(iCoopLookLocalModel() == SPONGEBALL_NORMAL);
+    return !character || LocalSpecialMode(false);
 }
 
 void iCoopPuppetSceneExit()

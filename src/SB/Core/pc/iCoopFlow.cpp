@@ -335,7 +335,10 @@ namespace
     // host's player), and while it is being started. sOpened holds what it
     // opened (only one of sShownTalk, a guest's, and sLeadTalk, a host's, is
     // ever set).
-    const U64 kAskFresh = 1000 * kNsPerMs;
+    // The host leads within this of the ask's arrival, well inside the
+    // guest's wait (kOwnTalkWait, from its talk's start: the ask's way there
+    // and the start's way back come out of it).
+    const U64 kAskFresh = 500 * kNsPerMs;
     const S32 kAsksPerSecond = 4;
     xBase* sAskTalk;
     U32 sAskText;
@@ -343,6 +346,20 @@ namespace
     U64 sAskRateAt;
     S32 sAsksThisSecond;
     xBase* sLeadTalk;
+    // Guest: the host's newest talk only repeats a task (34): it waits to be
+    // shown here while this player is busy (a talk of its own, not on foot,
+    // its control held, defeated), and the wait was logged.
+    bool sHostRepeats;
+    bool sBusyLogged;
+    // Guest: its own talk it asked the host to lead (TALK_ASK), with its text,
+    // when, and when it stopped (0: still runs). The host's start of it that
+    // comes after this copy went its own way (its wait of kOwnTalkWait over) is
+    // not followed nor shown again here.
+    xBase* sAskedTalk;
+    U32 sAskedText;
+    U64 sAskedAt;
+    U64 sAskedEndAt;
+    const U64 kLateLeadWindow = 3000 * kNsPerMs;
     bool sStartingLead;
 
     // --- protocol 16: story movies (21.4) ----------------------------------------------------
@@ -1187,15 +1204,24 @@ namespace
         sLeadTalk = NULL;
     }
 
-    // The stage of a task of this level whose talk box is `talk` that names
-    // the text `text` (its own text or one of its group's), or -1.
-    S32 TaskStageOf(const xBase* talk, U32 text)
+    // The stages (a bit for each, 1 << ztaskbox::STATE_*) at which a task of
+    // this level whose talk box is `talk` names the text `text` (its own text
+    // or one of its group's), 0: none. One text can be two stages of one task
+    // (DE01's mainchallenge_success_text is its success and its end text; TR02's
+    // and TT01's secondary_success_text too), so every stage is looked at, not
+    // only the first that names it. `box`: the first such task, if asked.
+    U32 TaskStagesOf(const xBase* talk, U32 text, const ztaskbox** box)
     {
         zScene* sc = globals.sceneCur;
+        if (box != NULL)
+        {
+            *box = NULL;
+        }
         if (sc == NULL || text == 0)
         {
-            return -1;
+            return 0;
         }
+        U32 stages = 0;
         for (U16 i = 0; i < sc->num_base; i++)
         {
             xBase* b = sc->base[i];
@@ -1215,25 +1241,59 @@ namespace
                 {
                     continue;
                 }
-                if (id == text)
-                {
-                    return st;
-                }
-                xBase* g = zSceneFindObject(id);
+                bool names = id == text;
+                xBase* g = names ? NULL : zSceneFindObject(id);
                 if (g != NULL && g->baseType == eBaseTypeGroup)
                 {
                     U32 n = xGroupGetCount((xGroup*)g);
-                    for (U32 m = 0; m < n && m < 64; m++)
+                    for (U32 m = 0; m < n && m < 64 && !names; m++)
                     {
-                        if (xGroupGetItem((xGroup*)g, m) == text)
-                        {
-                            return st;
-                        }
+                        names = xGroupGetItem((xGroup*)g, m) == text;
+                    }
+                }
+                if (names)
+                {
+                    stages |= 1u << st;
+                    if (box != NULL && *box == NULL)
+                    {
+                        *box = k;
                     }
                 }
             }
         }
-        return -1;
+        return stages;
+    }
+
+    const U32 kRepeatStages = (1u << ztaskbox::STATE_REMINDER) | (1u << ztaskbox::STATE_END);
+    const U32 kMovingStages = (1u << ztaskbox::STATE_DESCRIPTION) | (1u << ztaskbox::STATE_SUCCESS) |
+                              (1u << ztaskbox::STATE_FAILURE);
+
+    // The guest: whether the host's talk on `talk` with the text asset `id`
+    // only repeats a task (34: its reminder or end stage, with links that do
+    // nothing). A text that is also a stage that moves the task on counts only
+    // when this game's own copy of that task is at its reminder or end (the
+    // two games share one progress); else it is taken as one that does
+    // something (29).
+    bool HostTalkOnlyRepeats(xBase* talk, U32 id)
+    {
+        if (!IsTextAsset(id))
+        {
+            return false;
+        }
+        const char* text = xTextFindString(id, NULL);
+        const ztaskbox* box = NULL;
+        U32 stages = text != NULL ? TaskStagesOf(talk, id, &box) : 0;
+        if ((stages & kRepeatStages) == 0)
+        {
+            return false;
+        }
+        if ((stages & kMovingStages) != 0 &&
+            (box == NULL || (box->state != ztaskbox::STATE_REMINDER && box->state != ztaskbox::STATE_END)))
+        {
+            return false;
+        }
+        char why[96];
+        return !TalkDoesSomething(talk, text, NULL, why, sizeof(why));
     }
 
     // Why the host cannot lead the guest's talk now (NULL: it can): it plays
@@ -1256,6 +1316,33 @@ namespace
         if (globals.cmgr != NULL || zCameraIsFlyCamRunning())
         {
             return "a cutscene or fly-through runs";
+        }
+        if (globals.player.s == NULL || globals.player.s->Health == 0)
+        {
+            return "its player is defeated";
+        }
+        if (iCoopLocalNotOnFoot())
+        {
+            return "its player is not on foot (a car, a slide, the ball or the like)";
+        }
+        if (globals.player.ControlOff != 0)
+        {
+            return "something holds its player's control";
+        }
+        return NULL;
+    }
+
+    // Why the guest's game does not show the host's talk that only repeats a
+    // task now (NULL: it can): as HostBusyForAsk, for this player. A talk of
+    // its own (a sign's, an NPC's, its own task talk), a car, a slide, the
+    // ball, a defeat or a hold on its control (a knock-back, a bowl, a
+    // countdown) is not cut into for a reminder. A pause, a cutscene and a
+    // fly-through already make every host's talk wait (GuestTalkFrame).
+    const char* GuestBusyForShow()
+    {
+        if (ztalkbox::get_active() != NULL)
+        {
+            return "a talk of this player's own runs";
         }
         if (globals.player.s == NULL || globals.player.s->Health == 0)
         {
@@ -1347,13 +1434,14 @@ namespace
             return;
         }
         xBase* talk = sTalks[e.id];
-        S32 st = IsTextAsset(e.bits) ? TaskStageOf(talk, e.bits) : -1;
-        const char* text = st >= 0 ? xTextFindString(e.bits, NULL) : NULL;
+        // Any of the text's stages may be the reminder or the end: one text
+        // can be a task's success and its end, and the guest's game asks at
+        // the end.
+        U32 stages = IsTextAsset(e.bits) ? TaskStagesOf(talk, e.bits, NULL) : 0;
+        const char* text = (stages & kRepeatStages) != 0 ? xTextFindString(e.bits, NULL) : NULL;
         char why[96];
         why[0] = '\0';
-        bool ok = text != NULL &&
-                  (st == ztaskbox::STATE_REMINDER || st == ztaskbox::STATE_END) &&
-                  !TalkDoesSomething(talk, text, NULL, why, sizeof(why));
+        bool ok = text != NULL && !TalkDoesSomething(talk, text, NULL, why, sizeof(why));
         printf("tssm: coop: talk: the guest asks to lead its talk %d (%08x, text %08x)%s (clock ms %llu)\n",
                (int)e.id, (unsigned)talk->id, (unsigned)e.bits,
                ok ? "" : "; refused: not a task's text that only repeats it", (unsigned long long)(now / kNsPerMs));
@@ -1381,6 +1469,9 @@ namespace
         sHostNoTalkSince = 0;
         sAskTalk = NULL;
         sLeadTalk = NULL;
+        sHostRepeats = false;
+        sBusyLogged = false;
+        sAskedTalk = NULL;
     }
 
     void GuestTalkEvent(const GameEvent& e, U64)
@@ -1411,6 +1502,32 @@ namespace
             sHostText = e.bits;
             sHostNoTalkSince = 0;
             memset(sHostAnswers, 0, sizeof(sHostAnswers));
+            sHostRepeats = HostTalkOnlyRepeats(talk, e.bits);
+            sBusyLogged = false;
+            if (sAskedTalk == talk)
+            {
+                // Protocol 21 (34): the host's lead of this game's own talk it
+                // asked for. In time (the copy here still waits) it is followed
+                // below. Late (the copy here went its own way: the host was
+                // busy, or the way was slow) it is neither followed, which
+                // would start its count of steps again while the copy here is
+                // pages on, nor shown again after it.
+                const U64 at = iCoopNowNs();
+                bool active = (ztalkbox*)talk == ztalkbox::get_active();
+                bool late = e.bits == sAskedText && sOwnTalk != talk && sFollowTalk != talk &&
+                            (active ? sAskedEndAt == 0 : (sAskedEndAt != 0 && at - sAskedEndAt < kLateLeadWindow));
+                sAskedTalk = NULL;
+                if (late)
+                {
+                    printf("tssm: coop: talk: the host's lead of this player's talk %d (%08x, text %08x) came %llu ms "
+                           "after it was asked, when the copy here had gone its own way; not followed or shown "
+                           "here\n",
+                           (int)e.id, (unsigned)talk->id, (unsigned)e.bits,
+                           (unsigned long long)((at - sAskedAt) / kNsPerMs));
+                    fflush(stdout);
+                    break;
+                }
+            }
             if (sFollowTalk == talk)
             {
                 if (wasTalk == (S32)e.id && !wasStopped && wasText == e.bits)
@@ -1739,7 +1856,22 @@ namespace
             else if (now - sPendingAt >= kShowWait && !zGameIsPaused() && globals.cmgr == NULL &&
                      !zCameraIsFlyCamRunning())
             {
-                StartShown(now);
+                // Protocol 21 (34): a host's talk that only repeats a task
+                // does not cut into what this player does: it waits while the
+                // player is busy, and is not shown here if it ends meanwhile.
+                // One that does something wins, as in 29.
+                const char* busy = sHostRepeats ? GuestBusyForShow() : NULL;
+                if (busy == NULL)
+                {
+                    StartShown(now);
+                }
+                else if (!sBusyLogged)
+                {
+                    sBusyLogged = true;
+                    printf("tssm: coop: talk: the host's talk %d only repeats its task; it waits to be shown here: %s\n",
+                           (int)sHostTalk, busy);
+                    fflush(stdout);
+                }
             }
         }
         // The host's own state says, fresh and in this level, whether it runs
@@ -2789,6 +2921,13 @@ void iCoopTalkStarted(xBase* talk, const char* text, const void* cb)
         e.kind = TALK_ASK;
         e.bits = sOwnText;
         bool sent = iCoopPushEvent(e);
+        if (sent)
+        {
+            sAskedTalk = talk;
+            sAskedText = sOwnText;
+            sAskedAt = now;
+            sAskedEndAt = 0;
+        }
         printf("tssm: coop: talk: talk %d (%08x, text %08x) is shared (%s); the host is asked to lead it%s (clock "
                "ms %llu)\n",
                (int)idx, (unsigned)talk->id, (unsigned)sOwnText, why, sent ? "" : ": the queue is full, not sent",
@@ -2821,6 +2960,10 @@ void iCoopTalkStopped(xBase* talk)
     if (talk == sOwnTalk)
     {
         sOwnTalk = NULL;
+    }
+    if (talk == sAskedTalk && sAskedEndAt == 0)
+    {
+        sAskedEndAt = iCoopNowNs() | 1;
     }
 }
 
@@ -2921,7 +3064,8 @@ bool iCoopTalkShownEvent(xBase* origin, U32 event)
             if (sNotRunLogged < 16)
             {
                 sNotRunLogged++;
-                printf("tssm: coop: talk: the host's talk shown here does not send event %u to %08x here (event %u)\n",
+                printf("tssm: coop: talk: %s does not send event %u to %08x here (event %u)\n",
+                       origin == sLeadTalk ? "the guest's talk led here" : "the host's talk shown here",
                        (unsigned)l.dstEvent, (unsigned)l.dstAssetID, (unsigned)event);
                 fflush(stdout);
             }
