@@ -1507,6 +1507,32 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [REJOIN_FRAME - 50, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
+    elif variant == "target-tour":
+        # Owner's test 2026-12-06 (item 5): "the camera got stuck after
+        # hitting the target, as the host". DE01's bash targets whose press
+        # runs a camera show (a script's StartConversation, Switch and
+        # EndConversation on camera markers, with its ControlOff and
+        # ControlOn): the host presses each in turn (TSSM_TEST_PRESS, the
+        # game's own zEntButton_Press), standing by it, with the guest beside
+        # it; after each show the host's camera group must hold one camera
+        # again (the follow camera) and its control must be back.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = TOUR_EXIT
+        sc["exit"] = exit_frame
+        host_place = ",".join("%d:%s" % (f - 100, at) for f, _, at, _, _ in TOUR)
+        guest_place = ",".join("%d:%s" % (f - 100, at) for f, _, _, at, _ in TOUR)
+        host_extra = {"TSSM_TEST_PRESS": ",".join("%d:%s:4" % (f, b) for f, b, _, _, _ in TOUR),
+                      "TSSM_TEST_CAMLOG": "10", "TSSM_TEST_HEALTH_KEEP": "3"}
+        guest_extra = {"TSSM_TEST_HEALTH_KEEP": "3"}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [TOUR[0][0] + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [TOUR[0][0] + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant == "pad":
         # Owner's test 2026-12-06 (item 8): DE01 after its opening, the guest
         # stands on the floating-block challenge pad and presses R on its
@@ -2212,7 +2238,7 @@ def run(a, scene, variant):
             after_ms = 3000
         skip = (lambda sid: s0 - 200 <= sid <= s1 + after_ms) if (s0 and s1) else None
         if journey or (fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("hitch_skip")) or \
-                variant in PRESS_VARIANTS or variant == "join-title":
+                variant in PRESS_VARIANTS or variant in ("join-title", "target-tour"):
             # (The press runs too: the button's camera show and its loads
             # stop a game for a moment.)
             # Each level load, and each cutscene that loads at once, stops a
@@ -2354,6 +2380,8 @@ def run(a, scene, variant):
             pad_checks(row, host, guest)
         elif variant == "rejoin":
             rejoin_checks(row, host, guest)
+        elif variant == "target-tour":
+            target_tour_checks(row, host)
         elif variant in ("talk", "talk-full"):
             talk_checks(row, host, guest)
             if variant == "talk-full":
@@ -4001,6 +4029,28 @@ def rejoin_checks(row, host, guest):
         "could not join the host's game again" not in guest and "going to " not in guest[max(left, 0):], "")
 
 
+CAMGROUP = re.compile(r"tssm: test: frame (\d+): camera group: (\d+) cameras, showing priority (-?\d+); player at "
+                      r"\((\S+), (\S+), (\S+)\), control off ([0-9a-f]+)")
+
+
+def target_tour_checks(row, host):
+    """target-tour (item 5): after each target's camera show the host's camera group holds the follow
+    camera alone again and its control is back, as in single player."""
+    groups = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(7), 16)) for m in CAMGROUP.finditer(host)]
+    for i, (f, button, _, _, show) in enumerate(TOUR):
+        # From the show's end (two copies run near 53 frames a second, the lengths are at 60) to just
+        # before the next place (its camera reset), or the exit.
+        until = TOUR[i + 1][0] - 110 if i + 1 < len(TOUR) else TOUR_EXIT - 70
+        pressed = re.search(r"frame %d: %s pressed with 00004 \(TSSM_TEST_PRESS\): state 0, then 1" % (f, button), host)
+        during = [g for g in groups if f < g[0] <= f + 30]
+        after = [g for g in groups if f + show + 30 <= g[0] <= until]
+        row("%s: the host's camera show ran and ended (one camera again, control back)" % button,
+            pressed is not None and any(g[1] == 2 for g in during) and len(after) > 0 and
+            all(g[1] == 1 and g[2] == 0 and g[3] == 0 for g in after),
+            "%s; during %s; after %s" % ("pressed" if pressed else "not pressed", during[-1:] if during else "none",
+                                         after[-1:] if after else "none"))
+
+
 def pad_checks(row, host, guest):
     """pad (item 8): the guest's R on DE01's floating-block challenge pad is
     not taken (the host starts other levels), and the guest still walks."""
@@ -4699,6 +4749,14 @@ TALK_GUEST_WALK = 1050
 # Owner's test 2026-12-06 (item 13): the guest's Rejoin; HERO is the player
 # object of every level.
 HERO_ID = "09b80f4a"
+# target-tour (item 5): (press frame, button, host place, guest place, the show's length in frames at 60
+# a second: its script's ControlOn). Each place is put 100 frames before its press.
+TOUR = ((1200, "TOWER1_BUTTON_01", "6.6:16.7:-39.2:157", "8.6:16.7:-38.0:160", 870),
+        (2300, "PLAT_VISIBLE_BUTTON_01", "131:14:4:90", "129:14:6:90", 210),
+        (2700, "MECH_VISIBLE_BUTTON_01", "141.6:11.4:-45.2:90", "139.6:11.4:-43.2:90", 300),
+        (3200, "SIDEPATH1_BUTTON_01", "148.4:14.8:-4.4:90", "146.4:14.8:-2.4:90", 510),
+        (3900, "TOWER2_BUTTON_01", "176.7:15.7:13.5:90", "174.7:15.7:15.5:90", 410))
+TOUR_EXIT = 4600
 REJOIN_STUCK_FRAME = 1250
 REJOIN_STUCK_WALK = 1350
 REJOIN_FRAME = 1550
@@ -5341,7 +5399,7 @@ def main():
                                           "look-flood", "replay-show", "title", "tab", "join-title", "settings",
                                           "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
-                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie"),
+                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie", "target-tour"),
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")
