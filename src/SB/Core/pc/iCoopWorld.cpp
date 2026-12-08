@@ -281,6 +281,12 @@ namespace
     LocalStall sStalls[kStallMemory];
     S32 sStallNext;
     bool sPartnerStalled;
+    // This game's last stall ended then. For a moment after it the host's
+    // things stay posed while the host is here: nothing was applied during the
+    // stall, so the last snapshot's age says nothing of the host, and its
+    // newest comes within a few frames (both games out of one movie, 34).
+    U64 sOwnStallEnd;
+    const U64 kOwnStallGrace = 250 * kNsPerMs;
 
     // --- the host ----------------------------------------------------------------------------
 
@@ -3194,6 +3200,7 @@ void iCoopWorldLocalStall(U64 now, U64 gap)
     sStallNext = (sStallNext + 1) % kStallMemory;
     st.from = gap < now ? now - gap : 0;
     st.resume = now;
+    sOwnStallEnd = now;
 }
 
 void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
@@ -3295,8 +3302,9 @@ void iCoopWorldFrame(U64 now, const PlayerState* partner, U64 partnerAt)
         iCoopCombatHostHere(sTableSceneId);
     }
     bool wasSync = sGuestSync;
+    bool justResumed = sOwnStallEnd != 0 && now >= sOwnStallEnd && now - sOwnStallEnd < kOwnStallGrace;
     sGuestSync = TableCurrent() && hostHere && sApplied != 0 &&
-                 (AgeSince(now, sAppliedAt) < kSyncStale || sPartnerStalled) && full;
+                 (AgeSince(now, sAppliedAt) < kSyncStale || sPartnerStalled || justResumed) && full;
     if (wasSync && !sGuestSync)
     {
         GiveBackPlayers();

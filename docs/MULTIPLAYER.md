@@ -6881,3 +6881,13 @@ message changed: protocol version 20 stands.
   the host's start of it arrives, `TSSM_TEST_COOP_DEFEAT_ON_TALK`): on the tree before the fix 10
   of 12, the talk was shown while the guest was down, and after its respawn it walked 25 units
   with the talk open.
+- **No pose gap when both games come out of one movie.** Found by `movie-cut` once the host's
+  movie reached the guest: the guest's own movie was cut 7.7 s in and the host's movie 20 then
+  played on both, so the guest applied no snapshot for 10.7 s. The host's movie ended first; its
+  first state cleared its stall report before its first snapshot reached the guest, whose last
+  snapshot was then older than `kSyncStale` (3 s): the host's things went back to the guest's
+  own AI for 3 frames ("posing the host's things off at frame 1288, on at 1291"). The same race
+  waits at the end of any host's movie longer than 3 s that the host ends first. For 250 ms after
+  this game's own stall (`iCoopWorldLocalStall`) the host's things now stay posed while the host
+  is here (`hostHere`: a fresh state); a host that is gone still ends the sync. Test: `movie-cut`
+  28 of 28 twice; `stall-guest` 30 of 30 and `movie` 30 of 30 with it.
