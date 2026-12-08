@@ -273,7 +273,19 @@ extracted into the work folder:
 
 `%R%\bin-x64` then holds `tssm.exe` and the DLLs of `avcodec`, `avformat`,
 `avutil`, `swresample` and `swscale`: the zip is those six files with the
-release's `README.txt`, `LEGAL-NOTICE.md` and `THIRD-PARTY-NOTICES.txt`.
+release's `README.txt`, `LEGAL-NOTICE.md`, `THIRD-PARTY-NOTICES.txt` and
+`licenses\`, and `recomplauncher.json` from this repository's root (RecompLauncher
+reads it beside `tssm.exe`, `docs/RECOMPLAUNCHER.md`). `tools/windows/package.py`
+makes it the same way every time:
+
+    python -I %R%\src\tools\windows\package.py %R%\bin-x64 %R%\texts-x64 ^
+           %R%\TSSM-Dehydrated-0.9.9-Windows-x64.zip
+
+with the release's texts for that zip in `%R%\texts-x64` (`README.txt`,
+`LEGAL-NOTICE.md`, `THIRD-PARTY-NOTICES.txt`, `licenses\`), and `x86` for the
+32-bit zip. From 0.9.9 the zips are named `-Windows-x64.zip` and
+`-Windows-x86.zip` (up to 0.9.8: `-Windows.zip` and `-Windows-32bit.zip`); the
+script refuses any other name.
 Before sharing, check the name and version (Explorer: Properties, Details),
 that no file imports a Visual C++ runtime DLL
 (`llvm-objdump -p tssm.exe | findstr "DLL Name"`, and the same for each DLL),

@@ -21,11 +21,12 @@ game's own decompiled code runs unchanged in behaviour; a new platform layer
 Two ways to play
 ----------------
 
-- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.8
-  for Windows: `TSSM-Dehydrated-0.9.8-Windows.zip` (64-bit) and
-  `TSSM-Dehydrated-0.9.8-Windows-32bit.zip` (32-bit). It is this branch, built under that
-  neutral name with the port's own simple icon, and has no game data. It has no updater: a
-  new version is a new zip.
+- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.9
+  for Windows: `TSSM-Dehydrated-0.9.9-Windows-x64.zip` (64-bit) and
+  `TSSM-Dehydrated-0.9.9-Windows-x86.zip` (32-bit; up to 0.9.8 the two were `-Windows.zip`
+  and `-Windows-32bit.zip`). It is this branch, built under that neutral name with the port's
+  own simple icon, and has no game data. It has no updater: a new version is a new zip, or
+  RecompLauncher installs and updates it for you (`docs/RECOMPLAUNCHER.md`).
 - **Build it yourself** from this source, as below. A build of your own is called *TSSM
   Dehydrated* too, unless you give it a name of your own (`TSSM_PC_TITLE`), and can carry an
   icon made from a picture of your choice (`docs/ICON.md`).

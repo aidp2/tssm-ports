@@ -181,8 +181,9 @@ settings.
 
 For a code that does not run, **Save a request file** writes
 `requests/code-request-<8 hex>.txt` in the user folder (`%APPDATA%\tssm`, `~/.local/share/tssm`,
-`~/Library/Application Support/TSSM Dehydrated`; the hex is from the code's text, so the same code
-gives the same file). To ask for the code, attach the file to a new issue at
+`~/Library/Application Support/TSSM Dehydrated`; under RecompLauncher, the game's data folder
+there, `docs/RECOMPLAUNCHER.md`; the hex is from the code's text, so the same code gives the same
+file). To ask for the code, attach the file to a new issue at
 https://github.com/aidp2/tssm-ports/issues. The game never sends anything.
 
 ```
