@@ -166,7 +166,9 @@ How the puppet is driven, without running any of the player's game logic:
   `BeforeAnimMatrices` callbacks (the animation's own and its state's) are
   set to NULL and restored afterwards, because the player's callbacks read
   `globals.player`.
-- Its matrix is built from the network position and yaw.
+- Its matrix is built from the network position and yaw. (Protocol 17: from
+  the partner's whole orientation, and its animation gets the partner's two
+  blend weights: 21.6.)
 - It is drawn with `xModelRender` (model buckets) next to the local player.
 
 From M2 on, the host also lets its enemies see the partner. There is no second
@@ -569,7 +571,7 @@ protocol violation:
 | PONG (8) | both | id u32 (echo) |
 | DISCONNECT (9) | both | reason u8: 1 quit, 2 kicked, 3 timeout, 4 protocol error |
 
-PLAYER_STATE (42 bytes in M1-M3; 43 from M4):
+PLAYER_STATE (42 bytes in M1-M3; 43 from M4; 53 from protocol 17):
 
 | Offset | Field | Type | Rule (otherwise the message is rejected) |
 |---|---|---|---|
@@ -586,6 +588,8 @@ PLAYER_STATE (42 bytes in M1-M3; 43 from M4):
 | 39 | health | u8 | at most 32 |
 | 40 | parts | u16 | bit i: the i-th model in the character's model chain is visible (so held items and accessories match) |
 | 42 | model | u8 | M4: which of the game's 27 player models the player is drawn with (the game's own order), or 255 unknown; anything else rejected (7.5) |
+| 43 | rot | i16 x 4 | protocol 17: the model's orientation, a quaternion (x, y, z, w) scaled to 32,767 as a snapshot's `SE_ROT`; no part -32,768; all zero: none (drawn upright, turned by `yaw`) (21.6) |
+| 51 | lean | u8 x 2 | protocol 17: the root animation's two blend weights (`xAnimSingle::BilinearLerp`) in 64ths, 0 to 3.98; any value (21.6) |
 
 Bandwidth: about 76 bytes per packet plus 28 bytes of UDP/IP headers, 30
 times a second: about 3 KB/s each way.
@@ -5913,3 +5917,76 @@ presses set balls off (`TSSM_TEST_BOWLLOG`'s new `setoff`), and the plain rows t
   over a thousand in all). The host plays each at most once (none replayed), logs at most 16 a
   second, and its `pops:` count line shows at most 8 played a frame and no more played and let go
   than were sent. It failed before 22.3's bounds (every pop replayed each frame).
+
+### 21.6 The partner's Patty Wagon leaned fully over (protocol version 17)
+
+Owner's test 2026-12-07 (phone as guest, Switch as host, Xbox files on both): "there's a bug where
+the other player in the driving levels, the model is leaned all the way over." Both screens showed
+it: the drawing of the partner is the same code on either side.
+
+**Why.** The partner's model is posed from its animation state and time only (2.3).
+`xAnimPlaySetState` sets the state's two blend weights (`xAnimSingle::BilinearLerp`) to 0, and
+nothing set them again. The Patty Wagon's drive animations are a three-way blend on the first
+weight (`zCar::UpdateAnimState`: `animLean`, 1.0 upright, 0 and 2 the two full leans into a turn;
+`animJumpOpeness` in a jump), so the partner's car was always drawn at the fully leaned end: its
+bones about 21 degrees off the owner's own car at rest and up to about 50 in a turn (measured on
+BB01 and PT02; TT02 and GG02, the other driving levels, draw it with the same code). Its root was
+also built from the yaw alone, so on a slope or in the air it stood upright (7 degrees off on
+BB01's road west of the start, 10 on TT02's ramps). The slide sled
+(`1 + SlideTrackLean`) and a character's run lean (`LeanLerp`) use the same weight and were drawn
+at 0 the same way.
+
+**What changed.** `PLAYER_STATE` carries two more fields (4.4): `rot`, the model's whole
+orientation as a quaternion (as a snapshot's `SE_ROT`; all zero for none, drawn upright as
+before), and `lean`, the root animation's two blend weights in 64ths. The sender reads them from
+its own model (`ReadLocal`: the root matrix, its rows made unit length; the root animation's
+`BilinearLerp`). The receiver slerps the orientation and lerps the weights between the two states
+around the drawn moment (the weights only between two states of one animation, else the nearer
+state's), turns the puppet's root by the orientation and gives its animation the weights after
+the state and time are set (`DrawBody`). Nothing else of the puppet changed: it still takes a new
+animation at once, without the transition's blend. Single player and co-op off are untouched
+(`iCoopPuppet.cpp` and the wire only); no decomp file changed.
+
+On the wire: protocol 16 to 17, `PLAYER_STATE` 43 to 53 bytes; `kSnapBodyMax` 1,094 to 1,084 so
+the largest snapshot still fits a datagram with the state, a `PING`, a `PONG`, a `STALL` and a
+`REL_ACK`. The parser refuses a `rot` part of -32,768 (the fuzz invariant: accepted input
+re-encodes byte for byte); any `lean` byte is a weight of 0 to 3.98, which the animation clamps
+to its own blends (`xAnimFileEval`). `tests/netfuzzcore.cpp` checks the rule and has a seed with
+both fields.
+
+**The pose log and check.** With `TSSM_COOP_LOG`, each game logs its own model's pose on its
+logged frames (`pose self`) and the partner's pose drawn from the state of such a frame, the first
+time it is drawn from it (`pose drawn`): the root's up vector, the bones' up vectors summed in the
+model's space (the body's lean, the wheels), the two weights, the animation and whether it is in a
+transition's blend. `coop_test.py --variant drive` now goes on after the crates: both cars drive
+and turn (the guest with a boost), then both are put on BB01's 7-degree slope west of the start
+(1620) and stand there until 2000. `pose_checks` matches each screen's drawn partner car with its
+owner's own at the same frame: the root's up within 3 degrees always; the body within 10 degrees
+and the weights within 0.1 where the owner's car plays the drawn animation and is not in a blend
+(the puppet's own way since M1); at least 20 frames compared, 5 on flat ground, 5 tilted 4 degrees
+or more and one leaning into a turn (a weight 0.25 or more off upright), on each screen. The 20
+frames after a test's `TSSM_TEST_PLACE` move are not compared: the move makes the car's lean jump
+(the game's bun lags behind it), and the drawn car is between the states before and after. Fixed,
+the worst seen were 1.0 degree up, 7.2 degrees of body (a car settling on its springs on the
+slope) and 0.05 of weight; before, 21 degrees of body at rest (48 in a turn), a weight 1.0 off
+at rest (2.0 at most), and the slope's 7 degrees up. The owner's own bones are the pose its
+screen shows, evaluated before the car sets that frame's lean (`zCar::UpdateAnimState`; at a
+full swing the logged bones match the weight of the frame before), so they run one frame behind
+the weight sent; where the lean swings fully in one frame (a car put back after a wreck, 32 degrees in
+`car-wreck`) the two differ for that frame. That is why the check is on the drive variant only.
+
+Tests (2026-12-07, Xbox files): `tssm_nettest` 1,437 of 1,437 on x64 and x86 (ctest 25 of 25 on
+both); the co-op-off build builds; `coop_id_test.py` passes; `coop_test.py` `drive` 29 of 29
+(the pose rows: 182 and 105 frames compared, 48 and 29 tilted, worst 0.8 degrees up, 5.7 of
+body, 0.031 of weight), the same with a 32-bit guest 29 of 29, and 27 of 29 on a build without
+the drawing change (only the two pose rows fail: 7.3 degrees up, 48 of body, a weight 2.0 off);
+`car-wreck` 28 of 28, `car-health` 27 of 27, `DE01 normal` 27 of 27, `levels` 47 of 47. Studies
+with both cars driving, turning and boosting (the host's infinite nitros) on BB01, TT02, GG02 and
+PT02 pass the same pose rows wherever the car moved (PT02: boosting, and a car tilted 28 degrees on
+a ramp drawn within 1.5). Characters are unchanged in practice: in `DE01 normal` both stay upright
+and their weights are 0, as before.
+
+Not covered: the puppet still takes a new animation at once, without the transition's blend
+(2.3); the partner's car is drawn whole, without its damage models and smoke, and its propeller
+turns only with its animation (the owner's turns by code, `zCar::UpdatePropellor`). The slides'
+sled gets the same weights and orientation but was not tested here.

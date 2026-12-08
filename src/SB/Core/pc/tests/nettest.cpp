@@ -199,6 +199,10 @@ static PlayerState good_state(uint8_t slot)
     s.health = 5;
     s.parts = 0x03FF;
     s.model = 11; // COSTUME_PAT_1
+    s.rot[1] = 23170; // protocol 17: a quarter turn about y
+    s.rot[3] = 23170;
+    s.lean[0] = 64; // 1.0: the Patty Wagon upright
+    s.lean[1] = 3;
     return s;
 }
 
@@ -273,7 +277,8 @@ static void test_wire()
     Auth au2;
     EXPECT(n && !parse_auth(buf, n, &au2), "auth with a bad name refused");
 
-    // PLAYER_STATE: the 43-byte body and every rule of 4.4 (and M4's model).
+    // PLAYER_STATE: the 53-byte body and every rule of 4.4 (and M4's model,
+    // protocol 17's rot and lean).
     PlayerState s = good_state(1), t;
     n = encode_player_state(s, buf, sizeof buf);
     EXPECT(n == kPlayerStateSize && parse_player_state(buf, n, &t) && !memcmp(&s, &t, sizeof s),
@@ -300,6 +305,26 @@ static void test_wire()
     }
     EXPECT(!parse_patched(s, 5, &lower, 1) && !parse_patched(s, 7, &zero, 1) && !parse_patched(s, 8, &dash, 1),
            "bad scene bytes refused");
+    {
+        // Protocol 17 (docs/MULTIPLAYER.md 21.6): rot at 43 (four i16, no
+        // -32768, all zero for none), lean at 51 (two bytes, any value).
+        const uint8_t min16[2] = { 0x00, 0x80 }, zero8[8] = { 0 }, ff = 0xFF;
+        bool refused = true;
+        for (int k = 0; k < 4; k++) refused = refused && !parse_patched(s, 43 + 2 * k, min16, 2);
+        EXPECT(refused, "a rot part of -32768 refused");
+        EXPECT(parse_patched(s, 43, zero8, 8), "rot all zero (none) accepted");
+        EXPECT(parse_patched(s, 51, &ff, 1) && parse_patched(s, 52, &ff, 1), "any lean accepted");
+        PlayerState br = s;
+        br.rot[2] = -32768;
+        EXPECT(encode_player_state(br, buf, sizeof buf) == 0, "the encoder never writes a rot part of -32768");
+        PlayerState none = s, back2;
+        memset(none.rot, 0, sizeof none.rot);
+        none.lean[0] = 0xFF;
+        size_t m = encode_player_state(none, buf, sizeof buf);
+        EXPECT(m == kPlayerStateSize && parse_player_state(buf, m, &back2) && !memcmp(&none, &back2, sizeof none),
+               "a state with no rot and the largest lean round trip");
+        n = encode_player_state(s, buf, sizeof buf); // as before for what follows
+    }
     PlayerState bad = s;
     bad.pos[1] = NAN;
     EXPECT(encode_player_state(bad, buf, sizeof buf) == 0, "the encoder never writes a NaN");
@@ -316,7 +341,7 @@ static void test_wire()
     p.pong = 66;
     p.disconnect_reason = DC_QUIT;
     n = encode_payload(p, Role::Client, buf, sizeof buf);
-    EXPECT(n == 3 + 43 + 7 + 7 + 4 && parse_payload(buf, n, Role::Client, &q) && q.has == p.has && q.ping == 77 &&
+    EXPECT(n == 3 + 53 + 7 + 7 + 4 && parse_payload(buf, n, Role::Client, &q) && q.has == p.has && q.ping == 77 &&
                q.pong == 66 && q.disconnect_reason == DC_QUIT && !memcmp(&q.pstate, &s, sizeof s),
            "payload round trip");
     EXPECT(parse_payload(buf, n, Role::Host, &q), "both roles send the same M1 types");
@@ -374,6 +399,18 @@ static void test_wire()
     ps41[2] = 0;
     memset(ps41 + 3, 0, 41);
     EXPECT(!parse_payload(ps41, sizeof ps41, Role::Client, &q), "a 41-byte player state refused");
+    {
+        // Protocol 16's 43-byte body (no rot, no lean), otherwise good.
+        PlayerState s16 = good_state(1);
+        uint8_t body[64], ps43[3 + 43];
+        size_t m = encode_player_state(s16, body, sizeof body);
+        ps43[0] = MSG_PLAYER_STATE;
+        ps43[1] = 43;
+        ps43[2] = 0;
+        memcpy(ps43 + 3, body, 43);
+        EXPECT(m == kPlayerStateSize && !parse_payload(ps43, sizeof ps43, Role::Client, &q),
+               "a protocol 16 (43-byte) player state refused");
+    }
     payload_clear(&p);
     p.has = 1u << MSG_INPUT;
     EXPECT(encode_payload(p, Role::Host, buf, sizeof buf) == 0, "the encoder writes no later-milestone type");
@@ -569,7 +606,7 @@ static void test_snapshot()
     p.pstate = good_state(1);
     p.snap_ack = 1000;
     n = encode_payload(p, Role::Client, buf, sizeof buf);
-    EXPECT(n == 46 + 7 && parse_payload(buf, n, Role::Client, &q) && q.snap_ack == 1000, "SNAP_ACK round trip");
+    EXPECT(n == 56 + 7 && parse_payload(buf, n, Role::Client, &q) && q.snap_ack == 1000, "SNAP_ACK round trip");
     EXPECT(!parse_payload(buf, n, Role::Host, &q), "a SNAP_ACK from the host refused");
     EXPECT(encode_payload(p, Role::Host, buf, sizeof buf) == 0, "the host's encoder writes no SNAP_ACK");
     uint8_t ack0[7] = { MSG_SNAP_ACK, 4, 0, 0, 0, 0, 0 }, ack5[8] = { MSG_SNAP_ACK, 5, 0, 1, 0, 0, 0, 0 };

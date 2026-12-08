@@ -99,6 +99,8 @@ void validate_payload(const Payload& p, Role from)
         CHECK(s.anim_time >= 0.0f);
         CHECK(s.health <= kPlayerHealthMax);
         CHECK(s.model < kModelEnd || s.model == kModelUnknown);
+        // Protocol 17: rot all zero (none) or no part of -32768; lean any.
+        for (int i = 0; i < 4; i++) CHECK(s.rot[i] != -32768);
     }
     if (p.has & HAS_DISCONNECT) CHECK(p.disconnect_reason >= 1 && p.disconnect_reason < DC_END);
     if (p.has & HAS_STALL) CHECK(p.stall_ms != 0);
@@ -1515,6 +1517,11 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
     p.pstate.anim_time = 0.5f;
     p.pstate.health = 3;
     p.pstate.parts = 0x3FF;
+    p.pstate.rot[0] = -1200; // protocol 17: a Patty Wagon tilted on a slope
+    p.pstate.rot[1] = 16000;
+    p.pstate.rot[3] = 28500;
+    p.pstate.lean[0] = 120;
+    p.pstate.lean[1] = 7;
     p.ping = 1;
     n = encode_payload(p, Role::Client, b, sizeof b);
     s.emplace_back(b, b + n);

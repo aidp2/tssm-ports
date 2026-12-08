@@ -302,6 +302,15 @@ bool scene_valid(uint32_t t)
     return true;
 }
 
+// Protocol 17: PLAYER_STATE's rot is all zero (none) or a quaternion whose
+// parts are never -32768 (so +-32767 is the only full scale, as SE_ROT's).
+static bool pstate_rot_valid(const int16_t r[4])
+{
+    for (int i = 0; i < 4; i++)
+        if (r[i] == -32768) return false;
+    return true;
+}
+
 static bool pstate_fields_valid(const PlayerState& s)
 {
     if (s.slot >= kMaxPlayers || s.character >= CHAR_END) return false;
@@ -318,6 +327,7 @@ static bool pstate_fields_valid(const PlayerState& s)
     for (int i = 0; i < 3; i++)
         if (!(s.pos[i] >= -kWorldLimit && s.pos[i] <= kWorldLimit)) return false; // NaN fails too
     if (!(s.anim_time >= 0.0f && s.anim_time <= kAnimTimeLimit)) return false;
+    if (!pstate_rot_valid(s.rot)) return false;
     return s.health <= kPlayerHealthMax;
 }
 
@@ -336,6 +346,9 @@ static void put_pstate(Writer& w, const PlayerState& s)
     w.u8(s.health);
     w.u16(s.parts);
     w.u8(s.model);
+    for (int i = 0; i < 4; i++) w.i16(s.rot[i]);
+    w.u8(s.lean[0]);
+    w.u8(s.lean[1]);
 }
 
 static void get_pstate(Reader& r, PlayerState* s)
@@ -360,6 +373,10 @@ static void get_pstate(Reader& r, PlayerState* s)
     s->parts = r.u16();
     s->model = r.u8();
     if (s->model >= kModelEnd && s->model != kModelUnknown) r.fail();
+    for (int i = 0; i < 4; i++) s->rot[i] = r.i16();
+    if (!pstate_rot_valid(s->rot)) r.fail();
+    s->lean[0] = r.u8();
+    s->lean[1] = r.u8();
 }
 
 size_t encode_player_state(const PlayerState& s, uint8_t* out, size_t cap)

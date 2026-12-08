@@ -62,7 +62,11 @@ namespace iNet {
 // boxes (EV_TALK: start, each step with its answer, end) and story movies (EV_MOVIE: start, end) for
 // the guest to follow (docs/MULTIPLAYER.md 21.3, 21.4); 17: the SpongeBowl's instant bowling and
 // multiple balls in the record's port word (kCheatsPortBowl, bits 13 and 14; docs/MULTIPLAYER.md 19);
-// 18: each player's SpongeBowl balls for the other's screen (BOWLS, docs/MULTIPLAYER.md 22).
+// 18: each player's SpongeBowl balls for the other's screen (BOWLS, docs/MULTIPLAYER.md 22); merged
+// from v099-c3-car (its own "17", numbered after the merges): PLAYER_STATE's `rot` and `lean`, the
+// sender's model's whole orientation and its root animation's two blend weights, so the partner's
+// Patty Wagon (and sled) is drawn tilted and leaning as its own player sees it (docs/MULTIPLAYER.md
+// 21.6).
 enum : uint16_t
 {
     kProtoVersion = 18
@@ -89,7 +93,7 @@ enum : size_t
     kMaxName = 16,
     kMaxPassword = 63,
     kMaxPlayers = 2,
-    kPlayerStateSize = 43,
+    kPlayerStateSize = 53,  // protocol 17: 43 + rot (8) + lean (2)
     // M2 (docs/MULTIPLAYER.md 5.3)
     kMaxNetIds = 1024,       // things in one level's shared table
     kMaxSnapEntries = 96,    // entries in one SNAPSHOT
@@ -97,10 +101,11 @@ enum : size_t
     kSnapBaseWindow = 64,    // a base at most this many snapshots back
     kSnapAckSize = 4,
     // The most a SNAPSHOT body is made of: with its own 3-byte message header,
-    // a PLAYER_STATE (46), a PING and a PONG (7 each), a STALL (5) and a
+    // a PLAYER_STATE (56), a PING and a PONG (7 each), a STALL (5) and a
     // REL_ACK (5) it stays under kMaxPayload. The host's builder takes less
     // when EVENTs or PICKUPS go in the same datagram (iCoopWorld.cpp).
-    kSnapBodyMax = 1094,
+    // Protocol 17 took 10 bytes off it for PLAYER_STATE's rot and lean.
+    kSnapBodyMax = 1084,
     // M3 (docs/MULTIPLAYER.md 6.3)
     kMaxEventsPerMsg = 8,    // events in one EVENT
     kEventHeaderSize = 3,    // EVENT before its events: first u16, count u8
@@ -327,7 +332,17 @@ struct PlayerState
     uint8_t health;     // <= kPlayerHealthMax
     uint16_t parts;     // bit i: model i of the character's chain is visible
     uint8_t model;      // M4: below kModelEnd, or kModelUnknown
+    // Protocol 17 (docs/MULTIPLAYER.md 21.6): the model's orientation, a
+    // quaternion (x, y, z, w) scaled to 32767 as SE_ROT's, no -32768; or all
+    // zero: none (drawn upright, turned by `yaw`, as before).
+    int16_t rot[4];
+    // Protocol 17: the root animation's two blend weights
+    // (xAnimSingle::BilinearLerp, 0..3.98) in 64ths: the Patty Wagon's lean
+    // into a turn and its jump, the sled's lean, a character's run.
+    uint8_t lean[2];
 };
+
+static const float kLeanScale = 64.0f; // PLAYER_STATE's lean: steps per unit
 
 bool scene_valid(uint32_t scene);
 
