@@ -5296,7 +5296,10 @@ def talk_end_checks(row, host, guest):
     text = m.group(2) if m else "-"
     held = test_event(guest, f["guest_hold"], "ControlOff")
     free = test_event(guest, f["guest_free"], "ControlOn")
-    told = re.compile(r"coop: talk: the host's talk %d \(%s, text %s\) started" % (idx, talk, text)).search(guest, held)
+    # After part 1 ended on the guest (its frames can run behind the host's: the host's start may come before
+    # the guest's own ControlOff at its 2600).
+    told = re.compile(r"coop: talk: the host's talk %d \(%s, text %s\) started" % (idx, talk, text)).search(
+        guest, gs1[3] if gs1 else held)
     waits = re.compile(r"coop: talk: the host's talk %d only repeats its task; it waits to be shown here: ([^\n]*)"
                        % idx).search(guest, told.end() if told else len(guest))
     shown = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here[^\n]*\(text (\w+)\)" % (idx, talk)).search(
@@ -5348,10 +5351,11 @@ def _control_runs(log, bit):
 def talk_race_checks(row, host, guest):
     """talk-race (the owner's answer of 2026-12-08, docs/MULTIPLAYER.md 34, "Yes let it restart the race
     for both"): BB01's Mindy talk again (her main challenge's reminder, whose links start the Patty Wagon's
-    engine: the race's start) does something, so the host's goes to the guest as before (29): shown there
-    with the same text, its doings held back on the guest (the host's game starts its race), the guest
-    frozen in it, and both ended together. Afterwards neither is left stranded or frozen: the talk's boxes
-    gone, control back (the host's after its race's countdown), and both drive."""
+    engine: the race's start) does something, so the host's goes to the guest (29). The guest's game, which
+    runs the race too (its task at the reminder), talks to Mindy itself in the host's pace, so its own links
+    run: the race starts again in both games (a countdown on each, as long as the other's). The guest is
+    frozen in the talk, and both end together. Afterwards neither is left stranded or frozen: the talk's
+    boxes gone, control back after the countdown, and both drive."""
     f = TALK_REMINDER["talk-race"]
     talk = f["talk"]
     hev = host.find("event %d to %s (TSSM_TEST_EVENT)" % (event_number("StartConversation"), f["task"]))
@@ -5365,10 +5369,17 @@ def talk_race_checks(row, host, guest):
     idx = int(m.group(1)) if m else -1
     text = m.group(2) if m else "-"
     told = re.compile(r"coop: talk: the host's talk %d \(%s, text %s\) started" % (idx, talk, text)).search(guest)
-    shown = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here" % (idx, talk)).search(
+    # The owner's (b): the guest's game, which runs the race too (its task at the reminder), talks to Mindy
+    # itself, in the host's pace, so its links (the race's start) run there.
+    own = re.compile(r"coop: talk: the host's talk %d starts its task again, which this game runs too \(task %s "
+                     r"at its reminder\): it runs here as this game's own task talk" % (idx, f["task"])).search(
         guest, told.end() if told else len(guest))
-    row("the guest shows it, with the host's text", told is not None and shown is not None,
-        "host text %s; guest %s" % (text, shown.group(0)[6:] if shown else ("told, not shown" if told else "not told")))
+    shown = re.compile(r"coop: talk: the host's talk %d \(%s\) (?:started here (?:late|too)|plays here too)[^\n]*\(text %s\)"
+                       % (idx, talk, text)).search(guest, own.end() if own else len(guest))
+    row("the guest's game runs it as its own task talk (its race too: its task at the reminder), in the host's "
+        "pace, with the same text", told is not None and own is not None and shown is not None,
+        "host text %s; guest %s" % (text, shown.group(0)[6:] if shown else (
+            own.group(0)[6:] if own else ("told, not run as its own" if told else "not told"))))
     stops = [(int(x.group(2)), int(x.group(3)), x.start()) for x in re.finditer(
         r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)
         if int(x.group(1)) == idx and m is not None and x.start() > m.end()]
@@ -5378,21 +5389,12 @@ def talk_race_checks(row, host, guest):
     g0 = shown.end() if shown else len(guest)
     g1 = ends[0][2] if ends else len(guest)
     # The race's start: what the talk's signals send (its scripts that start the race, a fade). The guest's
-    # game held these back at the level's opening talk too (the race's first start; its description sends
-    # one count more), as the race is the host's.
+    # own task talk runs them (a shown copy of the host's would hold them back).
     signals = {event_number("TalkBox_OnSignal%d" % i) for i in range(20)}
     held_re = r"coop: talk: the host's talk shown here does not send event (\d+) to (\w+) here \(event (\d+)\)"
     held = [(int(e), d) for e, d, src in re.findall(held_re, guest[g0:g1]) if int(src) in signals]
-    first = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here" % (idx, talk)).search(guest)
-    first_end = re.compile(r"coop: talk: the host's talk %d (?:ended here after|stopped after) \d+ steps" % idx).search(
-        guest, first.end() if first else len(guest))
-    opening = [(int(e), d) for e, d, src in re.findall(
-        held_re, guest[first.end() if first else 0:first_end.start() if first_end else 0]) if int(src) in signals]
-    row("the guest's copy held back the race's start (its scripts), links it held back at the race's first start "
-        "too (the race is the host's)",
-        any(e == event_number("Run") for e, _ in held) and first is not None and first.end() < g0 and
-        set(held) <= set(opening),
-        "now %s; at the level's opening talk %s" % (sorted(set(held)), sorted(set(opening))))
+    row("the guest's copy held back none of the race's start (its own links run)", shown is not None and not held,
+        "%d held back %s" % (len(held), held[:3]))
     row("the guest's copy ended with the host's talk (the same steps, within a second)",
         bool(stops) and bool(ends) and stops[0][0] == ends[0][0] >= 1 and abs(stops[0][1] - ends[0][1]) <= 1000,
         "host: %s; guest: %s" % (stops[0][:2] if stops else "never stopped", ends[0][:2] if ends else "never ended"))
@@ -5424,7 +5426,7 @@ def talk_race_checks(row, host, guest):
         row("the %s drives afterwards (not stranded)" % who, d > 3.0, "%.2f units" % d)
     # The owner's (b): the race starts again. The host's game holds its control for the race's countdown
     # (control off bit 2, as at the race's first start after the opening talk) soon after the talk, then lets
-    # it go; the guest's game, which runs no race of its own in co-op, never holds it so.
+    # it go; the guest's game does the same.
     h_end = max([int(x.group(1)) for x in CAMGROUP.finditer(host) if stops and x.start() < stops[0][2]] or [0])
     runs = _control_runs(host, 0x2)
     again = [r for r in runs if h_end <= r[0] <= h_end + 400]
@@ -5435,8 +5437,14 @@ def talk_race_checks(row, host, guest):
         abs((again[0][1] - again[0][0]) - (before[0][1] - before[0][0])) <= 60 and again[0][1] < h_end + 1000,
         "talk ended at host frame %d; countdown now %s, at the first start %s" % (
             h_end, again[0] if again else "none", before[0] if before else "none"))
-    row("the guest is never held by a countdown of its own (its game starts no race of its own in co-op)",
-        not _control_runs(guest, 0x2), "%s" % (_control_runs(guest, 0x2)[:3] or "none"))
+    g_end = max([int(x.group(1)) for x in CAMGROUP.finditer(guest) if x.start() < g1] or [0])
+    g_again = [r for r in _control_runs(guest, 0x2) if g_end <= r[0] <= g_end + 400]
+    row("the guest's race started again too: its countdown held its control after the talk, as long as the host's, "
+        "then let it go",
+        bool(g_again) and bool(again) and abs((g_again[0][1] - g_again[0][0]) - (again[0][1] - again[0][0])) <= 60 and
+        g_again[0][1] < g_end + 1000,
+        "talk ended at guest frame %d; its countdown %s; the host's %s" % (
+            g_end, g_again[0] if g_again else "none", again[0] if again else "none"))
 
 
 def movie_skipall_checks(row, host, guest):
@@ -6564,10 +6572,15 @@ TALK_REMINDER = {"talk-reminder": {
 # read it, as BB01's scene does), the host talks to Mindy again at 1300 (her
 # main challenge's reminder, whose link starts the Patty Wagon's engine: the
 # race again) and reads it with A from 1450; the guest presses A (its
-# accelerator) from 1340, through the talk, and both drive afterwards.
+# accelerator) from 1340, through the talk, and both drive afterwards. The
+# guest's own copy of the race's task is put at its reminder at its 1000 (as
+# its own copy of the opening leaves it; when the host's opening was shown
+# there instead, as happens when the guest's game is a moment slower, it is
+# not), so the guest's game runs the race too and the reminder starts it again
+# there as well.
 TALK_REMINDER["talk-race"] = {
     "scene": "BB01", "talk": "729b551b", "task": "ed7b5152", "exit": 2500, "frame": 1500,
-    "event": "1300:ed7b5152:talk",
+    "event": "1300:ed7b5152:talk", "guest_event": "1000:ed7b5152:taskreminder",
     "host_script": SCENES["BB01"]["host_script"] + "," + ",".join("%d:a/1" % f for f in range(1450, 1811, 60)) +
                    ",2050:a/200,2100:left/40",
     "guest_script": SCENES["BB01"]["guest_script"] + "," + ",".join("%d:a/20" % f for f in range(1340, 1701, 30)) +

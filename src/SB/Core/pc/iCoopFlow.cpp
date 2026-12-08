@@ -1111,6 +1111,33 @@ namespace
         sShownTalk = NULL;
     }
 
+    U32 TaskStagesOf(const xBase* talk, U32 text, const ztaskbox** box);
+
+    // The guest: this game's own copy of the task whose reminder the host's
+    // talk on `talk` with the text asset `id` is, when that talk does
+    // something (a race's start again), this game's player races (drives or
+    // slides) and this game's copy of the task is at its reminder too (it
+    // runs that race itself); else NULL. The owner, 2026-12-08: "Yes let it
+    // restart the race for both" (docs/MULTIPLAYER.md 34). A challenge on
+    // foot (a ring pad's) stays shown, as in 29.
+    ztaskbox* OwnTaskRestarts(xBase* talk, U32 id, const char* text)
+    {
+        if (!iCoopLocalRaces())
+        {
+            return NULL;
+        }
+        const ztaskbox* box = NULL;
+        U32 stages = text != NULL ? TaskStagesOf(talk, id, &box) : 0;
+        if ((stages & (1u << ztaskbox::STATE_REMINDER)) == 0 || box == NULL || !box->flag.enabled ||
+            box->current != box || box->state != ztaskbox::STATE_REMINDER ||
+            box->asset->stages[ztaskbox::STATE_REMINDER] != id)
+        {
+            return NULL;
+        }
+        char why[96];
+        return TalkDoesSomething(talk, text, NULL, why, sizeof(why)) ? (ztaskbox*)box : NULL;
+    }
+
     // The guest: the host's talk, which no copy here runs, starts here as a
     // shown copy. A talk of this game's own that runs closes first: the
     // host's wins.
@@ -1158,6 +1185,34 @@ namespace
         if (sOpenedCount > 0)
         {
             CloseOpened();
+        }
+        // Protocol 21 (34): a race's reminder that starts it again, while
+        // this game runs that race too: this game's own task
+        // talks here, as if its player had spoken to Mindy, and follows the
+        // host's pace; its links run here, so this game's race starts again
+        // with the host's.
+        ztaskbox* own = sHostText != 0 ? OwnTaskRestarts(talk, sHostText, text) : NULL;
+        if (own != NULL)
+        {
+            printf("tssm: coop: talk: the host's talk %d starts its task again, which this game runs too (task %08x "
+                   "at its reminder): it runs here as this game's own task talk\n",
+                   (int)TalkIndex(talk), (unsigned)own->id);
+            fflush(stdout);
+            own->start_talk(NULL);
+            if ((ztalkbox*)talk == ztalkbox::get_active() && sFollowTalk == talk)
+            {
+                return;
+            }
+            printf("tssm: coop: talk: this game's own task talk did not start or follow; the host's talk %d is shown\n",
+                   (int)TalkIndex(talk));
+            fflush(stdout);
+            ztalkbox* act = ztalkbox::get_active();
+            if (act != NULL)
+            {
+                sFollowTalk = NULL;
+                sOwnTalk = NULL;
+                act->stop_talk();
+            }
         }
         sShownTalk = talk;
         sNotRunLogged = 0;

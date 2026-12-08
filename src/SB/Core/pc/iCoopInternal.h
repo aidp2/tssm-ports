@@ -166,6 +166,10 @@ bool iCoopCombatRespawning();
 // bubble or out of bounds.
 bool iCoopLocalNotOnFoot();
 
+// Protocol 21 (iCoopPuppet.cpp, docs/MULTIPLAYER.md 34): this game's player is
+// in a race: it drives the Patty Wagon or slides.
+bool iCoopLocalRaces();
+
 // This game ran no frame for `gap` ns until `now` (a held window, a hitch, a
 // load): what arrived meanwhile is the partner's newest, not stale (5.11).
 void iCoopWorldLocalStall(U64 now, U64 gap);

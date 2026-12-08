@@ -577,6 +577,12 @@ bool iCoopLocalNotOnFoot()
     return !character || LocalSpecialMode(false);
 }
 
+bool iCoopLocalRaces()
+{
+    bool character = gCurrentPlayer == eCurrentPlayerSpongeBob || gCurrentPlayer == eCurrentPlayerPatrick;
+    return gCurrentPlayer == eCurrentPlayerCar || (character && zEntPlayerIsInSlidingMode());
+}
+
 void iCoopPuppetSceneExit()
 {
     // The partner's model is built from the level's memory, which goes with
