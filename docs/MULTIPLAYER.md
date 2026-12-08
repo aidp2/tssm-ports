@@ -5699,7 +5699,8 @@ both: the guest's is taken for the host's and ends with the host's skip, within 
 ### 21.5 Review fixes (2026-12-07)
 
 A review of the owner's-test fixes (items 1 to 13) found two real bugs and a few small ones. No
-wire change: still protocol 16 (the combined 0.9.9 tree's is 17: section 26).
+wire change: still protocol 16 (v099-combo's combined tree is 17: section 26; this merged tree is 19:
+section 25).
 
 - **A talk step or stop the host could not queue was lost.** The guest's copy of a followed talk
   waits for the host's later steps and its stop, with no time limit (21.3), so a lost stop froze the
@@ -6127,6 +6128,9 @@ files differ from every branch's and its protocol is 19, so its code is new on b
 known answers of `tssm_nettest` [2e] are at protocol 19.
 
 ## 26. The combined 0.9.9 tree (protocol version 17)
+
+This section describes `v099-combo`'s tree before the merge into this tree; its 17 is `v099-combo`'s
+number, and the merged tree is protocol 19 (25).
 
 `v099-combo` puts 21's co-op fixes (`v099-coop2`, protocol 16), the SpongeBowl's two options
 (`v099-bowl`) and the mod text, movie test and start-up work (`v099-sbmr`) together on `v099-dev`.
