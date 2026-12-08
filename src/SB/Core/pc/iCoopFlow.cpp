@@ -320,6 +320,7 @@ namespace
     {
         U32 id;
         U32 close;
+        U32 widget; // the link's param widget (an Env's JSP: which part of the world)
     };
     const S32 kMaxOpened = 16;
     Opened sOpened[16];
@@ -928,16 +929,29 @@ namespace
             xBase* b = zSceneFindObject(sOpened[i].id);
             if (b != NULL)
             {
-                printf("tssm: coop: talk: event %u to %08x closes what the host's talk opened here\n",
-                       (unsigned)sOpened[i].close, (unsigned)sOpened[i].id);
-                zEntEvent(b, sOpened[i].close);
+                // With the opening link's param widget, as the link's own
+                // close would send it: an Env's JSPVisibilityIncrement needs
+                // its JSP (zEnvEventCB), or it does nothing.
+                U32 wid = sOpened[i].widget;
+                xBase* w = NULL;
+                if (wid != 0)
+                {
+                    w = zSceneFindObject(wid);
+                    if (w == NULL)
+                    {
+                        w = (xBase*)xSTFindAsset(wid, NULL);
+                    }
+                }
+                printf("tssm: coop: talk: event %u to %08x (widget %08x) closes what the host's talk opened here\n",
+                       (unsigned)sOpened[i].close, (unsigned)sOpened[i].id, (unsigned)wid);
+                zEntEvent(NULL, 0, b, sOpened[i].close, NULL, w, wid, FE_NO);
             }
         }
         sOpenedCount = 0;
         fflush(stdout);
     }
 
-    void NoteOpened(const xBase* to, U32 ev)
+    void NoteOpened(const xBase* to, U32 ev, U32 widget)
     {
         U32 close = 0;
         U32 opens = 0;
@@ -964,13 +978,17 @@ namespace
         {
             sOpened[sOpenedCount].id = to->id;
             sOpened[sOpenedCount].close = close;
+            sOpened[sOpenedCount].widget = widget;
             sOpenedCount++;
         }
         else if (ev == close)
         {
             for (S32 i = sOpenedCount - 1; i >= 0; i--)
             {
-                if (sOpened[i].id == to->id && sOpened[i].close == close)
+                // An Env's JSPs are told apart by the widget; a camera's or an
+                // NPC's close is its own whatever its link's widget.
+                if (sOpened[i].id == to->id && sOpened[i].close == close &&
+                    (to->baseType != eBaseTypeEnv || sOpened[i].widget == widget))
                 {
                     sOpened[i] = sOpened[--sOpenedCount];
                     break;
@@ -2462,7 +2480,7 @@ bool iCoopTalkShownEvent(xBase* origin, U32 event)
             }
             continue;
         }
-        NoteOpened(to, l.dstEvent);
+        NoteOpened(to, l.dstEvent, l.paramWidgetAssetID);
         xBase* w = NULL;
         if (l.paramWidgetAssetID)
         {
