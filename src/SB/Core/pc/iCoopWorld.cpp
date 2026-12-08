@@ -23,6 +23,7 @@
 #include "iCapture.h"
 #include "iCoopInternal.h"
 #include "iCoopLocal.h"
+#include "iCoopPoseRows.h"
 #include "iCoopWorldInternal.h"
 
 #include "xAnim.h"
@@ -217,6 +218,10 @@ namespace
         U64 passAt;
         U64 passAgainAt;
         xVec3 passFrom;
+        // The row lengths it is posed at, frame and model, kept from its first
+        // pose (0 until then): re-measured each pose they would creep.
+        F32 frameLen[3];
+        F32 modelLen[3];
     };
 
     enum : U8
@@ -610,24 +615,7 @@ namespace
 
     void RowsFromQuat(const F32 qi[4], F32 m[3][3])
     {
-        F32 n = sqrtf(qi[0] * qi[0] + qi[1] * qi[1] + qi[2] * qi[2] + qi[3] * qi[3]);
-        F32 x = 0.0f, y = 0.0f, z = 0.0f, w = 1.0f;
-        if (n > 1e-6f)
-        {
-            x = qi[0] / n;
-            y = qi[1] / n;
-            z = qi[2] / n;
-            w = qi[3] / n;
-        }
-        m[0][0] = 1.0f - 2.0f * (y * y + z * z);
-        m[0][1] = 2.0f * (x * y - z * w);
-        m[0][2] = 2.0f * (x * z + y * w);
-        m[1][0] = 2.0f * (x * y + z * w);
-        m[1][1] = 1.0f - 2.0f * (x * x + z * z);
-        m[1][2] = 2.0f * (y * z - x * w);
-        m[2][0] = 2.0f * (x * z - y * w);
-        m[2][1] = 2.0f * (y * z + x * w);
-        m[2][2] = 1.0f - 2.0f * (x * x + y * y);
+        iCoopRowsFromQuat(qi, m);
     }
 
     // --- the table (5.2) ----------------------------------------------------------------------
@@ -776,6 +764,11 @@ namespace
             sGuest[i].heard = false;
             sGuest[i].hostShown = -1;
             sGuest[i].hostSolid = -1;
+            for (S32 k = 0; k < 3; k++)
+            {
+                sGuest[i].frameLen[k] = 0.0f;
+                sGuest[i].modelLen[k] = 0.0f;
+            }
         }
         sGuestSync = false;
         sGuestKnown = 0;
@@ -2382,7 +2375,7 @@ namespace
             for (int k = 0; k < 3; k++)
             {
                 F32 l = sqrtf(rows[k]->x * rows[k]->x + rows[k]->y * rows[k]->y + rows[k]->z * rows[k]->z);
-                fl[k] = (l > 1e-4f && l < 1e4f) ? l : 1.0f;
+                fl[k] = iCoopKeptRowLen(&g.frameLen[k], (l > 1e-4f && l < 1e4f) ? l : 1.0f);
             }
             f->mat.right.assign(r[0][0] * fl[0], r[0][1] * fl[0], r[0][2] * fl[0]);
             f->mat.up.assign(r[1][0] * fl[1], r[1][1] * fl[1], r[1][2] * fl[1]);
@@ -2397,6 +2390,10 @@ namespace
             // xEntEndUpdate must not copy the frame (unscaled) over the model
             // matrix (scaled) set below; it still does the rest.
             f->mode = mode | 0x30000;
+        }
+        for (int k = 0; k < 3; k++)
+        {
+            len[k] = iCoopKeptRowLen(&g.modelLen[k], len[k]);
         }
         mm.right.assign(r[0][0] * len[0], r[0][1] * len[0], r[0][2] * len[0]);
         mm.up.assign(r[1][0] * len[1], r[1][1] * len[1], r[1][2] * len[1]);

@@ -980,7 +980,10 @@ datagrams 30 times a second (36 KB/s).
   movement, in the frames both update (`xEntMove`). Owner's test 2026-12-06:
   on the guest they drifted off their balloons, up to 9 units. So the frame
   is posed at its own scale (an unscaled pose carried a rotation-attached
-  child by the change of scale too: a third of its offset), the guest marks
+  child by the change of scale too: a third of its offset; the row lengths,
+  frame's and model's, are those of its first pose, kept: measured again from
+  each pose they crept by up to a few percent on a thing held still for long,
+  `tssm_poserowstest`), the guest marks
   every shared thing that carries one and keeps it updated whatever the
   camera's distance (base flag 0x80 while it poses the host's things, and so
   its update group with it), and holds such a carrier still while its group
@@ -5591,7 +5594,8 @@ The owner's test (phone as guest, Switch as host) listed 13 problems. Where each
 - Talks, story movies, music after a defeat and Rejoin: 21.1 to 21.4 (protocol 16); review fixes
   in 21.5.
 - Not reproduced, no change: the host's camera stuck after hitting a target (the owner was asked
-  which target).
+  which target). The owner's answer about the target (the guest's, in DE02) and about DE01's
+  opening talk: 27.
 - Crates stopping a slide: the owner's answer was the guest's sled in Rub-a-Dub-Dub (DE02), all
   boxes; 24 (protocol 19).
 
@@ -6164,3 +6168,79 @@ Test: `coop_test.py --variant thing-hit-bowl` (PT01; the guest is SpongeBob by i
 character` and is put on the paddle; `TSSM_TEST_EVENT`'s new `bowl` sends the ball's two hits as
 `xEntBoulder_Update` does): the guest asks the host and the host's paddle runs its link. Before
 the fix it failed there ("asked: no; applied: no").
+
+## 27. The owner's answers of 2026-12-07: DE02's tower and DE01's opening talk
+
+Written as 21.6 on `v099-coop3` (protocol 16, no wire change) and numbered after 26 here.
+
+The owner said where the stuck camera was: "after hitting the second target in rub a dub dubb after
+the spiral mountain by the first extras chest. The guest hit the target and it played the tower
+destruction animation. The guest remained stuck and the camera remained stuck too" (the owner's
+build: co-op version bd7f4a84, protocol 14, `v099-dev` `d7d31f4c`); and that in DE01's opening the
+guest's camera stayed stuck after the host's talk with Mindy, with the talk's exit-button prompt
+left on screen, until the host started the spitter's cutscene.
+
+**DE02's towers.** Plankton's five horn towers each fall by a script. Taken as "the second target":
+tower 1, the sign at -72.6 34.5 -111.2 that the slide runs through (`TOWER_1_START_FALL_TRIG`, a
+trigger walked into; tower 0, near the start, is the first, and the chest `TCHEST_PWRUP_03` stands by
+tower 1's top). The five:
+
+| Tower | Started by | The player's control and camera | Given back by |
+|---|---|---|---|
+| 0 (7.5 15.5 -15) | `TOWER_0_START_FALL_TRIG` | not taken | - |
+| 1 (-72.6 34.5 -111.2) | `TOWER_1_START_FALL_TRIG` | `TOWER_1_FALL_SCRIPT_01`: FreezePlayer, Invisible, StartConversation, camera Switch | `TOWER_1_FALL_SCRIPT_02` at 4.25 s, which only the tower's boulder reaching `TOWER_1_BLDR_TRIG_03` runs |
+| 2 (-132.5 26.3 161.3) | its sign's Hit | `TOWER_2_DOMINO_SCRIPT` | the same script at 10.4 s |
+| 3 (82.2 34.5 -118.0) | its sign's Hit or `TOWER_3_START_FALL_TRIG` | `TOWER_3_FALL_SCRIPT` | the same script at 7.6 s |
+| 4 (92.8 42.0 51.9) | its sign's Hit | not taken | - |
+
+Tower 1 is the one whose end waits on something the game simulates rather than on its own clock
+(as DE01's camera-show targets and towers 2 and 3 do): `TOWER_1_FALL_SCRIPT_01` launches
+`TOWER_1_BLDR` from `TOWER_1_BLDRGEN` at `TOWER_1_BLDR_MP_01` (1.25 s); `TOWER_1_BLDR_TRIG_02` throws it
+on to `MP_02`, and `TOWER_1_BLDR_TRIG_03` runs `TOWER_1_FALL_SCRIPT_02` (the tower's fall, then the
+player and camera back). The generator's object is `TOWER_1_FAKEBLDR_SIMP`, a plain object of each
+game's own that rides the shared `TOWER_1_TRACK_PLAT_11` (5.5's carriers).
+
+**Cause, in the owner's build.** The guest posed that carrier at unit scale (5.5, fixed since by
+"poses frames at their own scale", `GuestPose` in `iCoopWorld.cpp`), which pulled its rider in by
+the change of scale: the fake boulder sat at -93.9 41.3 -141.3 instead of -93.1 43.7 -144.5. The
+boulder is born at its generator's object and takes that object's matrix (`xBoulderGenerator_Launch`);
+launched from there, the guest's boulder flew a high arc of about 5 s instead of 1.25 s (which of the
+two, the place or the matrix, bent the arc was not traced), stopped at -108.2 38.5 -75.2, short of
+`TRIG_02`, and `TOWER_1_FALL_SCRIPT_02` never ran there: the guest stayed frozen and hidden
+with the show's camera (two cameras, the shown one priority 192) for the rest of the run, the host
+near or far. The host's own slide through the sign plays out on both builds. Shown three ways: the
+owner's build (`old-x64`), stuck; this branch, the show ends in about 550 frames; this branch with
+only that scale set back to 1 (an experiment build, not kept), stuck again, with the `carried`
+check 9.3 off. So there is no new change for it here.
+
+**Left as it is** (by 15.5's decision that a trigger walked into is each game's own): the guest's
+slide through tower 1's sign runs only the guest's copy of the show. The host's tower stays up and
+its trigger stays on, and the tower's moving parts, being shared movers, keep the host's poses on
+the guest's screen. The guest's boulder still meets the carrier's collision as the host has it
+(on), which did not stop it in any run.
+
+**DE01's opening (a).** Since 21.3 the guest's copy of the host's talk follows the host's steps and
+stops with it; the owner's case (the guest walking during the talk, then pressing through boxes the
+host had closed) cannot happen. The `talk` variant now also checks, on the guest, after the host's
+talk ends and the guest's B presses that follow: no text box of the talk shown (its text, prompt or
+quit box; `TSSM_TEST_CAMLOG` now lists the text boxes shown), its control back, its camera group
+down to the follow camera, and that it walks. Nothing waits for the spitter's cutscene.
+
+**Test fixes found on the way.** `coop_test.py`'s music check (item 10 of 21) had been put in front
+of the `talk`, `talk-full`, `movie` and `own-show` checks as an `if` that the rest hung on as `elif`,
+so those variants ran only the music check; they run all their checks again. `TSSM_TEST_HOLD` takes
+up to four ranges.
+
+**Seen, not changed:** in DE02 a teeter's dressing (`TEETER_DRESS_SIMP_61_1` on
+`TEETER_TOP_PLAT_61`) creeps on its carrier on both games, the host's one way and the guest's the
+other (about 0.002 units per 300 frames each), until a level reset puts it back. In a DE02 run
+whose host lives past about frame 2500 the `carried` check (0.1) fails on it; the host's own game
+drifts too, so it is float drift of a carried child, not a lost movement. And `--scene DE02 --variant
+follow` can end with the guest's sled just off the track, its song at the defeat's tenth before its
+respawn, which the music check of 21.1 counts as a failure.
+
+Tests: `coop_test.py --variant tower-fall` (DE02: the guest slides through tower 1's sign, then the
+host from a few steps behind; each one's show gives its control and camera back within 650 frames,
+the follow camera alone, the sled moving on; the guest's fails on the owner's build). An earlier layout of the same run
+(the host's own slide 700 frames after the guest's, the guest held behind it) showed the host's show
+leaves the guest's camera alone. `--variant talk`: the checks above.

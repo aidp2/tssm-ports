@@ -359,6 +359,12 @@ inline void ztextbox::render()
 }
 
 #ifdef PLATFORM_PC
+// The text boxes shown now (for TSSM_TEST_CAMLOG's check that a talk leaves no prompt behind).
+const ztextbox* ztextbox_shown_pc()
+{
+    return head_active;
+}
+
 void ztextbox_layout_pc(ztextbox& e)
 {
     init_textbox(e);

@@ -1748,6 +1748,16 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_test(NAME tssm_steadyframetest COMMAND tssm_steadyframetest)
 endif()
 
+# --- tssm_poserowstest ----------------------------------------------------------
+# The guest's pose of a host-owned thing, its rows (iCoopPoseRows.h): a thing
+# held still for a long time keeps its scale; no game, no data.
+# Run it as `tssm_poserowstest`.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_poserowstest ${PC_DIR}/tests/poserowstest.cpp)
+  target_include_directories(tssm_poserowstest PRIVATE ${PC_DIR})
+  add_test(NAME tssm_poserowstest COMMAND tssm_poserowstest)
+endif()
+
 # --- tssm_hudtest -----------------------------------------------------------------
 # The HUD at the screen's edges ([video] ui, iScreen.h's anchor and safe margin) on
 # made-up screen shapes: no game, no data. Run it as `tssm_hudtest`.

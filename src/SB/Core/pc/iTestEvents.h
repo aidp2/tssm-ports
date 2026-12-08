@@ -99,8 +99,10 @@
 //                           the game's same-level teleport does (zCamReset);
 //                           without it a long move can leave the camera behind.
 //
-//   TSSM_TEST_HOLD=<a>-<b>  from frame a to b, puts the player (and camera) back at
-//                           the latest TSSM_TEST_PLACE spot every frame.
+//   TSSM_TEST_HOLD=<a>-<b>[,<a>-<b>...]
+//                           from frame a to b (up to four ranges), puts the player
+//                           (and camera) back at the latest TSSM_TEST_PLACE spot
+//                           every frame.
 //
 //   TSSM_TEST_POWERUP=<frame>:<level>
 //                           sets every move's power-up to level at that frame.
