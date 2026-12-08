@@ -976,6 +976,12 @@ namespace
             {
                 *v -= step;
                 changed = true;
+                if (sNumberId == id)
+                {
+                    // The pad's copy is stale: it is taken again from the new
+                    // value (as the caller keeps it) on the next frame.
+                    sNumberId = 0;
+                }
             }
             NoteStep("step-:", field);
             ImGui::SameLine(0.0f, style.ItemInnerSpacing.x);
@@ -983,6 +989,10 @@ namespace
             {
                 *v += step;
                 changed = true;
+                if (sNumberId == id)
+                {
+                    sNumberId = 0;
+                }
             }
             NoteStep("step+:", field);
             ImGui::PopItemFlag();
