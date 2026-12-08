@@ -1874,6 +1874,30 @@ if(TSSM_BUILD_TESTS AND NOT ANDROID)
   endif()
 endif()
 
+# --- tssm_cutscenelayouttest -------------------------------------------------------
+# The two layouts of a cutscene header (iCutsceneLayout.h): 64-byte audio tracks
+# on the US and English European discs, 128 on the dubbed European ones, told
+# apart by HeaderSize; damaged and cut-short headers refused without a read past
+# their end; the GameCube converter on both. With TSSM_TEST_ASSETS and
+# TSSM_TEST_GC_ASSETS every cutscene header of the US Xbox and GameCube files
+# must have the US layout.
+#   build-*/tssm_cutscenelayouttest [--expect 64|128] [<files> | gc:<files>]...
+if(TSSM_BUILD_TESTS AND NOT ANDROID)
+  add_executable(tssm_cutscenelayouttest ${PC_DIR}/tests/cutscenelayouttest.cpp ${PC_DIR}/iGCSwap.cpp)
+  target_include_directories(tssm_cutscenelayouttest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_options(tssm_cutscenelayouttest PRIVATE ${TSSM_NO_WARNINGS})
+  enable_testing()
+  set(_csn_args)
+  if(TSSM_TEST_ASSETS)
+    list(APPEND _csn_args "${TSSM_TEST_ASSETS}")
+  endif()
+  if(TSSM_TEST_GC_ASSETS)
+    list(APPEND _csn_args "gc:${TSSM_TEST_GC_ASSETS}")
+  endif()
+  add_test(NAME tssm_cutscenelayouttest COMMAND tssm_cutscenelayouttest ${_csn_args})
+endif()
+
 # --- tssm_ordertest --------------------------------------------------------------
 # The creation numbers on RenderWare's atomics that put the opaque models in the
 # console's draw order (iModelOrder.h, rw/atomic_order.cpp), over librw's NULL

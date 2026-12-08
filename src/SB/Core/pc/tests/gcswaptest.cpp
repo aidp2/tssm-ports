@@ -31,6 +31,7 @@
 
 #include "iGCPackage.h"
 #include "iGCSwap.h"
+#include "iCutsceneLayout.h"
 #include "iModPackage.h"
 
 #include <stdio.h>
@@ -556,13 +557,14 @@ namespace
         }
         U32 count = RdLE(conv);
         U32 c = 4;
-        for (U32 i = 0; i < count && c + 0x830 <= n; i++)
+        for (U32 i = 0; i < count && c < n; i++)
         {
-            U32 header = RdLE(conv + c + 0x1C);
-            if (header < 0x830 || header > n - c)
+            // 64- or 128-byte audio tracks (iCutsceneLayout.h).
+            if (iCSHeaderTrackSize(conv + c, n - c) == 0)
             {
                 return;
             }
+            U32 header = RdLE(conv + c + 0x1C);
             sTocHeaders[RdLE(conv + c + 4)].bytes.assign(conv + c, conv + c + header);
             c += header;
         }
@@ -581,13 +583,18 @@ namespace
         }
         U32 numData = RdLE(conv + 8);
         U32 numTime = RdLE(conv + 0xC);
+        U32 info = iCSInfoSize(iCSHeaderTrackSize(conv, n));
+        if (info == 0)
+        {
+            return;
+        }
         U32 pos = (header + 2047) / 2048 * 2048;
         for (U32 i = 0; i < numData; i++)
         {
-            U32 len = RdLE(conv + 0x830 + i * 16 + 8);
+            U32 len = RdLE(conv + info + i * 16 + 8);
             pos += (len + 2047) / 2048 * 2048;
         }
-        U32 offs = 0x830 + numData * 16;
+        U32 offs = info + numData * 16;
         for (U32 t = 0; t < numTime && pos < n; t++)
         {
             U32 len = RdLE(conv + offs + t * 4 + 4) - RdLE(conv + offs + t * 4);
