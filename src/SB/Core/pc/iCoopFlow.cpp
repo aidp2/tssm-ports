@@ -1532,8 +1532,11 @@ namespace
                 sPendingShow = NULL;
             }
             else if (now - sPendingAt >= kShowWait && !zGameIsPaused() && globals.cmgr == NULL &&
-                     !zCameraIsFlyCamRunning())
+                     !zCameraIsFlyCamRunning() && globals.player.s != NULL && globals.player.s->Health != 0 &&
+                     !iCoopCombatRespawning())
             {
+                // Not while this player is down: its respawn gives the control
+                // back and resets the camera, which would cut into the talk.
                 StartShown(now);
             }
         }

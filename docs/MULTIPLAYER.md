@@ -6869,3 +6869,15 @@ message changed: protocol version 20 stands.
   dispatcher as its scripts send it, `TSSM_TEST_EVENT`'s `movieN`; about 8 s into it, the
   host's movie 20): on the tree before the fix, the host never sent its movie and the guest's
   played on.
+- **A guest's defeat does not cut into the host's talk shown on it.** While a talk holds the
+  player's control the game takes no damage (`ControlOffTimer` stays at 1), so the defeat that
+  matters comes a moment before the show: the host's talk was shown during the guest's defeat,
+  and its respawn (`GuestRespawnNow`) then set `ControlOff` to 0, which dropped the talk box's
+  hold, and reset the player and camera mid-talk; the guest walked free with the talk open. The
+  host's talk now waits to be shown until the guest is back (health above 0, no respawn
+  pending), and a respawn while a talk box is open keeps that box's hold
+  (`CONTROL_OWNER_TALK_BOX`). The player's own reset stays: it ends the defeat's animation and
+  state. Test: `coop_test.py --variant talk-defeat` (TT01's ring talk; the guest is defeated as
+  the host's start of it arrives, `TSSM_TEST_COOP_DEFEAT_ON_TALK`): on the tree before the fix 10
+  of 12, the talk was shown while the guest was down, and after its respawn it walked 25 units
+  with the talk open.

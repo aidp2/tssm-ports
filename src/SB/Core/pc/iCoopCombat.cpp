@@ -2349,8 +2349,10 @@ namespace
         }
         // What the game's own level reset does for the player, without the
         // level: control back, the player's own reset (animation, camera,
-        // the fade back in), shown again, not dead for the rewards.
-        globals.player.ControlOff = 0;
+        // the fade back in), shown again, not dead for the rewards. A talk
+        // box open now (the host's talk shown here) keeps its hold on the
+        // control: the talk ends it.
+        globals.player.ControlOff &= ztalkbox::get_active() != NULL ? (U32)CONTROL_OWNER_TALK_BOX : 0u;
         pl->Reset();
         if (globals.player.rewardsMgr != NULL)
         {
