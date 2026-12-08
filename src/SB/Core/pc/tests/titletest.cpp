@@ -34,8 +34,7 @@ static void Is(const char* got, const char* want, const char* what)
 
 int main()
 {
-    // The names themselves: no "Video Game" in either, the build-time one
-    // without the game's title.
+    // The names themselves: the build-time one without the game's title.
     Is(TSSM_DEFAULT_TITLE, "TSSM Dehydrated", "the default build-time name");
     Is(TSSM_LONG_TITLE, "The SpongeBob SquarePants Movie: Dehydrated", "the long name");
 
