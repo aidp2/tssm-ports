@@ -166,7 +166,7 @@ How the puppet is driven, without running any of the player's game logic:
   `BeforeAnimMatrices` callbacks (the animation's own and its state's) are
   set to NULL and restored afterwards, because the player's callbacks read
   `globals.player`.
-- Its matrix is built from the network position and yaw. (Protocol 17: from
+- Its matrix is built from the network position and yaw. (Protocol 19: from
   the partner's whole orientation, and its animation gets the partner's two
   blend weights: 21.6.)
 - It is drawn with `xModelRender` (model buckets) next to the local player.
@@ -571,7 +571,7 @@ protocol violation:
 | PONG (8) | both | id u32 (echo) |
 | DISCONNECT (9) | both | reason u8: 1 quit, 2 kicked, 3 timeout, 4 protocol error |
 
-PLAYER_STATE (42 bytes in M1-M3; 43 from M4; 53 from protocol 17):
+PLAYER_STATE (42 bytes in M1-M3; 43 from M4; 53 from protocol 19):
 
 | Offset | Field | Type | Rule (otherwise the message is rejected) |
 |---|---|---|---|
@@ -588,8 +588,8 @@ PLAYER_STATE (42 bytes in M1-M3; 43 from M4; 53 from protocol 17):
 | 39 | health | u8 | at most 32 |
 | 40 | parts | u16 | bit i: the i-th model in the character's model chain is visible (so held items and accessories match) |
 | 42 | model | u8 | M4: which of the game's 27 player models the player is drawn with (the game's own order), or 255 unknown; anything else rejected (7.5) |
-| 43 | rot | i16 x 4 | protocol 17: the model's orientation, a quaternion (x, y, z, w) scaled to 32,767 as a snapshot's `SE_ROT`; no part -32,768; all zero: none (drawn upright, turned by `yaw`) (21.6) |
-| 51 | lean | u8 x 2 | protocol 17: the root animation's two blend weights (`xAnimSingle::BilinearLerp`) in 64ths, 0 to 3.98; any value (21.6) |
+| 43 | rot | i16 x 4 | protocol 19: the model's orientation, a quaternion (x, y, z, w) scaled to 32,767 as a snapshot's `SE_ROT`; no part -32,768; all zero: none (drawn upright, turned by `yaw`) (21.6) |
+| 51 | lean | u8 x 2 | protocol 19: the root animation's two blend weights (`xAnimSingle::BilinearLerp`) in 64ths, 0 to 3.98; any value (21.6) |
 
 Bandwidth: about 76 bytes per packet plus 28 bytes of UDP/IP headers, 30
 times a second: about 3 KB/s each way.
@@ -3313,7 +3313,7 @@ breakables share a bucket of their own, 20 a second (a car through a pile of
 up to 15), apart from the enemies' 12. A crate the host breaks now counts as a
 death for the guest (a hook in `zNMEGoalTikiDying::Exit`), whose copy plays the
 crate's own splinters instead of vanishing. A guest's slide goes on through a crate it hits while
-the host decides, and stops at one the host keeps whole (21.6, protocol 17).
+the host decides, and stops at one the host keeps whole (21.6, protocol 19).
 
 ### 13.3 One progress
 
@@ -5591,7 +5591,7 @@ The owner's test (phone as guest, Switch as host) listed 13 problems. Where each
 - Not reproduced, no change: the host's camera stuck after hitting a target (the owner was asked
   which target).
 - Crates stopping a slide: the owner's answer was the guest's sled in Rub-a-Dub-Dub (DE02), all
-  boxes; 21.6 (protocol 17).
+  boxes; 21.6 (protocol 19).
 
 ### 21.1 The guest's music after a defeat
 
@@ -5903,7 +5903,8 @@ presses set balls off (`TSSM_TEST_BOWLLOG`'s new `setoff`), and the plain rows t
   (patched bytes): no balls, 33 balls, 17 zaps, counts that do not match the length, a bad level, a
   number twice or out of order, reserved flags, lightning on a plain or popped ball, two lightning
   balls, zaps without one, a place past the limit or not a number, a turn of zeros or -32768, a
-  zap of -32768, 17 popped balls (16 accepted). [2e]: the build ID's known answers at protocol 18.
+  zap of -32768, 17 popped balls (16 accepted). [2e]: the build ID's known answers at protocol 18
+  (19 since the merge, 25).
 - `tools/coop_test.py`: `--fight bowl-see` (TT01, both SpongeBob, both options on, both bowl from
   one place down one lane, put back there every 400 frames) and `--fight bowl-see-up` (the same upgraded): each copy's balls reach the other as
   sent (every `bowls partner` line equal to the sender's `bowls self` line of that frame), the
@@ -5921,7 +5922,7 @@ presses set balls off (`TSSM_TEST_BOWLLOG`'s new `setoff`), and the plain rows t
   second, and its `pops:` count line shows at most 8 played a frame and no more played and let go
   than were sent. It failed before 22.3's bounds (every pop replayed each frame).
 
-### 21.6 The partner's Patty Wagon leaned fully over (protocol version 17)
+### 21.6 The partner's Patty Wagon leaned fully over (protocol version 19)
 
 Owner's test 2026-12-07 (phone as guest, Switch as host, Xbox files on both): "there's a bug where
 the other player in the driving levels, the model is leaned all the way over." Both screens showed
@@ -5950,7 +5951,7 @@ the state and time are set (`DrawBody`). Nothing else of the puppet changed: it 
 animation at once, without the transition's blend. Single player and co-op off are untouched
 (`iCoopPuppet.cpp` and the wire only); no decomp file changed.
 
-On the wire: protocol 16 to 17, `PLAYER_STATE` 43 to 53 bytes; `kSnapBodyMax` 1,094 to 1,084 so
+On the wire: protocol 18 to 19, `PLAYER_STATE` 43 to 53 bytes; `kSnapBodyMax` 1,094 to 1,084 so
 the largest snapshot still fits a datagram with the state, a `PING`, a `PONG`, a `STALL` and a
 `REL_ACK`. The parser refuses a `rot` part of -32,768 (the fuzz invariant: accepted input
 re-encodes byte for byte); any `lean` byte is a weight of 0 to 3.98, which the animation clamps
@@ -5994,7 +5995,7 @@ Not covered: the puppet still takes a new animation at once, without the transit
 turns only with its animation (the owner's turns by code, `zCar::UpdatePropellor`). The slides'
 sled gets the same weights and orientation but was not tested here.
 
-### 21.6 The guest's slide through crates (protocol version 17)
+### 21.6 The guest's slide through crates (protocol version 19)
 
 Owner's test 2026-12-06, corrected: "The crates and Rub-a-Dub-Dub kill the momentum of the guest not
 the host", and, asked which crates, "Rub a dub dub, all boxes." DE02's crates are `WOOD_CRATE_100`
@@ -6052,7 +6053,7 @@ Only the slide does this (the attack that carries the player on through what it 
 other attacks stop where they hit, as before. The Patty Wagon's crashes (`ATK_CAR`) and Patrick's
 Cartwheel may meet the same short block on a guest's crate; not changed here (owner question).
 
-On the wire (protocol version 17): `EV_HIT_ANSWER` (type 22, 12 bytes): `scene u32`, `table u32`
+On the wire (protocol version 19): `EV_HIT_ANSWER` (type 22, 12 bytes): `scene u32`, `table u32`
 (the level's shared table), `net ID u16` (below 1,024), `answer u8` (1 broken, 2 whole). From the
 guest it is a protocol violation; the guest acts only on an answer for its current level's table
 and a crate it is waiting for, and logs the others. `tssm_nettest` 2h4 (round trip, layout,
@@ -6098,3 +6099,25 @@ Tests:
 - `TSSM_TEST_PLAYERLOG`'s line ends with the slide's speed, its sliding bits and the frame's time;
   `TSSM_TEST_CRATELOG=first-last` logs the crates near the player when they change (shown, solid,
   open to hits); `TSSM_TEST_HOLD` and `TSSM_TEST_SLIDE` take up to four windows.
+
+## 25. Four pieces in one build: protocol version 19
+
+v099-int puts four co-op pieces built apart into one build: v099-bowlcoop (22, protocol 18) with
+v099-combo's newer commits, v099-mtd (the host's second of protection after a guest's token, the
+end of 21.5), v099-c3-car (23) and v099-c3-slide (24). Each of car and slide changed the wire and
+called its format 17, and 17 (v099-combo's SpongeBowl port bits, 19) and 18 (22's `BOWLS`) already
+named two others. The number is how two games refuse a partner whose messages differ (4.4), so no
+two formats may share one: the merged format is 19, which is 18's with `PLAYER_STATE`'s `rot` and
+`lean` (53 bytes, 23) and `EV_HIT_ANSWER` (event type 22, 24). The two did not overlap: car added
+no message or event and slide no message, `MSG_BOWLS` is still 18 and `EV_HIT_ANSWER` the only 22.
+`kSnapBodyMax` stays 1,084: the snapshot's room is counted with the 56-byte `PLAYER_STATE` and its
+message header, and `BOWLS` (at most 400 bytes, `kBowlsBudget`) is taken out of it as the host's
+snapshot reserve (22.2), as before; the largest `BOWLS` (841 bytes) still fits a datagram beside
+a 53-byte state (`tssm_nettest` [2h4]).
+
+The co-op version the Co-op tab shows is not a constant: it is the first 8 hex digits of
+SHA-256("tssm-coop build/2 <fingerprint> proto <kProtoVersion>") (`iNet::build_id`,
+`version_code`), where the fingerprint is `tools/coop_id.cmake`'s SHA-256 of the git object IDs of
+the game code's trees and the covered co-op and protocol files (14.1). The merged tree's covered
+files differ from every branch's and its protocol is 19, so its code is new on both counts; the
+known answers of `tssm_nettest` [2e] are at protocol 19.

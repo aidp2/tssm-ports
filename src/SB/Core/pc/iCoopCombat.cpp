@@ -120,7 +120,7 @@ namespace
     const F32 kReachZap = kReachBowl + 4.0f;
     // Crates and breakables: a car through a pile hits up to 15 at once.
     const F32 kBoxesPerSec = 20.0f;
-    // Protocol 17 (21.6): the host's answers to the guest's hits on crates, a
+    // Protocol 19 (21.6): the host's answers to the guest's hits on crates, a
     // second at most (an honest guest's claims on crates are a few a second:
     // one per crate per kClaimEvery), so a flood of claims cannot fill the
     // host's event queue with answers.
@@ -233,7 +233,7 @@ namespace
     const U64 kHoldFor = 2500 * kNsPerMs; // a held hit is dropped after this long
     Bucket sHitBucket;
     Bucket sBoxBucket;
-    Bucket sAnswerBucket; // host: protocol 17's answers (kAnswersPerSec)
+    Bucket sAnswerBucket; // host: protocol 19's answers (kAnswersPerSec)
     U32 sHitsApplied, sHitsRefused, sHitsNoEffect;
     bool sApplying;   // host: a guest's hit is being applied
     xBase* sApplyTarget; // and the enemy it is on (another one hurt meanwhile is not the guest's hit)
@@ -1210,7 +1210,7 @@ namespace
         }
     }
 
-    // Protocol 17 (21.6): after the guest's claim `e`, whether the crate it
+    // Protocol 19 (21.6): after the guest's claim `e`, whether the crate it
     // names is still whole here, for the guest's slide (its game lets its
     // player through the crate until this answer; a whole one puts it back).
     // Only crates are answered (the guest waits for no other), and only for
@@ -1258,7 +1258,7 @@ namespace
         }
     }
 
-    // Guest (protocol 17): the host's answer for a crate this player's slide
+    // Guest (protocol 19): the host's answer for a crate this player's slide
     // went into (iCoopWorldPassAnswer acts on it).
     void GuestHitAnswer(const GameEvent& e)
     {
@@ -2857,7 +2857,7 @@ void iCoopCombatFrame(U64 now, const PlayerState* partner, U64 partnerAt)
                 HostAnswerCrate(e, now);
             }
             break;
-        // Protocol 17: the host's answer to a hit on a crate (21.6).
+        // Protocol 19: the host's answer to a hit on a crate (21.6).
         case EV_HIT_ANSWER:
             if (guest)
             {
@@ -3138,7 +3138,7 @@ bool iCoopGuestHit(xBase* b, S32 dmgtype, const F32* vecHit)
     }
     if (atk == ATK_SLIDE && Tiki(ent))
     {
-        // Protocol 17 (21.6): the slide goes on through the crate, as the
+        // Protocol 19 (21.6): the slide goes on through the crate, as the
         // game's own does once its crate breaks, while the host decides; its
         // answer keeps that or puts this player back.
         iCoopWorldPassStart(id);

@@ -302,7 +302,7 @@ bool scene_valid(uint32_t t)
     return true;
 }
 
-// Protocol 17: PLAYER_STATE's rot is all zero (none) or a quaternion whose
+// Protocol 19: PLAYER_STATE's rot is all zero (none) or a quaternion whose
 // parts are never -32768 (so +-32767 is the only full scale, as SE_ROT's).
 static bool pstate_rot_valid(const int16_t r[4])
 {
@@ -627,7 +627,7 @@ static bool in_limit(const float v[3], float limit)
 // block and says it came, claims its button presses, which the host answers,
 // and asks for the host's save parts to join it from its title and says they
 // came (protocol 9); the host says which Xbox extras its game runs with
-// (protocol 10); the host answers the guest's hits on crates (protocol 17).
+// (protocol 10); the host answers the guest's hits on crates (protocol 19).
 static bool event_from_ok(uint8_t type, Role from)
 {
     switch (type)

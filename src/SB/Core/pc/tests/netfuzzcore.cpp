@@ -99,7 +99,7 @@ void validate_payload(const Payload& p, Role from)
         CHECK(s.anim_time >= 0.0f);
         CHECK(s.health <= kPlayerHealthMax);
         CHECK(s.model < kModelEnd || s.model == kModelUnknown);
-        // Protocol 17: rot all zero (none) or no part of -32768; lean any.
+        // Protocol 19: rot all zero (none) or no part of -32768; lean any.
         for (int i = 0; i < 4; i++) CHECK(s.rot[i] != -32768);
     }
     if (p.has & HAS_DISCONNECT) CHECK(p.disconnect_reason >= 1 && p.disconnect_reason < DC_END);
@@ -205,7 +205,7 @@ void validate_payload(const Payload& p, Role from)
                 CHECK(from == Role::Host && scene_valid(e.scene) && e.id != 0 && e.id < kMaxMovies &&
                       e.kind >= MOVIE_START && e.kind < MOVIE_END);
                 break;
-            // Protocol 17
+            // Protocol 19
             case EV_HIT_ANSWER:
                 CHECK(from == Role::Host && scene_valid(e.scene) && e.id < kMaxNetIds);
                 CHECK(e.kind == HA_BROKEN || e.kind == HA_WHOLE);
@@ -1522,7 +1522,7 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
     p.pstate.anim_time = 0.5f;
     p.pstate.health = 3;
     p.pstate.parts = 0x3FF;
-    p.pstate.rot[0] = -1200; // protocol 17: a Patty Wagon tilted on a slope
+    p.pstate.rot[0] = -1200; // protocol 19: a Patty Wagon tilted on a slope
     p.pstate.rot[1] = 16000;
     p.pstate.rot[3] = 28500;
     p.pstate.lean[0] = 120;
@@ -1947,7 +1947,7 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
         n = encode_payload(sp, Role::Host, b, sizeof b);
         s.emplace_back(b, b + n);
     }
-    // Protocol 17: the host's answers to two of the guest's hits on crates
+    // Protocol 19: the host's answers to two of the guest's hits on crates
     // (one broke, one stays whole), beside a state.
     {
         GameEvent g[2];

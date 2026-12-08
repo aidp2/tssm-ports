@@ -19,7 +19,7 @@
 // player's logic: its animation state is set from the network and its time
 // written directly, it is never updated (no transitions, callbacks, sounds or
 // particles), and its state's BeforeAnimMatrices callback, which reads
-// globals.player, is off while its pose is evaluated. Protocol 17: its root
+// globals.player, is off while its pose is evaluated. Protocol 19: its root
 // is turned by the partner's whole orientation and its root animation gets
 // the partner's two blend weights (the Patty Wagon's lean into a turn), both
 // from the PLAYER_STATE (docs/MULTIPLAYER.md 21.6).
@@ -99,7 +99,7 @@ namespace
         F32 animTime;
         U32 poseFrame; // the partner's frame of the state the pose comes from (the older of two)
         F32 poseF;     // how far towards the next state (0 when none)
-        // Protocol 17 (docs/MULTIPLAYER.md 21.6): the partner's model's whole
+        // Protocol 19 (docs/MULTIPLAYER.md 21.6): the partner's model's whole
         // orientation (when its game sent one) and its root animation's two
         // blend weights.
         bool hasRot;
@@ -165,7 +165,7 @@ namespace
         return (U16)(S32)floorf(angle / kTwoPi * 65536.0f + 0.5f);
     }
 
-    // Protocol 17: a model's root orientation for PLAYER_STATE's rot (the
+    // Protocol 19: a model's root orientation for PLAYER_STATE's rot (the
     // rows made unit length first, so a scaled model gives its rotation), or
     // all zero (none) when it has none to give.
     void RotWords(const xMat4x3& m, S16 out[4])
@@ -360,7 +360,7 @@ namespace
         }
         s->parts = parts;
 
-        // Protocol 17: the model's whole orientation (the Patty Wagon on a
+        // Protocol 19: the model's whole orientation (the Patty Wagon on a
         // slope or in the air), and the root animation's blend weights (its
         // lean into a turn; zCar::UpdateAnimState).
         RotWords(*(const xMat4x3*)model->Mat, s->rot);
@@ -523,7 +523,7 @@ namespace
         sView.poseFrame = sa.frame;
         sView.poseF = f;
         {
-            // Protocol 17: the orientation along the short arc; the blend
+            // Protocol 19: the orientation along the short arc; the blend
             // weights as the animation time (between two states of one
             // animation, else the nearer state's).
             xQuat qa, qb;
@@ -1063,7 +1063,7 @@ void DrawBody()
             t = single->State->Data->Duration;
         }
         single->Time = t < 0.0f ? 0.0f : t;
-        // Protocol 17: the partner's blend weights (xAnimPlaySetState puts
+        // Protocol 19: the partner's blend weights (xAnimPlaySetState puts
         // them at 0: the Patty Wagon fully over to one side).
         single->BilinearLerp[0] = sView.lean[0];
         single->BilinearLerp[1] = sView.lean[1];
@@ -1083,7 +1083,7 @@ void DrawBody()
     }
     else if (sView.hasRot)
     {
-        // Protocol 17: the partner's model as its game turns it (the Patty
+        // Protocol 19: the partner's model as its game turns it (the Patty
         // Wagon on a slope, in the air).
         xQuatToMat(&sView.rot, &root);
     }

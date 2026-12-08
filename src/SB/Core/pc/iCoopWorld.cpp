@@ -91,7 +91,7 @@ namespace
     // thing (the first snapshots carry the whole table in a few packets), or
     // this long after the first one, whatever is missing (5.5).
     const U64 kFullWait = 2000 * kNsPerMs;
-    // Protocol 17 (21.6): a crate this player's slide went into lets it
+    // Protocol 19 (21.6): a crate this player's slide went into lets it
     // through while the host decides, this long at most without an answer;
     // after a "broken" answer, until the host's shown world has it broken (its
     // own break, about the interpolation's delay later), this long at most;
@@ -205,7 +205,7 @@ namespace
         // arrival).
         S8 hostShown;
         S8 hostSolid;
-        // Protocol 17 (21.6): a crate this player's slide went into. PASS_WAIT:
+        // Protocol 19 (21.6): a crate this player's slide went into. PASS_WAIT:
         // the players' bit of its chkby is off until the host answers;
         // PASS_BROKEN: the host broke it, off until its shown world has it
         // broken. passAt: when that began; passFrom: where this player was at
@@ -2220,7 +2220,7 @@ namespace
         }
     }
 
-    // Protocol 17 (21.6): a pass that ends without the host's breaking it
+    // Protocol 19 (21.6): a pass that ends without the host's breaking it
     // gives the crate's players' bit back (the copy is solid again).
     void PassEnd(S32 i, const char* why)
     {

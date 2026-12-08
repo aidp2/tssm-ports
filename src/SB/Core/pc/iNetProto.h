@@ -23,7 +23,8 @@
 // the button press events (EV_PRESS from the guest, EV_PRESS_ACK from the
 // host), and Join level's SAVE_PART (host to guest), EV_JOIN_REQ and
 // EV_JOIN_ACK (from the guest) and PS_TITLE; protocol 10 adds EV_EXTRAS (from
-// the host); protocol 14 adds GHOST (either side); protocol 18 adds BOWLS (either side). INPUT, reserved for later, is a
+// the host); protocol 14 adds GHOST (either side); protocol 18 adds BOWLS (either side); protocol 19
+// adds EV_HIT_ANSWER (from the host) and PLAYER_STATE's rot and lean. INPUT, reserved for later, is a
 // protocol violation until its parser, tests and fuzz targets exist.
 #ifndef INETPROTO_H
 #define INETPROTO_H
@@ -62,16 +63,16 @@ namespace iNet {
 // boxes (EV_TALK: start, each step with its answer, end) and story movies (EV_MOVIE: start, end) for
 // the guest to follow (docs/MULTIPLAYER.md 21.3, 21.4); 17: the SpongeBowl's instant bowling and
 // multiple balls in the record's port word (kCheatsPortBowl, bits 13 and 14; docs/MULTIPLAYER.md 19);
-// 18: each player's SpongeBowl balls for the other's screen (BOWLS, docs/MULTIPLAYER.md 22); merged
-// from v099-c3-car (its own "17", numbered after the merges): PLAYER_STATE's `rot` and `lean`, the
-// sender's model's whole orientation and its root animation's two blend weights, so the partner's
-// Patty Wagon (and sled) is drawn tilted and leaning as its own player sees it (docs/MULTIPLAYER.md
-// 21.6); merged from v099-c3-slide (its own "17", numbered after the merges): the host's answer to
-// the guest's hit on a crate (EV_HIT_ANSWER), so the guest's slide goes on through a crate the host
-// breaks and stops at one it keeps (docs/MULTIPLAYER.md 21.6).
+// 18: each player's SpongeBowl balls for the other's screen (BOWLS, docs/MULTIPLAYER.md 22); 19: 18's
+// messages and PLAYER_STATE's `rot` and `lean`, the sender's model's whole orientation and its root
+// animation's two blend weights, so the partner's Patty Wagon (and sled) is drawn tilted and leaning
+// as its own player sees it (docs/MULTIPLAYER.md 21.6), and the host's answer to the guest's hit on a
+// crate (EV_HIT_ANSWER), so the guest's slide goes on through a crate the host breaks and stops at one
+// it keeps (docs/MULTIPLAYER.md 21.6). Those two were built apart, each calling itself 17, which 17
+// and 18 already name; 19 is the first number with all of them (docs/MULTIPLAYER.md 25).
 enum : uint16_t
 {
-    kProtoVersion = 18
+    kProtoVersion = 19
 };
 extern const uint8_t kMagic[4]; // "TSCP"
 
@@ -95,7 +96,7 @@ enum : size_t
     kMaxName = 16,
     kMaxPassword = 63,
     kMaxPlayers = 2,
-    kPlayerStateSize = 53,  // protocol 17: 43 + rot (8) + lean (2)
+    kPlayerStateSize = 53,  // protocol 19: 43 + rot (8) + lean (2)
     // M2 (docs/MULTIPLAYER.md 5.3)
     kMaxNetIds = 1024,       // things in one level's shared table
     kMaxSnapEntries = 96,    // entries in one SNAPSHOT
@@ -106,7 +107,7 @@ enum : size_t
     // a PLAYER_STATE (56), a PING and a PONG (7 each), a STALL (5) and a
     // REL_ACK (5) it stays under kMaxPayload. The host's builder takes less
     // when EVENTs or PICKUPS go in the same datagram (iCoopWorld.cpp).
-    // Protocol 17 took 10 bytes off it for PLAYER_STATE's rot and lean.
+    // Protocol 19 took 10 bytes off it for PLAYER_STATE's rot and lean.
     kSnapBodyMax = 1084,
     // M3 (docs/MULTIPLAYER.md 6.3)
     kMaxEventsPerMsg = 8,    // events in one EVENT
@@ -334,11 +335,11 @@ struct PlayerState
     uint8_t health;     // <= kPlayerHealthMax
     uint16_t parts;     // bit i: model i of the character's chain is visible
     uint8_t model;      // M4: below kModelEnd, or kModelUnknown
-    // Protocol 17 (docs/MULTIPLAYER.md 21.6): the model's orientation, a
+    // Protocol 19 (docs/MULTIPLAYER.md 21.6): the model's orientation, a
     // quaternion (x, y, z, w) scaled to 32767 as SE_ROT's, no -32768; or all
     // zero: none (drawn upright, turned by `yaw`, as before).
     int16_t rot[4];
-    // Protocol 17: the root animation's two blend weights
+    // Protocol 19: the root animation's two blend weights
     // (xAnimSingle::BilinearLerp, 0..3.98) in 64ths: the Patty Wagon's lean
     // into a turn and its jump, the sled's lean, a character's run.
     uint8_t lean[2];
@@ -447,7 +448,7 @@ enum EventType : uint8_t
     EV_TALK = 20,  // host to guest: talk box `id` of the level's talk table (hash `table`) started, moved on
                    // (`bits`: the step's number from 1, `level`: TALKF_*) or stopped (`kind`: TALK_*)
     EV_MOVIE = 21, // host to guest: story movie `id` (the game's movie number) started or ended (`kind`: MOVIE_*)
-    // Protocol 17
+    // Protocol 19
     EV_HIT_ANSWER = 22, // host to guest: after the guest's EV_HIT on crate `id` of the table `table`, whether the
                         // crate is broken or whole on the host now (`kind`: HA_*)
     EV_END
@@ -679,7 +680,7 @@ enum GrantResult : uint8_t
     GR_END
 };
 
-// EV_HIT_ANSWER (protocol 17): the host's crate after the guest's hit on it.
+// EV_HIT_ANSWER (protocol 19): the host's crate after the guest's hit on it.
 enum HitAnswer : uint8_t
 {
     HA_BROKEN = 1, // broken by this hit or before it, or breaking (no longer in the players' way)

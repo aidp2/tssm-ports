@@ -184,7 +184,7 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             of crates: the car's hits (attack 9) break them.
                             Then both drive and turn, and park on a slope:
                             each screen's partner car is posed as its own
-                            player has it (protocol 17, MULTIPLAYER.md 21.6).
+                            player has it (protocol 19, MULTIPLAYER.md 21.6).
   --variant arena           AM01, the first combat arena: the guest spins at an
                             enemy the arena's spawner brought back (its hits
                             are applied), an enemy's fog breath hurts the
@@ -198,7 +198,7 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             and break.
   --variant breakables      TT01: the guest breaks barrels (breakables): the
                             host breaks them too.
-  --variant slide           DE02 (protocol 17, docs/MULTIPLAYER.md 21.6): the
+  --variant slide           DE02 (protocol 19, docs/MULTIPLAYER.md 21.6): the
                             guest's sled slides into the line of three crates;
                             its slide goes through them as the host's does
                             (speed after each crate and time past it within a
@@ -921,7 +921,7 @@ def teleports(host):
 CARRIED = re.compile(r"tssm: coop: carried ([0-9a-f]+) on ([0-9a-f]+) mode (\d+) frame (\d+) off (\S+) (\S+) (\S+)"
                      r"(?: culled (\d))?")
 
-# Protocol 17 (docs/MULTIPLAYER.md 21.6): how a player's model is posed, as its
+# Protocol 19 (docs/MULTIPLAYER.md 21.6): how a player's model is posed, as its
 # own game draws it ("self", at that game's frame) and as the other game draws
 # it ("drawn", from the state of that frame): the root's up vector, the bones'
 # summed up vector in the model's space (the body's lean, the wheels) and the
@@ -2954,7 +2954,7 @@ def upgrade_film(guest, move):
     return (int(m.group(1)), int(m.group(2)), (nxt.group(1) or nxt.group(2) or "").strip() if nxt else "")
 
 
-# The slide fight (protocol 17, docs/MULTIPLAYER.md 21.6): TSSM_TEST_PLAYERLOG's
+# The slide fight (protocol 19, docs/MULTIPLAYER.md 21.6): TSSM_TEST_PLAYERLOG's
 # lines, DE02's line of three crates (WOOD_CRATE_102, 101, 100, in the order
 # the sled meets them) and the stack's lower row, and the sled's way.
 PLAYER_LOG = re.compile(r"tssm: test: frame (\d+): player at \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\) vel y \S+ "
@@ -5023,7 +5023,7 @@ FIGHT_SETUPS = {
         "netsim": "40,10,1",
     },
     # BB01: the guest's wagon faces the pile of crates (things 162-166) and
-    # drives into it. Then (protocol 17, the owner's test of 2026-12-07: the
+    # drives into it. Then (protocol 19, the owner's test of 2026-12-07: the
     # partner's car leaned fully over) each drives on, turning left and right
     # (the guest with a boost), and at 1620 both are put on the 7-degree slope
     # west of there, parked: pose_checks compares each screen's partner car
@@ -5093,7 +5093,7 @@ FIGHT_SETUPS = {
         "guest_extra": {"TSSM_TEST_FACE": "1000-1001/100:0f18e01c:1.5", "TSSM_TEST_BLACKOUT": "1150:7"},
         "host_place": "1000:24.3:1.5:-30.5:180",
     },
-    # DE02 (protocol 17, docs/MULTIPLAYER.md 21.6): both players held at the
+    # DE02 (protocol 19, docs/MULTIPLAYER.md 21.6): both players held at the
     # level's start (TSSM_TEST_HOLD) after the opening. The guest's sled is put
     # on the slide 7 units before the line of three crates (WOOD_CRATE_102 to
     # 100) and sent into them at 12 units a second (TSSM_TEST_SLIDE: the

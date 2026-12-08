@@ -199,7 +199,7 @@ static PlayerState good_state(uint8_t slot)
     s.health = 5;
     s.parts = 0x03FF;
     s.model = 11; // COSTUME_PAT_1
-    s.rot[1] = 23170; // protocol 17: a quarter turn about y
+    s.rot[1] = 23170; // protocol 19: a quarter turn about y
     s.rot[3] = 23170;
     s.lean[0] = 64; // 1.0: the Patty Wagon upright
     s.lean[1] = 3;
@@ -278,7 +278,7 @@ static void test_wire()
     EXPECT(n && !parse_auth(buf, n, &au2), "auth with a bad name refused");
 
     // PLAYER_STATE: the 53-byte body and every rule of 4.4 (and M4's model,
-    // protocol 17's rot and lean).
+    // protocol 19's rot and lean).
     PlayerState s = good_state(1), t;
     n = encode_player_state(s, buf, sizeof buf);
     EXPECT(n == kPlayerStateSize && parse_player_state(buf, n, &t) && !memcmp(&s, &t, sizeof s),
@@ -306,7 +306,7 @@ static void test_wire()
     EXPECT(!parse_patched(s, 5, &lower, 1) && !parse_patched(s, 7, &zero, 1) && !parse_patched(s, 8, &dash, 1),
            "bad scene bytes refused");
     {
-        // Protocol 17 (docs/MULTIPLAYER.md 21.6): rot at 43 (four i16, no
+        // Protocol 19 (docs/MULTIPLAYER.md 21.6): rot at 43 (four i16, no
         // -32768, all zero for none), lean at 51 (two bytes, any value).
         const uint8_t min16[2] = { 0x00, 0x80 }, zero8[8] = { 0 }, ff = 0xFF;
         bool refused = true;
@@ -400,7 +400,7 @@ static void test_wire()
     memset(ps41 + 3, 0, 41);
     EXPECT(!parse_payload(ps41, sizeof ps41, Role::Client, &q), "a 41-byte player state refused");
     {
-        // Protocol 16's 43-byte body (no rot, no lean), otherwise good.
+        // Protocols 16 to 18's 43-byte body (no rot, no lean), otherwise good.
         PlayerState s16 = good_state(1);
         uint8_t body[64], ps43[3 + 43];
         size_t m = encode_player_state(s16, body, sizeof body);
@@ -409,7 +409,7 @@ static void test_wire()
         ps43[2] = 0;
         memcpy(ps43 + 3, body, 43);
         EXPECT(m == kPlayerStateSize && !parse_payload(ps43, sizeof ps43, Role::Client, &q),
-               "a protocol 16 (43-byte) player state refused");
+               "a protocol 16 to 18 (43-byte) player state refused");
     }
     payload_clear(&p);
     p.has = 1u << MSG_INPUT;
@@ -1471,23 +1471,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 18: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 18, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 19: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 19, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 18[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 19[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "47a1800f9ab9de9a3bf0066c98908fa1",
+    EXPECT(hex(id, kBuildIdSize) == "288d947e13c8a88c329209a30c384d50",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "9855e0c4a75e3033fc6fbaacf869e266", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "75d327eed0bd69f7997ae75bdf15d245", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "1e1ec7f88c3c9067e5d5dcc1eed3194d", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "a27fce85218b80cc13c23cb7f07371ea", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "1e1ec7f8") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "a27fce85") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
@@ -2681,11 +2681,11 @@ static void test_bowls()
     }
 }
 
-// Protocol 17 (docs/MULTIPLAYER.md 21.6): the host's answer to the guest's
+// Protocol 19 (docs/MULTIPLAYER.md 21.6): the host's answer to the guest's
 // hit on a crate.
 static void test_hit_answer()
 {
-    printf("[2h4] protocol 17: the host's answer to the guest's hit on a crate (EV_HIT_ANSWER)\n");
+    printf("[2h4] protocol 19: the host's answer to the guest's hit on a crate (EV_HIT_ANSWER)\n");
     uint8_t buf[kMaxPayload];
     static Payload q;
     GameEvent e;
