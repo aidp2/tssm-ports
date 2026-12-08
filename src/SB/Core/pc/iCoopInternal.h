@@ -25,6 +25,20 @@ bool iCoopConnected();
 // A guest whose session was lost and that is joining again by itself (M5): out
 // of the session for the wire, still in it for its save.
 bool iCoopJoiningAgain();
+// The Co-op tab's Rejoin (docs/MULTIPLAYER.md 21.2): TRUE once, on the game
+// thread, when a Rejoin's new session is up.
+bool iCoopTakeRejoined();
+// Protocol 16 (docs/MULTIPLAYER.md 21.4): the host's newest story movie, as the
+// I/O thread heard it (any thread): its number, how many the host started
+// this session (its start event's `bits` on the game thread), and whether it
+// still plays there.
+void iCoopHostMovie(U32* id, U32* seq, bool* playing);
+// Protocol 20 (docs/MULTIPLAYER.md 29): how many talk starts the host sent
+// this game (any thread): the guest's own movie ends when one comes.
+U32 iCoopHostTalkStarts();
+// The host's talk start number `n` (0: the first this session), while it is
+// among the newest 16 (any thread); FALSE when it has not come or is older.
+bool iCoopHostTalkStart(U32 n, iNet::GameEvent* e);
 
 // 0 hosting, 1 joining: the slot this side's PLAYER_STATE carries.
 U8 iCoopLocalSlot();
@@ -36,11 +50,13 @@ void iCoopNoteScene(U32 scene);
 // Hands this player's newest state to the I/O thread, which sends it at once,
 // in one datagram with `snap` (the host's snapshot, or NULL), `snapAck` (the
 // guest's newest applied snapshot, or 0), `pick` (the host's PICKUPS, or
-// NULL), `prog` (the host's PROGRESS, or NULL) and `cnt` (the host's
-// COUNTERS, or NULL), and the events not acknowledged yet.
+// NULL), `prog` (the host's PROGRESS, or NULL), `cnt` (the host's
+// COUNTERS, or NULL) and `bowls` (protocol 18: this player's SpongeBowl balls,
+// or NULL for none; dropped unless bowls_valid), and the events not
+// acknowledged yet.
 void iCoopPostLocal(const iNet::PlayerState& s, const iNet::Snapshot* snap, U32 snapAck,
                     const iNet::Pickups* pick = NULL, const iNet::Progress* prog = NULL,
-                    const iNet::Counters* cnt = NULL);
+                    const iNet::Counters* cnt = NULL, const iNet::Bowls* bowls = NULL);
 
 // M3: queues a reliable event for the partner (sent with every datagram until
 // it is acknowledged). FALSE when no partner is connected or 64 are waiting.
@@ -148,6 +164,15 @@ void iCoopWorldReset();
 // the host at the end of this frame; its state still says defeated.
 bool iCoopCombatRespawning();
 
+// Protocol 21 (iCoopPuppet.cpp, docs/MULTIPLAYER.md 35): this game's player is
+// not on foot: it drives, slides, rolls as the ball, or is in a bungee, a cruise
+// bubble or out of bounds.
+bool iCoopLocalNotOnFoot();
+
+// Protocol 21 (iCoopPuppet.cpp, docs/MULTIPLAYER.md 35): this game's player is
+// in a race: it drives the Patty Wagon or slides.
+bool iCoopLocalRaces();
+
 // This game ran no frame for `gap` ns until `now` (a held window, a hitch, a
 // load): what arrived meanwhile is the partner's newest, not stale (5.11).
 void iCoopWorldLocalStall(U64 now, U64 gap);
@@ -159,6 +184,20 @@ struct iCoopSample
     U64 at;
     U32 seq;
 };
+
+// Protocol 18 (docs/MULTIPLAYER.md 22): the partner's SpongeBowl balls as they
+// came with each of its newest PLAYER_STATEs (`b.count` 0: it had none), with
+// that state's frame and arrival.
+struct iCoopBowlsSample
+{
+    iNet::Bowls b;
+    U32 frame;
+    U64 at;
+    U32 seq;
+};
+// As iCoopTakeSamples: those that came after `*sinceSeq`, oldest first, at
+// most `max` (the newest kept); emptied when a session starts or ends.
+S32 iCoopTakeBowls(iCoopBowlsSample* out, S32 max, U32* sinceSeq);
 
 // Copies the partner's states that arrived after `*sinceSeq` (oldest first, at
 // most `max`, the newest kept when there are more) and moves `*sinceSeq` on.

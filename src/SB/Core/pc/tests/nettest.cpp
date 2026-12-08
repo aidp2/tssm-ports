@@ -34,6 +34,7 @@
 // password against a local co-op host (tools/coop_test.py).
 
 #include "iCoopLocalCore.h"
+#include "iCoopTalkAnswers.h"
 #include "iNetCrypto.h"
 #include "iNetDisc.h"
 #include "iNetProto.h"
@@ -199,6 +200,10 @@ static PlayerState good_state(uint8_t slot)
     s.health = 5;
     s.parts = 0x03FF;
     s.model = 11; // COSTUME_PAT_1
+    s.rot[1] = 23170; // protocol 19: a quarter turn about y
+    s.rot[3] = 23170;
+    s.lean[0] = 64; // 1.0: the Patty Wagon upright
+    s.lean[1] = 3;
     return s;
 }
 
@@ -273,7 +278,8 @@ static void test_wire()
     Auth au2;
     EXPECT(n && !parse_auth(buf, n, &au2), "auth with a bad name refused");
 
-    // PLAYER_STATE: the 43-byte body and every rule of 4.4 (and M4's model).
+    // PLAYER_STATE: the 53-byte body and every rule of 4.4 (and M4's model,
+    // protocol 19's rot and lean).
     PlayerState s = good_state(1), t;
     n = encode_player_state(s, buf, sizeof buf);
     EXPECT(n == kPlayerStateSize && parse_player_state(buf, n, &t) && !memcmp(&s, &t, sizeof s),
@@ -285,7 +291,9 @@ static void test_wire()
            "position NaN / inf / out of range refused");
     EXPECT(!parse_patched(s, 35, &nan, 4) && !parse_patched(s, 35, &neg, 4) && !parse_patched(s, 35, &over, 4),
            "anim time NaN / negative / over 600 refused");
-    const uint8_t two = 2, flags = 0x40, hp = 33, lower = 'b', zero = 0, dash = '-';
+    // Protocol 20: bit 6 is PS_TALK (the host's; its side is checked in a
+    // payload, test_talk_movie); bit 7 is reserved.
+    const uint8_t two = 2, flags = 0x80, hp = 33, lower = 'b', zero = 0, dash = '-';
     EXPECT(!parse_patched(s, 0, &two, 1), "slot 2 refused");
     EXPECT(!parse_patched(s, 9, &two, 1), "unknown character refused");
     EXPECT(!parse_patched(s, 10, &flags, 1), "reserved flag bits refused");
@@ -300,6 +308,26 @@ static void test_wire()
     }
     EXPECT(!parse_patched(s, 5, &lower, 1) && !parse_patched(s, 7, &zero, 1) && !parse_patched(s, 8, &dash, 1),
            "bad scene bytes refused");
+    {
+        // Protocol 19 (docs/MULTIPLAYER.md 23): rot at 43 (four i16, no
+        // -32768, all zero for none), lean at 51 (two bytes, any value).
+        const uint8_t min16[2] = { 0x00, 0x80 }, zero8[8] = { 0 }, ff = 0xFF;
+        bool refused = true;
+        for (int k = 0; k < 4; k++) refused = refused && !parse_patched(s, 43 + 2 * k, min16, 2);
+        EXPECT(refused, "a rot part of -32768 refused");
+        EXPECT(parse_patched(s, 43, zero8, 8), "rot all zero (none) accepted");
+        EXPECT(parse_patched(s, 51, &ff, 1) && parse_patched(s, 52, &ff, 1), "any lean accepted");
+        PlayerState br = s;
+        br.rot[2] = -32768;
+        EXPECT(encode_player_state(br, buf, sizeof buf) == 0, "the encoder never writes a rot part of -32768");
+        PlayerState none = s, back2;
+        memset(none.rot, 0, sizeof none.rot);
+        none.lean[0] = 0xFF;
+        size_t m = encode_player_state(none, buf, sizeof buf);
+        EXPECT(m == kPlayerStateSize && parse_player_state(buf, m, &back2) && !memcmp(&none, &back2, sizeof none),
+               "a state with no rot and the largest lean round trip");
+        n = encode_player_state(s, buf, sizeof buf); // as before for what follows
+    }
     PlayerState bad = s;
     bad.pos[1] = NAN;
     EXPECT(encode_player_state(bad, buf, sizeof buf) == 0, "the encoder never writes a NaN");
@@ -316,7 +344,7 @@ static void test_wire()
     p.pong = 66;
     p.disconnect_reason = DC_QUIT;
     n = encode_payload(p, Role::Client, buf, sizeof buf);
-    EXPECT(n == 3 + 43 + 7 + 7 + 4 && parse_payload(buf, n, Role::Client, &q) && q.has == p.has && q.ping == 77 &&
+    EXPECT(n == 3 + 53 + 7 + 7 + 4 && parse_payload(buf, n, Role::Client, &q) && q.has == p.has && q.ping == 77 &&
                q.pong == 66 && q.disconnect_reason == DC_QUIT && !memcmp(&q.pstate, &s, sizeof s),
            "payload round trip");
     EXPECT(parse_payload(buf, n, Role::Host, &q), "both roles send the same M1 types");
@@ -374,6 +402,18 @@ static void test_wire()
     ps41[2] = 0;
     memset(ps41 + 3, 0, 41);
     EXPECT(!parse_payload(ps41, sizeof ps41, Role::Client, &q), "a 41-byte player state refused");
+    {
+        // Protocols 16 to 18's 43-byte body (no rot, no lean), otherwise good.
+        PlayerState s16 = good_state(1);
+        uint8_t body[64], ps43[3 + 43];
+        size_t m = encode_player_state(s16, body, sizeof body);
+        ps43[0] = MSG_PLAYER_STATE;
+        ps43[1] = 43;
+        ps43[2] = 0;
+        memcpy(ps43 + 3, body, 43);
+        EXPECT(m == kPlayerStateSize && !parse_payload(ps43, sizeof ps43, Role::Client, &q),
+               "a protocol 16 to 18 (43-byte) player state refused");
+    }
     payload_clear(&p);
     p.has = 1u << MSG_INPUT;
     EXPECT(encode_payload(p, Role::Host, buf, sizeof buf) == 0, "the encoder writes no later-milestone type");
@@ -569,7 +609,7 @@ static void test_snapshot()
     p.pstate = good_state(1);
     p.snap_ack = 1000;
     n = encode_payload(p, Role::Client, buf, sizeof buf);
-    EXPECT(n == 46 + 7 && parse_payload(buf, n, Role::Client, &q) && q.snap_ack == 1000, "SNAP_ACK round trip");
+    EXPECT(n == 56 + 7 && parse_payload(buf, n, Role::Client, &q) && q.snap_ack == 1000, "SNAP_ACK round trip");
     EXPECT(!parse_payload(buf, n, Role::Host, &q), "a SNAP_ACK from the host refused");
     EXPECT(encode_payload(p, Role::Host, buf, sizeof buf) == 0, "the host's encoder writes no SNAP_ACK");
     uint8_t ack0[7] = { MSG_SNAP_ACK, 4, 0, 0, 0, 0, 0 }, ack5[8] = { MSG_SNAP_ACK, 5, 0, 1, 0, 0, 0, 0 };
@@ -1434,23 +1474,23 @@ static void test_m4_events()
 
 static void test_identity()
 {
-    printf("[2e] protocol 8 to 14: the build ID, the version code, join codes\n");
-    EXPECT(kProtoVersion == 14, "protocol version %u", (unsigned)kProtoVersion);
+    printf("[2e] protocol 8 to 21: the build ID, the version code, join codes\n");
+    EXPECT(kProtoVersion == 21, "protocol version %u", (unsigned)kProtoVersion);
 
-    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 14[ test-salt]".
+    // Known answers: SHA-256 of "tssm-coop build/2 <id> proto 21[ test-salt]".
     uint8_t id[kBuildIdSize];
     build_id("unknown", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "869d777d52d5483870288566567baa97",
+    EXPECT(hex(id, kBuildIdSize) == "11783767905c58d0b8821de539e1cf86",
            "the ID of an unknown build: %s", hex(id, kBuildIdSize).c_str());
     build_id("unknown", true, id);
-    EXPECT(hex(id, kBuildIdSize) == "7ec2982bc9d3ee935f043bebd02ddecd", "the test salt's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "bdf272a52c8565e30b3382b4b96cf754", "the test salt's: %s",
            hex(id, kBuildIdSize).c_str());
     build_id("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", false, id);
-    EXPECT(hex(id, kBuildIdSize) == "21f4d6a2e558dde0d2d3fa886b5cc92a", "a fingerprint's: %s",
+    EXPECT(hex(id, kBuildIdSize) == "bdb71f1dc0859e4e7bf133ec870d3a0c", "a fingerprint's: %s",
            hex(id, kBuildIdSize).c_str());
     char code[9];
     version_code(id, code);
-    EXPECT(strcmp(code, "21f4d6a2") == 0, "its version code: %s", code);
+    EXPECT(strcmp(code, "bdb71f1d") == 0, "its version code: %s", code);
 
     // This build's: tools/coop_id.cmake's own SHA-256 of the same text gives
     // the code the Co-op tab shows.
@@ -2347,6 +2387,545 @@ static void test_press()
     }
 }
 
+// The guest's ring of the host's talk answers (iCoopTalkAnswers.h): steps the
+// host folded into a later one read no answer, also across a jump of the whole
+// ring or more (the review of 2026-12-08: a jump of 64 or more left the old
+// step's slot as it was).
+static void test_talk_answers()
+{
+    printf("[2h4] the guest's ring of the host's talk answers\n");
+    uint8_t ring[kTalkAnswerRing];
+    uint32_t steps = 0;
+    memset(ring, 0, sizeof ring);
+    TalkAnswersStep(ring, &steps, 1, TALKF_YES);
+    TalkAnswersStep(ring, &steps, 3, 0);
+    EXPECT(steps == 3 && TalkAnswerOf(ring, 1) == TALKF_YES && TalkAnswerOf(ring, 2) == 0,
+           "a folded step reads no answer; the answered one keeps its yes");
+    TalkAnswersStep(ring, &steps, 2, TALKF_QUIT);
+    EXPECT(steps == 3 && TalkAnswerOf(ring, 2) == 0, "an older step changes nothing");
+
+    memset(ring, 0, sizeof ring);
+    steps = 0;
+    TalkAnswersStep(ring, &steps, 1, TALKF_YES);
+    TalkAnswersStep(ring, &steps, 66, 0);
+    EXPECT(TalkAnswerOf(ring, 65) == 0, "a jump of 65: step 65 (step 1's slot) reads no answer, got %u",
+           (unsigned)TalkAnswerOf(ring, 65));
+    bool clear = true;
+    for (uint32_t s = 2; s < 66; s++)
+        clear = clear && TalkAnswerOf(ring, s) == 0;
+    EXPECT(clear && steps == 66, "a jump of 65: every step jumped over reads no answer");
+
+    memset(ring, 0, sizeof ring);
+    steps = 0;
+    TalkAnswersStep(ring, &steps, 1, TALKF_YES);
+    TalkAnswersStep(ring, &steps, 65, TALKF_QUIT);
+    EXPECT(TalkAnswerOf(ring, 65) == TALKF_QUIT && TalkAnswerOf(ring, 64) == 0,
+           "a jump of 64: the new step's answer in step 1's slot");
+
+    memset(ring, 0, sizeof ring);
+    steps = 0;
+    TalkAnswersStep(ring, &steps, 1, TALKF_YES);
+    TalkAnswersStop(ring, &steps, 65);
+    EXPECT(steps == 65 && TalkAnswerOf(ring, 65) == 0, "a stop 64 steps on: step 65 reads no answer, got %u",
+           (unsigned)TalkAnswerOf(ring, 65));
+    TalkAnswersStop(ring, &steps, 60);
+    EXPECT(steps == 65, "an older stop changes nothing");
+}
+
+// Protocol 15 (docs/MULTIPLAYER.md 15.12): the guest's hits on the host's
+// movers and on the state table's plain objects, and the host's rule.
+static void test_talk_movie()
+{
+    printf("[2h3] protocol 16: the host's talks (EV_TALK) and story movies (EV_MOVIE)\n");
+    uint8_t buf[kMaxPayload];
+    static Payload q;
+    GameEvent e;
+    memset(&e, 0, sizeof e);
+    e.type = EV_TALK;
+    e.scene = kBB02;
+    e.table = 0x11223344;
+    e.id = 255;
+    e.kind = TALK_STEP;
+    e.level = TALKF_YES;
+    e.bits = 4096;
+    {
+        size_t n = encode_events(&e, 1, Role::Host, buf, sizeof buf);
+        uint8_t again[kMaxPayload];
+        bool ok = n == 3 + kEventHeaderSize + 17 && event_size(EV_TALK) == 17 &&
+                  parse_payload(buf, n, Role::Host, &q) && q.ev_count == 1 && q.ev[0].type == EV_TALK &&
+                  q.ev[0].scene == kBB02 && q.ev[0].table == e.table && q.ev[0].id == 255 &&
+                  q.ev[0].kind == TALK_STEP && q.ev[0].level == TALKF_YES && q.ev[0].bits == 4096 &&
+                  encode_payload(q, Role::Host, again, sizeof again) == n && !memcmp(again, buf, n);
+        EXPECT(ok, "a talk's step round trip from the host (%zu bytes)", n);
+        const uint8_t* ev = buf + 3 + kEventHeaderSize;
+        EXPECT(ev[0] == EV_TALK && ev[1] == 'B' && ev[5] == 0x44 && ev[9] == 0xFF && ev[10] == 0x00 &&
+                   ev[11] == TALK_STEP && ev[12] == TALKF_YES && ev[13] == 0x00 && ev[14] == 0x10,
+               "a talk's wire layout: type, scene, table, place, kind, answer, step");
+        EXPECT(!parse_payload(buf, n, Role::Client, &q) && encode_events(&e, 1, Role::Client, buf, sizeof buf) == 0,
+               "a talk refused from the guest (parser and encoder)");
+        n = encode_events(&e, 1, Role::Host, buf, sizeof buf);
+        EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Host, &q), "a talk cut short refused");
+        EXPECT(!event_patched(e, Role::Host, 10, 0x01) && event_patched(e, Role::Host, 10, 0x00),
+               "a talk's place within the talk table (256 refused)");
+        GameEvent k = e;
+        k.level = 0;
+        EXPECT(!event_patched(k, Role::Host, 11, 0) && !event_patched(k, Role::Host, 11, TALK_END) &&
+                   event_patched(k, Role::Host, 11, TALK_STOP) && !event_patched(e, Role::Host, 11, TALK_STOP),
+               "a talk's kind: start, step or stop (a stop carries no answer)");
+        EXPECT(!event_patched(e, Role::Host, 12, 0x04) && event_patched(e, Role::Host, 12, TALKF_YES | TALKF_QUIT),
+               "a step's answer: yes and quit, nothing else");
+        EXPECT(!event_patched(e, Role::Host, 14, 0x11) && !event_patched(e, Role::Host, 16, 0x01),
+               "a step's number at most 4096");
+        GameEvent z = e;
+        z.bits = 0;
+        EXPECT(encode_events(&z, 1, Role::Host, buf, sizeof buf) == 0, "a step numbered 0 refused");
+        // Protocol 20 (29): a start carries its text's asset ID in the
+        // step's place, and no answer.
+        GameEvent st = e;
+        st.kind = TALK_START;
+        st.level = 0;
+        st.bits = 0x8A7B6C5D;
+        {
+            size_t m = encode_events(&st, 1, Role::Host, buf, sizeof buf);
+            EXPECT(m > 0 && parse_payload(buf, m, Role::Host, &q) && q.ev[0].kind == TALK_START &&
+                       q.ev[0].bits == 0x8A7B6C5D && event_patched(st, Role::Host, 13, 0x00) &&
+                       event_patched(st, Role::Host, 16, 0xFF) && !event_patched(st, Role::Host, 12, 1),
+                   "a talk's start carries its text (any asset ID, 0 too) and no answer");
+        }
+        GameEvent sp = e;
+        sp.kind = TALK_STOP;
+        sp.level = 0;
+        sp.bits = 0;
+        EXPECT(encode_events(&sp, 1, Role::Host, buf, sizeof buf) > 0 && !event_patched(sp, Role::Host, 12, 1),
+               "a talk's stop carries no answer (its step count may be 0)");
+        // Protocol 21 (35): the guest's TALK_ASK, its only talk event, with
+        // its text (never 0) and no answer; never from the host.
+        GameEvent ask = e;
+        ask.kind = TALK_ASK;
+        ask.level = 0;
+        ask.bits = 0x0A7A160A;
+        {
+            uint8_t again[kMaxPayload];
+            size_t m = encode_events(&ask, 1, Role::Client, buf, sizeof buf);
+            EXPECT(m == 3 + kEventHeaderSize + 17 && parse_payload(buf, m, Role::Client, &q) && q.ev_count == 1 &&
+                       q.ev[0].type == EV_TALK && q.ev[0].kind == TALK_ASK && q.ev[0].id == 255 &&
+                       q.ev[0].table == e.table && q.ev[0].bits == 0x0A7A160A && q.ev[0].level == 0 &&
+                       encode_payload(q, Role::Client, again, sizeof again) == m && !memcmp(again, buf, m),
+                   "a guest's ask round trip (%zu bytes)", m);
+            EXPECT(m > 0 && buf[3 + kEventHeaderSize + 11] == TALK_ASK && !parse_payload(buf, m, Role::Host, &q) &&
+                       encode_events(&ask, 1, Role::Host, buf, sizeof buf) == 0,
+                   "an ask refused from the host (parser and encoder)");
+            EXPECT(!event_patched(ask, Role::Client, 12, 1) && !event_patched(ask, Role::Client, 11, TALK_START) &&
+                       !event_patched(ask, Role::Client, 11, TALK_STEP) &&
+                       !event_patched(ask, Role::Client, 11, TALK_STOP) &&
+                       !event_patched(ask, Role::Client, 11, TALK_END) && event_patched(ask, Role::Client, 16, 0xFF),
+                   "an ask carries no answer; the guest sends no start, step or stop");
+            GameEvent none = ask;
+            none.bits = 0;
+            EXPECT(encode_events(&none, 1, Role::Client, buf, sizeof buf) == 0, "an ask without a text refused");
+            GameEvent far = ask;
+            far.id = kMaxTalks;
+            EXPECT(encode_events(&far, 1, Role::Client, buf, sizeof buf) == 0,
+                   "an ask's place within the talk table (256 refused)");
+        }
+    }
+    // Protocol 20 (29): PS_TALK, the host's talk the guest sees runs: from
+    // the host only (the parser and the encoder).
+    {
+        static Payload p;
+        payload_clear(&p);
+        p.has = HAS_PSTATE;
+        p.pstate = good_state(0);
+        p.pstate.flags = PS_VISIBLE | PS_TALK;
+        size_t n = encode_payload(p, Role::Host, buf, sizeof buf);
+        EXPECT(n > 0 && parse_payload(buf, n, Role::Host, &q) && (q.pstate.flags & PS_TALK),
+               "PS_TALK from the host round trip");
+        EXPECT(n > 0 && !parse_payload(buf, n, Role::Client, &q) && encode_payload(p, Role::Client, buf, sizeof buf) == 0,
+               "PS_TALK refused from the guest (parser and encoder)");
+        p.pstate.flags = PS_VISIBLE;
+        n = encode_payload(p, Role::Client, buf, sizeof buf);
+        EXPECT(n > 0 && parse_payload(buf, n, Role::Client, &q), "the guest's state without PS_TALK still taken");
+    }
+    memset(&e, 0, sizeof e);
+    e.type = EV_MOVIE;
+    e.scene = kBB02;
+    e.id = 0x64;
+    e.kind = MOVIE_START;
+    {
+        size_t n = encode_events(&e, 1, Role::Host, buf, sizeof buf);
+        bool ok = n == 3 + kEventHeaderSize + 8 && event_size(EV_MOVIE) == 8 &&
+                  parse_payload(buf, n, Role::Host, &q) && q.ev_count == 1 && q.ev[0].type == EV_MOVIE &&
+                  q.ev[0].scene == kBB02 && q.ev[0].id == 0x64 && q.ev[0].kind == MOVIE_START;
+        EXPECT(ok, "a movie's start round trip from the host (%zu bytes)", n);
+        EXPECT(!parse_payload(buf, n, Role::Client, &q) && encode_events(&e, 1, Role::Client, buf, sizeof buf) == 0,
+               "a movie refused from the guest (parser and encoder)");
+        EXPECT(!event_patched(e, Role::Host, 5, 0x00) && !event_patched(e, Role::Host, 6, 0x01) &&
+                   event_patched(e, Role::Host, 5, 0xFF),
+               "a movie's number: 1 to 255");
+        EXPECT(!event_patched(e, Role::Host, 7, 0) && !event_patched(e, Role::Host, 7, MOVIE_END) &&
+                   event_patched(e, Role::Host, 7, MOVIE_STOP),
+               "a movie's kind: start or stop");
+        EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Host, &q), "a movie cut short refused");
+    }
+}
+
+// --- BOWLS (protocol 18, docs/MULTIPLAYER.md 22) ------------------------------------------
+
+// Three balls: an older plain one, one that popped (upgraded), the newest upgraded one with its
+// lightning and two zaps.
+static Bowls good_bowls()
+{
+    Bowls b;
+    memset(&b, 0, sizeof b);
+    b.scene = kBB02;
+    b.count = 3;
+    b.zaps = 2;
+    b.b[0].serial = 7;
+    b.b[0].flags = 0;
+    b.b[0].pos[0] = 1.5f;
+    b.b[0].pos[1] = -2.25f;
+    b.b[0].pos[2] = 100000.0f;
+    b.b[0].rot[3] = 32767;
+    b.b[1].serial = 8;
+    b.b[1].flags = BB_UPGRADED | BB_POPPED;
+    b.b[1].pos[0] = -100000.0f;
+    b.b[1].rot[0] = -32767;
+    b.b[2].serial = 65535;
+    b.b[2].flags = BB_UPGRADED | BB_LIGHTNING;
+    b.b[2].pos[2] = 3.0f;
+    b.b[2].rot[0] = 16384;
+    b.b[2].rot[3] = 28377;
+    b.zap[0][0] = 300;
+    b.zap[0][1] = -32767;
+    b.zap[1][2] = 32767;
+    return b;
+}
+
+// `b` as a BOWLS alone from `from`, with byte `at` of its body (after the 3-byte message header)
+// set to `v`, parsed back from the same side.
+static bool bowls_patched(const Bowls& b, Role from, size_t at, uint8_t v)
+{
+    static Payload p, q;
+    payload_clear(&p);
+    p.has = HAS_BOWLS;
+    p.bowls = b;
+    uint8_t buf[kMaxPayload];
+    size_t n = encode_payload(p, from, buf, sizeof buf);
+    if (n == 0 || 3 + at >= n) return false;
+    buf[3 + at] = v;
+    return parse_payload(buf, n, from, &q);
+}
+
+static bool bowls_encodes(const Bowls& b)
+{
+    static Payload p;
+    payload_clear(&p);
+    p.has = HAS_BOWLS;
+    p.bowls = b;
+    uint8_t buf[kMaxPayload];
+    return encode_payload(p, Role::Client, buf, sizeof buf) > 0 && encode_payload(p, Role::Host, buf, sizeof buf) > 0;
+}
+
+static void test_bowls()
+{
+    printf("[2h4] protocol 18: BOWLS (each player's SpongeBowl balls for the other's screen)\n");
+    EXPECT(MSG_BOWLS == 18 && HAS_BOWLS == (1u << 18) && (HAS_ALL & HAS_BOWLS) && !(HAS_HOST_ONLY & HAS_BOWLS) &&
+               !(HAS_GUEST_ONLY & HAS_BOWLS),
+           "BOWLS is type 18, from either side");
+    EXPECT(3 + kBowlsHeaderSize + kBowlBallSize * kMaxBowlBalls + kBowlZapSize * kMaxBowlZaps + 3 + kPlayerStateSize <=
+               kMaxPayload,
+           "the largest BOWLS fits a datagram with a PLAYER_STATE");
+    uint8_t buf[kMaxPayload], again[kMaxPayload];
+    static Payload p, q;
+    const Bowls b = good_bowls();
+    EXPECT(bowls_valid(b) && bowls_msg_size(b) == 3 + 6 + 3 * 23 + 2 * 6, "three balls and two zaps: valid, 90 bytes");
+    for (int role = 0; role < 2; role++)
+    {
+        Role from = role ? Role::Client : Role::Host;
+        payload_clear(&p);
+        p.has = HAS_PSTATE | HAS_BOWLS;
+        memset(&p.pstate, 0, sizeof p.pstate);
+        p.pstate.slot = (uint8_t)role;
+        p.pstate.frame = 1234;
+        p.pstate.scene = kBB02;
+        p.pstate.flags = PS_VISIBLE;
+        p.pstate.model = kModelUnknown;
+        p.bowls = b;
+        size_t n = encode_payload(p, from, buf, sizeof buf);
+        bool ok = n == 3 + kPlayerStateSize + bowls_msg_size(b) && parse_payload(buf, n, from, &q) &&
+                  q.has == (HAS_PSTATE | HAS_BOWLS) && q.bowls.scene == kBB02 && q.bowls.count == 3 &&
+                  q.bowls.zaps == 2 && q.bowls.b[2].serial == 65535 &&
+                  q.bowls.b[2].flags == (BB_UPGRADED | BB_LIGHTNING) && q.bowls.b[0].pos[2] == 100000.0f &&
+                  q.bowls.b[1].rot[0] == -32767 && q.bowls.zap[0][1] == -32767 && q.bowls.zap[1][2] == 32767 &&
+                  encode_payload(q, from, again, sizeof again) == n && !memcmp(again, buf, n);
+        EXPECT(ok, "a PLAYER_STATE with BOWLS round trip from the %s (%zu bytes)", role ? "guest" : "host", n);
+        const uint8_t* m = buf + 3 + kPlayerStateSize;
+        EXPECT(m[0] == MSG_BOWLS && m[1] == 87 && m[2] == 0 && m[3] == 'B' && m[7] == 3 && m[8] == 2 && m[9] == 7 &&
+                   m[10] == 0 && m[11] == 0,
+               "BOWLS's wire layout: type, length, scene, count, zaps, the first ball's number and flags");
+    }
+    // The largest: 32 balls (the last the lightning ball) and 16 zaps.
+    {
+        Bowls big;
+        memset(&big, 0, sizeof big);
+        big.scene = kBB02;
+        big.count = kMaxBowlBalls;
+        big.zaps = kMaxBowlZaps;
+        for (unsigned i = 0; i < kMaxBowlBalls; i++)
+        {
+            big.b[i].serial = (uint16_t)(100 + 3 * i);
+            big.b[i].flags = i == kMaxBowlBalls - 1 ? (BB_UPGRADED | BB_LIGHTNING) : (i & 1 ? BB_POPPED : 0);
+            big.b[i].pos[0] = (float)i;
+            big.b[i].rot[3] = 32767;
+        }
+        for (unsigned i = 0; i < kMaxBowlZaps; i++) big.zap[i][0] = (int16_t)(i * 100);
+        payload_clear(&p);
+        p.has = HAS_BOWLS;
+        p.bowls = big;
+        size_t n = encode_payload(p, Role::Client, buf, sizeof buf);
+        EXPECT(n == bowls_msg_size(big) && n == 3 + 6 + 32 * 23 + 16 * 6 && parse_payload(buf, n, Role::Host, &q) &&
+                   parse_payload(buf, n, Role::Client, &q) && q.bowls.count == 32 && q.bowls.zaps == 16,
+               "the largest BOWLS (32 balls, 16 zaps: %zu bytes) round trip", n);
+        Bowls over = big;
+        over.count = kMaxBowlBalls + 1;
+        EXPECT(!bowls_valid(over) && !bowls_encodes(over), "33 balls refused");
+        over = big;
+        over.zaps = kMaxBowlZaps + 1;
+        EXPECT(!bowls_valid(over) && !bowls_encodes(over), "17 zaps refused");
+        // At most 16 popped balls (kMaxBowlPops: the sender keeps its newest 16 pops), so a
+        // partner cannot bring the receiver more new pops a message than an honest one has.
+        Bowls pops = big;
+        for (unsigned i = 0; i + 1 < kMaxBowlBalls; i++) pops.b[i].flags = i < kMaxBowlPops ? BB_POPPED : 0;
+        const size_t next = 6 + 23 * kMaxBowlPops + 2; // the flags of the first ball not popped
+        EXPECT(bowls_valid(pops) && bowls_encodes(pops) && bowls_patched(pops, Role::Host, next, 0) &&
+                   bowls_patched(pops, Role::Client, next, BB_UPGRADED),
+               "16 popped balls (the most) valid");
+        EXPECT(!bowls_patched(pops, Role::Host, next, BB_POPPED) && !bowls_patched(pops, Role::Client, next, BB_POPPED),
+               "a 17th popped ball refused by the parser");
+        pops.b[kMaxBowlPops].flags = BB_POPPED;
+        EXPECT(!bowls_valid(pops) && !bowls_encodes(pops), "17 popped balls refused");
+        EXPECT(!bowls_patched(big, Role::Host, 4, kMaxBowlBalls + 1) && !bowls_patched(big, Role::Host, 5, kMaxBowlZaps + 1),
+               "a count past its limit refused by the parser");
+        n = encode_payload(p, Role::Client, buf, sizeof buf);
+        EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Client, &q), "a BOWLS cut short refused");
+    }
+    // Each rule, by the encoder and by the parser (patched bytes of a good message).
+    {
+        Bowls k = b;
+        k.count = 0;
+        k.zaps = 0;
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 4, 0),
+               "no balls refused (none is said by leaving BOWLS out)");
+        k = b;
+        k.scene = 0;
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 0, 'b'), "a bad level refused");
+        EXPECT(!bowls_patched(b, Role::Client, 4, 2) && !bowls_patched(b, Role::Client, 4, 4) &&
+                   !bowls_patched(b, Role::Client, 5, 3) && !bowls_patched(b, Role::Client, 5, 1),
+               "counts that do not match the message's length refused");
+        k = b;
+        k.b[1].serial = 7;
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 23, 7),
+               "a number twice refused");
+        k = b;
+        k.b[1].serial = 6;
+        EXPECT(!bowls_valid(k) && !bowls_patched(b, Role::Client, 6 + 23, 6), "numbers out of order refused");
+        k = b;
+        k.b[0].flags = 0x08;
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 2, 0x08) &&
+                   !bowls_patched(b, Role::Client, 6 + 2, 0x80),
+               "reserved ball flags refused");
+        k = b;
+        k.b[2].flags = BB_LIGHTNING;
+        EXPECT(!bowls_valid(k) && !bowls_patched(b, Role::Client, 6 + 46 + 2, BB_LIGHTNING),
+               "lightning on a plain ball refused");
+        k = b;
+        k.b[2].flags = BB_UPGRADED | BB_LIGHTNING | BB_POPPED;
+        EXPECT(!bowls_valid(k) && !bowls_patched(b, Role::Client, 6 + 46 + 2, BB_UPGRADED | BB_LIGHTNING | BB_POPPED),
+               "lightning on a ball that popped refused");
+        k = b;
+        k.b[1].flags = BB_UPGRADED | BB_LIGHTNING;
+        EXPECT(!bowls_valid(k) && !bowls_patched(b, Role::Client, 6 + 23 + 2, BB_UPGRADED | BB_LIGHTNING),
+               "two lightning balls refused");
+        k = b;
+        k.b[2].flags = BB_UPGRADED;
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 46 + 2, BB_UPGRADED),
+               "zaps without a lightning ball refused");
+        k.zaps = 0;
+        EXPECT(bowls_valid(k) && bowls_encodes(k), "an upgraded ball without lightning and no zaps");
+        // Offsets in the body: the header 6 bytes, then 23 a ball (number 0, flags 2, place 3 to
+        // 14, turn 15 to 22), then the zaps, 6 each.
+        k = b;
+        k.b[0].pos[1] = 100001.0f;
+        // The first ball's y (-2.25f, 0xC0100000) with its top byte 0x48: 147456.
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 10, 0x48),
+               "a place past the world's limit refused");
+        k = b;
+        k.b[0].pos[0] = std::numeric_limits<float>::quiet_NaN();
+        // The first ball's x (1.5f, 0x3FC00000) with its top byte 0x7F: a NaN.
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Host, 6 + 6, 0x7F),
+               "a place that is not a number refused");
+        k = b;
+        memset(k.b[0].rot, 0, sizeof k.b[0].rot);
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k), "a turn of all zeros refused");
+        k = b;
+        k.b[1].rot[0] = -32768;
+        // The second ball's first turn value (-32767, 0x8001) with its low byte 0: -32768.
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 23 + 15, 0x00),
+               "a turn of -32768 refused");
+        k = b;
+        k.zap[0][1] = -32768;
+        // The first zap's y (-32767) with its low byte 0.
+        EXPECT(!bowls_valid(k) && !bowls_encodes(k) && !bowls_patched(b, Role::Client, 6 + 69 + 2, 0x00),
+               "a zap of -32768 refused");
+        EXPECT(bowls_patched(b, Role::Client, 6 + 69 + 2, 0x02) && bowls_patched(b, Role::Host, 6 + 6, 0x40),
+               "the same message with other values in range is taken (the patching itself is sound)");
+    }
+}
+
+// Protocol 19 (docs/MULTIPLAYER.md 24): the host's answer to the guest's
+// hit on a crate.
+static void test_hit_answer()
+{
+    printf("[2h5] protocol 19: the host's answer to the guest's hit on a crate (EV_HIT_ANSWER)\n");
+    uint8_t buf[kMaxPayload];
+    static Payload q;
+    GameEvent e;
+    memset(&e, 0, sizeof e);
+    e.type = EV_HIT_ANSWER;
+    e.scene = kBB02;
+    e.table = 0x11223344;
+    e.id = 1023;
+    e.kind = HA_WHOLE;
+    size_t n = encode_events(&e, 1, Role::Host, buf, sizeof buf);
+    uint8_t again[kMaxPayload];
+    bool ok = n == 3 + kEventHeaderSize + 12 && event_size(EV_HIT_ANSWER) == 12 &&
+              parse_payload(buf, n, Role::Host, &q) && q.ev_count == 1 && q.ev[0].type == EV_HIT_ANSWER &&
+              q.ev[0].scene == kBB02 && q.ev[0].table == e.table && q.ev[0].id == 1023 &&
+              q.ev[0].kind == HA_WHOLE && encode_payload(q, Role::Host, again, sizeof again) == n &&
+              !memcmp(again, buf, n);
+    EXPECT(ok, "an answer round trip from the host (%zu bytes)", n);
+    const uint8_t* ev = buf + 3 + kEventHeaderSize;
+    EXPECT(ev[0] == EV_HIT_ANSWER && ev[1] == 'B' && ev[5] == 0x44 && ev[8] == 0x11 && ev[9] == 0xFF &&
+               ev[10] == 0x03 && ev[11] == HA_WHOLE,
+           "an answer's wire layout: type, scene, table, crate, answer");
+    EXPECT(!parse_payload(buf, n, Role::Client, &q) && encode_events(&e, 1, Role::Client, buf, sizeof buf) == 0,
+           "an answer refused from the guest (parser and encoder)");
+    n = encode_events(&e, 1, Role::Host, buf, sizeof buf);
+    EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Host, &q), "an answer cut short refused");
+    EXPECT(!event_patched(e, Role::Host, 10, 0x04) && event_patched(e, Role::Host, 9, 0x00),
+           "an answer's crate within the shared things (1,024 refused)");
+    EXPECT(!event_patched(e, Role::Host, 11, 0) && !event_patched(e, Role::Host, 11, HA_END) &&
+               event_patched(e, Role::Host, 11, HA_BROKEN),
+           "an answer: broken or whole, nothing else");
+}
+
+static void test_thing_hit()
+{
+    printf("[2h2] protocol 15: the guest's hits on things (EV_THING_HIT), the host's rule\n");
+    uint8_t buf[kMaxPayload];
+    static Payload q;
+    GameEvent e;
+    memset(&e, 0, sizeof e);
+    e.type = EV_THING_HIT;
+    e.scene = kBB02;
+    e.table = 0x54262255;
+    e.id = 1023;
+    e.kind = HE_BASH;
+    e.level = THT_WORLD;
+    e.pos[0] = -5.0f;
+    e.pos[1] = 8.25f;
+    e.pos[2] = 37.5f;
+    {
+        size_t n = encode_events(&e, 1, Role::Client, buf, sizeof buf);
+        uint8_t again[kMaxPayload];
+        bool ok = n == 3 + kEventHeaderSize + 25 && event_size(EV_THING_HIT) == 25 &&
+                  parse_payload(buf, n, Role::Client, &q) && q.ev_count == 1 && q.ev[0].type == EV_THING_HIT &&
+                  q.ev[0].scene == kBB02 && q.ev[0].table == e.table && q.ev[0].id == 1023 &&
+                  q.ev[0].kind == HE_BASH && q.ev[0].level == THT_WORLD && q.ev[0].pos[0] == -5.0f &&
+                  q.ev[0].pos[1] == 8.25f && q.ev[0].pos[2] == 37.5f &&
+                  encode_payload(q, Role::Client, again, sizeof again) == n && !memcmp(again, buf, n);
+        EXPECT(ok, "a thing's hit round trip from the guest (%zu bytes)", n);
+        const uint8_t* ev = buf + 3 + kEventHeaderSize;
+        EXPECT(ev[0] == EV_THING_HIT && ev[1] == 'B' && ev[5] == 0x55 && ev[8] == 0x54 && ev[9] == 0xFF &&
+                   ev[10] == 0x03 && ev[11] == HE_BASH && ev[12] == THT_WORLD,
+               "a thing's hit's wire layout: type, scene, table, place, hit event, table kind, place");
+        EXPECT(!parse_payload(buf, n, Role::Host, &q) && encode_events(&e, 1, Role::Host, buf, sizeof buf) == 0,
+               "a thing's hit refused from the host (parser and encoder)");
+        n = encode_events(&e, 1, Role::Client, buf, sizeof buf);
+        EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Client, &q), "a thing's hit cut short refused");
+        EXPECT(!event_patched(e, Role::Client, 11, 0) && !event_patched(e, Role::Client, 11, HE_END) &&
+                   event_patched(e, Role::Client, 11, HE_HIT) && event_patched(e, Role::Client, 11, HE_CARTWHEEL),
+               "a thing's hit event: one of the game's hits, nothing else");
+        EXPECT(!event_patched(e, Role::Client, 12, THT_END) && event_patched(e, Role::Client, 12, THT_STATE),
+               "a thing's table: the shared one or the state table");
+        EXPECT(!event_patched(e, Role::Client, 10, 0x04) && event_patched(e, Role::Client, 10, 0x03),
+               "a shared thing's place within the shared table (1024 refused)");
+        GameEvent s = e;
+        s.level = THT_STATE;
+        s.id = 2047;
+        EXPECT(encode_events(&s, 1, Role::Client, buf, sizeof buf) > 0 &&
+                   !event_patched(s, Role::Client, 10, 0x08) && event_patched(s, Role::Client, 10, 0x07),
+               "a state table thing's place within the state table (2048 refused)");
+        GameEvent far = e;
+        far.pos[0] = 1e9f;
+        EXPECT(encode_events(&far, 1, Role::Client, buf, sizeof buf) == 0, "a place past the world's limit refused");
+        for (unsigned k = PRA_DONE; k < PRA_END; k++)
+        {
+            EXPECT(thing_hit_answer_text((uint8_t)k) != NULL, "answer %u has a text", k);
+        }
+        EXPECT(thing_hit_answer_text(0) != NULL && thing_hit_answer_text(0xFF) != NULL, "any answer has a text");
+    }
+    // The host's rule.
+    {
+        ThingHitFacts f;
+        memset(&f, 0, sizeof f);
+        f.level = f.in_table = f.hittable = f.linked = true;
+        f.on = f.shown = f.solid = true;
+        f.placed = true;
+        f.said = 1.0f;
+        f.reach = 2.0f;
+        f.rate = true;
+        EXPECT(thing_hit_answer(e, f) == PRA_DONE, "a good hit is taken");
+        EXPECT(thing_hit_reach(HE_BASH) == 7.0f && thing_hit_reach(HE_HIT) == 7.0f &&
+                   thing_hit_reach(HE_THROW) == 45.0f && thing_hit_reach(HE_BOWL) == 60.0f &&
+                   thing_hit_reach(HE_CRUISE) == 150.0f,
+               "each hit's reach");
+        ThingHitFacts g;
+        g = f, g.level = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_LEVEL, "another level or table");
+        g = f, g.in_table = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_NOT_BUTTON, "a place past the table");
+        g = f, g.hittable = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_NOT_BUTTON, "an enemy, a button or a breakable: not this claim's");
+        g = f, g.linked = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_ATTACK, "nothing starts on that hit");
+        g = f, g.on = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_OFF, "switched off");
+        g = f, g.shown = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_OFF, "hidden");
+        g = f, g.solid = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_OFF, "not solid");
+        g = f, g.placed = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_PLACE, "the guest's place not believed now");
+        g = f, g.said = kPressSaidSlack + 0.5f;
+        EXPECT(thing_hit_answer(e, g) == PRA_PLACE, "the hit's place not one the guest was seen at");
+        g = f, g.said = kPressSaidSlack;
+        EXPECT(thing_hit_answer(e, g) == PRA_DONE, "the hit's place at the slack");
+        g = f, g.reach = 7.0f + kPressSlack + 0.5f;
+        EXPECT(thing_hit_answer(e, g) == PRA_REACH, "a bash reaches 7 (and the slack)");
+        g = f, g.reach = 7.0f + kPressSlack;
+        EXPECT(thing_hit_answer(e, g) == PRA_DONE, "a bash at its reach and the slack");
+        g = f, g.reach = NAN;
+        EXPECT(thing_hit_answer(e, g) == PRA_REACH, "a reach that is not a number");
+        g = f, g.rate = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_RATE, "too many a second");
+        g = f, g.level = false, g.rate = false, g.on = false;
+        EXPECT(thing_hit_answer(e, g) == PRA_LEVEL, "the level first");
+        g = f, g.on = false, g.reach = 1000.0f;
+        EXPECT(thing_hit_answer(e, g) == PRA_OFF, "off before the reach");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 2i. Protocol 9: Join level from the title (docs/MULTIPLAYER.md 15.6): the
 // title's state, the request and its answer, the save parts and their checks
@@ -2427,10 +3006,10 @@ static void test_join()
                "a state at the title with a level refused (encoder and parser)");
         b = t;
         b.flags = PS_TITLE | PS_VISIBLE;
-        const uint8_t both = PS_TITLE | PS_DEAD, reserved = 0x40;
+        const uint8_t both = PS_TITLE | PS_DEAD, talk = PS_TITLE | PS_TALK, reserved = 0x80;
         EXPECT(encode_player_state(b, buf, sizeof buf) == 0 && !parse_patched(t, 10, &both, 1) &&
-                   !parse_patched(good_state(1), 10, &reserved, 1),
-               "the title with another flag refused; bit 6 reserved");
+                   !parse_patched(t, 10, &talk, 1) && !parse_patched(good_state(1), 10, &reserved, 1),
+               "the title with another flag refused; bit 7 reserved (protocol 20: bit 6 is PS_TALK)");
         b = good_state(1);
         b.scene = 0;
         EXPECT(encode_player_state(b, buf, sizeof buf) == 0, "scene 0 without the title refused");
@@ -2533,6 +3112,10 @@ static void test_join()
         EXPECT(event_patched(x, Role::Host, 11, 0x07) && !event_patched(x, Role::Host, 11, 0x08) &&
                    !event_patched(x, Role::Host, 12, 0x01) && !event_patched(x, Role::Host, 12, 0x80),
                "extras: the port's cheats only in their three bits");
+        EXPECT(event_patched(x, Role::Host, 12, 0x20) && event_patched(x, Role::Host, 12, 0x40) &&
+                   event_patched(x, Role::Host, 12, 0x60) && !event_patched(x, Role::Host, 12, 0x10) &&
+                   !event_patched(x, Role::Host, 12, 0xE0),
+               "extras: the SpongeBowl's instant bowling and multiple balls (bits 13, 14), nothing beside them");
         EXPECT(event_patched(x, Role::Host, 13, 0x03) && event_patched(x, Role::Host, 13, 0x3C) &&
                    event_patched(x, Role::Host, 13, 0x3F) && event_patched(x, Role::Host, 13, 0x7F) &&
                    event_patched(x, Role::Host, 13, 0xFF),
@@ -2599,6 +3182,10 @@ static void test_join()
                    !cheats_port_valid(1u << 31) &&
                    !cheats_port_valid(3u << kCheatsSpringShift),
                "the cheats' port word check");
+        EXPECT(kCheatsPortBowl == ((1u << 13) | (1u << 14)) && cheats_port_valid(1u << 13) &&
+                   cheats_port_valid(1u << 14) && cheats_port_valid(kCheatsPortBowl | (1u << 30)) &&
+                   !cheats_port_valid(1u << 12) && !cheats_port_valid(1u << 15),
+               "the cheats' port word: the SpongeBowl's two bits (13, 14)");
         n = encode_events(&x, 1, Role::Host, buf, sizeof buf);
         EXPECT(n > 0 && !parse_payload(buf, n - 1, Role::Host, &q), "extras cut short refused");
         GameEvent t = x;
@@ -5919,6 +6506,10 @@ static void test_fuzz(uint64_t iters, Rng& rng)
         return;
     }
     auto seeds = fuzz_seeds(rig);
+    size_t empty = 0;
+    for (const auto& seed : seeds)
+        empty += seed.empty() ? 1 : 0;
+    EXPECT(empty == 0, "every fuzz seed was encoded (%zu of %zu empty)", empty, seeds.size());
     double t0 = wall_ms();
     std::vector<uint8_t> d;
     for (uint64_t i = 0; i < iters; i++)
@@ -6061,6 +6652,11 @@ int main(int argc, char** argv)
     test_level_block();
     test_level_state();
     test_press();
+    test_thing_hit();
+    test_talk_movie();
+    test_talk_answers();
+    test_bowls();
+    test_hit_answer();
     test_join();
     test_inboxes();
     test_discovery();

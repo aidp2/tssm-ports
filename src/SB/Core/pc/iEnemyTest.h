@@ -7,8 +7,8 @@
 // capture hook like iTestEvents.h's:
 //
 //   TSSM_TEST_NMELOG=<n>    every n frames, and on any frame one changes what it
-//                           is doing, logs the scene's Poppers and Spinners
-//                           ("tssm: test: frame 900: t 15.012 popper 1A2B3C4D
+//                           is doing, logs the scene's Poppers, Spinners and
+//                           Mervyns ("tssm: test: frame 900: t 15.012 popper 1A2B3C4D
 //                           normal at (x, y, z) facing (x, z) player 12.50 away
 //                           behind"), after a line with the player's animation,
 //                           its user flags and whether that is the sneak. t is

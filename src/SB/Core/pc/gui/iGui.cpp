@@ -483,7 +483,18 @@ namespace
                                        ImGuiWindowFlags_NoScrollbar |
                                        ImGuiWindowFlags_NoScrollWithMouse;
 
-        if (ImGui::Begin(TSSM_GAME_TITLE "  |  PC port###tssm_overlay", NULL, flags))
+        // The ### id keeps the window the same one whatever the name says.
+        char title[192];
+        snprintf(title, sizeof(title), "%s  |  PC port###tssm_overlay", iHostDisplayTitle());
+        // For the log, which tools/title_test.py reads: each name it is shown with.
+        static const char* sLoggedTitle = "";
+        if (strcmp(sLoggedTitle, iHostDisplayTitle()) != 0)
+        {
+            sLoggedTitle = iHostDisplayTitle();
+            printf("tssm: gui: overlay titled %s\n", sLoggedTitle);
+            fflush(stdout);
+        }
+        if (ImGui::Begin(title, NULL, flags))
         {
             if (iGui::SaveError() != NULL)
             {
@@ -657,6 +668,7 @@ namespace
         ImGui::NewFrame();
 
         iGuiRenderBackground();
+        iGui::PadFrame(sPresents);
         DrawOverlay();
         if (iCoopHudActive())
         {
@@ -711,6 +723,7 @@ namespace
             }
 
             SDL_StopTextInput(sWindow);
+            iGui::PadClose("the overlay closed");
             SDL_SetCursor(SDL_GetDefaultCursor());
             iGuiRenderReleaseVolatile();
             printf("tssm: gui: overlay closed\n");

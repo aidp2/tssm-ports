@@ -45,7 +45,8 @@
 // --save-dir) wins, then TSSM_SAVE_DIR, then config.ini's
 // game.save_folder, then the host's per-user data folder: tssm/saves, or
 // tssm/mods/<name>/saves while a mod is in use (a mod's levels differ, so its
-// saves are kept apart).
+// saves are kept apart). Under RecompLauncher (RECOMPLAUNCHER set, not local
+// co-op's Player 2) a mod's saves are <TSSM_SAVE_DIR>/mods/<name>/saves.
 const char* iSaveStoreRoot();
 void iSaveStoreSetRoot(const char* dir);
 void iSaveStoreSetConfigRoot(const char* dir);

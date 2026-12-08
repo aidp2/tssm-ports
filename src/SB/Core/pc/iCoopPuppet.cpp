@@ -19,7 +19,10 @@
 // player's logic: its animation state is set from the network and its time
 // written directly, it is never updated (no transitions, callbacks, sounds or
 // particles), and its state's BeforeAnimMatrices callback, which reads
-// globals.player, is off while its pose is evaluated.
+// globals.player, is off while its pose is evaluated. Protocol 19: its root
+// is turned by the partner's whole orientation and its root animation gets
+// the partner's two blend weights (the Patty Wagon's lean into a turn), both
+// from the PLAYER_STATE (docs/MULTIPLAYER.md 23).
 
 #include "iCoop.h"
 #include "iCoopInternal.h"
@@ -94,8 +97,17 @@ namespace
         xQuat ballRotation;
         U32 anim;
         F32 animTime;
+        U32 poseFrame; // the partner's frame of the state the pose comes from (the older of two)
+        F32 poseF;     // how far towards the next state (0 when none)
+        // Protocol 19 (docs/MULTIPLAYER.md 23): the partner's model's whole
+        // orientation (when its game sent one) and its root animation's two
+        // blend weights.
+        bool hasRot;
+        xQuat rot;
+        F32 lean[2];
     };
     View sView;
+    U32 sPoseLogged = ~0u; // the last state frame whose drawn pose was logged
 
     U32 sLevelScene;
     char sLevelName[64];
@@ -153,6 +165,107 @@ namespace
         return (U16)(S32)floorf(angle / kTwoPi * 65536.0f + 0.5f);
     }
 
+    // Protocol 19: a model's root orientation for PLAYER_STATE's rot (the
+    // rows made unit length first, so a scaled model gives its rotation), or
+    // all zero (none) when it has none to give.
+    void RotWords(const xMat4x3& m, S16 out[4])
+    {
+        out[0] = out[1] = out[2] = out[3] = 0;
+        xMat3x3 r;
+        memset(&r, 0, sizeof(r));
+        const xVec3* rows[3] = { &m.right, &m.up, &m.at };
+        xVec3* dst[3] = { &r.right, &r.up, &r.at };
+        for (int i = 0; i < 3; i++)
+        {
+            F32 len = xVec3Length(rows[i]);
+            if (!(len > 1e-4f && len < 1e4f))
+            {
+                return;
+            }
+            *dst[i] = *rows[i] * (1.0f / len);
+        }
+        xQuat q;
+        xQuatFromMat(&q, &r);
+        F32 v[4] = { q.v.x, q.v.y, q.v.z, q.s };
+        F32 len = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2] + v[3] * v[3]);
+        if (!(len > 0.5f && len < 2.0f))
+        {
+            return; // NaN too
+        }
+        F32 sign = v[3] < 0.0f ? -1.0f : 1.0f; // one of q and -q, w >= 0
+        for (int k = 0; k < 4; k++)
+        {
+            F32 c = floorf(v[k] * sign / len * 32767.0f + 0.5f);
+            out[k] = (S16)(c > 32767.0f ? 32767.0f : (c < -32767.0f ? -32767.0f : c));
+        }
+    }
+
+    bool RotOf(const iNet::PlayerState& s, xQuat* q)
+    {
+        if (s.rot[0] == 0 && s.rot[1] == 0 && s.rot[2] == 0 && s.rot[3] == 0)
+        {
+            return false; // none: upright, turned by yaw
+        }
+        xQuat raw;
+        raw.v.x = s.rot[0] / 32767.0f;
+        raw.v.y = s.rot[1] / 32767.0f;
+        raw.v.z = s.rot[2] / 32767.0f;
+        raw.s = s.rot[3] / 32767.0f;
+        // Any four numbers from the network: made unit length, or none.
+        F32 len = sqrtf(raw.v.x * raw.v.x + raw.v.y * raw.v.y + raw.v.z * raw.v.z + raw.s * raw.s);
+        if (!(len > 1e-3f))
+        {
+            return false;
+        }
+        q->v.x = raw.v.x / len;
+        q->v.y = raw.v.y / len;
+        q->v.z = raw.v.z / len;
+        q->s = raw.s / len;
+        return true;
+    }
+
+    U8 LeanByte(F32 lerp)
+    {
+        F32 c = floorf(lerp * iNet::kLeanScale + 0.5f);
+        return (U8)(c >= 0.0f ? (c > 255.0f ? 255.0f : c) : 0.0f); // NaN: 0
+    }
+
+    // How a model is posed (docs/MULTIPLAYER.md 23), for coop_test.py's
+    // pose check: the root's up vector (world), the bones' up vectors summed
+    // in the model's space (the body's lean and the wheels: the animation's
+    // pose), and the root animation's two blend weights
+    // (xAnimSingle::BilinearLerp: the Patty Wagon's lean into a turn, the
+    // sled's, a character's run).
+    void LogPose(const char* who, U32 frame, F32 f, const xModelInstance* m, S32 model)
+    {
+        const xMat4x3* mat = (const xMat4x3*)m->Mat;
+        xVec3 bones = { 0.0f, 0.0f, 0.0f };
+        for (S32 i = 1; i < (S32)m->BoneCount; i++)
+        {
+            bones += mat[i].up;
+        }
+        F32 len = xVec3Length(&bones);
+        if (len > 1e-6f)
+        {
+            bones *= 1.0f / len;
+        }
+        F32 l0 = 0.0f, l1 = 0.0f;
+        U32 anim = 0;
+        S32 blend = 0; // in a transition's blend (the puppet never is)
+        if (m->Anim != NULL && m->Anim->Single != NULL)
+        {
+            const xAnimSingle* single = m->Anim->Single;
+            l0 = single->BilinearLerp[0];
+            l1 = single->BilinearLerp[1];
+            anim = single->State != NULL ? single->State->ID : 0;
+            blend = single->BlendFactor != 0.0f;
+        }
+        printf("tssm: coop: pose %s frame %u f %.2f model %d up %.4f %.4f %.4f bones %.4f %.4f %.4f lean %.3f %.3f "
+               "anim %08x blend %d\n",
+               who, (unsigned)frame, f, (int)model, mat[0].up.x, mat[0].up.y, mat[0].up.z, bones.x, bones.y, bones.z,
+               l0, l1, (unsigned)anim, (int)blend);
+    }
+
     void ReadLocal(F32 dt, S32 paused, iNet::PlayerState* s)
     {
         xEnt* ent = Player();
@@ -185,6 +298,10 @@ namespace
         if ((globals.player.s != NULL && globals.player.s->Health == 0) || iCoopCombatRespawning())
         {
             flags |= iNet::PS_DEAD;
+        }
+        if (iCoopFlowHostTalkShown())
+        {
+            flags |= iNet::PS_TALK; // protocol 20 (docs/MULTIPLAYER.md 29)
         }
         s->flags = flags;
 
@@ -247,6 +364,16 @@ namespace
         }
         s->parts = parts;
 
+        // Protocol 19: the model's whole orientation (the Patty Wagon on a
+        // slope or in the air), and the root animation's blend weights (its
+        // lean into a turn; zCar::UpdateAnimState).
+        RotWords(*(const xMat4x3*)model->Mat, s->rot);
+        if (play != NULL && play->Single != NULL)
+        {
+            s->lean[0] = LeanByte(play->Single->BilinearLerp[0]);
+            s->lean[1] = LeanByte(play->Single->BilinearLerp[1]);
+        }
+
         // Never hand the wire something it would refuse.
         for (int k = 0; k < 3; k++)
         {
@@ -293,6 +420,11 @@ namespace
         sView.yaw = YawOf(s.yaw);
         sView.anim = s.anim;
         sView.animTime = s.anim_time;
+        sView.poseFrame = s.frame;
+        sView.poseF = 0.0f;
+        sView.hasRot = RotOf(s, &sView.rot);
+        sView.lean[0] = s.lean[0] / iNet::kLeanScale;
+        sView.lean[1] = s.lean[1] / iNet::kLeanScale;
     }
 
     F32 Dist(const iNet::PlayerState& a, const iNet::PlayerState& b)
@@ -392,20 +524,64 @@ namespace
         }
         S16 dy = (S16)(U16)(sb.yaw - sa.yaw); // the short way round
         sView.yaw = YawOf(sa.yaw) + (F32)dy / 65536.0f * kTwoPi * f;
+        sView.poseFrame = sa.frame;
+        sView.poseF = f;
+        {
+            // Protocol 19: the orientation along the short arc; the blend
+            // weights as the animation time (between two states of one
+            // animation, else the nearer state's).
+            xQuat qa, qb;
+            qa.v.x = qa.v.y = qa.v.z = 0.0f;
+            qa.s = 1.0f;
+            qb = qa;
+            bool ra = RotOf(sa, &qa), rb = RotOf(sb, &qb);
+            if (ra && rb)
+            {
+                sView.hasRot = true;
+                xQuatSlerp(&sView.rot, &qa, &qb, f);
+            }
+            else
+            {
+                // One of them has none (a game of its own changed models).
+                sView.hasRot = f < 0.5f ? ra : rb;
+                sView.rot = f < 0.5f ? qa : qb;
+            }
+        }
         if (sa.anim == sb.anim && sb.anim_time >= sa.anim_time)
         {
             sView.anim = sa.anim;
             sView.animTime = sa.anim_time + (sb.anim_time - sa.anim_time) * f;
+            for (int k = 0; k < 2; k++)
+            {
+                sView.lean[k] = (sa.lean[k] + (sb.lean[k] - sa.lean[k]) * f) / iNet::kLeanScale;
+            }
         }
         else
         {
             const iNet::PlayerState& pick = f < 0.5f ? sa : sb;
             sView.anim = pick.anim;
             sView.animTime = pick.anim_time;
+            sView.lean[0] = pick.lean[0] / iNet::kLeanScale;
+            sView.lean[1] = pick.lean[1] / iNet::kLeanScale;
         }
     }
 
 } // namespace
+
+bool iCoopLocalNotOnFoot()
+{
+    // LocalSpecialMode's `ball` says the partner draws this player as the
+    // plain ball model (the SpongeBall swap cheat), which leaves the ball out;
+    // here every ball counts.
+    bool character = gCurrentPlayer == eCurrentPlayerSpongeBob || gCurrentPlayer == eCurrentPlayerPatrick;
+    return !character || LocalSpecialMode(false);
+}
+
+bool iCoopLocalRaces()
+{
+    bool character = gCurrentPlayer == eCurrentPlayerSpongeBob || gCurrentPlayer == eCurrentPlayerPatrick;
+    return gCurrentPlayer == eCurrentPlayerCar || (character && zEntPlayerIsInSlidingMode());
+}
 
 void iCoopPuppetSceneExit()
 {
@@ -508,6 +684,7 @@ namespace
         iCoopWorldReset();
         iCoopLookReset();
         iCoopExtrasReset();
+        iCoopBowlReset();
     }
 
     // The partner's states that arrived since the last call, into the
@@ -692,6 +869,7 @@ void iCoopFrame(F32 dt, S32 paused)
         sPuppet = NULL;
         iCoopWorldReset(); // nothing to do when it already is
         iCoopExtrasReset();
+        iCoopBowlReset(); // protocol 18: the partner's balls and bolts go (nothing when none)
         return;
     }
     GhostPump();
@@ -764,12 +942,17 @@ void iCoopFrame(F32 dt, S32 paused)
         const iNet::Pickups* pick = NULL;
         const iNet::Progress* prog = NULL;
         const iNet::Counters* cnt = NULL;
+        // Protocol 18: this player's SpongeBowl balls, before the snapshot is
+        // built (it leaves room for them).
+        const iNet::Bowls* bowls = iCoopBowlOutgoing(now, s.frame, logEvery > 0);
         iCoopWorldOutgoing(now, &snap, &ack, &pick, &prog, &cnt);
-        iCoopPostLocal(s, snap, ack, pick, prog, cnt);
+        iCoopPostLocal(s, snap, ack, pick, prog, cnt, bowls);
         sLastSend = now;
         if (logFrame)
         {
             LogState("self", s);
+            const xModelInstance* own = s.model == SPONGEBALL_NORMAL ? boulderVehicle->model : Player()->model;
+            LogPose("self", s.frame, 0.0f, own, (S32)s.model);
         }
     }
 
@@ -789,6 +972,7 @@ void iCoopFrame(F32 dt, S32 paused)
         iCoopSetPartnerView(false, 0, 0, false, "");
         iCoopSetNameTag(false, 0.0f, 0.0f, false);
         sPuppet = NULL;
+        iCoopBowlFrame(now, dt, false, false, logFrame); // protocol 18: nothing of the partner's
         return;
     }
 
@@ -811,6 +995,10 @@ void iCoopFrame(F32 dt, S32 paused)
     // The partner's own model (built here, in the update, not while drawing).
     sPuppet = hidden ? NULL : iCoopLookPuppetModel(s.model, s.character, &sPuppetModel);
     sView.body = sPuppet != NULL;
+    // Protocol 18: the partner's SpongeBowl balls, while it is drawn in this level and no
+    // cutscene plays on either side (its own balls end there anyway).
+    iCoopBowlFrame(now, dt, sView.fresh && sView.sameLevel && !(s.flags & iNet::PS_CUTSCENE) && globals.cmgr == NULL,
+                   sPartnerStalled, logFrame);
     // The tag's place is worked out where the scene is drawn (the camera is
     // set up there); until then, and on a frame that draws no scene, the last
     // one stands.
@@ -894,6 +1082,10 @@ void DrawBody()
             t = single->State->Data->Duration;
         }
         single->Time = t < 0.0f ? 0.0f : t;
+        // Protocol 19: the partner's blend weights (xAnimPlaySetState puts
+        // them at 0: the Patty Wagon fully over to one side).
+        single->BilinearLerp[0] = sView.lean[0];
+        single->BilinearLerp[1] = sView.lean[1];
     }
 
     // The root: the network's position and heading.
@@ -907,6 +1099,12 @@ void DrawBody()
         xMat3x3RMulVec(&center, &root, (const xVec3*)&sphere.center);
         root.pos -= center;
         root.pos.y += sphere.radius;
+    }
+    else if (sView.hasRot)
+    {
+        // Protocol 19: the partner's model as its game turns it (the Patty
+        // Wagon on a slope, in the air).
+        xQuatToMat(&sView.rot, &root);
     }
     else
     {
@@ -947,6 +1145,16 @@ void DrawBody()
     xModelEval(m);
     single->State->BeforeAnimMatrices = stateCb;
     play->BeforeAnimMatrices = playCb;
+    {
+        // The pose drawn from a state the partner logged as its own (the
+        // first frame it is drawn from), for coop_test.py's pose check.
+        S32 every = iCoopLogEvery();
+        if (every > 0 && sView.poseFrame % (U32)every == 0 && sView.poseFrame != sPoseLogged)
+        {
+            sPoseLogged = sView.poseFrame;
+            LogPose("drawn", sView.poseFrame, sView.poseF, m, sPuppetModel);
+        }
+    }
 
     S32 bucket = xModelBucketEnabled;
     xModelBucketEnabled = 0;

@@ -13,6 +13,8 @@ mkdir -p -- "$out/lib" "$out/licenses"
 install -m 755 "$build/tssm" "$out/tssm"
 strip --strip-unneeded "$out/tssm"
 install -m 755 "$here/run.sh" "$out/run.sh"
+# RecompLauncher reads it beside the program (docs/RECOMPLAUNCHER.md).
+install -m 644 "$root/recomplauncher.json" "$out/recomplauncher.json"
 for l in libavcodec.so.63 libavformat.so.63 libavutil.so.61 libswresample.so.7 libswscale.so.10; do
     cp -L "$ffl/$l" "$out/lib/$l"
     chmod 755 "$out/lib/$l"

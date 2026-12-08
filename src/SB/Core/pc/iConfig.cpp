@@ -434,6 +434,15 @@ namespace
             return;
         }
 
+        // Typed in the system's code page (a folder with an accent, saved as
+        // ANSI by hand) while the program's own is UTF-8 (iHost.h): read as
+        // what it was typed in, so it still names the same folder.
+        if (iHostFromSystemCodePage(e->value, sizeof(e->value)))
+        {
+            printf("tssm: %s:%d: '%s' is not UTF-8; read in the system's code page as \"%s\"\n",
+                   path, (int)lineNo, e->key, e->value);
+        }
+
         sCount++;
     }
 

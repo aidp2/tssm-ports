@@ -1,6 +1,6 @@
 # The PC port's GUI: launcher and in-game overlay
 
-The PC port of The SpongeBob SquarePants Movie has its own interface for everything the console never
+TSSM Dehydrated, the PC port of The SpongeBob SquarePants Movie, has its own interface for everything the console never
 had to ask: which renderer, which window mode, where the game's files are, which key does what. It is
 drawn with [Dear ImGui](https://github.com/ocornut/imgui) (MIT), pinned as the `third_party/imgui`
 submodule at release **v1.92.9b**. Dear ImGui runs on Windows, Linux and Android, and it handles touch.
@@ -144,7 +144,8 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     **Skip all movies** skips every fullscreen video, including story movies and the startup
     logos, starting with the next movie. All three checkboxes are clear by default. In co-op
     each player's own: each game plays its movies by itself, so skipping one is like pressing
-    X in it.
+    X in it. A guest still sees the host's story movies, which the host starts and skips for
+    both; the setting skips the movies the guest plays alone (MULTIPLAYER.md 29).
   - **View: Draw distance** (`[video] draw_distance`): how far away scenery and objects stay in
     the picture. **Original** (the default) is the game's own distances, where things pop in and
     out. **1.5x**, **2x**, **3x** and **4x** draw them that much farther and keep their full
@@ -301,6 +302,54 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       in it, as it has no jump. Patrick has no bash: unchanged. Applies
       at once. In co-op the host's setting is the one in force for both games (the shared
       cheats record's port word, bit 30, from co-op protocol 14).
+    - **SpongeBowl: Instant bowling** (`[game] spongebowl_instant`; on the 3DS, Switch and
+      Android **SpongeBowl: Instant**): the ball leaves the moment the button is let go
+      (`zEntPlayer.cpp`, `PcInstantBowlCheck`). The original bowls once the button is let go or
+      the wind-up is full, but only when the wind-up's loop next comes round, then plays the
+      toss, and the ball leaves at the toss's end (`BbowlTossEndCB`). With this on, the wind-up
+      (or its start, `BbowlStart01`) goes straight to the follow-through (`BbowlRecover01`)
+      through the same `BbowlTossEndCB`, on the frame the button is let go (or the wind-up is
+      full): the same ball, the same power for the time the wind-up was held (worked out as the
+      original does; let go before the wind-up starts is its least power, as a tap is), from
+      where SpongeBob is and the way he faces then. The follow-through, the 0.6 s before the
+      next bowl and the plain and upgraded bowls are the original's. Not while the game holds
+      his controls (a cutscene starting): then the original toss. Applies at once. In co-op the
+      host decides (the shared cheats record's port word, bit 13, protocol 17).
+    - **SpongeBowl: Multiple bowling balls** (`[game] spongebowl_multiple`; on the 3DS,
+      Switch and Android **Many balls**): SpongeBob can bowl while a ball is still out, and the
+      one out rolls on (`zEntPlayer.cpp`, `PcBowlHandOff`). The game has one ball for each
+      SpongeBowl (the scene's `BUBBLEBOWL` and, upgraded, `BUBBLEBOWL2`): a new bowl pops the
+      plain ball still rolling, and with the upgraded ball out the button sets it off instead
+      of bowling. With this on, a ball still rolling when the next leaves his hand goes on as a
+      copy of the scene's ball (the entity, with a frame and model of its own), run by the
+      game's own ball code and event handler with the game's "the ball" answering it, so it
+      rolls, hits and hurts, ends (a hit, a wall, 60 units from him, its time) and, upgraded,
+      explodes as the ball does. The button follows his upgrade (the owner's answer of
+      2026-12-07, "It should follow your current upgrade status. No button."): with the
+      upgraded SpongeBowl (bought and not turned off in Player options) a press while his ball
+      rolls still sets it off, as in the original, so only the plain SpongeBowl's bowls leave
+      older balls rolling. The other reading (the press always bowls, and an upgraded ball goes
+      off only by itself) is one line, `kMultiBowlUpgradedPressThrows` in
+      `src/SB/Core/pc/iPlayerMoves.h`. There is no limit of the port's: a copy is made when
+      none is spare and kept for the level (freed when it ends). If one cannot be made (no
+      memory left), no bowl starts while a ball is out, so there is never a wind-up with no
+      ball. The upgraded ball's lightning (16 bolts about it and one to each enemy it picks
+      near its path) comes from the game's 80 bolts, which bosses, hazards and enemies share,
+      some of them without a check for none left; the original never takes more than one
+      ball's, so only the newest ball has it: an older one keeps the zaps it had picked, which
+      land when due without their bolts, picks no new ones and still explodes where it ends.
+      Each explosion plays its own sound; the see-through blast sphere is the game's one, drawn
+      while any ball's explosion lasts. The enemies that turn the ball aside do so to every
+      ball: Mervyn pushes away each one coming at him (he turns to the nearest), and a
+      Spinner in battle smacks aside each one in reach. His balls do not knock each other out.
+      Taking control from him (a cutscene), defeat and goo end every ball, as they end the
+      ball. The 0.6 s between bowls is the original's. Applies to the next bowl; balls out when
+      it is turned off roll on to their end. In co-op the host decides (bit 14, protocol 17); a
+      guest's balls are its own game's, and each of their hits on the host's enemies is a claim
+      as the first ball's (`docs/MULTIPLAYER.md` 6.2). Each player sees the other's balls, the
+      first and every older one, where they roll, their pops, an upgraded ball's explosion and
+      the newest upgraded ball's lightning and zaps (`docs/MULTIPLAYER.md` 22); what a game
+      draws of the other's balls hits nothing.
     - **Poppers: Don't notice sneaking from behind** (`[gameplay] popper_sneak`; on the 3DS
       **Sneak past**): a Popper that has not noticed you yet does not notice SpongeBob while he
       sneaks behind it. Sneaking is the game's own: the slow walk (a slight push of the stick, the
@@ -329,7 +378,8 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       home until the wind-down there, so both count on (it can get dizzy on the way home). The
       time is the game's clock, so it is the same at any frame rate. The seconds are a number
       box: its - and + buttons (1 second a press, 5 with Ctrl) work with a mouse, touch or a
-      controller; typing a value needs a keyboard. A hand-typed value in config.ini outside 1 to
+      controller; on a computer typing a value needs a keyboard, on the phone and the Switch a tap
+      or A on it opens the on-screen keyboard's digits ("Typing" below). A hand-typed value in config.ini outside 1 to
       60 is used as the nearest end. In co-op the host runs the enemies, so the host's setting
       is the one in force; a joiner's row says **Host decides** and its seconds box is hidden while
       the session lasts. Applies at once (`zNMETypeStdSpinner.cpp`, `zNMEGoalSpinBattle::Process`).
@@ -463,23 +513,33 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   each row the host's name, device, level, "waiting" or "has a player", and **Ready** or why not
   ("Different version" and "Different game files" with both codes, "Full"); after 5 s with nothing
   found, a checklist, with **Join by address** opened beside it the first time; when a search that
-  listed games ends, a line saying so. A click, a tap or A on a controller picks a row (the
-  headers are not cursor stops); **Join** (on a controller, Start; or a double click) opens the
-  code entry, which keeps working after the search ends: the code
-  large, a field for a keyboard, and the **code pad** (32 keys in 4 rows of 8, **Delete**,
-  **Clear**, **Keyboard**, **Join**), which opens by itself when the row was picked with a
-  controller or a finger; on a controller the d-pad moves, A types, B deletes (on an empty code it
-  closes the pad), Y opens the keyboard, Start joins. After a refused join from the list, **Try
+  listed games ends, a line saying so. A tap or A on a controller on a **Ready** row opens its code
+  entry and code pad at once; a mouse click picks the row (the headers are not cursor stops), and
+  **Join** (or a double click) opens the code entry, which keeps working after the search ends: the
+  code large, a field for a keyboard, and the **code pad**, a QWERTY keyboard in straight columns
+  (`1234567890`, `QWERTYUIOP`, `ASDFGHJKL`, `ZXCVBNM`; I, L, O and U, which a code never has, are
+  greyed and skipped by the cursor) with **Delete**, **Clear**, **Keyboard**, **Join**; on a
+  controller the d-pad moves, A types, B deletes (on an empty code it closes the pad), Y opens the
+  keyboard, Start joins. After a refused join from the list, **Try
   again** opens the code entry again, empty. The search stops once the tab is no longer shown.
+  **Name pad** beside "Your name" opens the same QWERTY layout for the name, with **Shift**,
+  **Space**, **Delete**, **Done** and `. - _` (on a controller Y is Shift and Start is Done); on
+  Windows, Linux and macOS a controller's A on "Your name" opens it by itself. On the phone and
+  the Switch every field of the tab (the name, the code, the address, the passwords, the port)
+  opens its on-screen keyboard by a tap or A, and a small **Keyboard** button beside it opens the
+  system's keyboard instead ("Typing" below).
   The code field asks the system keyboard for a
   visible password, capitals and no autocorrect. **Join by address** (folded) is the internet's
   form: the host's numeric address and the code, **Join**. **Host a game**: **Host on this
-  network** (one press: a new code, visible on the network) or **Host over the internet** (the
+  network** (one press: a new 8-symbol code such as K7QX-M2PD, visible on the network) or
+  **Host over the internet** (a 12-symbol code such as K7QX-M2PD-9TRW; the
   port, join code or your own password, **Start hosting**; not visible until ticked). While
   hosting: the join code in large letters, who others on the network see ("NAME (Windows)"),
   **Visible on this network**, this device's addresses on its networks with the port, the address
   to forward on the router (internet hosting), wrong code attempts, **Kick**, **Stop hosting**.
-  While joining: **Leave**. Below: the status in plain words (a refusal or failure says what to
+  While joining: **Leave**, and once joined **Rejoin** beside it (leaves and joins the same host
+  again in one step, then loads the level again beside the host: for a stuck camera, a frozen
+  player or another glitch; `docs/MULTIPLAYER.md` 21.2). Below: the status in plain words (a refusal or failure says what to
   check; after a dropped connection, "joining again by itself (N s left)"), the partner (name, ping,
   the connection's quality and lost packets, character, level, whether they are in yours), whether
   the level's enemies and objects are shared right now, the traffic, **Go to the host's level** when
@@ -506,7 +566,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   partner's game has stopped for 2 seconds or more (its window held, a hitch, a load) "waiting for
   NAME's game" until it runs again (the tab's partner line says so from 1 second;
   `docs/MULTIPLAYER.md` 5.11), and while a host on the home network waits for a player, "Join
-  code: K7QX-M2PD-9TRW" large at the bottom right, to be read off the TV (`[coop] show_code`; only
+  code: K7QX-M2PD" (12 symbols for a host over the internet) large at the bottom right, to be read off the TV (`[coop] show_code`; only
   while "Visible on this network" is ticked; never for local co-op or a host only this PC can join,
   never a typed password; hidden while the overlay is open). The notices go at the bottom of the picture while the overlay is
   open, so they are not drawn over its window. It takes no input.
@@ -585,6 +645,57 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
   exactly as written there, `timestamp` in `xTimestamp.cpp`; the screen that once showed it is gone
   from the release), and the full license text of every third-party component.
 
+### Typing
+
+Owner's test 2026-12-06: "Phone and switch need to have an on screen keyboard for everything, with
+a small button for opening the system keyboard."
+
+- **Windows, Linux and macOS:** every text field takes the real keyboard, as before. The
+  on-screen keyboard opens there only in the Co-op tab: by the **Name pad** and **Code pad**
+  buttons, a controller's A on "Your name", and the code entry when a controller or a tap opened
+  it (A or a tap on a Ready row, Join, or Try again; see "Co-op" above). A mouse click or the
+  real keyboard never opens it.
+- **Android and the Switch:** every text field of the overlay is shown, not typed in: a tap or a
+  controller's A on it opens the port's **on-screen keyboard** right under it, so it never covers
+  the field (the tab scrolls so both are on screen), and the field is lit while the keyboard types
+  into it. The small **Keyboard** button beside each field opens the system's keyboard in it
+  instead (the on-screen one closes; the field goes to the top third of the screen, above a
+  phone's keyboard; the cursor is at the end of the text, so the keyboard goes on from it). The
+  field stays with the system keyboard until it lets go, the overlay closes or the field is no
+  longer shown; then a tap opens the on-screen keyboard again. One keyboard at a time: a tap on another field moves it there.
+- **The keyboard:** QWERTY in straight columns (`1234567890`, `QWERTYUIOP`, `ASDFGHJKL`,
+  `ZXCVBNM`, then `. - _` where the field takes them), so the d-pad moves straight up and down.
+  Only the keys the field takes are lit; the rest are greyed and the controller's cursor passes
+  over them. Under the keys: **Shift** (a capital for the next letter; on by itself for a name's
+  first letter), **#+=** (a page with every other printable symbol, in three rows of 11, 11 and
+  10; **ABC** goes back), **Space**, **Delete**, **Enter** (the Codes
+  tab's code box: a new line), **Done**. A number field (the port, a code's value, the custom
+  window size, a Spinner's seconds) has the digits and `-` (and `.` for seconds) with **Delete**,
+  **Clear** and **Done**; its - and + buttons stay. The number takes each key as it is typed (as
+  a computer's number field does), so moving on to another field, **Use** or **Start hosting**
+  without Done keeps it; - and + change the number shown on the keyboard too. The join code's pad keeps its own keys
+  (**Delete**, **Clear**, **Keyboard**, **Join**). The keyboard types at the end of the text and
+  Delete takes the last character: a field shown read-only has no cursor to move, and a code or a
+  name is typed from its start (the system keyboard moves the cursor, if it is needed).
+- **Its size:** the keys are as tall as fit under their field in what the window shows (2.6 lines
+  of text at most), never shorter than a line and a half of text; they keep their width. The
+  Codes tab's code box shows three lines while the keyboard types into it, fewer (down to one)
+  where three would not fit above keys of that shortest height. At the devices' own sizes (the
+  Switch's 1280x720 and 1920x1080, a phone's automatic scale: about 600 units tall) the keys are
+  full size and the box shows three lines; shorter keys come only in a window under about 450
+  units tall (a `[gui] scale` set by hand), fewer lines under about 365.
+- **Something above the field grows or shrinks** while the keyboard is open (a game found on the
+  network, the Co-op tab's checklist 5 s after it opens): the keyboard stays where it is on
+  screen, on that frame too, so a tap pressed or let go just then still types the key it was on.
+- **A controller:** the d-pad moves, A types, B deletes (on an empty field B closes the keyboard),
+  Y is Shift (on the code pad: the system keyboard), X the symbols' page, Start is Done (Join on
+  the code pad). On the Switch the buttons go by position: B types, A deletes, X is Shift, Y the
+  symbols, + is done.
+- **Sliders** on the phone and the Switch take no typed value (a held A on one would open the
+  system keyboard over it); the d-pad and a finger set them.
+
+The 3DS has a keyboard flow of its own (its branch).
+
 ### The launcher
 
 The launcher shows on its own when the game's files are not where `config.ini` says. On a first run,
@@ -643,6 +754,8 @@ saves then, so they are changed there.
 | `[game] springboard_boost` | `0` | **Springboard bounce** in Enhancements > Gameplay changes: 5 to 50, the percent higher a straight-up springboard bounces you when jump is pressed or held from hitting it until you can jump again (at least a fifth of a second). `0` is off. |
 | `[game] bash_momentum` | `off` | **Bash: Keep momentum into bash** in Enhancements > Gameplay changes: `on` and SpongeBob's bash keeps his speed while it rises, instead of stopping dead. In co-op the host decides. |
 | `[game] spongebob_air_bash` | `off` | **SpongeBob's bash: Bash in midair** in Enhancements > Gameplay changes: `on` and the bash starts in the air too (after a jump, a double jump, a fall or a springboard), the same bash, once until he lands; his double jump, if unused, still follows it; a springboard's sideways throw stops with it unless `bash_momentum` is on. In co-op the host decides. |
+| `[game] spongebowl_instant` | `off` | **SpongeBowl: Instant bowling** in Enhancements > Gameplay changes: `on` and the ball leaves the moment the button is let go (or the wind-up is full), with that moment's power and aim, the rest of the wind-up and the toss skipped. In co-op the host decides. |
+| `[game] spongebowl_multiple` | `off` | **SpongeBowl: Multiple bowling balls** in Enhancements > Gameplay changes: `on` and SpongeBob can bowl while a ball is out; the one out rolls on to its own end, with no limit of the port's (none can be copied, no memory: no bowl while one is out). The button follows the upgrade: with the upgraded SpongeBowl it still sets the rolling ball off, as in the original (`kMultiBowlUpgradedPressThrows`, `iPlayerMoves.h`); only the newest ball has its lightning. In co-op the host decides, and each player sees the other's balls (`docs/MULTIPLAYER.md` 22). |
 | `[game] patrick_smash_cancel` | `off` | **Patrick's smash: Cancel Patrick's smash with jump** in Enhancements > Gameplay changes: `on` and jump during Patrick's smash, before it lands, stops it; he falls on with air control, with no jump from the press, his double jump if he had not used it before the smash, one Star Spin on the way down, and no second smash until he lands. In co-op the host decides. |
 | `[cheats] no_damage`, `fly`, `unlock_extras` | `off` | the port's cheats, from the Cheats tab (`docs/CHEATS.md`) |
 | `[cheats]` 0.9.9: `infinite_health` ... `teleport_box`, `no_hans`, `player_speed` (`off`, `double`), `spin_stall`, `nitro_limit`, `character_switch` | `off` (`nitro_limit` `0`) | **More port cheats** in the Cheats tab, under seven folding headings, one row and a (?) note each (`docs/CHEATS.md`); `quick_death_button` (`lrz`) and `character_switch_button` (`lb`) choose their buttons, the D-pad only while `[input] dpad_move_off` is on |
@@ -687,6 +800,7 @@ All of the GUI is under `src/SB/Core/pc/gui/` and is port-only. The table below 
 | `iGuiCheats.cpp` | the Cheats tab, on `iCheats.h` |
 | `iGuiCodes.cpp` | the Codes tab, on `iCodesState.h` (the list, My codes, the request file) |
 | `iGuiTabs.cpp` | the list of tabs the overlay and the launcher both show (`iGui::TabAt`; a new tab, such as co-op's, is a row there), and the About tab |
+| `iGuiPad.cpp` | the on-screen keyboard for every text field ("Typing"): `iGui::TextField`, `IntField`, `FloatField` (ImGui's own fields on a computer), `PadOpen`, `PadHere` (the pad under its field's row), `SliderFlags`, and `TSSM_GUI_PAD_TEST` |
 | `iGuiUtil.cpp` | the look, scaling, the system's folder and file dialogs, whole-file reads and writes through SDL, the asset-folder check and the PNG writer |
 | `iGuiSelfTest.cpp` | `TSSM_GUI_SELFTEST` |
 | `iGuiNull.cpp` | the whole interface as no-ops, built with `TSSM_GUI=OFF`, except that config.ini's volumes still reach the audio listener |
@@ -789,7 +903,19 @@ are handled.
   `window height / 1080`, and caps it so a window of about 900x620 units fits. The result is rounded to
   eighths. `[gui] scale` overrides it.
 - The overlay's font is ImGui's scalable default (`AddFontDefaultVector`) at 16 px times the scale.
-- On Android, `ImGuiConfigFlags_IsTouchScreen` and larger touch padding are set.
+- On Android, `ImGuiConfigFlags_IsTouchScreen` and larger touch padding are set. `TSSM_GUI_TOUCH=1`
+  sets it on a computer too, with the phone's on-screen keyboard for every field
+  (`iGui::PadFirst`), so tests and captures see the phone's layout.
+- **Text fields** go through `iGui::TextField` (and `IntField` / `FloatField` for numbers), never
+  `ImGui::InputText` directly: on a computer it is that call, unchanged; with `PadFirst()` the field
+  is drawn `ImGuiInputTextFlags_ReadOnly`, so ImGui never asks the SDL backend for text input
+  (`ImGui_ImplSDL3_PlatformSetImeData` starts it only for an editable active field), its activation
+  opens the pad instead (`ClearActiveID` in the same frame), and the small Keyboard button makes it
+  editable and focuses it. The caller puts `iGui::PadHere()` where the row after the field begins.
+  The pad reads which keys to light from the field's own character filter (`PadSpec::keys`
+  overrides it) and writes into the field's buffer at its end; an active field (the real keyboard
+  on a computer) takes the new text through `ReloadUserBufAndMoveToEnd`. Sliders take
+  `iGui::SliderFlags(...)` (`ImGuiSliderFlags_NoInput` with `PadFirst()`).
 
 ### Panels other modules fill
 
@@ -901,7 +1027,13 @@ the variable for that run.
 - The vendored SDL is built with `SDL_RENDER` and `SDL_DIALOG` on. An installed SDL3 normally has both.
 - The About tab's version line is the branch at configure time and the build's own commit (`iBuildCommit`), or `TSSM_VERSION_LINE` when
   given (a release build's version). Its heading, the overlay's title, the launcher's heading and both windows'
-  titles are `TSSM_PC_TITLE` (src/SB/Core/pc/README.md).
+  titles are `TSSM_PC_TITLE` ("TSSM Dehydrated" by default; src/SB/Core/pc/README.md) until the game's files are
+  accepted -- the launcher's check of the folder Play would use, or the game's start-up check -- and then, for the
+  default name only, the long name "The SpongeBob SquarePants Movie: Dehydrated" (`iHostDisplayTitle`, iHost.h).
+  The launcher's window is retitled the frame its folder is found good (and back if it is lost); the game's window
+  opens after the check. The overlay keeps its ImGui id (`###tssm_overlay`), so it stays the same window when the
+  name changes. Message boxes, `config.ini`'s first line and `tssm.exe`'s version information keep `TSSM_PC_TITLE`.
+  `tssm_titletest` checks the names; `tools/title_test.py` reads the real windows' titles.
 - The About tab's notices are generated at configure time into `gui/iGuiNotices.inc` in the build directory, from each
   component's own license file: this repository's `LICENSE` (CC0), ImGui, SDL, librw, FFmpeg's
   `copyright` from vcpkg, and Vulkan's when that backend is built.
@@ -922,6 +1054,8 @@ All of these are environment variables.
 | `TSSM_GUI_CODES_OPEN=1` | open every heading of the Codes tab's list, for a capture |
 | `TSSM_GUI_CODES_SCROLL=<0..1>` | the same as `TSSM_GUI_SAVES_SCROLL`, for the Codes tab |
 | `TSSM_GUI_CLICK=<n>:<label>[,...]` | from the n-th present on, a real left click on the overlay button with that label (the Upgrades button beside Resume, the Cheats tab's Give points and group headings; its switches by the code's or the Extras item's name, a port cheat's config word such as `infinite_health`, a button choice's key such as `cheats.quick_death_button` and then the choice's own words, such as `D-pad down`; at most 8): SDL's mouse events pushed into the queue as a mouse's are, at the button's middle, once it is drawn (scrolled into view first). The log names each click, and a button not drawn within 120 presents of its time (`tools/player_opts_runs.py`) |
+| `TSSM_GUI_TOUCH=1` | a phone's layout on a computer: touch sizes and words, and the on-screen keyboard for every text field, with the Keyboard buttons ("Typing"; `tools/pad_test.py`, `coop_test.py --phone`) |
+| `TSSM_GUI_PAD_TEST=<n>:<action>[;...]` | from the n-th present on, in order (`gui/iGuiPad.cpp`): `tap=<target>` (SDL's touch-mouse events at a field by its label, `kbd:<label>` its Keyboard button, `key:<c>` a key of the pad, `key:Shift` / `Symbols` / `Space` / `Delete` / `Clear` / `Enter` / `Keyboard` / `Done`; brought into view first), `type=<text>` (taps on the pad's keys, Shift and the symbols' page as needed; `\|` is Enter; no key is logged), `vpad=<a.b.x.y.start.back.up.down.left.right, name*N>` (a virtual controller, 4 presents down, 4 up), `check=<label>` (the field's length, its text unless it is a password or a join code, whether the pad is open for it, whether it is typed in, whether the system keyboard is on, whether the overlay asks for it and whether the window has the keyboard focus), `match=<label>\|<text>` (whether it reads that text, neither logged), `view` (whether the pad and its field are all in view, the pad under it; the keys' height and the shortest allowed; a box's lines), `typed` (the keys the pad typed since the last), `shift=<pixels>` / `shiftdown=<pixels>` (the space above the open pad's field becomes that tall on the frame the next typed key's release, or press, reaches the overlay), `shot=<name>`, `close`. Each key `type` taps is checked to have typed its character (logged when it did not), and a tap waits a frame after one in which what is above the pad moved |
 | `TSSM_GUI_CAPTURE=<file.png>` | write the window's back buffer, with the game's picture and the overlay exactly as presented, after the overlay has been open for N frames. A `%s` in the name becomes the tab's name, or `launcher` (`launcher_<tab>` with `TSSM_GUI_TAB`). Also opens the overlay. |
 | `TSSM_GUI_CAPTURE_FRAMES=<n>` | N for the capture above. Default 30. |
 | `TSSM_GUI_HUD_CAPTURE=<n>:<file.png>` | write the window at present n with the overlay closed: the game's picture and the co-op HUD layer (name tag, notices) exactly as presented. Only while co-op is on (the HUD layer is what draws then). |

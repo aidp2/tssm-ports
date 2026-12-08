@@ -298,6 +298,8 @@ if(WIN32)
 else()
   set(HOST_SOURCES ${PC_DIR}/iHostPosix.cpp)
 endif()
+# The name on screen, before and after the game files are accepted (iHost.h).
+list(APPEND HOST_SOURCES ${PC_DIR}/iHostTitle.cpp)
 # Starting a second copy of the game (local co-op) is Windows only.
 if(NOT WIN32)
   list(APPEND HOST_SOURCES ${PC_DIR}/iHostChildNull.cpp)
@@ -686,17 +688,29 @@ target_sources(tssm_rw PRIVATE ${PC_DIR}/iLoadFrame.cpp)
 target_sources(tssm_rw PRIVATE ${PC_DIR}/iXboxWaterGrid.cpp)
 
 # --- the program's name and version ------------------------------------------------
-# TSSM_PC_TITLE is what the program calls itself: the launcher's and the
-# game's window titles, the launcher's heading, the overlay's title, the About
-# tab's heading, every message box's caption, the first line of config.ini and
-# of the save tools' help, and the name in tssm.exe's version information
-# (Explorer's Properties, Task Manager, the volume mixer; with TSSM_PC_VERSION).
-# The game's own screens come from the player's game files and are not
-# touched. TSSM_VERSION_LINE is the About tab's version line. The TSSM
-# Dehydrated release sets all three (src/SB/Core/pc/README.md, "Building the
-# TSSM Dehydrated release").
-set(TSSM_PC_TITLE "The SpongeBob SquarePants Movie Video Game" CACHE STRING
+# TSSM_PC_TITLE is what the program calls itself: every message box's caption,
+# the first line of config.ini and of the save tools' help, the notices, and
+# the name in tssm.exe's version information (Explorer's Properties, Task
+# Manager, the volume mixer; with TSSM_PC_VERSION). The launcher's and the
+# game's window titles, the launcher's heading, the overlay's title and the
+# About tab's heading show it too, until the player's game files are accepted;
+# with the default name they then show the long name, "The SpongeBob
+# SquarePants Movie: Dehydrated" (iHost.h, iHostDisplayTitle). A name of a
+# builder's own is shown as given throughout. The game's own screens come from
+# the player's game files and are not touched. TSSM_VERSION_LINE is the About
+# tab's version line. The TSSM Dehydrated release sets all three
+# (src/SB/Core/pc/README.md, "Building the TSSM Dehydrated release").
+set(TSSM_PC_TITLE "TSSM Dehydrated" CACHE STRING
   "The program's name: window titles, the launcher, the overlay, message boxes, tssm.exe's version information")
+# The default before 0.9.9. A CACHE set never replaces a value already in a
+# build folder's cache, so a reused folder would keep it; the owner ruled that
+# name out (the official name shows only once the game files are accepted).
+if(TSSM_PC_TITLE STREQUAL "The SpongeBob SquarePants Movie Video Game")
+  message(STATUS "TSSM_PC_TITLE: the old default name is replaced by \"TSSM Dehydrated\"")
+  set(TSSM_PC_TITLE "TSSM Dehydrated" CACHE STRING
+    "The program's name: window titles, the launcher, the overlay, message boxes, tssm.exe's version information"
+    FORCE)
+endif()
 set(TSSM_PC_VERSION "0.9.9" CACHE STRING
   "The version in tssm.exe's version information: up to four numbers, such as 0.9.1")
 set(TSSM_VERSION_LINE "" CACHE STRING
@@ -781,6 +795,7 @@ if(TSSM_GUI)
     ${PC_DIR}/gui/iGuiControls.cpp
     ${PC_DIR}/gui/iGuiLauncher.cpp
     ${PC_DIR}/gui/iGuiMods.cpp
+    ${PC_DIR}/gui/iGuiPad.cpp
     ${PC_DIR}/gui/iGuiRender.cpp
     ${PC_DIR}/gui/iGuiSaves.cpp
     ${PC_DIR}/gui/iGuiSelfTest.cpp
@@ -1032,6 +1047,9 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iConfigTable.cpp
   # The game's own log (last_run.log) and where crash.log goes (iLog.h).
   ${PC_DIR}/iLog.cpp
+  # RecompLauncher: the one-time copy of a launcher player's old saves, settings
+  # and mods (iRecompLauncher.h; temporary).
+  ${PC_DIR}/iRecompLauncher.cpp
   ${PC_DIR}/iPadBind.cpp
   ${PC_DIR}/iPadBindTable.cpp
   ${PC_DIR}/iPadLayout.cpp
@@ -1182,6 +1200,7 @@ set(TSSM_COOP_GAME_SOURCES)
 if(TSSM_COOP)
   set(TSSM_COOP_GAME_SOURCES
     ${PC_DIR}/iCoopPuppet.cpp
+    ${PC_DIR}/iCoopBowl.cpp
     ${PC_DIR}/iCoopWorld.cpp
     ${PC_DIR}/iCoopCombat.cpp
     ${PC_DIR}/iCoopFlow.cpp
@@ -1475,8 +1494,46 @@ static const unsigned char kWindowIconPng[] = { ${_tssm_icon_bytes} 0 };\n\
 static const unsigned kWindowIconPngSize = (unsigned)sizeof(kWindowIconPng) - 1;\n")
 target_include_directories(tssm_rw PRIVATE "${TSSM_ICON_BUILD}")
 
+# --- tssm.exe's manifest ---------------------------------------------------------
+# dist/pc/tssm.manifest makes UTF-8 the program's code page (Windows 10 1903 and
+# later), so every narrow Windows and C runtime call takes and gives UTF-8: file
+# names, getenv, the command line. SDL's folder picker, the launcher's text
+# boxes and FFmpeg all hand over UTF-8, and before this a game folder, a save
+# folder or a user name with a letter outside the system's code page (ç, ã, any
+# Cyrillic one on a Western PC) named a file that was not there. It also asks
+# for asInvoker, as the linker's own manifest does.
+# MSVC's and clang's linkers take it as a source and merge it into the
+# manifest they embed; MinGW's takes no manifest source, so there it goes in
+# as the exe's manifest resource.
+if(WIN32 AND NOT ANDROID)
+  set(TSSM_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/dist/pc/tssm.manifest")
+  if(TSSM_MSVC_ABI)
+    target_sources(tssm PRIVATE "${TSSM_MANIFEST}")
+  else()
+    set(TSSM_MANIFEST_BUILD "${CMAKE_CURRENT_BINARY_DIR}/tssm_manifest")
+    # 24 is RT_MANIFEST; 1 is an exe's own. Language neutral, as MSYS2's
+    # default-manifest.o is: GNU ld then drops that default (it has no
+    # activeCodePage) for ours, where with another language the exe would
+    # carry both and Windows could pick the default one.
+    file(GENERATE OUTPUT "${TSSM_MANIFEST_BUILD}/tssm_manifest.rc"
+      CONTENT "LANGUAGE 0, 0\n1 24 \"${TSSM_MANIFEST}\"\n")
+    target_sources(tssm PRIVATE "${TSSM_MANIFEST_BUILD}/tssm_manifest.rc")
+    set_source_files_properties("${TSSM_MANIFEST_BUILD}/tssm_manifest.rc" PROPERTIES
+      GENERATED ON OBJECT_DEPENDS "${TSSM_MANIFEST}")
+  endif()
+endif()
+
 # --- tests ----------------------------------------------------------------------
 option(TSSM_BUILD_TESTS "Build the platform layer's unit tests" ON)
+
+# tssm.exe's manifest is there (above): the test programs have none, so
+# nothing else would notice it gone (src/SB/Core/pc/tests/manifest_check.cmake).
+if(TSSM_BUILD_TESTS AND WIN32 AND NOT ANDROID)
+  enable_testing()
+  add_test(NAME tssm_manifest_check
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:tssm>
+            -P ${PC_DIR}/tests/manifest_check.cmake)
+endif()
 
 # --- the headless input test -------------------------------------------------------
 # tssm_input_test drives SDL's virtual controllers and a stand-in keyboard
@@ -1512,6 +1569,44 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   target_compile_options(tssm_configtest PRIVATE ${TSSM_NO_WARNINGS})
   if(WIN32)
     target_link_libraries(tssm_configtest PRIVATE user32 gdi32 ole32 dbghelp)
+  endif()
+endif()
+
+# --- tssm_launchercopytest --------------------------------------------------------
+# The one-time copy of a RecompLauncher player's old saves, settings and mods
+# into the launcher's data folder (iRecompLauncher.h; temporary, removed with it).
+#   build-*/tssm_launchercopytest <scratch folder>
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_launchercopytest ${PC_DIR}/tests/launchercopytest.cpp ${PC_DIR}/gui/iGuiNull.cpp)
+  target_link_libraries(tssm_launchercopytest PRIVATE tssm_platform tssm_rw)
+  target_compile_options(tssm_launchercopytest PRIVATE ${TSSM_NO_WARNINGS})
+  if(WIN32)
+    target_link_libraries(tssm_launchercopytest PRIVATE user32 gdi32 ole32 dbghelp)
+  endif()
+  enable_testing()
+  add_test(NAME tssm_launchercopytest
+           COMMAND tssm_launchercopytest ${CMAKE_CURRENT_BINARY_DIR}/launchercopytest-scratch)
+endif()
+
+# --- tssm_recomplauncher_check ----------------------------------------------------
+# recomplauncher.json (the repository root, shipped in each desktop download)
+# against the settings table and the launcher guide's rules, plus a broken copy
+# that must fail (tools/recomplauncher/validate.py). The launcher's own schema is
+# not in this repository: point TSSM_RECOMPLAUNCHER_SCHEMA at a saved copy to add
+# that check; without it, or without Python's jsonschema, it is skipped.
+set(TSSM_RECOMPLAUNCHER_SCHEMA "" CACHE FILEPATH "RecompLauncher's recomplauncher.schema.json (optional)")
+if(TSSM_BUILD_TESTS)
+  find_package(Python3 3.7 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    enable_testing()
+    set(_tssm_rl_schema)
+    if(TSSM_RECOMPLAUNCHER_SCHEMA)
+      set(_tssm_rl_schema --schema ${TSSM_RECOMPLAUNCHER_SCHEMA})
+    endif()
+    add_test(NAME tssm_recomplauncher_check
+      COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/recomplauncher/validate.py
+              ${CMAKE_CURRENT_SOURCE_DIR}/recomplauncher.json
+              --table ${PC_DIR}/iConfigTable.cpp ${_tssm_rl_schema} --self-test)
   endif()
 endif()
 
@@ -1709,6 +1804,28 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_test(NAME tssm_steadyframetest COMMAND tssm_steadyframetest)
 endif()
 
+# --- tssm_poserowstest ----------------------------------------------------------
+# The guest's pose of a host-owned thing, its rows (iCoopPoseRows.h): a thing
+# held still for a long time keeps its scale; no game, no data.
+# Run it as `tssm_poserowstest`.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_poserowstest ${PC_DIR}/tests/poserowstest.cpp)
+  target_include_directories(tssm_poserowstest PRIVATE ${PC_DIR})
+  add_test(NAME tssm_poserowstest COMMAND tssm_poserowstest)
+endif()
+
+# --- tssm_titletest ---------------------------------------------------------------
+# The program's name on screen (iHost.h, iHostDisplayTitle): "TSSM Dehydrated"
+# until the game files are accepted, the long name after, a builder's own name
+# (TSSM_PC_TITLE) as given; no game, no window. Run it as `tssm_titletest`.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_titletest ${PC_DIR}/tests/titletest.cpp ${PC_DIR}/iHostTitle.cpp)
+  target_include_directories(tssm_titletest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_definitions(tssm_titletest PRIVATE "TSSM_GAME_TITLE=\"${TSSM_PC_TITLE}\"")
+  add_test(NAME tssm_titletest COMMAND tssm_titletest)
+endif()
+
 # --- tssm_hudtest -----------------------------------------------------------------
 # The HUD at the screen's edges ([video] ui, iScreen.h's anchor and safe margin) on
 # made-up screen shapes: no game, no data. Run it as `tssm_hudtest`.
@@ -1755,6 +1872,30 @@ if(TSSM_BUILD_TESTS AND NOT ANDROID)
     enable_testing()
     add_test(NAME tssm_gcswaptest COMMAND tssm_gcswaptest ${TSSM_TEST_GC_ASSETS} ${TSSM_TEST_ASSETS})
   endif()
+endif()
+
+# --- tssm_cutscenelayouttest -------------------------------------------------------
+# The two layouts of a cutscene header (iCutsceneLayout.h): 64-byte audio tracks
+# on the US and English European discs, 128 on the dubbed European ones, told
+# apart by HeaderSize; damaged and cut-short headers refused without a read past
+# their end; the GameCube converter on both. With TSSM_TEST_ASSETS and
+# TSSM_TEST_GC_ASSETS every cutscene header of the US Xbox and GameCube files
+# must have the US layout.
+#   build-*/tssm_cutscenelayouttest [--expect 64|128] [<files> | gc:<files>]...
+if(TSSM_BUILD_TESTS AND NOT ANDROID)
+  add_executable(tssm_cutscenelayouttest ${PC_DIR}/tests/cutscenelayouttest.cpp ${PC_DIR}/iGCSwap.cpp)
+  target_include_directories(tssm_cutscenelayouttest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_options(tssm_cutscenelayouttest PRIVATE ${TSSM_NO_WARNINGS})
+  enable_testing()
+  set(_csn_args)
+  if(TSSM_TEST_ASSETS)
+    list(APPEND _csn_args "${TSSM_TEST_ASSETS}")
+  endif()
+  if(TSSM_TEST_GC_ASSETS)
+    list(APPEND _csn_args "gc:${TSSM_TEST_GC_ASSETS}")
+  endif()
+  add_test(NAME tssm_cutscenelayouttest COMMAND tssm_cutscenelayouttest ${_csn_args})
 endif()
 
 # --- tssm_ordertest --------------------------------------------------------------
@@ -1975,6 +2116,46 @@ if(TSSM_BUILD_TESTS AND NOT ANDROID)
     add_test(NAME tssm_modtest COMMAND tssm_modtest ${TSSM_TEST_ASSETS}
       ${CMAKE_CURRENT_BINARY_DIR}/modtest-scratch ${TSSM_TEST_GC_ASSETS})
   endif()
+  # tools/modkit.py extract writes a TEXT asset's two-byte characters as the
+  # letters they are (src/SB/Core/pc/tests/modkit_text_check.py).
+  find_package(Python3 3.7 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    enable_testing()
+    add_test(NAME modkit_text_check
+      COMMAND ${Python3_EXECUTABLE} -I ${PC_DIR}/tests/modkit_text_check.py
+              ${CMAKE_CURRENT_SOURCE_DIR}/tools/modkit.py
+              ${CMAKE_CURRENT_BINARY_DIR}/modkit_text_check_run "${TSSM_TEST_ASSETS}")
+    # tssm_modtest reads back the .txt files it wrote with modkit's own text_of.
+    if(TSSM_TEST_ASSETS)
+      set_tests_properties(tssm_modtest PROPERTIES DEPENDS modkit_text_check
+        ENVIRONMENT "TSSM_TEST_MODKIT_TEXT=${CMAKE_CURRENT_BINARY_DIR}/modkit_text_check_run/all")
+    endif()
+  endif()
+endif()
+
+# --- tssm_fmvtest -------------------------------------------------------------------
+# tssm_fmvtest: the movie decoder (iFMVDecoder.h, FFmpeg) on every movie of the
+# discs, played to the end the way iFMV.cpp pulls it; missing, empty, garbage
+# and cut-short files; a skip and the next movie. No game, window or audio
+# device. `tssm_fmvtest <scratch folder> <FMV folder>...`
+# (src/SB/Core/pc/tests/fmvtest.cpp). Registered with the Xbox and GameCube FMV/
+# folders that are set.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND FMV_INCLUDES)
+  add_executable(tssm_fmvtest ${PC_DIR}/tests/fmvtest.cpp ${PC_DIR}/iFMVDecoderFFmpeg.cpp)
+  target_include_directories(tssm_fmvtest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include ${FMV_INCLUDES})
+  target_compile_definitions(tssm_fmvtest PRIVATE ${FMV_DEFINES})
+  target_link_libraries(tssm_fmvtest PRIVATE ${FMV_LIBRARIES})
+  set(_fmv_folders)
+  if(TSSM_TEST_ASSETS)
+    list(APPEND _fmv_folders "${TSSM_TEST_ASSETS}/FMV")
+  endif()
+  if(TSSM_TEST_GC_ASSETS)
+    list(APPEND _fmv_folders "${TSSM_TEST_GC_ASSETS}/FMV")
+  endif()
+  enable_testing()
+  add_test(NAME tssm_fmvtest
+    COMMAND tssm_fmvtest ${CMAKE_CURRENT_BINARY_DIR}/fmvtest-scratch ${_fmv_folders})
 endif()
 
 # Every target of this file, and librw, compiles only after tssm_source_check
