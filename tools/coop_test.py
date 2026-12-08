@@ -5142,8 +5142,11 @@ def talk_reminder_checks(row, host, guest):
         m.group(0)[6:] if m else "no talk after the host's StartConversation")
     idx = int(m.group(1)) if m else -1
     text = m.group(2) if m else "-"
+    # On the guest, after its own first talk with Mindy (its frame 2400): the
+    # host's first talk (her description) was shown before it.
+    gown = guest.find("event %d to %s (TSSM_TEST_EVENT)" % (event_number("StartConversation"), f["task"]))
     shown = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here[^\n]*\(text (\w+)\)" % (idx, talk)).search(
-        guest)
+        guest, gown if gown >= 0 else len(guest))
     row("the guest shows it with the same text",
         shown is not None and shown.group(1) == text,
         "host text %s; guest %s" % (text, shown.group(0)[6:] if shown else "not shown"))
@@ -5151,12 +5154,16 @@ def talk_reminder_checks(row, host, guest):
     row("the guest's copy ended with the host's talk (the same steps, within a second)", ok, detail)
     g0 = shown.end() if shown else len(guest)
     g1 = gs[3] if gs else len(guest)
-    own = [(m2.start(), (float(m2.group(5)), float(m2.group(6)), float(m2.group(7)))) for m2 in STATE.finditer(guest)
-           if m2.group(1) == "self" and g0 < m2.start() < g1][15:]
+    # Its states (every 10 frames) while the copy runs, the first 15 left
+    # out (the talk's start settles); its walk and A run from its frame 3700.
+    own = [(int(m2.group(2)), (float(m2.group(5)), float(m2.group(6)), float(m2.group(7))))
+           for m2 in STATE.finditer(guest) if m2.group(1) == "self" and g0 < m2.start() < g1][15:]
     worst = max((math.dist(own[0][1], p) for _, p in own), default=None) if own else None
-    row("the guest stays frozen in it (it walks and presses A all along)",
-        worst is not None and worst < 0.2 and len(own) >= 20,
-        "moved at most %s units over %d of its states" % ("%.2f" % worst if worst is not None else "?", len(own)))
+    walked = [fr for fr, _ in own if fr >= 3710]
+    row("the guest stays frozen in it (it walks and presses A meanwhile)",
+        worst is not None and worst < 0.2 and len(walked) >= 5,
+        "moved at most %s units over %d of its states, %d of them while it walked" % (
+            "%.2f" % worst if worst is not None else "?", len(own), len(walked)))
     after_rows("guest", guest, g0, g1)
     after_rows("host", host, m.end() if m else len(host), hs[3] if hs else len(host))
     row("the guest walks after it", _moved_after(guest, g1) > 1.0, "%.2f units" % _moved_after(guest, g1))
@@ -5208,11 +5215,11 @@ def talk_reminder_checks(row, host, guest):
 
 def talk_race_checks(row, host, guest):
     """talk-race (the owner's answer of 2026-12-08, docs/MULTIPLAYER.md 34, "Yes let it restart the race
-    for both"): BB01's Mindy talk again (her main challenge's reminder, whose link starts the Patty Wagon's
-    engine) does something, so the host's goes to the guest as before: shown there with the same text, the
-    engine's start held back on the guest (the host's game starts its own), the guest frozen in it, and both
-    ended together. Afterwards neither is left stranded or frozen: no box of the talk up, control back, and
-    both drive."""
+    for both"): BB01's Mindy talk again (her main challenge's reminder, whose links start the Patty Wagon's
+    engine: the race's start) does something, so the host's goes to the guest as before (29): shown there
+    with the same text, its doings held back on the guest (the host's game starts its race), the guest
+    frozen in it, and both ended together. Afterwards neither is left stranded or frozen: the talk's boxes
+    gone, control back (the host's after its race's countdown), and both drive."""
     f = TALK_REMINDER["talk-race"]
     talk = f["talk"]
     hev = host.find("event %d to %s (TSSM_TEST_EVENT)" % (event_number("StartConversation"), f["task"]))
@@ -5225,36 +5232,49 @@ def talk_race_checks(row, host, guest):
         m is not None and m.group(3) == "does something" and sent, m.group(0)[6:] if m else "no talk after the event")
     idx = int(m.group(1)) if m else -1
     text = m.group(2) if m else "-"
-    shown = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here[^\n]*\(text (\w+)\)" % (idx, talk)).search(
-        guest)
-    row("the guest shows it with the same text", shown is not None and shown.group(1) == text,
-        "host text %s; guest %s" % (text, shown.group(0)[6:] if shown else "not shown"))
-    held = re.search(r"coop: talk: the host's talk shown here does not send event %d to (\w+) here" %
-                     event_number("PattyWagonStartEngine"), guest)
-    row("the guest's copy held back the engine's start (the host's game starts the race)",
-        held is not None, held.group(0)[6:] if held else "no PattyWagonStartEngine held back")
+    told = re.compile(r"coop: talk: the host's talk %d \(%s, text %s\) started" % (idx, talk, text)).search(guest)
+    shown = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here" % (idx, talk)).search(
+        guest, told.end() if told else len(guest))
+    row("the guest shows it, with the host's text", told is not None and shown is not None,
+        "host text %s; guest %s" % (text, shown.group(0)[6:] if shown else ("told, not shown" if told else "not told")))
     stops = [(int(x.group(2)), int(x.group(3)), x.start()) for x in re.finditer(
         r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)
         if int(x.group(1)) == idx and m is not None and x.start() > m.end()]
     ends = [(int(x.group(2)), int(x.group(3)), x.start()) for x in re.finditer(
         r"coop: talk: the host's talk (\d+) (?:ended here after|stopped after) (\d+) steps(?:; it stops here too)? "
         r"\(clock ms (\d+)\)", guest) if int(x.group(1)) == idx and shown is not None and x.start() > shown.end()]
+    g0 = shown.end() if shown else len(guest)
+    g1 = ends[0][2] if ends else len(guest)
+    held = re.findall(r"coop: talk: the host's talk shown here does not send event (\d+) to (\w+) here", guest[g0:g1])
+    row("the guest's copy held back the talk's doings (the race's start runs in the host's game)", bool(held),
+        "%d links held back, e.g. %s" % (len(held), held[:3]))
     row("the guest's copy ended with the host's talk (the same steps, within a second)",
         bool(stops) and bool(ends) and stops[0][0] == ends[0][0] >= 1 and abs(stops[0][1] - ends[0][1]) <= 1000,
         "host: %s; guest: %s" % (stops[0][:2] if stops else "never stopped", ends[0][:2] if ends else "never ended"))
-    g0 = shown.end() if shown else len(guest)
-    g1 = ends[0][2] if ends else len(guest)
     own = [(float(x.group(5)), float(x.group(6)), float(x.group(7))) for x in STATE.finditer(guest)
-           if x.group(1) == "self" and g0 < x.start() < g1][15:]
+           if x.group(1) == "self" and g0 < x.start() < g1][3:]
     worst = max((math.dist(own[0], p) for p in own), default=None) if own else None
-    row("the guest stays frozen in it (its accelerator does nothing)", worst is not None and worst < 0.2,
+    row("the guest stays frozen in it (its accelerator does nothing)",
+        worst is not None and worst < 0.2 and len(own) >= 4,
         "moved at most %s units over %d of its states" % ("%.2f" % worst if worst is not None else "?", len(own)))
     for who, log, t0, t1 in (("guest", guest, g0, g1),
                              ("host", host, m.end() if m else len(host), stops[0][2] if stops else len(host))):
-        boxes, left, after = _talk_left(log, t0, t1)
-        row("after it, on the %s: no box of the talk left up and its control back" % who,
-            t1 < len(log) and bool(boxes) and bool(after) and not left and all(c == 0 for _, _, c in after),
-            "the talk's boxes %s; left up %s; after it %s" % (sorted(boxes), left, after[-1:] or "no line"))
+        groups = [(x.start(), int(x.group(1)), int(x.group(7), 16)) for x in CAMGROUP.finditer(log)]
+        boxes = [(x.start(), int(x.group(1)), set(x.group(3).split())) for x in TEXT_BOXES.finditer(log)]
+        f0 = max([g[1] for g in groups if g[0] < t0] or [0])
+        f1 = max([g[1] for g in groups if g[0] < t1] or [0])
+        # The talk's own boxes: those it showed that were not up just before it
+        # (a race's countdown box is up before and after it on the host).
+        before = set().union(*([ids for _, fr, ids in boxes if f0 - 100 <= fr < f0] or [set()]))
+        during = set().union(*([ids for at, _, ids in boxes if t0 < at < t1] or [set()]))
+        mine = during - before
+        left = sorted(set().union(*([ids for _, fr, ids in boxes if f1 + 60 <= fr <= f1 + 600] or [set()])) & mine)
+        back = [fr for _, fr, c in groups if f1 <= fr <= f1 + 600 and c == 0]
+        last = [c for _, fr, c in groups if fr > f1]
+        row("after it, on the %s: no box of the talk left up, its control back (and kept)" % who,
+            t1 < len(log) and bool(mine) and not left and bool(back) and bool(last) and last[-1] == 0,
+            "the talk's boxes %s; left up %s; control back at frame %s" % (sorted(mine), left,
+                                                                          back[0] if back else "never"))
         d = _moved_after(log, t1, 60, 400)
         row("the %s drives afterwards (not stranded)" % who, d > 3.0, "%.2f units" % d)
 
@@ -6381,13 +6401,13 @@ TALK_REMINDER = {"talk-reminder": {
 # read it, as BB01's scene does), the host talks to Mindy again at 1300 (her
 # main challenge's reminder, whose link starts the Patty Wagon's engine: the
 # race again) and reads it with A from 1450; the guest presses A (its
-# accelerator) meanwhile, and both drive afterwards.
+# accelerator) from 1340, through the talk, and both drive afterwards.
 TALK_REMINDER["talk-race"] = {
     "scene": "BB01", "talk": "729b551b", "task": "ed7b5152", "exit": 2500, "frame": 1500,
     "event": "1300:ed7b5152:talk",
     "host_script": SCENES["BB01"]["host_script"] + "," + ",".join("%d:a/1" % f for f in range(1450, 1811, 60)) +
                    ",2050:a/200,2100:left/40",
-    "guest_script": SCENES["BB01"]["guest_script"] + "," + ",".join("%d:a/30" % f for f in range(1400, 1761, 60)) +
+    "guest_script": SCENES["BB01"]["guest_script"] + "," + ",".join("%d:a/20" % f for f in range(1340, 1701, 30)) +
                     ",2000:a/250,2060:right/40",
 }
 TALK_GUEST_WALK = 1050
