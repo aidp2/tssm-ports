@@ -1471,7 +1471,10 @@ def run(a, scene, variant):
         guest_place = ""
         sc["host_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(TALK_HOST_B, TALK_HOST_B + 401, 50))
         sc["guest_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(760, TALK_GUEST_WALK - 9, 25)) + \
-            ",%d:up/60" % TALK_GUEST_WALK + "," + ",".join("%d:b/1" % f for f in range(TALK_HOST_B + 450, 1900, 50))
+            ",%d:up/60" % TALK_GUEST_WALK + "," + ",".join("%d:b/1" % f for f in range(TALK_HOST_B + 450, 1900, 50)) + \
+            ",%d:up/60" % TALK_AFTER_WALK
+        # Owner's test 2026-12-07 (a): after the talk the guest's camera, control and text boxes.
+        guest_extra["TSSM_TEST_CAMLOG"] = "10"
         if variant == "talk-full":
             # The review of 2026-12-07: the host's queue to the guest is full
             # when its talk moves on; the steps wait on the host and go out
@@ -1531,6 +1534,39 @@ def run(a, scene, variant):
             "host": {"exit": exit_frame + 200, "frames": [TOUR[0][0] + 60, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
             "join": {"exit": exit_frame, "frames": [TOUR[0][0] + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "tower-fall":
+        # Owner's test 2026-12-07 (b): DE02's second Plankton tower (tower 1).
+        # Sliding through its sign (TOWER_1_START_FALL_TRIG) runs
+        # TOWER_1_FALL_SCRIPT_01: the player frozen and hidden, a conversation
+        # camera, and a boulder launched from TOWER_1_BLDRGEN, whose object
+        # (TOWER_1_FAKEBLDR_SIMP) rides the shared TOWER_1_TRACK_PLAT_11. Only
+        # that boulder reaching TOWER_1_BLDR_TRIG_03 runs TOWER_1_FALL_SCRIPT_02,
+        # which gives the player and the camera back. The guest slides in,
+        # then the host from a few steps behind (let go 100 frames later, so
+        # its trigger, which the state table brings to the guest, is still on
+        # there when the guest comes), each game running its own show (a
+        # trigger walked into is each game's own, 15.5). Held on this stretch
+        # before the slide, or at the level's start: a sled keeps the way it
+        # slid.
+        # Short, as DE02's teeter dressing drifts on its carrier on both games
+        # over time (the carried check, 21.6).
+        sc = dict(SCENES["DE02"])
+        dest = "DE02"
+        mod = boot_mod(assets, out, "DE02")
+        exit_frame = TOWER_EXIT
+        sc["exit"] = exit_frame
+        sc["host_script"] = sc["guest_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(300, 1451, 50))
+        host_place = "1400:%s" % TOWER_BEHIND
+        guest_place = "1400:%s,%d:%s" % (TOWER_START, TOWER_AT, TOWER_SLIDE)
+        common = {"TSSM_TEST_CAMLOG": "10", "TSSM_TEST_HEALTH_KEEP": "3", "TSSM_TEST_PLACE_CAMERA": "reset"}
+        host_extra = dict(common, TSSM_TEST_HOLD="1400-%d" % (TOWER_HOST_AT - 1))
+        guest_extra = dict(common, TSSM_TEST_HOLD="1400-%d" % (TOWER_AT - 1))
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [TOWER_AT + 200, TOWER_AT + 600],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [TOWER_AT + 200, TOWER_AT + 600],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
     elif variant == "pad":
@@ -2165,9 +2201,9 @@ def run(a, scene, variant):
             other, hostchar = "SpongeBob", "Patrick"
             row("guest kept SpongeBob, the other character than the host's Patrick",
                 sw is None or sw.group(1) == "SpongeBob", sw.group(0) if sw else "no switch")
-        elif fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("one_char"):
-            # A one-character level (the Patty Wagon, an arena): no switch.
-            other = hostchar = FIGHT_SETUPS[fight]["one_char"]
+        elif (fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("one_char")) or variant == "tower-fall":
+            # A one-character level (the Patty Wagon, an arena, DE02's sled): no switch.
+            other = hostchar = FIGHT_SETUPS[fight]["one_char"] if fight in FIGHT_SETUPS else "SpongeBob"
             row("one-character level: the guest plays its character too (no switch)", sw is None,
                 sw.group(0) if sw else "no switch")
         else:
@@ -2243,7 +2279,7 @@ def run(a, scene, variant):
             after_ms = 3000
         skip = (lambda sid: s0 - 200 <= sid <= s1 + after_ms) if (s0 and s1) else None
         if journey or (fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("hitch_skip")) or \
-                variant in PRESS_VARIANTS or variant in ("join-title", "target-tour"):
+                variant in PRESS_VARIANTS or variant in ("join-title", "target-tour", "tower-fall"):
             # (The press runs too: the button's camera show and its loads
             # stop a game for a moment.)
             # Each level load, and each cutscene that loads at once, stops a
@@ -2387,6 +2423,8 @@ def run(a, scene, variant):
             rejoin_checks(row, host, guest)
         elif variant == "target-tour":
             target_tour_checks(row, host)
+        elif variant == "tower-fall":
+            tower_fall_checks(row, host, guest)
         if variant in MUSIC_VARIANTS:
             music_end_check(row, guest)
         if variant in ("talk", "talk-full"):
@@ -3982,6 +4020,39 @@ def talk_checks(row, host, guest):
         first is not None and first[3] is not None and first[3][1] == first[1],
         ("host: talk %s, %s steps, at clock ms %s; guest: %s" % first) if first else "the host's talk never stopped")
     row("the guest never went on alone (the host stayed)", "coop: talk: the host is gone" not in guest, "")
+    talk_after_checks(row, guest)
+
+
+TEXT_BOXES = re.compile(r"tssm: test: frame (\d+): text boxes shown: (\d+)((?: [0-9a-f]{8})*)")
+
+
+def talk_after_checks(row, guest):
+    """Owner's test 2026-12-07 (a), DE01's opening: once the host's talk with Mindy has ended (and the guest
+    then presses B through where its text boxes were), nothing of the talk is left on the guest: no box of
+    the talk (its text, prompt or quit box) shown, its control back, its camera group down to the follow
+    camera, and it walks."""
+    end = re.search(r"coop: talk: the host's talk \d+ (?:ended here after|stopped after \d+ steps; it stops here)", guest)
+    groups = [(m.start(), int(m.group(1)), int(m.group(2)), int(m.group(7), 16)) for m in CAMGROUP.finditer(guest)]
+    boxes = [(m.start(), int(m.group(1)), set(m.group(3).split())) for m in TEXT_BOXES.finditer(guest)]
+    start = guest.find("coop: talk: the host's talk")
+    end_frame = max([g[1] for g in groups if end is not None and g[0] < end.start()] or [0])
+    talk_boxes = set()
+    for at, f, ids in boxes:
+        if 0 <= start < at and (end is None or at < end.start()):
+            talk_boxes |= ids
+    after = [g for g in groups if end is not None and g[1] >= end_frame + 60]
+    left = sorted(set().union(*[ids for _, f, ids in boxes if end is not None and f >= end_frame + 60]) & talk_boxes)
+    row("after the host's talk: no box of the talk left up on the guest, its control back, one camera (owner (a))",
+        end is not None and bool(talk_boxes) and bool(after) and not left and
+        all(g[2] == 1 and g[3] == 0 for g in after),
+        "talk ended near frame %d; the talk's boxes %s; left up %s; after it %s" % (
+            end_frame, sorted(talk_boxes), left, [(g[1], g[2], "%x" % g[3]) for g in after][-1:]))
+    own = states(guest, "self")
+    a = [p for f, (p, _) in sorted(own.items()) if TALK_AFTER_WALK - 60 <= f < TALK_AFTER_WALK]
+    b = [p for f, (p, _) in sorted(own.items()) if TALK_AFTER_WALK + 70 <= f < TALK_AFTER_WALK + 130]
+    d = math.dist(a[-1], b[-1]) if a and b else None
+    row("the guest walks after the talk and its B presses", d is not None and d > 1.0,
+        "moved %s units" % ("%.2f" % d if d is not None else "?"))
 
 
 TALK_FULL_TRIES = 40
@@ -4038,6 +4109,31 @@ def rejoin_checks(row, host, guest):
 
 CAMGROUP = re.compile(r"tssm: test: frame (\d+): camera group: (\d+) cameras, showing priority (-?\d+); player at "
                       r"\((\S+), (\S+), (\S+)\), control off ([0-9a-f]+)")
+
+
+def show_ran(groups, at):
+    """(the frame its show's camera came, the first frame after it with the follow camera alone, the lines
+    of the 80 frames after that): a show started by a slide at frame `at`."""
+    came = next((g[0] for g in groups if at < g[0] <= at + 300 and g[1] == 2), None)
+    back = next((g[0] for g in groups if came is not None and g[0] > came and g[1] == 1 and g[2] == 0), None)
+    after = [g for g in groups if back is not None and back <= g[0] <= back + 80]
+    return came, back, after
+
+
+def tower_fall_checks(row, host, guest):
+    """tower-fall (owner's test 2026-12-07 (b)): DE02's tower 1. The guest slides through its sign, then the
+    host: each one's show takes its control and camera and gives them back (the follow camera alone,
+    control on, the sled sliding on) within the show's length."""
+    for who, log, at in (("guest", guest, TOWER_AT), ("host", host, TOWER_HOST_AT)):
+        g = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), (float(m.group(4)), float(m.group(5)),
+              float(m.group(6))), int(m.group(7), 16)) for m in CAMGROUP.finditer(log)]
+        came, back, after = show_ran(g, at)
+        moved = math.dist(after[0][3], after[-1][3]) if after else 0.0
+        row("tower 1: the %s's show ran and gave its control and camera back (one camera, control on, moving)" % who,
+            came is not None and back is not None and back - at <= TOWER_SHOW and bool(after) and
+            all(x[1] == 1 and x[4] == 0 for x in after) and moved > 2.0,
+            "slid from %d, show's camera at %s, back at %s; after: %s, moved %.1f" % (
+                at, came, back, [(x[0], x[1], "%x" % x[4]) for x in after[-1:]], moved))
 
 
 def target_tour_checks(row, host):
@@ -4769,6 +4865,7 @@ MOVIE_HOST_SKIP = 1700
 MOVIE_BB02_FRAME = 2000
 MOVIE_BB02_ID = 50
 TALK_GUEST_WALK = 1050
+TALK_AFTER_WALK = 1910
 # Owner's test 2026-12-06 (item 13): the guest's Rejoin; HERO is the player
 # object of every level.
 HERO_ID = "09b80f4a"
@@ -4780,6 +4877,16 @@ TOUR = ((1200, "TOWER1_BUTTON_01", "6.6:16.7:-39.2:157", "8.6:16.7:-38.0:160", 8
         (3200, "SIDEPATH1_BUTTON_01", "148.4:14.8:-4.4:90", "146.4:14.8:-2.4:90", 510),
         (3900, "TOWER2_BUTTON_01", "176.7:15.7:13.5:90", "174.7:15.7:15.5:90", 410))
 TOUR_EXIT = 4600
+# tower-fall (owner's test 2026-12-07 (b)), DE02: places (x:y:z:yaw). The slide reaches tower 1's sign
+# (TOWER_1_START_FALL_TRIG, x -73.6 to -71.6) going -x; its show lasts about 500 frames (both copies at
+# about 53 a second).
+TOWER_START = "100.85:45.15:-5.35:0"
+TOWER_SLIDE = "-66:34.3:-111.3:270"
+TOWER_BEHIND = "-56:32.2:-108:270"
+TOWER_AT = 1550
+TOWER_HOST_AT = 1650
+TOWER_SHOW = 650
+TOWER_EXIT = 2350
 # The variants whose guest's song is checked at the end (item 10).
 MUSIC_VARIANTS = ("target-tour", "talk", "talk-full", "follow", "replay-show", "own-show", "movie", "rejoin")
 REJOIN_STUCK_FRAME = 1250
@@ -5424,7 +5531,8 @@ def main():
                                           "look-flood", "replay-show", "title", "tab", "join-title", "settings",
                                           "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
-                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie", "target-tour"),
+                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie", "target-tour",
+                                                                       "tower-fall"),
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")
