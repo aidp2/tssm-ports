@@ -5114,12 +5114,18 @@ def talk_fix_checks(row, variant, host, guest):
             # beside the host settles) and in the shown talk, to the copy's end.
             start = max(back.end(), shown.end()) if back is not None and shown is not None else None
             inside = [(fr, p) for at, fr, p in own if start is not None and t1 is not None and start < at < t1]
-            inside = inside[30:]
-            worst = max((math.dist(inside[0][1], p) for _, p in inside), default=None) if inside else None
+            # Its states are logged every 10 frames: 3 of them, 30 frames.
+            # Along the ground only (x, z): the test's host stands where it
+            # falls during its talk (the ring variants' place), and the guest
+            # put beside it falls with it; walking is what the talk must hold.
+            inside = inside[3:]
+            worst = max((math.dist((inside[0][1][0], inside[0][1][2]), (p[0], p[2])) for _, p in inside),
+                        default=None) if inside else None
             span = inside[-1][0] - inside[0][0] if inside else 0
             row("back beside the host, the guest stays held by the talk until it ends (it walks and presses A)",
                 worst is not None and worst < 0.2 and span >= 60,
-                "moved at most %s units over %d of its frames" % ("%.2f" % worst if worst is not None else "?", span))
+                "moved at most %s units along the ground over %d of its frames" % (
+                    "%.2f" % worst if worst is not None else "?", span))
         row("the guest's copy ended with the host's talk (the same steps, within a second)", bool(pair),
             "host: %s; guest: %s" % (hs[:1] or "never stopped", [e[:3] for e in pair[:1]] or [e[:3] for e in ends[:2]]))
         row("the guest walks after the host's talk", walks_after(pair[0][3] if pair else len(guest)) > 1.0, "")
