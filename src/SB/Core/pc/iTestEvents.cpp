@@ -34,6 +34,7 @@
 #include "zNMECommon.h"
 #include "zPlayer.h"
 #include "zPortal.h"
+#include "zTaskBox.h"
 #include "zSaveLoad.h"
 #include "zGameState.h"
 #include "zScene.h"
@@ -154,10 +155,14 @@ namespace
     // event with { 1, 9 }), "bowl" (a SpongeBowl ball's hit, as
     // xEntBoulder_Update sends it: its BubbleBowl and then its plain hit, with
     // the player's ball as the sender), "controloff" (ControlOff, as a script
-    // sends it to the player), "scare" (an enemy waiting to pop out does, as
-    // its trigger tells it) or "talk" (StartConversation, as a level's link
-    // sends it to a talk or task box). For tools/coop_test.py's level change,
-    // cutscene, hit, rejoin and talk tests (M4, protocol 15, 21.2, 29).
+    // sends it to the player), "controlon" (ControlOn, likewise), "scare" (an
+    // enemy waiting to pop out does, as its trigger tells it), "talk"
+    // (StartConversation, as a level's link sends it to a talk or task box) or
+    // "taskend" (a task box put at its end stage, enabled, as its success
+    // talk's stop leaves it: no event of the game's). For tools/coop_test.py's
+    // level change, cutscene, hit, rejoin and talk tests (M4, protocol 15,
+    // 21.2, 29, 34).
+    const U32 kTestTaskEnd = 0xf0000001u;
     const S32 kMaxGameEvents = 8;
     S32 sEventFrames[kMaxGameEvents];
     U32 sEventIds[kMaxGameEvents];
@@ -1296,6 +1301,14 @@ void iTestEventsFrame(S32 frame)
                     {
                         ev = eEventStartConversation;
                     }
+                    if (strcmp(what, "controlon") == 0)
+                    {
+                        ev = eEventControlOn;
+                    }
+                    if (strcmp(what, "taskend") == 0)
+                    {
+                        ev = kTestTaskEnd;
+                    }
                 }
                 if (ev != 0)
                 {
@@ -1307,7 +1320,7 @@ void iTestEventsFrame(S32 frame)
                 else
                 {
                     printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not "
-                           "frame:id:teleport|cutscene|run|bash|bowl|controloff|scare|talk; ignored\n",
+                           "frame:id:teleport|cutscene|run|bash|bowl|controloff|controlon|scare|talk|taskend; ignored\n",
                            entry);
                 }
             }
@@ -1783,6 +1796,22 @@ void iTestEventsFrame(S32 frame)
                 zEntEvent(ball, b, eEventHit_BubbleBowl, hitParams, NULL, 0);
                 zEntEvent(ball, b, eEventHit, hitParams, NULL, 0);
             }
+        }
+        else if (b != NULL && sEventWhat[i] == kTestTaskEnd)
+        {
+            if (b->baseType == eBaseTypeTaskBox)
+            {
+                ztaskbox* k = (ztaskbox*)b;
+                k->enable();
+                k->set_state(ztaskbox::STATE_END);
+                printf("tssm: test: frame %d: task box %08x put at its end stage (state %d, talk box %08x)\n",
+                       (int)frame, (unsigned)b->id, (int)k->state, k->asset != NULL ? (unsigned)k->asset->talk_box : 0u);
+            }
+            else
+            {
+                printf("tssm: test: frame %d: %08x is not a task box; taskend ignored\n", (int)frame, (unsigned)b->id);
+            }
+            fflush(stdout);
         }
         else if (b != NULL)
         {

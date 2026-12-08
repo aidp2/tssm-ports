@@ -2475,6 +2475,8 @@ def run(a, scene, variant):
         row("guest connected", "coop: connected (joined)" in guest)
         if variant == "talk-race":
             talk_race_checks(row, host, guest)
+        elif variant == "talk-end":
+            talk_end_checks(row, host, guest)
         else:
             talk_reminder_checks(row, host, guest)
     elif variant == "kick":
@@ -5213,6 +5215,131 @@ def talk_reminder_checks(row, host, guest):
         "coop: talk: the host is gone" not in guest and "led here ends:" not in host, "")
 
 
+def talk_end_checks(row, host, guest):
+    """talk-end (the review of 2026-12-08, docs/MULTIPLAYER.md 34): DE01's main task's end talk, whose text
+    is also its success text. 1. The guest's: the host takes its ask (any stage the text is, not only the
+    first, counts), leads it with the same text, and both end together. 2. The host's, while the guest's
+    control is held by a script: it waits to be shown on the guest (a reminder does not cut into what the
+    guest does), is shown once the guest's control is back, and ends with the host's. After each: no box of
+    the talk left up and control back on both; both walk at the end."""
+    f = TALK_REMINDER["talk-end"]
+    talk = f["talk"]
+    stops = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.start()) for m in re.finditer(
+        r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)]
+    ends = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.start()) for m in re.finditer(
+        r"coop: talk: the host's talk (\d+) (?:ended here after|stopped after) (\d+) steps(?:; it stops here too)? "
+        r"\(clock ms (\d+)\)", guest)]
+
+    def ended_together(idx, h_at, g_at):
+        hs = [x for x in stops if x[0] == idx and x[3] > h_at]
+        gs = [e for e in ends if e[0] == idx and e[3] > g_at]
+        ok = bool(hs) and bool(gs) and hs[0][1] == gs[0][1] and hs[0][1] >= 1 and abs(hs[0][2] - gs[0][2]) <= 1000
+        return ok, (hs[0] if hs else None), (gs[0] if gs else None), \
+            "host: %s; guest: %s" % (hs[0][:3] if hs else "never stopped", gs[0][:3] if gs else "never ended")
+
+    def after_rows(who, log, t0, t1):
+        boxes, left, after = _talk_left(log, t0, t1)
+        row("after it, on the %s: no box of the talk left up, its control back" % who,
+            t1 < len(log) and bool(boxes) and bool(after) and not left and all(c == 0 for _, _, c in after),
+            "the talk's boxes %s; left up %s; after it %s" % (sorted(boxes), left, after[-1:] or "no line"))
+
+    def test_event(log, frame, what):
+        at = log.find("tssm: test: frame %d: event %d to " % (frame, event_number(what)))
+        return at if at >= 0 else len(log)
+
+    # 1. The guest's end talk.
+    gev = test_event(guest, f["guest_ask"], "StartConversation")
+    ask = re.compile(r"coop: talk: talk (\d+) \(%s, text (\w+)\) is shared \(([^)]*)\); the host is asked to lead it "
+                     r"\(clock ms (\d+)\)" % talk).search(guest, gev)
+    row("the guest's own end talk (its text also the success text) is shared: the host is asked to lead it",
+        ask is not None and "end" in ask.group(3), ask.group(0)[6:] if ask else "no ask after the guest's start")
+    gidx = int(ask.group(1)) if ask else -1
+    gtext = ask.group(2) if ask else "-"
+    asked = re.compile(r"coop: talk: the guest asks to lead its talk %d \(%s, text (\w+)\)([^\n]*)" % (gidx, talk)).search(
+        host)
+    led = re.compile(r"coop: talk: talk %d \(%s, text (\w+)\) is the guest's task talk, led here" % (gidx, talk)).search(
+        host, asked.end() if asked else len(host))
+    lsent = re.compile(r"coop: talk: talk %d \(%s\) sent to the guest \(clock ms (\d+)\)" % (gidx, talk)).search(
+        host, led.end() if led else len(host))
+    row("the host took the ask (not refused) and leads it with the same text, within a second of the ask",
+        asked is not None and "refused" not in asked.group(2) and led is not None and lsent is not None and
+        led.group(1) == gtext and abs(int(lsent.group(1)) - int(ask.group(4))) <= 1000,
+        "guest text %s; host: %s" % (gtext, (led.group(0) if led else asked.group(0) if asked else "no ask came")[6:]))
+    follow = re.compile(r"coop: talk: the host's talk %d \(%s\) plays here too; its pace is the host's \(text (\w+)\)"
+                        % (gidx, talk)).search(guest, ask.end() if ask else len(guest))
+    row("the guest's own copy follows the host's pace (the same text)",
+        follow is not None and follow.group(1) == gtext, follow.group(0)[6:] if follow else "not followed")
+    ok1, hs1, gs1, detail1 = ended_together(gidx, lsent.end() if lsent else len(host),
+                                            follow.end() if follow else len(guest))
+    row("the guest's talk ended with the host's lead (the same steps, within a second)", ok1, detail1)
+    h0 = lsent.end() if lsent else len(host)
+    h1 = hs1[3] if hs1 else len(host)
+    hown = [(float(m2.group(5)), float(m2.group(6)), float(m2.group(7))) for m2 in STATE.finditer(host)
+            if m2.group(1) == "self" and h0 < m2.start() < h1]
+    hworst = max((math.dist(hown[0], p) for p in hown), default=None) if hown else None
+    row("the host stays in place while it leads the guest's talk (not moved by it)",
+        hworst is not None and hworst < 0.2, "moved at most %s units over %d of its states" % (
+            "%.2f" % hworst if hworst is not None else "?", len(hown)))
+    after_rows("guest", guest, follow.end() if follow else len(guest), gs1[3] if gs1 else len(guest))
+    after_rows("host", host, h0, h1)
+
+    # 2. The host's end talk while the guest's control is held.
+    hev = test_event(host, f["host_end"], "StartConversation")
+    m = re.compile(r"coop: talk: talk (\d+) \(%s, text (\w+)\) (is shared|does something|only chats)( \(([^)]*)\))?"
+                   % talk).search(host, hev)
+    sent = m is not None and re.compile(r"coop: talk: talk %s \(%s\) sent to the guest" % (m.group(1), talk)).search(
+        host, m.end()) is not None
+    row("the host's end talk is shared (its task's end stage) and went to the guest",
+        m is not None and m.group(3) == "is shared" and "end" in (m.group(5) or "") and sent,
+        m.group(0)[6:] if m else "no talk after the host's StartConversation")
+    idx = int(m.group(1)) if m else -1
+    text = m.group(2) if m else "-"
+    held = test_event(guest, f["guest_hold"], "ControlOff")
+    free = test_event(guest, f["guest_free"], "ControlOn")
+    told = re.compile(r"coop: talk: the host's talk %d \(%s, text %s\) started" % (idx, talk, text)).search(guest, held)
+    waits = re.compile(r"coop: talk: the host's talk %d only repeats its task; it waits to be shown here: ([^\n]*)"
+                       % idx).search(guest, told.end() if told else len(guest))
+    shown = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here[^\n]*\(text (\w+)\)" % (idx, talk)).search(
+        guest, told.end() if told else len(guest))
+    row("on the guest, whose control a script holds, the host's end talk waits (not shown while it is held)",
+        told is not None and told.start() < free and waits is not None and "control" in waits.group(1) and
+        waits.start() < free and shown is not None and shown.start() > free,
+        "told %s; %s; shown %s" % ("before the guest's control came back" if told and told.start() < free else "late",
+                                   waits.group(0)[6:] if waits else "no wait logged",
+                                   "after its control came back" if shown and shown.start() > free else
+                                   ("while its control was held" if shown else "never")))
+    row("the guest shows it once its control is back, with the same text",
+        shown is not None and shown.start() > free and shown.group(1) == text,
+        "host text %s; guest %s" % (text, shown.group(0)[6:] if shown else "not shown"))
+    ok2, hs2, gs2, detail2 = ended_together(idx, m.end() if m else len(host), shown.end() if shown else len(guest))
+    row("the guest's copy ended with the host's talk (the same steps, within a second)", ok2, detail2)
+    after_rows("guest", guest, shown.end() if shown else len(guest), gs2[3] if gs2 else len(guest))
+    after_rows("host", host, m.end() if m else len(host), hs2[3] if hs2 else len(host))
+    g2 = gs2[3] if gs2 else len(guest)
+    h2 = hs2[3] if hs2 else len(host)
+    row("the host walks after it", _moved_after(host, h2) > 1.0, "%.2f units" % _moved_after(host, h2))
+    row("the guest walks after it", _moved_after(guest, g2) > 1.0, "%.2f units" % _moved_after(guest, g2))
+    row("no talk of the guest's own was closed for the host's, and no lead ended early",
+        "closes: the host's talk" not in guest and "led here ends:" not in host, "")
+
+
+def _control_runs(log, bit):
+    """The spans (first frame, last frame) in which a copy's TSSM_TEST_CAMLOG lines show `bit` in its control
+    off flags."""
+    runs, first, last = [], None, None
+    for m in CAMGROUP.finditer(log):
+        fr, c = int(m.group(1)), int(m.group(7), 16)
+        if c & bit:
+            first = fr if first is None else first
+            last = fr
+        elif first is not None:
+            runs.append((first, last))
+            first = None
+    if first is not None:
+        runs.append((first, last))
+    return runs
+
+
 def talk_race_checks(row, host, guest):
     """talk-race (the owner's answer of 2026-12-08, docs/MULTIPLAYER.md 34, "Yes let it restart the race
     for both"): BB01's Mindy talk again (her main challenge's reminder, whose links start the Patty Wagon's
@@ -5245,9 +5372,22 @@ def talk_race_checks(row, host, guest):
         r"\(clock ms (\d+)\)", guest) if int(x.group(1)) == idx and shown is not None and x.start() > shown.end()]
     g0 = shown.end() if shown else len(guest)
     g1 = ends[0][2] if ends else len(guest)
-    held = re.findall(r"coop: talk: the host's talk shown here does not send event (\d+) to (\w+) here", guest[g0:g1])
-    row("the guest's copy held back the talk's doings (the race's start runs in the host's game)", bool(held),
-        "%d links held back, e.g. %s" % (len(held), held[:3]))
+    # The race's start: what the talk's signals send (its scripts that start the race, a fade). The guest's
+    # game held these back at the level's opening talk too (the race's first start; its description sends
+    # one count more), as the race is the host's.
+    signals = {event_number("TalkBox_OnSignal%d" % i) for i in range(20)}
+    held_re = r"coop: talk: the host's talk shown here does not send event (\d+) to (\w+) here \(event (\d+)\)"
+    held = [(int(e), d) for e, d, src in re.findall(held_re, guest[g0:g1]) if int(src) in signals]
+    first = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here" % (idx, talk)).search(guest)
+    first_end = re.compile(r"coop: talk: the host's talk %d (?:ended here after|stopped after) \d+ steps" % idx).search(
+        guest, first.end() if first else len(guest))
+    opening = [(int(e), d) for e, d, src in re.findall(
+        held_re, guest[first.end() if first else 0:first_end.start() if first_end else 0]) if int(src) in signals]
+    row("the guest's copy held back the race's start (its scripts), links it held back at the race's first start "
+        "too (the race is the host's)",
+        any(e == event_number("Run") for e, _ in held) and first is not None and first.end() < g0 and
+        set(held) <= set(opening),
+        "now %s; at the level's opening talk %s" % (sorted(set(held)), sorted(set(opening))))
     row("the guest's copy ended with the host's talk (the same steps, within a second)",
         bool(stops) and bool(ends) and stops[0][0] == ends[0][0] >= 1 and abs(stops[0][1] - ends[0][1]) <= 1000,
         "host: %s; guest: %s" % (stops[0][:2] if stops else "never stopped", ends[0][:2] if ends else "never ended"))
@@ -5277,6 +5417,21 @@ def talk_race_checks(row, host, guest):
                                                                           back[0] if back else "never"))
         d = _moved_after(log, t1, 60, 400)
         row("the %s drives afterwards (not stranded)" % who, d > 3.0, "%.2f units" % d)
+    # The owner's (b): the race starts again. The host's game holds its control for the race's countdown
+    # (control off bit 2, as at the race's first start after the opening talk) soon after the talk, then lets
+    # it go; the guest's game, which runs no race of its own in co-op, never holds it so.
+    h_end = max([int(x.group(1)) for x in CAMGROUP.finditer(host) if stops and x.start() < stops[0][2]] or [0])
+    runs = _control_runs(host, 0x2)
+    again = [r for r in runs if h_end <= r[0] <= h_end + 400]
+    before = [r for r in runs if r[1] < h_end - 100]
+    row("the host's race started again after the talk: its countdown held its control, as at the race's first "
+        "start, then let it go",
+        bool(again) and bool(before) and again[0][1] - again[0][0] >= 150 and
+        abs((again[0][1] - again[0][0]) - (before[0][1] - before[0][0])) <= 60 and again[0][1] < h_end + 1000,
+        "talk ended at host frame %d; countdown now %s, at the first start %s" % (
+            h_end, again[0] if again else "none", before[0] if before else "none"))
+    row("the guest is never held by a countdown of its own (its game starts no race of its own in co-op)",
+        not _control_runs(guest, 0x2), "%s" % (_control_runs(guest, 0x2)[:3] or "none"))
 
 
 def movie_skipall_checks(row, host, guest):
@@ -6303,7 +6458,10 @@ TALK_FAR_VARIANTS = ("talk-depression", "talk-far")
 TALK_FIX_VARIANTS = ("talk-leave", "talk-replace", "talk-lost", "talk-reset")
 # The owner's answer of 2026-12-08 (docs/MULTIPLAYER.md 34), "Share reminder
 # talks": Mindy's talk when spoken to again, started once by each player.
-TALK_REMINDER_VARIANTS = ("talk-reminder", "talk-race")
+# talk-end (the review of 2026-12-08): DE01's end talk, whose text is also its
+# success text, started by the guest; then the host's while the guest's control
+# is held.
+TALK_REMINDER_VARIANTS = ("talk-reminder", "talk-race", "talk-end")
 
 
 def _walks(first, last):
@@ -6409,6 +6567,29 @@ TALK_REMINDER["talk-race"] = {
                    ",2050:a/200,2100:left/40",
     "guest_script": SCENES["BB01"]["guest_script"] + "," + ",".join("%d:a/20" % f for f in range(1340, 1701, 30)) +
                     ",2000:a/250,2060:right/40",
+}
+# talk-end (the review of 2026-12-08, docs/MULTIPLAYER.md 34): DE01's main task
+# (MAINTASK_TASKBOX 32d75649, its talk box b7f75a12) uses one text,
+# mainchallenge_success_text, for its success and its end stage. After the
+# level's opening talk (both read it), the guest's game puts its task at the
+# end (TSSM_TEST_EVENT taskend, as the success talk's stop leaves it) and talks
+# to Mindy at its 1720: the end talk, which it asks the host to lead; the host
+# pages it with A from 1900 (the guest's A does nothing then). Then the guest's
+# control is held (a script's ControlOff, at its 2600) and the host's game talks
+# to her at its 2720, its own task at the end too: the host's end talk waits to
+# be shown on the guest until its control is back (ControlOn, at its 3000), and
+# is shown then, in step; the host pages it from 3200. Both walk at the end.
+TALK_REMINDER["talk-end"] = {
+    "scene": "DE01", "talk": "b7f75a12", "task": "32d75649", "exit": 4300, "frame": 2000,
+    "guest_ask": 1720, "guest_hold": 2600, "guest_free": 3000, "host_end": 2720,
+    "event": "2700:32d75649:taskend,2720:32d75649:talk",
+    "guest_event": "1700:32d75649:taskend,1720:32d75649:talk,2600:%s:controloff,3000:%s:controlon" % ("09b80f4a",
+                                                                                                     "09b80f4a"),
+    "host_script": SCENES["DE01"]["host_script"] + "," +
+                   ",".join("%d:a/1" % f for f in list(range(1900, 2401, 60)) + list(range(3200, 3701, 60))) + "," +
+                   ",".join("%d:%s/40" % (f, "up" if (f // 50) % 2 == 0 else "down") for f in range(3900, 4151, 50)),
+    "guest_script": SCENES["DE01"]["guest_script"] + "," + ",".join("%d:a/1" % f for f in range(1900, 2401, 60)) + "," +
+                    ",".join("%d:%s/40" % (f, "up" if (f // 50) % 2 == 0 else "down") for f in range(3900, 4151, 50)),
 }
 TALK_GUEST_WALK = 1050
 # talk-switch (docs/MULTIPLAYER.md 32): the guest's stall (frame, seconds) as
