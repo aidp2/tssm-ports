@@ -59,7 +59,7 @@ namespace
     const char kDefaultLevels[] = "BB02,TR01,GG02,JK01";
     const S32 kMaxLevels = 8;
 
-    // The same run on the PC this was calibrated against: Ryzen 9 5900XT, the
+    // The same run on the PC this was calibrated against: a desktop PC, the
     // port's 32-bit Release build (clang -O3) with the NULL renderer, this
     // spike's own levels and script.
     // Work per frame, microseconds: median, p95; each the median of three
@@ -77,7 +77,7 @@ namespace
         { "JK01", 390, 430 },
     };
     const char kPcWhat[] =
-        "Ryzen 9 5900XT, the port's 32-bit Release build (clang -O3), NULL renderer, this spike's "
+        "A desktop PC, the port's 32-bit Release build (clang -O3), NULL renderer, this spike's "
         "levels and script, frames back to back; median of 3 runs. Its movie test: Story1.bik "
         "decodes in 0.26 ms a frame";
 
