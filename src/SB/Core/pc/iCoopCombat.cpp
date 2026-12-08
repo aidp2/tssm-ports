@@ -56,12 +56,14 @@
 #include "zConditional.h"
 #include "zDestructible.h"
 #include "zMenuSB.h"
+#include "zMusic.h"
 #include "zNMECommon.h"
 #include "zNMENPCWrapper.h"
 #include "zPickupTable.h"
 #include "zRewards.h"
 #include "zSaveLoad.h"
 #include "zScene.h"
+#include "zTalkBox.h"
 #include "zScript.h"
 #include "zUICustom.h"
 #include "zVar.h"
@@ -84,6 +86,9 @@
 #include <vector>
 
 using namespace iNet;
+
+// zMusic.cpp (WAD_STATIC: extern on the PC): the song's slot, for its target volume.
+extern zMusicTrackInfo sMusicTrack[2];
 
 namespace
 {
@@ -115,6 +120,11 @@ namespace
     const F32 kReachZap = kReachBowl + 4.0f;
     // Crates and breakables: a car through a pile hits up to 15 at once.
     const F32 kBoxesPerSec = 20.0f;
+    // Protocol 19 (24): the host's answers to the guest's hits on crates, a
+    // second at most (an honest guest's claims on crates are a few a second:
+    // one per crate per kClaimEvery), so a flood of claims cannot fill the
+    // host's event queue with answers.
+    const F32 kAnswersPerSec = 30.0f;
     // The enemies' own invulnerability after a hit (cfg_common's tym_invuln),
     // kept for each player on the host.
     const U64 kOwnInvuln = 500 * kNsPerMs;
@@ -150,6 +160,9 @@ namespace
     const U32 kPausedStates = 66;
     // The guest: an answer counts only this long after its ask.
     const U64 kUpgradeAnswerWithin = 5000 * kNsPerMs;
+    // The guest: an upgrade's film waits this long after the host's yes for
+    // the host's PROGRESS to show the new level.
+    const U64 kFilmOwedWithin = 3000 * kNsPerMs;
     const S32 kLogMax = 64; // log lines of one kind per level, at most
 
     struct Bucket
@@ -220,6 +233,7 @@ namespace
     const U64 kHoldFor = 2500 * kNsPerMs; // a held hit is dropped after this long
     Bucket sHitBucket;
     Bucket sBoxBucket;
+    Bucket sAnswerBucket; // host: protocol 19's answers (kAnswersPerSec)
     U32 sHitsApplied, sHitsRefused, sHitsNoEffect;
     bool sApplying;   // host: a guest's hit is being applied
     xBase* sApplyTarget; // and the enemy it is on (another one hurt meanwhile is not the guest's hit)
@@ -358,6 +372,12 @@ namespace
     Bucket sUpgBucket;
     U64 sUpgAt[kPowerUps]; // host: per move, the last claim; guest: the last asked
     U8 sUpgAskKind[kPowerUps]; // guest: the kind of that ask (UPG_*), 0 once answered
+    U8 sUpgAskLevel[kPowerUps]; // guest: the move's level in this game when it asked
+    // The guest: a purchase the host said yes to, its film owed until the
+    // host's PROGRESS brings the new level (the film and its voice line read
+    // it, as after the player's own game raises it). 0: none owed.
+    U64 sFilmOwedAt[kPowerUps];
+    U32 sFilmOwedScene[kPowerUps];
     // Host: the guest's newest state seen, and how many since one said paused.
     bool sPauseSeenHave;
     U32 sPauseSeenFrame;
@@ -1188,6 +1208,73 @@ namespace
             }
             fflush(stdout);
         }
+    }
+
+    // Protocol 19 (24): after the guest's claim `e`, whether the crate it
+    // names is still whole here, for the guest's slide (its game lets its
+    // player through the crate until this answer; a whole one puts it back).
+    // Only crates are answered (the guest waits for no other), and only for
+    // this level's table.
+    void HostAnswerCrate(const GameEvent& e, U64 now)
+    {
+        U32 scene, hash;
+        S32 count;
+        if (!LevelTable(&scene, &hash, &count) || e.scene != scene || e.table != hash || e.id >= (U16)count)
+        {
+            return;
+        }
+        xEnt* ent = iCoopWorldEnemy(e.id);
+        if (ent == NULL || !Tiki(ent))
+        {
+            return;
+        }
+        zNMECommon* nme = Enemy(ent);
+        // Whole: there, open to hits (its damage takes it to its dying goal and
+        // clears this at once, zNMETiki::Damage) and solid for players.
+        bool whole = PresentAnywhere(nme) && nme->flg_vuln != 0 && (ent->chkby & XENT_COLLTYPE_PLYR) != 0;
+        if (!sAnswerBucket.take(now, kAnswersPerSec))
+        {
+            if (LogOk(LOG_HIT))
+            {
+                printf("tssm: coop: no answer for the guest's hit on crate %d: too many answers a second\n",
+                       (int)e.id);
+                fflush(stdout);
+            }
+            return;
+        }
+        GameEvent a;
+        memset(&a, 0, sizeof(a));
+        a.type = EV_HIT_ANSWER;
+        a.scene = e.scene;
+        a.table = e.table;
+        a.id = e.id;
+        a.kind = whole ? HA_WHOLE : HA_BROKEN;
+        bool sent = iCoopPushEvent(a);
+        if (LogOk(LOG_HIT))
+        {
+            printf("tssm: coop: the guest's hit on crate %d answered: %s%s\n", (int)e.id,
+                   whole ? "whole" : "broken", sent ? "" : " (could not be queued)");
+            fflush(stdout);
+        }
+    }
+
+    // Guest (protocol 19): the host's answer for a crate this player's slide
+    // went into (iCoopWorldPassAnswer acts on it).
+    void GuestHitAnswer(const GameEvent& e)
+    {
+        U32 scene, hash;
+        S32 count;
+        if (!LevelTable(&scene, &hash, &count) || e.scene != scene || e.table != hash || e.id >= (U16)count)
+        {
+            if (LogOk(LOG_HIT))
+            {
+                printf("tssm: coop: the host's answer for crate %d is for another level or table; ignored\n",
+                       (int)e.id);
+                fflush(stdout);
+            }
+            return;
+        }
+        iCoopWorldPassAnswer((S32)e.id, e.kind == HA_BROKEN);
     }
 
     // --- the host: the guest's pickups ----------------------------------------------------------
@@ -2141,9 +2228,12 @@ namespace
         {
             if (e.kind == UPG_BOUGHT)
             {
-                // The film the game plays for an upgrade; the new level comes
-                // with PROGRESS.
-                UpgradeSparkleEffect::PlayUpgradeFMV(e.sub);
+                // The film the game plays for an upgrade reads the move's new
+                // level, which comes with PROGRESS (GuestOwedFilms): played
+                // now, it would read the old one (a first health upgrade's 0
+                // is no film at all, and reads far outside the film table).
+                sFilmOwedAt[i] = now != 0 ? now : 1;
+                sFilmOwedScene[i] = globals.sceneCur != NULL ? globals.sceneCur->sceneID : 0;
             }
             if (LogOk(LOG_PROGRESS))
             {
@@ -2159,6 +2249,68 @@ namespace
         {
             printf("tssm: coop: the host's game said no to move %d\n", (int)e.sub);
             fflush(stdout);
+        }
+    }
+
+    void DropOwedFilms(const char* why)
+    {
+        for (U8 i = 0; i < kPowerUps; i++)
+        {
+            if (sFilmOwedAt[i] == 0)
+            {
+                continue;
+            }
+            sFilmOwedAt[i] = 0;
+            if (LogOk(LOG_PROGRESS))
+            {
+                printf("tssm: coop: the upgrade film of move %d is not played: %s\n", (int)i, why);
+                fflush(stdout);
+            }
+        }
+    }
+
+    // The guest, after this frame's PROGRESS: an owed film once the host's
+    // level for that move is above the one this game had when it asked.
+    void GuestOwedFilms(U64 now, U32 scene)
+    {
+        for (U8 i = 0; i < kPowerUps; i++)
+        {
+            if (sFilmOwedAt[i] == 0)
+            {
+                continue;
+            }
+            U32 level = globals.player.g.PowerUp[i];
+            const char* why = NULL;
+            if (scene != sFilmOwedScene[i])
+            {
+                why = "the level changed";
+            }
+            else if (level > sUpgAskLevel[i] && level >= 1 && level <= 3)
+            {
+                sFilmOwedAt[i] = 0;
+                if (LogOk(LOG_PROGRESS))
+                {
+                    printf("tssm: coop: the upgrade film of move %d plays: level %u (was %u when asked)\n",
+                           (int)i, (unsigned)level, (unsigned)sUpgAskLevel[i]);
+                    fflush(stdout);
+                }
+                UpgradeSparkleEffect::PlayUpgradeFMV(i);
+                continue;
+            }
+            else if (now - sFilmOwedAt[i] > kFilmOwedWithin)
+            {
+                why = "the host's progress did not show the new level within 3 s";
+            }
+            if (why != NULL)
+            {
+                sFilmOwedAt[i] = 0;
+                if (LogOk(LOG_PROGRESS))
+                {
+                    printf("tssm: coop: the upgrade film of move %d is not played: %s (level %u, was %u)\n",
+                           (int)i, why, (unsigned)level, (unsigned)sUpgAskLevel[i]);
+                    fflush(stdout);
+                }
+            }
         }
     }
 
@@ -2197,8 +2349,10 @@ namespace
         }
         // What the game's own level reset does for the player, without the
         // level: control back, the player's own reset (animation, camera,
-        // the fade back in), shown again, not dead for the rewards.
-        globals.player.ControlOff = 0;
+        // the fade back in), shown again, not dead for the rewards. A talk
+        // box open now (the host's talk shown here) keeps its hold on the
+        // control: the talk ends it.
+        globals.player.ControlOff &= ztalkbox::get_active() != NULL ? (U32)CONTROL_OWNER_TALK_BOX : 0u;
         pl->Reset();
         if (globals.player.rewardsMgr != NULL)
         {
@@ -2213,6 +2367,23 @@ namespace
         iCoopWorldPlaceBeside(*host, "respawned in a bubble beside the host");
         globals.player.DamageTimer = kRespawnSafe;
         BubbleBurst(pl);
+        // The defeat turned the music down to a tenth (the player's failure
+        // sound); single-player's level reset brings it back (zSceneReset's
+        // zMusicKill: the song starts again). There is no reset here, so the
+        // song playing comes back up as the reset would have it: full, or the
+        // talk's dialogue level while a talk box is open. Only the failure's
+        // own level is undone (a temporary song may have this slot at 0).
+        F32 was = sMusicTrack[0].targetVolume;
+        if (was > 0.099f && was < 0.101f)
+        {
+            F32 to = ztalkbox::get_active() != NULL ? gDialogueMusicLevel : 1.0f;
+            zMusicSetVolume(to, 0.5f);
+            printf("tssm: coop: the music comes back after the respawn: target %.2f (was %.2f)\n", to, was);
+        }
+        else
+        {
+            printf("tssm: coop: the music stays at %.2f after the respawn (not the defeat's level)\n", was);
+        }
         sRespawns++;
         printf("tssm: coop: this player is back (respawn %u), health %u; nothing was reset\n", (unsigned)sRespawns,
                (unsigned)globals.player.s->Health);
@@ -2273,6 +2444,13 @@ namespace
         for (size_t k = 0; k < done.size(); k++)
         {
             zEntEventAllOfType(eEventTokenPickupComplete, eBaseTypeDispatcher);
+        }
+        // This player's own reward leaves it a second with no damage
+        // (ControlOffTimer), the whole of a main token's end fade; a hit in
+        // that fade spends the portal's one try and the level never ends.
+        if (globals.player.ControlOffTimer < 1.0f)
+        {
+            globals.player.ControlOffTimer = 1.0f;
         }
         printf(
             "tssm: coop: the guest's token: its reward is over, the level goes on (as for this player's own)%s",
@@ -2395,6 +2573,7 @@ void iCoopCombatOffline()
         GuestRespawnNow(NULL);
     }
     sInvulnOn = false;
+    DropOwedFilms("the session is over");
     HostTokensDone(iCoopNowNs());
     iCoopCombatProgressDone("the session is over");
     EndInPlaceFrame();
@@ -2558,6 +2737,8 @@ void iCoopCombatReset()
     sUpgBucket = Bucket();
     memset(sUpgAt, 0, sizeof(sUpgAt));
     memset(sUpgAskKind, 0, sizeof(sUpgAskKind));
+    memset(sUpgAskLevel, 0, sizeof(sUpgAskLevel));
+    memset(sFilmOwedAt, 0, sizeof(sFilmOwedAt));
     sPauseSeenHave = false;
     sStatesSincePaused = kPausedStates + 1;
     sGuestSafeUntil = 0;
@@ -2604,6 +2785,7 @@ void iCoopCombatSceneExit()
 {
     // Before the level's own save into memory (zSceneSave): this player's
     // own progress and pickups, so the save never holds the host's.
+    DropOwedFilms("the level changed");
     RestoreOwnProgress("leaving the host's level");
     iCoopCombatProgressDone("leaving the level after the session");
     sOwnLevelScene = 0;
@@ -2674,6 +2856,14 @@ void iCoopCombatFrame(U64 now, const PlayerState* partner, U64 partnerAt)
             if (!guest)
             {
                 HostHit(e, partner, now);
+                HostAnswerCrate(e, now);
+            }
+            break;
+        // Protocol 19: the host's answer to a hit on a crate (24).
+        case EV_HIT_ANSWER:
+            if (guest)
+            {
+                GuestHitAnswer(e);
             }
             break;
         case EV_PICKUP:
@@ -2719,9 +2909,19 @@ void iCoopCombatFrame(U64 now, const PlayerState* partner, U64 partnerAt)
                 iCoopPressGuestAnswer(e);
             }
             break;
+        // Protocol 15: the guest's hits on movers and plain objects (15.12).
+        case EV_THING_HIT:
+            if (!guest)
+            {
+                iCoopPressHostThingHit(e, partner, now);
+            }
+            break;
         // M4: the host's level changes and shows, and either side's look.
         case EV_LEVEL:
         case EV_SHOW:
+        // Protocol 16: the host's talks and story movies (21.3, 21.4).
+        case EV_TALK:
+        case EV_MOVIE:
             iCoopFlowEvent(e, now);
             break;
         case EV_LOOK:
@@ -2807,6 +3007,7 @@ void iCoopCombatFrame(U64 now, const PlayerState* partner, U64 partnerAt)
     {
         MirrorProgress(sProgIn);
     }
+    GuestOwedFilms(now, scene);
     if (iCoopWorldGuestSynced())
     {
         GuestApplyPicks();
@@ -2932,8 +3133,17 @@ bool iCoopGuestHit(xBase* b, S32 dmgtype, const F32* vecHit)
     }
     if (LogOk(LOG_HIT))
     {
-        printf("tssm: coop: hit claim sent: thing %d attack %d level %d\n", (int)id, (int)atk, (int)level);
+        // "Multiple bowling balls": a hit from an older ball than the newest says so.
+        printf("tssm: coop: hit claim sent: thing %d attack %d level %d%s\n", (int)id, (int)atk, (int)level,
+               zEntPlayerPcBowlInOlder() ? " (an older SpongeBowl ball)" : "");
         fflush(stdout);
+    }
+    if (atk == ATK_SLIDE && Tiki(ent))
+    {
+        // Protocol 19 (24): the slide goes on through the crate, as the
+        // game's own does once its crate breaks, while the host decides; its
+        // answer keeps that or puts this player back.
+        iCoopWorldPassStart(id);
     }
     return true;
 }
@@ -3320,6 +3530,7 @@ bool iCoopProgressClaim(S32 kind, S32 index)
     }
     sUpgAt[index] = now;
     sUpgAskKind[index] = (U8)kind;
+    sUpgAskLevel[index] = globals.player.g.PowerUp[index];
     GameEvent e;
     memset(&e, 0, sizeof(e));
     e.type = EV_UPGRADE;

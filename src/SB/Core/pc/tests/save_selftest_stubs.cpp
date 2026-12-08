@@ -63,10 +63,12 @@ void iSaveThumbFree(RwTexture*)
 {
 }
 
-// No mod, and config.ini's defaults.
+// No mod (save_selftest's launcher check names one), and config.ini's defaults.
+const char* gSaveTestMod = "";
+
 const char* iFileModName()
 {
-    return "";
+    return gSaveTestMod;
 }
 
 const char* iFileModRoot()

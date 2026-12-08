@@ -21,6 +21,23 @@ static xModelInstance sCutsceneFakeModel[8];
 static xCutsceneModelHack* sCutsceneModelHackBuf;
 extern U32 gSoak;
 
+#ifdef PLATFORM_PC
+#include <stdio.h>
+#include "iCutsceneLayout.h"
+
+// The dubbed European discs have 128-byte audio tracks (iCutsceneLayout.h); the US layout
+// stays the decomp's own. Track i's left (0) and right (1) sound ids, in either layout.
+const U32* xCutsceneInfoTrack(const xCutsceneInfo* info, S32 i)
+{
+    if (iCSTrackSize(info->HeaderSize, info->NumData, info->NumTime, info->VisSize,
+                     info->BreakCount) == ICS_TRACK_DUB)
+    {
+        return (const U32*)((const U8*)info + iCSInfoSize(ICS_TRACK_DUB) + i * ICS_TRACK_DUB);
+    }
+    return &info->AudioTracks[i].uLeftSoundId;
+}
+#endif
+
 struct JDeltaRun
 {
     S32 VertIdx;
@@ -251,7 +268,27 @@ xCutscene* xCutscene_Create(U32 csnID, U32 subtitlesID)
 
             csn->Info = cnfo;
             csn->SubTitlesID = subtitlesID;
+#ifdef PLATFORM_PC
+            if (iCSTrackSize(cnfo->HeaderSize, cnfo->NumData, cnfo->NumTime, cnfo->VisSize,
+                             cnfo->BreakCount) == ICS_TRACK_DUB)
+            {
+                // A dubbed European disc: the data starts after 32 tracks of 128 bytes.
+                static U32 sSaid[64];
+                static U32 sSaidCount;
+                if (iCSFirstSeen(sSaid, &sSaidCount, 64, cnfo->AssetID))
+                {
+                    printf("tssm: cutscene %08x: 128-byte audio tracks (dubbed European disc)\n",
+                           cnfo->AssetID);
+                }
+                csn->Data = (xCutsceneData*)((U8*)cnfo + iCSInfoSize(ICS_TRACK_DUB));
+            }
+            else
+            {
+                csn->Data = (xCutsceneData*)(cnfo + 1);
+            }
+#else
             csn->Data = (xCutsceneData*)(cnfo + 1);
+#endif
             csn->TimeChunkOffs = (U32*)(csn->Data + cnfo->NumData);
             csn->Visibility = csn->TimeChunkOffs + (cnfo->NumTime + 1);
             csn->BreakList = (xCutsceneBreak*)(csn->Visibility + cnfo->VisSize);

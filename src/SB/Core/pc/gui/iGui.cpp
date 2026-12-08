@@ -530,14 +530,25 @@ namespace
                                        ImGuiWindowFlags_NoScrollWithMouse;
 
         // A phone's build reads as made for it (and TSSM_GUI_TOUCH=1 shows
-        // that on a desktop).
+        // that on a desktop). The ### id keeps the window the same one
+        // whatever the name says.
         const bool touch = iGui::TouchWords();
+        char title[192];
 #ifdef __ANDROID__
-        const char* title = TSSM_GAME_TITLE "###tssm_overlay";
+        snprintf(title, sizeof(title), "%s###tssm_overlay", iHostDisplayTitle());
 #else
-        const char* title = touch ? TSSM_GAME_TITLE "###tssm_overlay" :
-                                    TSSM_GAME_TITLE "  |  PC port###tssm_overlay";
+        snprintf(title, sizeof(title),
+                 touch ? "%s###tssm_overlay" : "%s  |  PC port###tssm_overlay",
+                 iHostDisplayTitle());
 #endif
+        // For the log, which tools/title_test.py reads: each name it is shown with.
+        static const char* sLoggedTitle = "";
+        if (strcmp(sLoggedTitle, iHostDisplayTitle()) != 0)
+        {
+            sLoggedTitle = iHostDisplayTitle();
+            printf("tssm: gui: overlay titled %s\n", sLoggedTitle);
+            fflush(stdout);
+        }
         if (ImGui::Begin(title, NULL, flags))
         {
             if (iGui::SaveError() != NULL)
@@ -758,6 +769,7 @@ namespace
         ImGui::NewFrame();
 
         iGuiRenderBackground();
+        iGui::PadFrame(sPresents);
         DrawOverlay();
         if (iCoopHudActive())
         {
@@ -813,6 +825,7 @@ namespace
             }
 
             SDL_StopTextInput(sWindow);
+            iGui::PadClose("the overlay closed");
             SDL_SetCursor(SDL_GetDefaultCursor());
             iGuiRenderReleaseVolatile();
             printf("tssm: gui: overlay closed\n");

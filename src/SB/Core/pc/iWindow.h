@@ -212,6 +212,9 @@ void iWindowSetExclusive(S32 on);
 // interpret this, and what it means depends on which backend was linked.
 void* iWindowNativeHandle();
 
+// The open window's title as the system has it, for the log; "" without one.
+const char* iWindowGetTitle();
+
 // ---------------------------------------------------------------------------
 // GL3 only. Nothing but src/SB/Core/pc/rw/engine_start.cpp may call these two.
 //

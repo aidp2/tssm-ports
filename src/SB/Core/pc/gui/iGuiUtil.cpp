@@ -393,6 +393,13 @@ void iGui::SetupContext()
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
 #ifdef __ANDROID__
     io.ConfigFlags |= ImGuiConfigFlags_IsTouchScreen;
+#else
+    // TSSM_GUI_TOUCH=1: a phone's sizes, words and on-screen keyboard on a
+    // computer, for tests (iGui::PadFirst).
+    if (iGui::PadFirst())
+    {
+        io.ConfigFlags |= ImGuiConfigFlags_IsTouchScreen;
+    }
 #endif
 
     // The scalable default font, so text is drawn at its size rather than

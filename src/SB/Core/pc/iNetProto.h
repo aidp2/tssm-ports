@@ -23,7 +23,10 @@
 // the button press events (EV_PRESS from the guest, EV_PRESS_ACK from the
 // host), and Join level's SAVE_PART (host to guest), EV_JOIN_REQ and
 // EV_JOIN_ACK (from the guest) and PS_TITLE; protocol 10 adds EV_EXTRAS (from
-// the host); protocol 14 adds GHOST (either side). INPUT, reserved for later, is a
+// the host); protocol 14 adds GHOST (either side); protocol 18 adds BOWLS (either side); protocol 19
+// adds EV_HIT_ANSWER (from the host) and PLAYER_STATE's rot and lean; protocol 20 adds PLAYER_STATE's
+// PS_TALK (from the host) and EV_TALK's text on a start; protocol 21 adds EV_TALK's TALK_ASK (from the
+// guest). INPUT, reserved for later, is a
 // protocol violation until its parser, tests and fuzz targets exist.
 #ifndef INETPROTO_H
 #define INETPROTO_H
@@ -56,10 +59,29 @@ namespace iNet {
 // port word (kCheatsPortGameplay, kCheatsPortAirBash), the time trial ghost's bests and ghosts
 // (GHOST, docs/GHOST.md), the record's version 3, eight bytes longer: the 0.9.9 port cheats (kCheatsSwitchBits, kCheatsValueBits), and EV_EXTRAS's player options
 // word (kPlayerOpts*, docs/MULTIPLAYER.md 20). 14 was never published, so it changed in place; the
-// build ID (tools/coop_id.cmake) tells the builds apart.
+// build ID (tools/coop_id.cmake) tells the builds apart; 15: the guest's hits on the host's movers and
+// on the state table's plain objects and platforms that do something when hit (EV_THING_HIT,
+// docs/MULTIPLAYER.md 15.12), answered for the state table's with EV_PRESS_ACK; 16: the host's talk
+// boxes (EV_TALK: start, each step with its answer, end) and story movies (EV_MOVIE: start, end) for
+// the guest to follow (docs/MULTIPLAYER.md 21.3, 21.4); 17: the SpongeBowl's instant bowling and
+// multiple balls in the record's port word (kCheatsPortBowl, bits 13 and 14; docs/MULTIPLAYER.md 19);
+// 18: each player's SpongeBowl balls for the other's screen (BOWLS, docs/MULTIPLAYER.md 22); 19: 18's
+// messages and PLAYER_STATE's `rot` and `lean`, the sender's model's whole orientation and its root
+// animation's two blend weights, so the partner's Patty Wagon (and sled) is drawn tilted and leaning
+// as its own player sees it (docs/MULTIPLAYER.md 23), and the host's answer to the guest's hit on a
+// crate (EV_HIT_ANSWER), so the guest's slide goes on through a crate the host breaks and stops at one
+// it keeps (docs/MULTIPLAYER.md 24). Those two were built apart, each calling itself 17, which 17
+// and 18 already name; 19 is the first number with all of them (docs/MULTIPLAYER.md 25). v099-c3-talks,
+// built apart from 16 as well, called its format 17 too: only a host's talk that does something goes to
+// the guest, whatever the distance, and EV_TALK's start carries its text (the text asset's ID in `bits`);
+// the host's PLAYER_STATE says while that talk runs (PS_TALK) (docs/MULTIPLAYER.md 29). 20: 19's format
+// with those two talk changes, the 0.9.9 release format; 17 and 19 already name others, so the merged
+// format takes the next free number (docs/MULTIPLAYER.md 31). 21: 20's format and EV_TALK's TALK_ASK,
+// the guest's word that its game started a task's reminder talk, which the host leads on both
+// (the owner's answer of 2026-12-08, docs/MULTIPLAYER.md 35); 21 is now the 0.9.9 release format.
 enum : uint16_t
 {
-    kProtoVersion = 14
+    kProtoVersion = 21
 };
 extern const uint8_t kMagic[4]; // "TSCP"
 
@@ -83,7 +105,7 @@ enum : size_t
     kMaxName = 16,
     kMaxPassword = 63,
     kMaxPlayers = 2,
-    kPlayerStateSize = 43,
+    kPlayerStateSize = 53,  // protocol 19: 43 + rot (8) + lean (2)
     // M2 (docs/MULTIPLAYER.md 5.3)
     kMaxNetIds = 1024,       // things in one level's shared table
     kMaxSnapEntries = 96,    // entries in one SNAPSHOT
@@ -91,10 +113,11 @@ enum : size_t
     kSnapBaseWindow = 64,    // a base at most this many snapshots back
     kSnapAckSize = 4,
     // The most a SNAPSHOT body is made of: with its own 3-byte message header,
-    // a PLAYER_STATE (46), a PING and a PONG (7 each), a STALL (5) and a
+    // a PLAYER_STATE (56), a PING and a PONG (7 each), a STALL (5) and a
     // REL_ACK (5) it stays under kMaxPayload. The host's builder takes less
     // when EVENTs or PICKUPS go in the same datagram (iCoopWorld.cpp).
-    kSnapBodyMax = 1094,
+    // Protocol 19 took 10 bytes off it for PLAYER_STATE's rot and lean.
+    kSnapBodyMax = 1084,
     // M3 (docs/MULTIPLAYER.md 6.3)
     kMaxEventsPerMsg = 8,    // events in one EVENT
     kEventHeaderSize = 3,    // EVENT before its events: first u16, count u8
@@ -105,6 +128,10 @@ enum : size_t
     kCounterEntrySize = 3, // index u8, value i16
     // M4 (docs/MULTIPLAYER.md 7)
     kMaxShows = 256,         // cutscenes and camera fly-throughs in one level's show table
+    // Protocol 16 (docs/MULTIPLAYER.md 21.3, 21.4)
+    kMaxTalks = 256,         // talk boxes in one level's talk table
+    kMaxTalkSteps = 4096,    // EV_TALK's step number, at most
+    kMaxMovies = 256,        // EV_MOVIE's movie number (the game's eFMVFile), below this
 };
 
 enum : uint16_t { kNoThing = 0xFFFF }; // EV_DAMAGE: no shared enemy behind the hit
@@ -173,6 +200,7 @@ enum MsgType : uint8_t
     MSG_LEVEL_STATE = 15, // host to guest (protocol 9): one part of the level's state table as the host has it
     MSG_SAVE_PART = 16, // host to guest (protocol 9, Join level): a part of the host's save the guest asked for
     MSG_GHOST = 17, // both (protocol 14): one message of the time trial ghost's exchange, and how far the partner's came
+    MSG_BOWLS = 18, // both (protocol 18): the sender's SpongeBowl balls, with its PLAYER_STATE
     MSG_END
 };
 
@@ -272,7 +300,10 @@ enum : uint8_t
     // Protocol 9: the sender's game is at the title screen, in no level: the
     // scene is 0 and no other flag is set; the rest of the state means nothing.
     PS_TITLE = 1 << 5,
-    PS_FLAG_MASK = 0x3F,  // bits 6-7 reserved, zero
+    // Protocol 20: the host's talk that the guest sees runs (EV_TALK); from
+    // the host only.
+    PS_TALK = 1 << 6,
+    PS_FLAG_MASK = 0x7F,  // bit 7 reserved, zero
 };
 
 enum : uint8_t
@@ -316,7 +347,17 @@ struct PlayerState
     uint8_t health;     // <= kPlayerHealthMax
     uint16_t parts;     // bit i: model i of the character's chain is visible
     uint8_t model;      // M4: below kModelEnd, or kModelUnknown
+    // Protocol 19 (docs/MULTIPLAYER.md 23): the model's orientation, a
+    // quaternion (x, y, z, w) scaled to 32767 as SE_ROT's, no -32768; or all
+    // zero: none (drawn upright, turned by `yaw`, as before).
+    int16_t rot[4];
+    // Protocol 19: the root animation's two blend weights
+    // (xAnimSingle::BilinearLerp, 0..3.98) in 64ths: the Patty Wagon's lean
+    // into a turn and its jump, the sled's lean, a character's run.
+    uint8_t lean[2];
 };
+
+static const float kLeanScale = 64.0f; // PLAYER_STATE's lean: steps per unit
 
 bool scene_valid(uint32_t scene);
 
@@ -412,6 +453,18 @@ enum EventType : uint8_t
     // Protocol 10
     EV_EXTRAS = 18, // host to guest: the host's Xbox extras that change what a level does or when (`kind`: its
                     // settings now, XB_*; `level`: the ones its level `scene` loaded with; `scene` 0 at its title)
+    // Protocol 15
+    EV_THING_HIT = 19, // guest to host: the guest's attack hit thing `id` of the table `level` says (THT_*),
+                       // whose hash is `table`, with the game's hit event `kind` (HE_*): a claim the host checks
+    // Protocol 16
+    EV_TALK = 20,  // host to guest: talk box `id` of the level's talk table (hash `table`) started, moved on
+                   // (`bits`: the step's number from 1, `level`: TALKF_*) or stopped (`kind`: TALK_*)
+                   // (protocol 20: a start's `bits` is its text's asset ID); guest to host, protocol 21:
+                   // only TALK_ASK
+    EV_MOVIE = 21, // host to guest: story movie `id` (the game's movie number) started or ended (`kind`: MOVIE_*)
+    // Protocol 19
+    EV_HIT_ANSWER = 22, // host to guest: after the guest's EV_HIT on crate `id` of the table `table`, whether the
+                        // crate is broken or whole on the host now (`kind`: HA_*)
     EV_END
 };
 
@@ -431,8 +484,9 @@ enum : uint8_t
 // the two equal): the port's three cheats, the Developer tab's two switches
 // (bits 16, 17), Enhancements > Gameplay changes' four (bits 18 to 21, protocol 12)
 // and the bash momentum and Patrick's smash cancel (bits 22 and 23, protocol 14), the
-// springboard bounce's percent from bit 24, 0 or 5 to 50, and SpongeBob's air bash
-// (bit 30, protocol 14). Its last word
+// springboard bounce's percent from bit 24, 0 or 5 to 50, SpongeBob's air bash
+// (bit 30, protocol 14) and the SpongeBowl's instant bowling and multiple balls (bits
+// 13 and 14, protocol 17: bit 31 is left free; the port's cheats use 0 to 2). Its last word
 // (protocol 13) has only kCheatsChallengeBits: Enhancements > Challenges' rings
 // shown at once less one (0 to 4) in the low three bits, and four switches. Version 3
 // adds two words: the 0.9.9 port cheats' switches (kCheatsSwitchBits) and their
@@ -449,8 +503,9 @@ enum : uint32_t
     kCheatsSpringMask = 0x3Fu << 24,
     kCheatsSpringMax = 50,
     kCheatsPortAirBash = 1u << 30,
+    kCheatsPortBowl = 0x3u << 13,
     kCheatsPortBits = kCheatsPortCheats | kCheatsPortDev | kCheatsPortGameplay | kCheatsSpringMask |
-                      kCheatsPortAirBash,
+                      kCheatsPortAirBash | kCheatsPortBowl,
     kCheatsMultiplierMax = 2,
     kCheatsChallengeBits = 0x7Fu,
     kCheatsRingsMask = 0x7u,
@@ -521,6 +576,31 @@ enum PressAnswer : uint8_t
     PRA_END
 };
 
+// EV_THING_HIT's `kind` (protocol 15): the game's hit event the thing got,
+// one of those its links can start on. Paddles take their own hits (not in
+// either table).
+enum HitEvent : uint8_t
+{
+    HE_HIT = 1,       // eEventHit, any attack's (zEntPlayer sends it with { 1, 9 } before the attack's own)
+    HE_MELEE = 2,     // eEventHit_Melee: SpongeBob's Karate Spin, Patrick's belly, a slide
+    HE_BOUNCE = 3,    // eEventHit_BubbleBounce
+    HE_BASH = 4,      // eEventHit_BubbleBash
+    HE_BOWL = 5,      // eEventHit_BubbleBowl
+    HE_SLAM = 6,      // eEventHit_PatrickSlam
+    HE_THROW = 7,     // eEventHit_Throw
+    HE_CRUISE = 8,    // eEventHit_Cruise
+    HE_CARTWHEEL = 9, // eEventHit_Cartwheel
+    HE_END
+};
+
+// EV_THING_HIT's `level`: which of the level's tables `id` is a place in.
+enum : uint8_t
+{
+    THT_WORLD = 0, // the shared table (a mover the host owns; < kMaxNetIds)
+    THT_STATE = 1, // the state table (a plain object or platform of each game's own; < kMaxStateThings)
+    THT_END
+};
+
 // EV_LEVEL_STATE_ACK's `kind`: what the guest's game did with the block (and
 // EV_JOIN_ACK's: with the save parts).
 enum : uint8_t
@@ -538,6 +618,35 @@ enum ShowKind : uint8_t
     SHOW_FLY_START = 3,
     SHOW_FLY_END = 4,
     SHOW_END
+};
+
+// EV_TALK (protocol 16): what happened to talk box `id` of the level's talk table.
+enum TalkKind : uint8_t
+{
+    TALK_START = 1, // `bits` the text's asset ID (0: the box's own text), `level` 0 (protocol 20)
+    TALK_STEP = 2,  // the box's wait moved on: `bits` the step's number (1..kMaxTalkSteps), `level` TALKF_*
+    TALK_STOP = 3,  // `bits` the steps it took, `level` 0
+    // Protocol 21 (docs/MULTIPLAYER.md 35), the only kind from the guest: the guest's game
+    // started a task's talk that only repeats the task (a reminder) on box `id`, with the text
+    // asset `bits` (not 0), `level` 0; the host may lead it, and then sends its own TALK_START.
+    TALK_ASK = 4,
+    TALK_END
+};
+
+// EV_TALK's `level` for TALK_STEP: how the host's wait moved on.
+enum : uint8_t
+{
+    TALKF_YES = 1 << 0,  // a yes-or-no question answered yes
+    TALKF_QUIT = 1 << 1, // the player quit the talk
+    TALKF_MASK = 0x03,
+};
+
+// EV_MOVIE (protocol 16): what happened to the host's story movie `id`.
+enum MovieKind : uint8_t
+{
+    MOVIE_START = 1,
+    MOVIE_STOP = 2, // played out or skipped
+    MOVIE_END
 };
 
 // EV_SHOW's `level` for SHOW_CUTSCENE_START: how the host's game started it.
@@ -589,6 +698,14 @@ enum GrantResult : uint8_t
     GR_END
 };
 
+// EV_HIT_ANSWER (protocol 19): the host's crate after the guest's hit on it.
+enum HitAnswer : uint8_t
+{
+    HA_BROKEN = 1, // broken by this hit or before it, or breaking (no longer in the players' way)
+    HA_WHOLE = 2,  // whole: the hit was refused or did not break it
+    HA_END
+};
+
 // EV_PICKUP's `kind`: how the guest's game came to take it (protocol 7).
 enum PickupWay : uint8_t
 {
@@ -627,8 +744,8 @@ struct GameEvent
     // the request's number, not 0; PRESS, PRESS_ACK: a thing of the state table, < kMaxStateThings
     uint8_t
         kind; // HIT: ATK_*; DAMAGE: DK_*; PICKUP: PW_*; GRANT: GR_*; SHOW: SHOW_*; LOOK: the character,
-    // CHAR_*; UPGRADE, UPGRADE_ACK: UPG_*; LEVEL_STATE_ACK, JOIN_ACK: LBA_*; PRESS_ACK: PRA_*
-    uint8_t level;    // HIT: kPowerupMin..kPowerupMax; DAMAGE: health taken, 1..kPlayerHealthMax; SHOW:
+    // CHAR_*; UPGRADE, UPGRADE_ACK: UPG_*; LEVEL_STATE_ACK, JOIN_ACK: LBA_*; PRESS_ACK: PRA_*; THING_HIT: HE_*
+    uint8_t level;    // HIT: kPowerupMin..kPowerupMax; THING_HIT: THT_*; DAMAGE: health taken, 1..kPlayerHealthMax; SHOW:
                       // SHOWF_* (SHOW_CUTSCENE_START only, 0 otherwise); LOOK: SpongeBob's costume,
     // < kCostumeChoices; UPGRADE_ACK: GR_YOURS (given) or GR_NO
     uint8_t sub; // DAMAGE: below kDamageSubEnd with DK_FROM, 0 otherwise; LOOK: Patrick's costume;
@@ -636,8 +753,8 @@ struct GameEvent
     // UPG_BOUGHT)
     int16_t dir[3];   // HIT: the hit's direction scaled to 32767 (no -32768), or all zero
     float pos[3];     // HIT: where the guest drew the target; DAMAGE: DK_FROM the point, DK_PUSH the
-                      // velocity (each within kPushLimit), DK_PLAIN all zero; PRESS: where the guest's player
-                      // was
+                      // velocity (each within kPushLimit), DK_PLAIN all zero; PRESS, THING_HIT: where the
+                      // guest's player was
     uint32_t bits;    // PRESS: the attack bits it pressed with, PB_* (within kPressBits, not 0);
                       // EXTRAS: the host's player options (kPlayerOptsBits, player_opts_valid)
     uint8_t cheats[36]; // EV_EXTRAS: iCheatsSharedPack's little-endian record
@@ -679,6 +796,32 @@ float press_reach(uint32_t bits);
 // that passed event_valid.
 uint8_t press_answer(const GameEvent& e, const PressFacts& f);
 const char* press_answer_text(uint8_t answer); // constant text, for the log
+
+// The host's checks of an EV_THING_HIT, pure (protocol 15, docs/MULTIPLAYER.md
+// 15.12), with PRA_* answers. `placed` and `said` as for a press (the event's
+// `pos` is where the guest's player was); `reach`: how far that place is from
+// the host's thing's bound.
+struct ThingHitFacts
+{
+    bool level;    // the event's scene is the host's level, and its table the host's
+    bool in_table; // the event's id is a thing of that table
+    bool hittable; // a mover the host owns (THT_WORLD), or a plain object or platform (THT_STATE)
+    bool linked;   // one of its links starts on that hit event
+    bool on, shown;
+    bool solid; // the player's attacks find it (moreFlags 0x10, or a plain object: zEntPlayer's own test)
+    bool placed;
+    float said, reach;
+    bool rate; // within kPressesPerSecond (asked last, only of a hit that passed the rest)
+};
+// How far from a thing's bound the attacks behind hit event `kind` reach it
+// (the farthest), as press_reach.
+float thing_hit_reach(uint8_t kind);
+// The answer, in this order: PRA_LEVEL, PRA_NOT_BUTTON (not a thing that
+// takes hits), PRA_ATTACK (nothing of its starts on this hit), PRA_OFF,
+// PRA_PLACE, PRA_REACH, PRA_RATE, PRA_DONE. `e` is an EV_THING_HIT that
+// passed event_valid.
+uint8_t thing_hit_answer(const GameEvent& e, const ThingHitFacts& f);
+const char* thing_hit_answer_text(uint8_t answer); // constant text, for the log
 
 // PICKUPS: bit i of `bits` set while the host's pickup i is taken (on its
 // way to a player, or collected); bit i of `avail` (protocol 7) while it is
@@ -1042,6 +1185,58 @@ void ghost_in_reset(GhostIn* in);
 // (the sender sends it again); either way an acknowledgement is due.
 bool ghost_in_offer(GhostIn* in, const GhostMsg& g);
 
+// BOWLS (protocol 18, either side; docs/MULTIPLAYER.md 22): the sender's
+// SpongeBowl balls, so the other screen draws them. Newest wins: it goes in the
+// datagram of the sender's PLAYER_STATE and is taken only with a newer one; a
+// PLAYER_STATE without a BOWLS says the sender has none. Each ball is the
+// sender's number for that bowl (`serial`, one a release, the same while it
+// rolls; ascending in a message, no repeats), BB_* flags, its model's place and
+// its turn (a quaternion scaled to 32767, as SE_ROT). A ball that popped at
+// the sender (a hit, its time up, set off) comes with BB_POPPED for half a
+// second, so a lost datagram does not lose its pop; the receiver plays it
+// once; at most kMaxBowlPops popped balls in a message. The lightning ball (BB_LIGHTNING: the newest upgraded ball, whose 16
+// bolts are about it; at most one, upgraded, not popped) brings its zaps not
+// landed yet: where each bolt ends, in hundredths of a unit from that ball.
+// The receiver only draws: nothing it shows hits anything (the host decides
+// its enemies' damage: a guest's own balls claim their hits, 6.2).
+enum : size_t
+{
+    kMaxBowlBalls = 32,   // balls in one BOWLS
+    kMaxBowlZaps = 16,    // the lightning ball's zaps (the game's own most)
+    kMaxBowlPops = 16,    // balls with BB_POPPED in one BOWLS (the sender keeps its newest 16 pops)
+    kBowlsHeaderSize = 6, // scene u32, count u8, zaps u8
+    kBowlBallSize = 23,   // serial u16, flags u8, pos f32 x 3, rot i16 x 4
+    kBowlZapSize = 6,     // i16 x 3
+};
+enum : uint8_t
+{
+    BB_UPGRADED = 1 << 0,  // the upgraded SpongeBowl's ball
+    BB_LIGHTNING = 1 << 1, // its 16 bolts are about it: upgraded, not popped, one ball at most
+    BB_POPPED = 1 << 2,    // it popped where it is
+    BB_MASK = 0x07,        // bits 3-7 reserved, zero
+};
+struct BowlBall
+{
+    uint16_t serial;
+    uint8_t flags;  // BB_*
+    float pos[3];   // finite, |v| <= kWorldLimit
+    int16_t rot[4]; // x y z w, each in [-32767, 32767], not all zero
+};
+struct Bowls
+{
+    uint32_t scene; // scene_valid: the sender's level
+    uint8_t count;  // 1..kMaxBowlBalls
+    uint8_t zaps;   // 0..kMaxBowlZaps; more than 0 only with a lightning ball
+    BowlBall b[kMaxBowlBalls];
+    int16_t zap[kMaxBowlZaps][3]; // hundredths of a unit from the lightning ball; not -32768
+};
+bool bowls_valid(const Bowls& b);
+// The bytes the BOWLS message (with its 3-byte message header) takes.
+inline size_t bowls_msg_size(const Bowls& b)
+{
+    return 3 + kBowlsHeaderSize + kBowlBallSize * (size_t)b.count + kBowlZapSize * (size_t)b.zaps;
+}
+
 // The checks the guest's game makes of the host's parts before its game reads
 // a bit of them, pure (no game types), as zSceneLoad reads them (the game's
 // own bit order, as block_check's). PLYR: the progress, each value within the
@@ -1095,10 +1290,11 @@ enum : uint32_t
     HAS_LEVEL_STATE = 1u << MSG_LEVEL_STATE,
     HAS_SAVE_PART = 1u << MSG_SAVE_PART,
     HAS_GHOST = 1u << MSG_GHOST,
+    HAS_BOWLS = 1u << MSG_BOWLS,
     HAS_M1_ALL = HAS_PSTATE | HAS_PING | HAS_PONG | HAS_DISCONNECT,
     HAS_ALL = HAS_M1_ALL | HAS_SNAPSHOT | HAS_SNAP_ACK | HAS_STALL | HAS_EVENT | HAS_REL_ACK |
         HAS_PICKUPS | HAS_PROGRESS | HAS_COUNTERS | HAS_LEVEL_BLOCK | HAS_LEVEL_STATE | HAS_SAVE_PART |
-        HAS_GHOST,
+        HAS_GHOST | HAS_BOWLS,
     // only the host sends these
     HAS_HOST_ONLY = HAS_SNAPSHOT | HAS_PICKUPS | HAS_PROGRESS | HAS_COUNTERS | HAS_LEVEL_BLOCK |
         HAS_LEVEL_STATE | HAS_SAVE_PART,
@@ -1138,13 +1334,15 @@ struct Payload
     SavePart part;
     // GHOST (protocol 14, either side): one a datagram.
     GhostMsg ghost;
+    // BOWLS (protocol 18, either side): with the sender's PLAYER_STATE.
+    Bowls bowls;
 };
 
 void payload_clear(Payload* p);
 
 // Message framing is [type u8][len u16][body], types in strictly ascending
 // order (each at most once), no trailing bytes. `from` is who sent it: M1's
-// four types, STALL, EVENT, REL_ACK and GHOST come from either side (EV_HIT and
+// four types, STALL, EVENT, REL_ACK, GHOST and BOWLS come from either side (EV_HIT and
 // EV_PICKUP only from the guest, EV_DAMAGE and EV_GRANT only from the host),
 // SNAPSHOT, PICKUPS, PROGRESS, COUNTERS, LEVEL_BLOCK, LEVEL_STATE and
 // SAVE_PART only from the host and SNAP_ACK only from the guest.

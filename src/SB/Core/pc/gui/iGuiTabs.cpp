@@ -212,11 +212,16 @@ S32 iGui::TabFind(const char* name, size_t length)
 
 void iGui::DrawAbout()
 {
+    // A phone's build reads as made for it (and TSSM_GUI_TOUCH=1 shows that on
+    // a desktop).
+    char heading[192];
 #ifdef __ANDROID__
-    ImGui::SeparatorText(TSSM_GAME_TITLE " (port)");
+    snprintf(heading, sizeof(heading), "%s (port)", iHostDisplayTitle());
 #else
-    ImGui::SeparatorText(TouchWords() ? TSSM_GAME_TITLE " (port)" : TSSM_GAME_TITLE ": PC port");
+    snprintf(heading, sizeof(heading), TouchWords() ? "%s (port)" : "%s: PC port",
+             iHostDisplayTitle());
 #endif
+    ImGui::SeparatorText(heading);
     ImGui::Text("Version %s", TSSM_GUI_VERSION);
 #ifdef NDEBUG
     const char* config = "release";
@@ -284,10 +289,7 @@ void iGui::DrawAbout()
     }
 
     ImGui::Spacing();
-    ImGui::TextWrapped("This port contains no game data. It reads the files of your own copy of "
-                       "the Xbox, GameCube or PlayStation 2 release. The SpongeBob SquarePants Movie and its "
-                       "characters "
-                       "belong to their owners; this project is not affiliated with them.");
+    ImGui::TextWrapped("%s", iHostDisclaimer());
 
     // xTimestamp.cpp's `timestamp`, the game's own text. The screen that showed it
     // (xDebugTimestampScreen) is an empty stub in the GameCube release.

@@ -1,4 +1,4 @@
-# The SpongeBob SquarePants Movie: Android port
+# TSSM Dehydrated: Android port
 
 *The SpongeBob SquarePants Movie* game as an Android app, built from the matching
 decompilation of the GameCube game ([tssm-decomp-fork](https://github.com/aidp2/tssm-decomp-fork), whose history
@@ -30,6 +30,10 @@ Two ways to play
 - **Build it yourself** from this source, as below. A build of your own is named
   *TSSM Dehydrated* unless you give it a name of your own, and can have a launcher icon made
   from a picture of your choice (`docs/ICON.md`). It has no updater unless you turn one on.
+
+Once it has found your game files, the app's own screens (the settings window's title, the About
+tab) call it *The SpongeBob SquarePants Movie: Dehydrated*; before that, and in what it ships
+with (the name under the app's icon included), it is *TSSM Dehydrated*.
 
 Either way you bring your own copy of the game's files (below).
 

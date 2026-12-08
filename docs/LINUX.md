@@ -75,6 +75,10 @@ This build has no updater. Download a newer archive from the releases page
 and extract it to a new folder. Run its `run.sh`: settings and saves are in
 your home folder, so they carry over.
 
+RecompLauncher can also install and update it: the archive carries the
+`recomplauncher.json` it reads. Under the launcher, settings, saves, mods and
+logs stay in the game's own `recompdata` folder there (`docs/RECOMPLAUNCHER.md`).
+
 ## Build it yourself
 
 Use GCC, CMake, Ninja, and the SDL desktop development packages for Wayland,

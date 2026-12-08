@@ -96,6 +96,19 @@ static void iSS_slashes(char* s)
     }
 }
 
+// Under RecompLauncher, whose recomplauncher.json sets TSSM_SAVE_DIR for every
+// start: one folder cannot keep the disc's saves and a mod's apart, so a mod's
+// go to <TSSM_SAVE_DIR>/mods/<name>/saves, as they would without it
+// (<user>/mods/<name>/saves) and inside the folder the launcher backs up.
+// Local co-op's Player 2 has a folder of its own.
+static bool iSS_underLauncher()
+{
+    const char* launcher = getenv("RECOMPLAUNCHER");
+    const char* player2 = getenv("TSSM_LOCAL_COOP");
+    return launcher != NULL && launcher[0] != '\0' && strcmp(launcher, "0") != 0 &&
+           (player2 == NULL || player2[0] == '\0');
+}
+
 const char* iSaveStoreRoot()
 {
     if (sResolved)
@@ -110,7 +123,20 @@ const char* iSaveStoreRoot()
     }
     else if (env != NULL && env[0] != '\0')
     {
-        snprintf(sRoot, sizeof(sRoot), "%s", env);
+        char mod[256];
+        mod[0] = '\0';
+        if (iSS_underLauncher())
+        {
+            iSS_modName(mod, sizeof(mod));
+        }
+        if (mod[0] != '\0')
+        {
+            snprintf(sRoot, sizeof(sRoot), "%s/mods/%s/saves", env, mod);
+        }
+        else
+        {
+            snprintf(sRoot, sizeof(sRoot), "%s", env);
+        }
     }
     else if (sConfigRoot[0] != '\0')
     {

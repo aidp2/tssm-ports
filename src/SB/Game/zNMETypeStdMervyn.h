@@ -122,6 +122,12 @@ struct zNMEMervyn : zNMEStandard
         xMat3x3Copy(mat_blades, &mat_rot);
     }
     S32 ChkBowlingBall(xVec3* dir_NtoBall, F32* dst_NtoBall);
+#ifdef PLATFORM_PC
+    // "Multiple bowling balls" (zNMETypeStdMervyn.cpp): the check for one ball, and the ball he
+    // watches (the nearest coming at him, the newest with none).
+    S32 PcChkBowlingBall(struct xEntBoulder* bowl, xVec3* dir_NtoBall, F32* dst_NtoBall);
+    struct xEntBoulder* PcBowlToRepel();
+#endif
     S32 TypeHandleMail(NMEMsg* mail);
     S32 MervMailSys(NMESysEvent* sysmail);
     S32 MervMailDamage(NMEDamageInfo* dmgmail);

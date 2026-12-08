@@ -176,6 +176,11 @@ void* iWindowNativeHandle()
     return NULL;
 }
 
+const char* iWindowGetTitle()
+{
+    return "";
+}
+
 // Nothing to defer: librw's NULL backend creates no window of its own, so
 // there is no handover to wait for.
 const iWindowDeferred* iWindowDeferredParams()

@@ -516,8 +516,9 @@ namespace
             ImGui::SetKeyboardFocusHere();
             sTypeError[0] = '\0';
         }
-        const bool enter = ImGui::InputText("##binding", sTyping.text, sizeof(sTyping.text),
-                                            ImGuiInputTextFlags_EnterReturnsTrue);
+        const bool enter = iGui::TextField("##binding", NULL, sTyping.text, sizeof(sTyping.text),
+                                           ImGuiInputTextFlags_EnterReturnsTrue);
+        iGui::PadHere();
         if (sTypeError[0] != '\0')
         {
             ImGui::TextColored(ImVec4(1.0f, 0.47f, 0.43f, 1.0f), "%s", sTypeError);
@@ -800,14 +801,14 @@ namespace
                 v = (int)def->min;
             }
             changed = ImGui::SliderInt("##v", &v, (int)def->min, (int)def->max, format,
-                                       ImGuiSliderFlags_AlwaysClamp);
+                                       iGui::SliderFlags(ImGuiSliderFlags_AlwaysClamp));
             snprintf(text, sizeof(text), "%d", v);
         }
         else
         {
             float v = (float)atof(value);
             changed = ImGui::SliderFloat("##v", &v, def->min, def->max, format,
-                                         ImGuiSliderFlags_AlwaysClamp);
+                                         iGui::SliderFlags(ImGuiSliderFlags_AlwaysClamp));
             snprintf(text, sizeof(text), "%.2f", v);
         }
         if (changed)

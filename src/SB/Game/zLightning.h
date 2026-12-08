@@ -157,4 +157,12 @@ void zLightningInit();
 void zLightningUpdate(F32 seconds);
 void zLightningRender();
 
+#ifdef PLATFORM_PC
+// Online co-op (iCoopBowl.cpp): the bolts of the game's 80 not in use, and a count that goes up
+// whenever every bolt is made free or new at once (zLightningInit, zLightningReset), after which
+// a holder's bolts are no longer its own to move or kill.
+S32 zLightningPcFree();
+extern U32 gPcLightningResets;
+#endif
+
 #endif

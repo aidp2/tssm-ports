@@ -1,4 +1,4 @@
-# The SpongeBob SquarePants Movie: PC port
+# TSSM Dehydrated: the PC platform layer
 
 The decompiled game code, compiled with a host toolchain against the PC
 platform layer in this directory, rendering through librw and reading the
@@ -17,8 +17,8 @@ There are two ways to play: download the ready-made *TSSM Dehydrated* zip from
 the repository's Releases page (this port under that neutral name, with the
 port's own simple icon), or build it yourself from this source as below. Either
 way you bring your own copy of the game's files, Xbox, GameCube or PS2 ("The game's
-files", below). A build of your own is called *The SpongeBob SquarePants Movie
-Video Game*. Both carry the port's sponge-block icon (`dist/pc`) on the
+files", below). A build of your own is called *TSSM Dehydrated* too, unless it
+is given a name of its own (`TSSM_PC_TITLE`, below). Both carry the port's sponge-block icon (`dist/pc`) on the
 program, its windows and the taskbar; a build of your own can carry one made
 from a picture of your choice instead (`docs/ICON.md`).
 
@@ -57,7 +57,7 @@ By hand:
 | `TSSM_D3D11_DEBUG_LAYER` | OFF | Debug builds: librw asks Direct3D 11 for its debug layer. Needs Windows' optional Graphics Tools feature; without it the D3D11 device does not open, which is why it is off |
 | `TSSM_LIBRW_PATCHES` | ON | apply the port's librw fixes (`tools/librw/*.patch`) to `third_party/librw`; needs git. `docs/RENDERING.md` |
 | `TSSM_SOURCE_CHECK` | ON | stop the build when a git checkout is only partly updated: submodules left at another commit, a git command cut off (`tools/check_source.cmake`, "Updating your build" below) |
-| `TSSM_PC_TITLE` | `The SpongeBob SquarePants Movie Video Game` | the program's name: the launcher's and the game's window titles, the launcher's heading, the settings window's title and About tab, message boxes, the first line of `config.ini`, and the name in `tssm.exe`'s version information (Explorer's Properties, Task Manager). No double quotes, backslashes or `%` |
+| `TSSM_PC_TITLE` | `TSSM Dehydrated` | the program's name: message boxes, the first line of `config.ini` and of the save tools' help, the notices, and the name in `tssm.exe`'s version information (Explorer's Properties, Task Manager). The launcher's and the game's window titles, the launcher's heading, the settings window's title and the About tab's heading show it until the game's files are found and accepted; with the default name they then show the long name, *The SpongeBob SquarePants Movie: Dehydrated* (`iHost.h`, `iHostDisplayTitle`), and a name of your own stays as given. No double quotes, backslashes or `%` |
 | `TSSM_PC_VERSION` | `0.9.8` | the version in `tssm.exe`'s version information: up to four numbers |
 | `TSSM_VERSION_LINE` | empty | the About tab's version line; empty: the branch and the build's commit |
 | `TSSM_ICON_DIR` | empty | a folder made by `tools/make_icons.ps1`: the icon of `tssm.exe` and of its windows (`docs/ICON.md`); empty: the port's sponge block, `dist/pc` |
@@ -274,7 +274,19 @@ extracted into the work folder:
 
 `%R%\bin-x64` then holds `tssm.exe` and the DLLs of `avcodec`, `avformat`,
 `avutil`, `swresample` and `swscale`: the zip is those six files with the
-release's `README.txt`, `LEGAL-NOTICE.md` and `THIRD-PARTY-NOTICES.txt`.
+release's `README.txt`, `LEGAL-NOTICE.md`, `THIRD-PARTY-NOTICES.txt` and
+`licenses\`, and `recomplauncher.json` from this repository's root (RecompLauncher
+reads it beside `tssm.exe`, `docs/RECOMPLAUNCHER.md`). `tools/windows/package.py`
+makes it the same way every time:
+
+    python -I %R%\src\tools\windows\package.py %R%\bin-x64 %R%\texts-x64 ^
+           %R%\TSSM-Dehydrated-0.9.9-Windows-x64.zip
+
+with the release's texts for that zip in `%R%\texts-x64` (`README.txt`,
+`LEGAL-NOTICE.md`, `THIRD-PARTY-NOTICES.txt`, `licenses\`), and `x86` for the
+32-bit zip. From 0.9.9 the zips are named `-Windows-x64.zip` and
+`-Windows-x86.zip` (up to 0.9.8: `-Windows.zip` and `-Windows-32bit.zip`); the
+script refuses any other name.
 Before sharing, check the name and version (Explorer: Properties, Details),
 that no file imports a Visual C++ runtime DLL
 (`llvm-objdump -p tssm.exe | findstr "DLL Name"`, and the same for each DLL),
@@ -345,6 +357,19 @@ nearer level-of-detail distances, mono music, and its sound mix: a sound in the
 centre (music, speech, menus, cutscenes) is about 3 dB quieter than one panned
 to a side, and a sound in the world fades out linearly between its inner and
 outer radius (`iSndPS2Mix`).
+
+European discs with their own voice dub (German, French/Dutch, Spanish and
+Italian; Xbox, GameCube and PS2) keep each cutscene's list of sound tracks with
+longer file names: 128 bytes per track instead of the US discs' 64, so the rest
+of a cutscene's header starts 2048 bytes later. The header's own size
+(`HeaderSize`) fits exactly one of the two layouts on every disc, and the port
+picks the layout from it (`iCutsceneLayout.h`, used by `xCutscene.cpp`,
+`iCutscene.cpp` and the GameCube converter). US and English European files take
+the same path as before; when a cutscene with the longer tracks starts, the
+log says `tssm: cutscene <id>: 128-byte audio tracks (dubbed European disc)`,
+once for each such cutscene (a replay does not repeat it). The GameCube
+converter refuses a cutscene header that fits neither layout. Choosing the
+language, the letters and the 50 Hz timing of those discs are not handled yet.
 
 ## Saves
 
@@ -588,6 +613,8 @@ player's health (co-op's fight tests),
 held window does; co-op's stall tests),
 `TSSM_TEST_BLACKOUT=<frame>:<seconds>` cuts co-op's connection for a while and
 `TSSM_TEST_COOP_KICK=<frame>` kicks the guest (co-op's drop and kick tests;
+`TSSM_TEST_COOP_BOWL_FLOOD=<first>-<last>` fills every SpongeBowl message a copy
+sends in those frames with made-up popped balls, for the receiver's limits;
 `TSSM_TEST_COOP_BUILD_SALT` and `TSSM_TEST_COOP_ASSET_SALT` make a copy's
 version or game files differ),
 `TSSM_TEST_EVENT=<frame>:<id>:teleport|cutscene|run` sends a level's object
