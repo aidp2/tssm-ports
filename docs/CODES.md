@@ -30,7 +30,7 @@ Rows are grouped by **route**, where the code's port version lives. Every id has
 | Heading | Route | Rows | What the tick does |
 |---|---|---|---|
 | In the port's settings | `setting` | 48 | turns on the setting the port already has (the same key its own tab changes); for WA-25/26 the game's own cheats, for WA-45 to 51 the Extras screen's items (while a level is running). A setting that is not on/off (the springboard boost, the Fogger size) is named, with no tick. |
-| Made into port settings | `planned-setting` | 42 | turns on the hand-made 0.9.9 setting (most are the port cheats); a row whose setting is not in this build yet is greyed "planned for 0.9.9, not in this build yet" |
+| Made into port settings | `planned-setting` | 42 | turns on the hand-made 0.9.9 setting (most are the port cheats); a row whose setting is not in this build yet is greyed "planned, not in this build yet" |
 | Built-in codes | `engine`, `engine+` | 6 | adds the code to My codes and turns it on; the code engine runs it. WA-53, 63 and 64 are the list's own corrected versions with a value field. Greyed with the engine's reason while it cannot run them. |
 | Planned | `planned` | 50 | none: "coming in 1.0.0" or "later", and why |
 | Not needed in the port | `not-needed` | 3 | none: why |
