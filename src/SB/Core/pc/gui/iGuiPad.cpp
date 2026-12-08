@@ -77,6 +77,7 @@ namespace
     ImGuiID sChangedId;          // the pad changed this field's text
     ImGuiID sSystemId;           // the field being typed with the system keyboard (PadFirst)
     ImGuiID sFocusId;            // put the keyboard focus in this field when it is drawn
+    S32 sSystemFrame;            // the frame sSystemId (or sFocusId) was last drawn or asked for
     S32 sScrollEnd;              // frames to show the end of a field of several lines
     char sTyped[64];             // tests: the keys typed
     // As last drawn (PadShown).
@@ -501,8 +502,27 @@ namespace
         }
         sSystemId = id;
         sFocusId = id;
+        sSystemFrame = ImGui::GetFrameCount();
         printf("tssm: gui: pad: the system keyboard for '%s' (%s)\n", label, how);
         fflush(stdout);
+    }
+
+    // The field typed with the system keyboard goes back to the pad's
+    // read-only way: the overlay closed, or the field is no longer drawn
+    // (ImGui then drops its active state without the field seeing it let go).
+    void DropSystem(const char* why)
+    {
+        if (sSystemId != 0)
+        {
+            if (ImGui::GetCurrentContext() != NULL && ImGui::GetActiveID() == sSystemId)
+            {
+                ImGui::ClearActiveID();
+            }
+            sSystemId = 0;
+            printf("tssm: gui: pad: the system keyboard's field let go (%s)\n", why);
+            fflush(stdout);
+        }
+        sFocusId = 0;
     }
 
     // The controller's help line under the pad, from what it has.
@@ -859,6 +879,7 @@ namespace
             {
                 // A computer: the real keyboard types in the field, the pad stays.
                 sFocusId = sField.id;
+                sSystemFrame = frame;
             }
         }
         if (finish && sOpen)
@@ -1516,6 +1537,10 @@ bool iGui::TextField(const char* label, const char* hint, char* buf, size_t size
         // Shown, never typed in: the system keyboard opens only by its button.
         f |= ImGuiInputTextFlags_ReadOnly;
     }
+    if (system)
+    {
+        sSystemFrame = frame;
+    }
     if (sFocusId == id)
     {
         ImGui::SetKeyboardFocusHere();
@@ -1731,6 +1756,9 @@ void iGui::PadOpen(const char* label, bool cursor, const char* how)
 void iGui::PadClose(const char* why)
 {
     CloseNow(why);
+    // The overlay closing (or a pad closed by its button) also ends typing
+    // with the system keyboard: the field is the pad's again when it shows.
+    DropSystem(why);
 }
 
 bool iGui::PadOpenFor(const char* label)
@@ -1796,6 +1824,10 @@ void iGui::PadFrame(S32 present)
     if (sOpen && sField.frame < frame - 3)
     {
         CloseNow("its field is not shown");
+    }
+    if ((sSystemId != 0 || sFocusId != 0) && sSystemFrame < frame - 3)
+    {
+        DropSystem("its field is not shown");
     }
     if (sAsked[0] != '\0' && frame - sAskedFrame > 30)
     {
