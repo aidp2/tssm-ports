@@ -105,10 +105,20 @@ nothing to turn off under `RECOMPLAUNCHER=1`. The Android app's own updater is a
 question: the launcher's Android version installs the APK, and `RECOMPLAUNCHER` is not visible
 there.
 
+## Starting a download as the launcher would
+
+    python -I tools/recomplauncher/start_like_launcher.py --install <unpacked download> --game <game files> --user <stand-in user folder>
+
+reads the download's own `recomplauncher.json`, sets the variables it names plus
+`RECOMPLAUNCHER=1` and `RECOMPLAUNCHER_DATA`, points the per-user folder at the stand-in (old
+data put there in advance shows the one-time copy), runs the game for `--exit-after` frames
+and lists every file it created or changed, failing if any is outside `{data}`. It opens a
+game window: take the GPU lock where the machine is shared.
+
 ## Not tested without the launcher
 
 Checked here: the file against the launcher's schema and the settings table, the copy
-(`tssm_launchercopytest`), and a packaged Windows folder started with the variables the file
-sets. Not checked: the launcher itself (whether it writes `section/key` into the right INI
+(`tssm_launchercopytest`), and a packaged Windows x64 zip started as above, with old saves,
+`config.ini` and mods from before (everything it wrote was in `{data}`). Not checked: the launcher itself (whether it writes `section/key` into the right INI
 section, whether it makes `{data}/mods`, how it picks between the x64 and x86 zips, how an
 update treats files the old version left beside the program).
