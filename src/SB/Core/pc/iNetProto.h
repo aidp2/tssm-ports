@@ -66,9 +66,9 @@ namespace iNet {
 // 18: each player's SpongeBowl balls for the other's screen (BOWLS, docs/MULTIPLAYER.md 22); 19: 18's
 // messages and PLAYER_STATE's `rot` and `lean`, the sender's model's whole orientation and its root
 // animation's two blend weights, so the partner's Patty Wagon (and sled) is drawn tilted and leaning
-// as its own player sees it (docs/MULTIPLAYER.md 21.6), and the host's answer to the guest's hit on a
+// as its own player sees it (docs/MULTIPLAYER.md 23), and the host's answer to the guest's hit on a
 // crate (EV_HIT_ANSWER), so the guest's slide goes on through a crate the host breaks and stops at one
-// it keeps (docs/MULTIPLAYER.md 21.6). Those two were built apart, each calling itself 17, which 17
+// it keeps (docs/MULTIPLAYER.md 24). Those two were built apart, each calling itself 17, which 17
 // and 18 already name; 19 is the first number with all of them (docs/MULTIPLAYER.md 25).
 enum : uint16_t
 {
@@ -335,7 +335,7 @@ struct PlayerState
     uint8_t health;     // <= kPlayerHealthMax
     uint16_t parts;     // bit i: model i of the character's chain is visible
     uint8_t model;      // M4: below kModelEnd, or kModelUnknown
-    // Protocol 19 (docs/MULTIPLAYER.md 21.6): the model's orientation, a
+    // Protocol 19 (docs/MULTIPLAYER.md 23): the model's orientation, a
     // quaternion (x, y, z, w) scaled to 32767 as SE_ROT's, no -32768; or all
     // zero: none (drawn upright, turned by `yaw`, as before).
     int16_t rot[4];

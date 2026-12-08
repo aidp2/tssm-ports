@@ -37,7 +37,7 @@ bool iCoopWorldTable(U32* scene, U32* hash, S32* count);
 // Guest: the host's things are posed from its snapshots this frame.
 bool iCoopWorldGuestSynced();
 
-// Guest (protocol 19, docs/MULTIPLAYER.md 21.6): this player's slide hit
+// Guest (protocol 19, docs/MULTIPLAYER.md 24): this player's slide hit
 // crate `id` and the claim went to the host: the copy lets this player
 // through until the host's answer.
 void iCoopWorldPassStart(S32 id);

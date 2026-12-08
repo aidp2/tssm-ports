@@ -22,7 +22,7 @@
 // globals.player, is off while its pose is evaluated. Protocol 19: its root
 // is turned by the partner's whole orientation and its root animation gets
 // the partner's two blend weights (the Patty Wagon's lean into a turn), both
-// from the PLAYER_STATE (docs/MULTIPLAYER.md 21.6).
+// from the PLAYER_STATE (docs/MULTIPLAYER.md 23).
 
 #include "iCoop.h"
 #include "iCoopInternal.h"
@@ -99,7 +99,7 @@ namespace
         F32 animTime;
         U32 poseFrame; // the partner's frame of the state the pose comes from (the older of two)
         F32 poseF;     // how far towards the next state (0 when none)
-        // Protocol 19 (docs/MULTIPLAYER.md 21.6): the partner's model's whole
+        // Protocol 19 (docs/MULTIPLAYER.md 23): the partner's model's whole
         // orientation (when its game sent one) and its root animation's two
         // blend weights.
         bool hasRot;
@@ -230,7 +230,7 @@ namespace
         return (U8)(c >= 0.0f ? (c > 255.0f ? 255.0f : c) : 0.0f); // NaN: 0
     }
 
-    // How a model is posed (docs/MULTIPLAYER.md 21.6), for coop_test.py's
+    // How a model is posed (docs/MULTIPLAYER.md 23), for coop_test.py's
     // pose check: the root's up vector (world), the bones' up vectors summed
     // in the model's space (the body's lean and the wheels: the animation's
     // pose), and the root animation's two blend weights

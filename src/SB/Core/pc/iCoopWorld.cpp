@@ -91,7 +91,7 @@ namespace
     // thing (the first snapshots carry the whole table in a few packets), or
     // this long after the first one, whatever is missing (5.5).
     const U64 kFullWait = 2000 * kNsPerMs;
-    // Protocol 19 (21.6): a crate this player's slide went into lets it
+    // Protocol 19 (24): a crate this player's slide went into lets it
     // through while the host decides, this long at most without an answer;
     // after a "broken" answer, until the host's shown world has it broken (its
     // own break, about the interpolation's delay later), this long at most;
@@ -205,7 +205,7 @@ namespace
         // arrival).
         S8 hostShown;
         S8 hostSolid;
-        // Protocol 19 (21.6): a crate this player's slide went into. PASS_WAIT:
+        // Protocol 19 (24): a crate this player's slide went into. PASS_WAIT:
         // the players' bit of its chkby is off until the host answers;
         // PASS_BROKEN: the host broke it, off until its shown world has it
         // broken. passAt: when that began; passFrom: where this player was at
@@ -2185,7 +2185,7 @@ namespace
         xEnt* e = th.ent;
         if (g.pass != PASS_NONE)
         {
-            // A crate this player's slide goes through (21.6): its bit stays
+            // A crate this player's slide goes through (24): its bit stays
             // off. Once the host's shown world has the broken one broken, the
             // bit is the host's again, as for any copy (back when the host's
             // is solid again: a level reset).
@@ -2220,7 +2220,7 @@ namespace
         }
     }
 
-    // Protocol 19 (21.6): a pass that ends without the host's breaking it
+    // Protocol 19 (24): a pass that ends without the host's breaking it
     // gives the crate's players' bit back (the copy is solid again).
     void PassEnd(S32 i, const char* why)
     {
@@ -2279,7 +2279,7 @@ namespace
     // gets back the players' bit MatchPlayers took (a popper the host had
     // popped down, an enemy it had switched off). A hidden one stays without
     // it, as the host's was. A crate this player's slide is going through
-    // (21.6) is solid for it again at once, as PassEnd makes it, the player
+    // (24) is solid for it again at once, as PassEnd makes it, the player
     // left where it is: no answer can come any more, and GuestPasses does not
     // run while the link is down or once the session is over (the three
     // callers: the link's drop, the host's world gone stale, ResetSession).

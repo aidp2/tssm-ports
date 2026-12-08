@@ -306,7 +306,7 @@ static void test_wire()
     EXPECT(!parse_patched(s, 5, &lower, 1) && !parse_patched(s, 7, &zero, 1) && !parse_patched(s, 8, &dash, 1),
            "bad scene bytes refused");
     {
-        // Protocol 19 (docs/MULTIPLAYER.md 21.6): rot at 43 (four i16, no
+        // Protocol 19 (docs/MULTIPLAYER.md 23): rot at 43 (four i16, no
         // -32768, all zero for none), lean at 51 (two bytes, any value).
         const uint8_t min16[2] = { 0x00, 0x80 }, zero8[8] = { 0 }, ff = 0xFF;
         bool refused = true;
@@ -2681,11 +2681,11 @@ static void test_bowls()
     }
 }
 
-// Protocol 19 (docs/MULTIPLAYER.md 21.6): the host's answer to the guest's
+// Protocol 19 (docs/MULTIPLAYER.md 24): the host's answer to the guest's
 // hit on a crate.
 static void test_hit_answer()
 {
-    printf("[2h4] protocol 19: the host's answer to the guest's hit on a crate (EV_HIT_ANSWER)\n");
+    printf("[2h5] protocol 19: the host's answer to the guest's hit on a crate (EV_HIT_ANSWER)\n");
     uint8_t buf[kMaxPayload];
     static Payload q;
     GameEvent e;

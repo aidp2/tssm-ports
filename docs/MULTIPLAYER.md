@@ -168,7 +168,7 @@ How the puppet is driven, without running any of the player's game logic:
   `globals.player`.
 - Its matrix is built from the network position and yaw. (Protocol 19: from
   the partner's whole orientation, and its animation gets the partner's two
-  blend weights: 21.6.)
+  blend weights: 23.)
 - It is drawn with `xModelRender` (model buckets) next to the local player.
 
 From M2 on, the host also lets its enemies see the partner. There is no second
@@ -588,8 +588,8 @@ PLAYER_STATE (42 bytes in M1-M3; 43 from M4; 53 from protocol 19):
 | 39 | health | u8 | at most 32 |
 | 40 | parts | u16 | bit i: the i-th model in the character's model chain is visible (so held items and accessories match) |
 | 42 | model | u8 | M4: which of the game's 27 player models the player is drawn with (the game's own order), or 255 unknown; anything else rejected (7.5) |
-| 43 | rot | i16 x 4 | protocol 19: the model's orientation, a quaternion (x, y, z, w) scaled to 32,767 as a snapshot's `SE_ROT`; no part -32,768; all zero: none (drawn upright, turned by `yaw`) (21.6) |
-| 51 | lean | u8 x 2 | protocol 19: the root animation's two blend weights (`xAnimSingle::BilinearLerp`) in 64ths, 0 to 3.98; any value (21.6) |
+| 43 | rot | i16 x 4 | protocol 19: the model's orientation, a quaternion (x, y, z, w) scaled to 32,767 as a snapshot's `SE_ROT`; no part -32,768; all zero: none (drawn upright, turned by `yaw`) (23) |
+| 51 | lean | u8 x 2 | protocol 19: the root animation's two blend weights (`xAnimSingle::BilinearLerp`) in 64ths, 0 to 3.98; any value (23) |
 
 Bandwidth: about 76 bytes per packet plus 28 bytes of UDP/IP headers, 30
 times a second: about 3 KB/s each way.
@@ -3313,7 +3313,7 @@ breakables share a bucket of their own, 20 a second (a car through a pile of
 up to 15), apart from the enemies' 12. A crate the host breaks now counts as a
 death for the guest (a hook in `zNMEGoalTikiDying::Exit`), whose copy plays the
 crate's own splinters instead of vanishing. A guest's slide goes on through a crate it hits while
-the host decides, and stops at one the host keeps whole (21.6, protocol 19).
+the host decides, and stops at one the host keeps whole (24, protocol 19).
 
 ### 13.3 One progress
 
@@ -5591,7 +5591,7 @@ The owner's test (phone as guest, Switch as host) listed 13 problems. Where each
 - Not reproduced, no change: the host's camera stuck after hitting a target (the owner was asked
   which target).
 - Crates stopping a slide: the owner's answer was the guest's sled in Rub-a-Dub-Dub (DE02), all
-  boxes; 21.6 (protocol 19).
+  boxes; 24 (protocol 19).
 
 ### 21.1 The guest's music after a defeat
 
@@ -5922,7 +5922,7 @@ presses set balls off (`TSSM_TEST_BOWLLOG`'s new `setoff`), and the plain rows t
   second, and its `pops:` count line shows at most 8 played a frame and no more played and let go
   than were sent. It failed before 22.3's bounds (every pop replayed each frame).
 
-### 21.6 The partner's Patty Wagon leaned fully over (protocol version 19)
+## 23. The partner's Patty Wagon leaned fully over (protocol version 19)
 
 Owner's test 2026-12-07 (phone as guest, Switch as host, Xbox files on both): "there's a bug where
 the other player in the driving levels, the model is leaned all the way over." Both screens showed
@@ -5995,7 +5995,7 @@ Not covered: the puppet still takes a new animation at once, without the transit
 turns only with its animation (the owner's turns by code, `zCar::UpdatePropellor`). The slides'
 sled gets the same weights and orientation but was not tested here.
 
-### 21.6 The guest's slide through crates (protocol version 19)
+## 24. The guest's slide through crates (protocol version 19)
 
 Owner's test 2026-12-06, corrected: "The crates and Rub-a-Dub-Dub kill the momentum of the guest not
 the host", and, asked which crates, "Rub a dub dub, all boxes." DE02's crates are `WOOD_CRATE_100`
@@ -6056,7 +6056,7 @@ Cartwheel may meet the same short block on a guest's crate; not changed here (ow
 On the wire (protocol version 19): `EV_HIT_ANSWER` (type 22, 12 bytes): `scene u32`, `table u32`
 (the level's shared table), `net ID u16` (below 1,024), `answer u8` (1 broken, 2 whole). From the
 guest it is a protocol violation; the guest acts only on an answer for its current level's table
-and a crate it is waiting for, and logs the others. `tssm_nettest` 2h4 (round trip, layout,
+and a crate it is waiting for, and logs the others. `tssm_nettest` [2h5] (round trip, layout,
 refused from the guest, cut short, the ID's and the answer's ranges), and `tests/netfuzzcore.cpp`'s
 `validate_payload` and fuzz seeds (two answers beside a state).
 
