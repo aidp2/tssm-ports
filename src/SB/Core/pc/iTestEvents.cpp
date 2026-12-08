@@ -155,13 +155,17 @@ namespace
     // xEntBoulder_Update sends it: its BubbleBowl and then its plain hit, with
     // the player's ball as the sender), "controloff" (ControlOff, as a script
     // sends it to the player), "scare" (an enemy waiting to pop out does, as
-    // its trigger tells it) or "talk" (StartConversation, as a level's link
-    // sends it to a talk or task box). For tools/coop_test.py's level change,
+    // its trigger tells it), "talk" (StartConversation, as a level's link
+    // sends it to a talk or task box) or "movieN" (PlayMovie with movie N, as
+    // a level's script sends it to its dispatcher). For tools/coop_test.py's level change,
     // cutscene, hit, rejoin and talk tests (M4, protocol 15, 21.2, 29).
     const S32 kMaxGameEvents = 8;
     S32 sEventFrames[kMaxGameEvents];
     U32 sEventIds[kMaxGameEvents];
     U32 sEventWhat[kMaxGameEvents];
+    // "movieN": PlayMovie with movie N, as a level's script sends it to its
+    // dispatcher (a story movie of the player's own; co-op's movie-cut test).
+    U32 sEventParam[kMaxGameEvents];
     S32 sEventCount;
     S32 sEventWaitLogged;
 
@@ -1270,8 +1274,13 @@ void iTestEventsFrame(S32 frame)
                 unsigned id = 0;
                 char what[16] = "";
                 U32 ev = 0;
-                if (sscanf(entry, "%d:%x:%15[a-z]", &f, &id, what) == 3 && f > 1)
+                unsigned param = 0;
+                if (sscanf(entry, "%d:%x:%15[a-z]%u", &f, &id, what, &param) >= 3 && f > 1)
                 {
+                    if (strcmp(what, "movie") == 0 && param > 0)
+                    {
+                        ev = eEventPlayMovie;
+                    }
                     ev = strcmp(what, "teleport") == 0 ? (U32)eEventTeleportPlayer
                                                        : (strcmp(what, "cutscene") == 0
                                                               ? 0xbeu
@@ -1302,12 +1311,13 @@ void iTestEventsFrame(S32 frame)
                     sEventFrames[sEventCount] = f;
                     sEventIds[sEventCount] = id;
                     sEventWhat[sEventCount] = ev;
+                    sEventParam[sEventCount] = param;
                     sEventCount++;
                 }
                 else
                 {
                     printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not "
-                           "frame:id:teleport|cutscene|run|bash|bowl|controloff|scare|talk; ignored\n",
+                           "frame:id:teleport|cutscene|run|bash|bowl|controloff|scare|talk|movieN; ignored\n",
                            entry);
                 }
             }
@@ -1774,6 +1784,11 @@ void iTestEventsFrame(S32 frame)
                 zEntEvent(ball, b, eEventHit_BubbleBowl, hitParams, NULL, 0);
                 zEntEvent(ball, b, eEventHit, hitParams, NULL, 0);
             }
+        }
+        else if (b != NULL && sEventWhat[i] == (U32)eEventPlayMovie)
+        {
+            F32 movieParams[4] = { (F32)sEventParam[i], 0.0f, 0.0f, 0.0f };
+            zEntEvent(b, sEventWhat[i], movieParams);
         }
         else if (b != NULL)
         {

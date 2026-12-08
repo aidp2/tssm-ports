@@ -1379,6 +1379,46 @@ namespace
         sStartSent = false;
     }
 
+    // The host: its talk that does something goes to the guest (again, when
+    // the guest comes back into the level): its start and its steps so far.
+    void TellSynced(U64 now, const char* how)
+    {
+        S32 idx = TalkIndex(sSyncedTalk);
+        if (idx < 0)
+        {
+            return;
+        }
+        sToldTalk = sSyncedTalk;
+        sStartSent = true;
+        PushTalk(idx, TALK_START, sSyncedText, 0);
+        if (sSyncedSteps > 0)
+        {
+            PushTalk(idx, TALK_STEP, sSyncedSteps, 0);
+        }
+        printf("tssm: coop: talk: talk %d (%08x) sent to the guest (clock ms %llu)%s\n", (int)idx,
+               (unsigned)sSyncedTalk->id, (unsigned long long)(now / kNsPerMs), how);
+        fflush(stdout);
+    }
+
+    // TSSM_TEST_COOP_TALK_RETELL=n (tools/coop_test.py talk-retell): the
+    // host's first n steps answered yes are each followed at once by the talk
+    // told again, as to a guest that comes back into the level while it runs.
+    bool RetellTest()
+    {
+        static S32 left = -1;
+        if (left < 0)
+        {
+            const char* v = getenv("TSSM_TEST_COOP_TALK_RETELL");
+            left = v != NULL && atoi(v) > 0 ? atoi(v) : 0;
+        }
+        if (left <= 0)
+        {
+            return false;
+        }
+        left--;
+        return true;
+    }
+
     // The host, each frame: its talk that does something ended without its
     // stop (a level reset ends a talk past the stop's hook): the guest is
     // told now. It is told of a talk that runs when it comes into the level
@@ -1401,22 +1441,7 @@ namespace
         {
             return;
         }
-        S32 idx = TalkIndex(sSyncedTalk);
-        if (idx < 0)
-        {
-            return;
-        }
-        sToldTalk = sSyncedTalk;
-        sStartSent = true;
-        PushTalk(idx, TALK_START, sSyncedText, 0);
-        if (sSyncedSteps > 0)
-        {
-            PushTalk(idx, TALK_STEP, sSyncedSteps, 0);
-        }
-        printf("tssm: coop: talk: talk %d (%08x) sent to the guest (clock ms %llu)%s\n", (int)idx,
-               (unsigned)sSyncedTalk->id, (unsigned long long)(now / kNsPerMs),
-               cameIn ? " as it comes into the level" : "");
-        fflush(stdout);
+        TellSynced(now, cameIn ? " as it comes into the level" : "");
     }
 
     // The guest: the host's own state has said for a while that it runs no
@@ -2533,6 +2558,14 @@ void iCoopTalkStepped(xBase* talk, bool yes, bool quit)
         return;
     }
     PushTalk(idx, TALK_STEP, sSyncedSteps, (U8)((yes ? TALKF_YES : 0) | (quit ? TALKF_QUIT : 0)));
+    if (yes && RetellTest())
+    {
+        printf("tssm: coop: talk (test): talk %d is told again at once after its step %u answered yes "
+               "(TSSM_TEST_COOP_TALK_RETELL)\n",
+               (int)idx, (unsigned)sSyncedSteps);
+        fflush(stdout);
+        TellSynced(iCoopNowNs(), " again (test)");
+    }
 }
 
 // sShownTalk is only ever set on a guest (StartShown), and it stays set
@@ -2654,6 +2687,9 @@ bool iCoopMovieSkipStart(U32 movie)
         sPlayedAt = 0;
         return true;
     }
+    printf("tssm: coop: movie: this player's own start of movie %u plays (clock ms %llu)\n", (unsigned)movie,
+           (unsigned long long)(now / kNsPerMs));
+    fflush(stdout);
     sPlayingMovie = movie;
     sPlayingSeq = 0;
     sPlayingAt = now;

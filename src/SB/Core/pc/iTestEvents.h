@@ -88,7 +88,9 @@
 //                           manager's start, as a trigger sends it), run (a
 //                           camera fly-through's) or scare (an enemy waiting
 //                           to pop out does, as its trigger tells it: PT01's
-//                           Mervyns for tools/gameplay_runs.py). For
+//                           Mervyns for tools/gameplay_runs.py), or movieN
+//                           (PlayMovie with movie N to a dispatcher, as a
+//                           level's script sends it). For
 //                           tools/coop_test.py's level change and cutscene
 //                           tests (docs/MULTIPLAYER.md 7).
 //                           A teleport waits for plain play, as TSSM_TEST_SCENE

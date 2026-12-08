@@ -1748,6 +1748,30 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
                      "hud": exit_frame - 100, "gui": exit_frame - 60},
         }
+    elif variant == "movie-cut":
+        # docs/MULTIPLAYER.md 34: both boot into DE01; after its opening the
+        # guest's game plays a story movie of its own (movie 50, 25 s: PlayMovie
+        # to DE01's dispatcher, as a level's script sends it), and about 8 s into
+        # it the host's game runs GIVE_POWERUP_SCRIPT (movie 20). The guest's
+        # movie must end for the host's, which then plays there.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = MOVIE_CUT_HOST + 700
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = SCENES["DE01"]["host_script"]
+        sc["guest_script"] = SCENES["DE01"]["guest_script"]
+        host_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (MOVIE_CUT_HOST, MOVIE_SCRIPT_ID)}
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:movie%d" % (MOVIE_CUT_OWN, MOVIE_CUT_DISP, MOVIE_BB02_ID)}
+        timing = {
+            "host": {"exit": exit_frame + 300, "frames": [MOVIE_CUT_OWN + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [MOVIE_CUT_OWN + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant == "rejoin":
         # Owner's test 2026-12-06 (item 13): DE01 after its opening, beside the
         # host; the guest's control is taken (a script's ControlOff, as a stuck
@@ -2746,6 +2770,8 @@ def run(a, scene, variant):
             talk_far_checks(row, variant, host, guest)
         elif variant == "movie-skipall":
             movie_skipall_checks(row, host, guest)
+        elif variant == "movie-cut":
+            movie_cut_checks(row, host, guest)
         elif variant == "talk-switch":
             talk_switch_checks(row, host, guest)
         elif variant == "own-show":
@@ -5039,6 +5065,69 @@ def talk_fix_checks(row, variant, host, guest):
         row("the copy shown again ended with the host's talk (the same steps, within a second)", bool(pair),
             "host: %s; guest: %s" % (hs[:1] or "never stopped", [e[:3] for e in pair[:1]] or "no end after the reset"))
         row("the guest walks after the host's talk", walks_after(pair[0][3] if pair else len(guest)) > 1.0, "")
+    elif variant in ("talk-retell", "talk-host-stall", "talk-defeat"):
+        hs = [s for s in stops if s[0] == idx]
+        pair = [e for e in ends if hs and e[0] == idx and e[3] > t0 and e[1] == hs[0][1] and
+                abs(e[2] - hs[0][2]) <= 1000]
+        if variant == "talk-retell":
+            again = re.search(r"coop: talk \(test\): talk %d is told again at once after its step (\d+) answered yes" %
+                              idx, host)
+            row("the host told its talk again at once after its yes (TSSM_TEST_COOP_TALK_RETELL)", again is not None,
+                again.group(0)[6:] if again else "no re-tell")
+            kept = re.search(r"coop: talk: the host's talk %d \(%s\) is told again; it is followed here already" % (
+                idx, talk), guest[t0:])
+            row("the guest took the re-tell as the same talk (its copy kept its place)", kept is not None,
+                kept.group(0)[6:] if kept else "not taken as the same talk")
+            # The yes runs the challenge's start script on the host; the
+            # guest's copy holds it back, so its line says the copy took the
+            # yes, not a no or nothing.
+            yes = re.search(r"coop: talk: the host's talk shown here does not send event %d to %s here \(event %d\)" % (
+                event_number("Run"), RING_START_SCRIPT, event_number("TalkBox_OnYes")), guest)
+            row("the guest's copy took the host's yes after the re-tell", yes is not None,
+                yes.group(0)[6:] if yes else "no OnYes on the guest's copy")
+        elif variant == "talk-host-stall":
+            stall = re.search(r"tssm: test: frame \d+: the game thread stops for (\S+) s \(TSSM_TEST_STALL\)", host)
+            row("the host's game stopped for 4 s during its talk", stall is not None and float(stall.group(1)) >= 4.0,
+                stall.group(0)[6:] if stall else "no stall")
+            gone = guest.find("coop: talk: the host's talk %d shown here ends: the host is gone" % idx, t0)
+            row("the guest's copy stayed shown through the host's stall (not ended as gone)", gone < 0,
+                "ended as gone at %d" % gone if gone >= 0 else "")
+        else:
+            down = guest.find("coop: this player was defeated; it comes back beside the host", t0)
+            back = re.compile(r"coop: this player is back \(respawn \d+\), health \d+").search(guest, max(down, 0))
+            t1 = pair[0][3] if pair else None
+            row("the guest was defeated during the shown talk and came back beside the host before it ended",
+                down >= 0 and back is not None and t1 is not None and back.start() < t1,
+                "defeated at %d, back at %s, the copy's end at %s" % (down, back.start() if back else "-", t1))
+            # Its own states from a moment after it came back (the place
+            # beside the host settles) to the copy's end.
+            inside = [(fr, p) for at, fr, p in own if back is not None and t1 is not None and back.end() < at < t1]
+            inside = inside[30:]
+            worst = max((math.dist(inside[0][1], p) for _, p in inside), default=None) if inside else None
+            span = inside[-1][0] - inside[0][0] if inside else 0
+            row("back beside the host, the guest stays held by the talk until it ends (it walks and presses A)",
+                worst is not None and worst < 0.2 and span >= 60,
+                "moved at most %s units over %d of its frames" % ("%.2f" % worst if worst is not None else "?", span))
+        row("the guest's copy ended with the host's talk (the same steps, within a second)", bool(pair),
+            "host: %s; guest: %s" % (hs[:1] or "never stopped", [e[:3] for e in pair[:1]] or [e[:3] for e in ends[:2]]))
+        row("the guest walks after the host's talk", walks_after(pair[0][3] if pair else len(guest)) > 1.0, "")
+
+
+def movie_cut_checks(row, host, guest):
+    """movie-cut (docs/MULTIPLAYER.md 34): the guest's own story movie ends
+    when the host's movie starts, also when that is more than 3 s into it (the
+    guest sends no state while its movie plays, only its stall beats), and the
+    host's movie then plays on the guest."""
+    own = re.search(r"coop: movie: this player's own start of movie 50 plays \(clock ms (\d+)\)", guest)
+    sent = host.find("coop: movie: movie 20 sent to the guest")
+    cut = re.search(r"coop: movie: this player's own movie 50 ends: the host's movie wins \(clock ms (\d+)\)", guest)
+    row("the guest's own movie 50 played (its own dispatcher's start)", own is not None, own.group(0)[6:] if own else "")
+    row("the host sent its movie 20 while the guest's own movie played", sent >= 0, "")
+    took = int(cut.group(1)) - int(own.group(1)) if cut and own else None
+    row("the guest's own movie ended for the host's, more than 3 s into it (and before its own end, 25 s)",
+        took is not None and 3000 < took < 20000, "after %s ms" % took)
+    plays = re.compile(r"coop: movie: the host's movie 20 \(\S+\) plays here too").search(guest, cut.end() if cut else 0)
+    row("the host's movie 20 then played on the guest", cut is not None and plays is not None, "")
 
 
 def movie_skipall_checks(row, host, guest):
@@ -6062,7 +6151,17 @@ MOVIE_SKIPALL_OWN = 2300
 TALK_FAR_VARIANTS = ("talk-depression", "talk-far")
 # The review of 2026-12-08 (docs/MULTIPLAYER.md 30): the same ring talk as
 # talk-far, ended in other ways (talk_fix_checks).
-TALK_FIX_VARIANTS = ("talk-leave", "talk-replace", "talk-lost", "talk-reset")
+TALK_FIX_VARIANTS = ("talk-leave", "talk-replace", "talk-lost", "talk-reset", "talk-retell", "talk-host-stall",
+                     "talk-defeat")
+# movie-cut (docs/MULTIPLAYER.md 34): the guest's own story movie (movie 50,
+# 25 s, sent by the test to DE01's dispatcher as a level's script sends it) at
+# its frame MOVIE_CUT_OWN; the host's movie 20 (GIVE_POWERUP_SCRIPT) at its
+# frame MOVIE_CUT_HOST, about 8 s into the guest's movie.
+MOVIE_CUT_DISP = "69997903"
+# TT01's CHALLENGE_START_SCRIPT, which the ring talk's yes runs (talk-far's "start_script").
+RING_START_SCRIPT = "13b9fa6c"
+MOVIE_CUT_OWN = 1300
+MOVIE_CUT_HOST = 1800
 
 
 def _walks(first, last):
@@ -6133,6 +6232,30 @@ TALK_FAR.update({
                        host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1900, 2301, 100)),
                        guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
                        guest_env={"TSSM_TEST_RESET": "1500"}),
+    # The fix pass of 2026-12-08 (docs/MULTIPLAYER.md 34). talk-retell: the
+    # host reads and answers yes as in talk-far, and tells the talk again at
+    # once after its yes (TSSM_TEST_COOP_TALK_RETELL, as to a guest that comes
+    # back into the level); the guest's copy must still take the yes.
+    "talk-retell": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
+                        host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1700, 2101, 100)),
+                        guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
+                        host_env={"TSSM_TEST_COOP_TALK_RETELL": "1"}),
+    # talk-host-stall: the host's game stops for 4 s at its frame 1600 while
+    # its talk is shown on the guest (its A from 1900); the copy must stay
+    # shown through the stall and end with the host's talk.
+    "talk-host-stall": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
+                            host_script="10:a,950:b/1,1030:b/1," +
+                            ",".join("%d:a/1" % f for f in range(1900, 2301, 100)),
+                            guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
+                            host_env={"TSSM_TEST_STALL": "1600:4"}),
+    # talk-defeat: the guest is defeated at its frame 1500 while the host's
+    # talk is shown on it (its A from 1900); once back beside the host it must
+    # stay held by the talk (walking and pressing A all along) until the host's
+    # talk ends.
+    "talk-defeat": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
+                        host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1900, 2301, 100)),
+                        guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
+                        guest_env={"TSSM_TEST_HEALTH": "1500:0"}),
 })
 TALK_GUEST_WALK = 1050
 # talk-switch (docs/MULTIPLAYER.md 32): the guest's stall (frame, seconds) as
@@ -6811,7 +6934,7 @@ def main():
                     FIX_FIGHTS +
                     LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie", "target-tour",
                                                                        "tower-fall") +
-                    TALK_FAR_VARIANTS + ("movie-skipall",) + TALK_FIX_VARIANTS + ("talk-switch",),
+                    TALK_FAR_VARIANTS + ("movie-skipall",) + TALK_FIX_VARIANTS + ("talk-switch", "movie-cut"),
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")
