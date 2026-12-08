@@ -4180,9 +4180,16 @@ def talk_fix_checks(row, variant, host, guest):
     elif variant == "talk-lost":
         dropped = host.find("coop: talk (test): a stop for the guest is dropped")
         row("the host's stop was dropped (TSSM_TEST_COOP_TALK_DROPSTOP)", dropped >= 0, "")
+        # The copy ends without the stop: with the host's last step (its yes
+        # ends the talk), or through the host's state if a step is missing.
+        ended = [e for e in ends if e[0] == idx and e[3] > t0]
         nostate = guest.find("coop: talk: the host's talk %d shown here ends: the host's state says it runs no talk" %
                              idx, t0)
-        row("the guest's copy ended through the host's state (PS_TALK gone)", nostate >= 0, "")
+        if ended:
+            nostate = ended[0][3] if nostate < 0 else min(nostate, ended[0][3])
+        row("the guest's copy ended without the host's stop (with its last step, or through the host's state)",
+            nostate >= 0 and "coop: talk: the host's talk %d stopped there" % idx not in guest[t0:],
+            "ended at %d" % nostate)
         mark = guest.find("coop: talk: the host's talk %d is over there" % idx, t0)
         row("the guest counts the host's talk as over (no 120 s busy, no hijack)", mark >= 0, "")
         mine = guest.find("event %d to %s (TSSM_TEST_EVENT)" % (event_number("StartConversation"), f["task"]),

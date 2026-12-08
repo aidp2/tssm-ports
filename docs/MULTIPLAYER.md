@@ -6055,9 +6055,10 @@ on the build before the fixes).
   back RING_TALKBOX's OnStop (RING_PROMPT_TALKBOX's start).
 - `--variant talk-replace`: the host's combat arena pad prompt (chat) takes the ring talk's place;
   the host sends the stop, and the guest's copy ends with it (the same steps, within a second).
-- `--variant talk-lost`: the host's stop is dropped (`TSSM_TEST_COOP_TALK_DROPSTOP=1`); the guest's
-  copy ends through the host's state, the host's talk counts as over, and the guest's own start of
-  the same task's talk later is its own.
+- `--variant talk-lost`: the host's stops are dropped (`TSSM_TEST_COOP_TALK_DROPSTOP=2`: the
+  level's opening talk's and the ring talk's); the guest's copy ends without it (with the host's
+  last step), the host's talk counts as over through its state, and the guest's own start of the
+  same task's talk later is its own.
 - `--variant talk-reset`: the guest's level reset (`TSSM_TEST_RESET`) during the shown talk; it is
   shown again and ends with the host's.
 
