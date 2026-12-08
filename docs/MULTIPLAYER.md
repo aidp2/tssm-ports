@@ -5173,7 +5173,8 @@ sea-monster heads, the eyestalk boss and the bridge paddle, B401's table.
 
 - **Guest.** `zEntEvent` (a `PLATFORM_PC` block in `xEvent.cpp`, one flag
   test while co-op is off): an event with no sender (the game's own code
-  sent it: an attack's hit, a throw's, the cruise bubble's) that is one of
+  sent it: an attack's hit, a throw's, the cruise bubble's), or one this
+  player's SpongeBowl ball sent (since 26.1), that is one of
   the game's hit events (`HE_*`: the plain hit, melee, bounce, Bash, bowl,
   slam, throw, cruise bubble, cartwheel), to an enabled entity with a link
   that starts on it, is also asked of the host when the thing is a mover of
@@ -5204,7 +5205,8 @@ sea-monster heads, the eyestalk boss and the bridge paddle, B401's table.
   `FLIPPLAT_MECH_03` (`TSSM_TEST_EVENT`'s `bash`, the Bash's own hit event
   from below) and then `WOODPLAT_SIMP_01` standing on it; the platform turns
   on both games (`TSSM_TEST_WATCH` now logs each object's up axis) and the
-  wood platform is gone on the host.
+  wood platform is gone on the host. `--variant thing-hit-bowl` (PT01, 26.1):
+  the guest's SpongeBowl ball hits `SECRET_PADDLE_MECH_01`.
 
 ## 16. On the 0.9.4 base: one set of Xbox extras for both games (protocol version 10)
 
@@ -5697,7 +5699,7 @@ both: the guest's is taken for the host's and ends with the host's skip, within 
 ### 21.5 Review fixes (2026-12-07)
 
 A review of the owner's-test fixes (items 1 to 13) found two real bugs and a few small ones. No
-wire change: still protocol 16.
+wire change: still protocol 16 (the combined 0.9.9 tree's is 17: section 26).
 
 - **A talk step or stop the host could not queue was lost.** The guest's copy of a followed talk
   waits for the host's later steps and its stop, with no time limit (21.3), so a lost stop froze the
@@ -6105,11 +6107,13 @@ Tests:
 v099-int puts four co-op pieces built apart into one build: v099-bowlcoop (22, protocol 18) with
 v099-combo's newer commits, v099-mtd (the host's second of protection after a guest's token, the
 end of 21.5), v099-c3-car (23) and v099-c3-slide (24). Each of car and slide changed the wire and
-called its format 17, and 17 (v099-combo's SpongeBowl port bits, 19) and 18 (22's `BOWLS`) already
+called its format 17, and 17 (v099-combo's SpongeBowl port bits, 19 and 26) and 18 (22's `BOWLS`) already
 named two others. The number is how two games refuse a partner whose messages differ (4.4), so no
 two formats may share one: the merged format is 19, which is 18's with `PLAYER_STATE`'s `rot` and
 `lean` (53 bytes, 23) and `EV_HIT_ANSWER` (event type 22, 24). The two did not overlap: car added
 no message or event and slide no message, `MSG_BOWLS` is still 18 and `EV_HIT_ANSWER` the only 22.
+v099-combo's later commits came in last; one of them is 26.1 (a guest's ball on the host's movers),
+with no wire change. Its section 26 was written as 22 on v099-combo and is numbered after 25 here.
 `kSnapBodyMax` stays 1,084: the snapshot's room is counted with the 56-byte `PLAYER_STATE` and its
 message header, and `BOWLS` (at most 400 bytes, `kBowlsBudget`) is taken out of it as the host's
 snapshot reserve (22.2), as before; the largest `BOWLS` (841 bytes) still fits a datagram beside
@@ -6121,3 +6125,38 @@ SHA-256("tssm-coop build/2 <fingerprint> proto <kProtoVersion>") (`iNet::build_i
 the game code's trees and the covered co-op and protocol files (14.1). The merged tree's covered
 files differ from every branch's and its protocol is 19, so its code is new on both counts; the
 known answers of `tssm_nettest` [2e] are at protocol 19.
+
+## 26. The combined 0.9.9 tree (protocol version 17)
+
+`v099-combo` puts 21's co-op fixes (`v099-coop2`, protocol 16), the SpongeBowl's two options
+(`v099-bowl`) and the mod text, movie test and start-up work (`v099-sbmr`) together on `v099-dev`.
+`v099-bowl` had put the SpongeBowl's port word bits 13 and 14 (19, 17.1) into protocol 14 in place,
+while 21 moved the protocol to 15 and 16, and a protocol 16 build refuses those bits. So the
+combined tree is protocol 17 (`kProtoVersion` in `iNetProto.h`); nothing else on the wire changed
+for it. A build of 21's branch alone and a build of this tree refuse each other at the handshake (a
+different version), and the co-op version code is new, so the PC, the phone and the Switch are
+built from this tree together.
+
+### 26.1 A guest's SpongeBowl ball on the host's movers (no wire change)
+
+A review of the combined tree found that 15.12's hook took only hits with no sender. A rolling
+SpongeBowl ball sends its two hits (BubbleBowl, then the plain hit) with itself as the sender
+(`xEntBoulder_Update`), so a guest's ball never asked the host: only the upgraded ball's blast,
+sent with no sender, did. The movers and plain objects whose only link starts on the SpongeBowl's
+hit (by the level data: PT01's `SECRET_PADDLE_MECH_01`, PT03's paddle wheels, TR02's bridge paddle,
+sea-monster heads, `WALLSURF_CANNON_SIMP_0` and `MONSTER_2_SIMP`, TR03's eyestalk boss and
+sea-monster heads) moved only in the guest's own game, and the host's snapshots put them back.
+Every ball was like this, the first one included; it did not come from "Multiple bowling balls".
+
+Now `zEntEvent` passes the sender to `iCoopGuestThingHit`, which also takes a hit whose sender is
+this player's ball (`zEntPlayerGetBBowl()`, which is the older ball whose update runs, with
+"Multiple bowling balls"); any other sender is still left alone, so a level's own boulder never
+makes a claim. Nothing changed on the wire or on the host: the claim is 15.12's `EV_THING_HIT`,
+checked with 15.12's bowl reach (60 from the guest, as its enemy claims have, and 3 of slack; the
+game ends a ball 60 from SpongeBob) and its limits. The guest's log line ends "(by the SpongeBowl
+ball)". Single player and co-op off are unchanged: the hook is one flag test, never set then.
+
+Test: `coop_test.py --variant thing-hit-bowl` (PT01; the guest is SpongeBob by its own `[coop]
+character` and is put on the paddle; `TSSM_TEST_EVENT`'s new `bowl` sends the ball's two hits as
+`xEntBoulder_Update` does): the guest asks the host and the host's paddle runs its link. Before
+the fix it failed there ("asked: no; applied: no").

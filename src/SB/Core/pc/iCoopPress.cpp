@@ -45,12 +45,14 @@
 #include "xBase.h"
 #include "xBound.h"
 #include "xEnt.h"
+#include "xEntBoulder.h"
 #include "xEvent.h"
 #include "xSnd.h"
 #include "xString.h"
 #include "xTimer.h"
 #include "zBase.h"
 #include "zEntButton.h"
+#include "zEntPlayer.h"
 #include "zGlobals.h"
 #include "zScene.h"
 #include "zScript.h"
@@ -513,11 +515,20 @@ namespace
 
 // --- iCoop.h: the hooks ------------------------------------------------------------------------
 
-void iCoopGuestThingHit(xBase* to, U32 toEvent)
+void iCoopGuestThingHit(xBase* from, xBase* to, U32 toEvent)
 {
     U8 kind = HitKindOf(toEvent);
-    if (kind == 0 || to == NULL || !(to->baseFlags & 0x20) || !xBaseIsEnabled(to) || !LinkedOn(to, toEvent) ||
-        !iCoopRunning() || iCoopLocalSlot() != 1 || !iCoopConnected() || globals.sceneCur == NULL)
+    if (kind == 0)
+    {
+        return;
+    }
+    // The game's own hits have no sender, except a SpongeBowl ball's
+    // (xEntBoulder_Update): zEntPlayerGetBBowl() is the ball whose update
+    // runs, an older one's too ("Multiple bowling balls").
+    bool ball = from != NULL && from == (xBase*)zEntPlayerGetBBowl();
+    if ((from != NULL && !ball) || to == NULL || !(to->baseFlags & 0x20) || !xBaseIsEnabled(to) ||
+        !LinkedOn(to, toEvent) || !iCoopRunning() || iCoopLocalSlot() != 1 || !iCoopConnected() ||
+        globals.sceneCur == NULL)
     {
         return;
     }
@@ -572,8 +583,9 @@ void iCoopGuestThingHit(xBase* to, U32 toEvent)
     sThingClaims++;
     if (PressLogOk())
     {
-        printf("tssm: coop: hit: %s thing %d (%08x) hit here (event %u); asked of the host\n",
-               e.level == THT_WORLD ? "shared" : "state table", (int)e.id, (unsigned)to->id, (unsigned)toEvent);
+        printf("tssm: coop: hit: %s thing %d (%08x) hit here (event %u); asked of the host%s\n",
+               e.level == THT_WORLD ? "shared" : "state table", (int)e.id, (unsigned)to->id, (unsigned)toEvent,
+               ball ? " (by the SpongeBowl ball)" : "");
         fflush(stdout);
     }
 }

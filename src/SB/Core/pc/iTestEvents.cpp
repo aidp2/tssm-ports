@@ -145,10 +145,12 @@ namespace
     // eEventTeleportPlayer, as walking into it), "cutscene" (a cutscene
     // manager's start, as a trigger sends it), "run" (a fly-through's),
     // "bash" (SpongeBob's Bash from below, as zEntPlayer sends it: its hit
-    // event with { 1, 9 }), "controloff" (ControlOff, as a script sends it
-    // to the player) or "scare" (an enemy waiting to pop out does, as its
-    // trigger tells it). For tools/coop_test.py's level change, cutscene, hit
-    // and rejoin tests (M4, protocol 15, 21.2).
+    // event with { 1, 9 }), "bowl" (a SpongeBowl ball's hit, as
+    // xEntBoulder_Update sends it: its BubbleBowl and then its plain hit, with
+    // the player's ball as the sender), "controloff" (ControlOff, as a script
+    // sends it to the player) or "scare" (an enemy waiting to pop out does, as
+    // its trigger tells it). For tools/coop_test.py's level change, cutscene,
+    // hit and rejoin tests (M4, protocol 15, 21.2).
     const S32 kMaxGameEvents = 8;
     S32 sEventFrames[kMaxGameEvents];
     U32 sEventIds[kMaxGameEvents];
@@ -1266,6 +1268,10 @@ void iTestEventsFrame(S32 frame)
                     {
                         ev = eEventHit_BubbleBash;
                     }
+                    if (strcmp(what, "bowl") == 0)
+                    {
+                        ev = eEventHit_BubbleBowl;
+                    }
                     if (strcmp(what, "controloff") == 0)
                     {
                         ev = eEventControlOff;
@@ -1280,8 +1286,8 @@ void iTestEventsFrame(S32 frame)
                 }
                 else
                 {
-                    printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not frame:id:teleport|cutscene|run|bash|controloff; "
-                           "ignored\n",
+                    printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not "
+                           "frame:id:teleport|cutscene|run|bash|bowl|controloff|scare; ignored\n",
                            entry);
                 }
             }
@@ -1729,6 +1735,20 @@ void iTestEventsFrame(S32 frame)
         {
             F32 hitParams[4] = { 1.0f, 9.0f, 0.0f, 0.0f };
             zEntEvent(b, sEventWhat[i], hitParams);
+        }
+        else if (b != NULL && sEventWhat[i] == (U32)eEventHit_BubbleBowl)
+        {
+            // As xEntBoulder_Update's hit: the ball is the sender.
+            xEnt* ball = (xEnt*)zEntPlayerGetBBowl();
+            printf("tssm: test: frame %d: the SpongeBowl ball %08x hits %08x (TSSM_TEST_EVENT bowl)\n", (int)frame,
+                   ball != NULL ? (unsigned)ball->id : 0u, (unsigned)b->id);
+            fflush(stdout);
+            if (ball != NULL)
+            {
+                F32 hitParams[4] = { 1.0f, 9.0f, 0.0f, 0.0f };
+                zEntEvent(ball, b, eEventHit_BubbleBowl, hitParams, NULL, 0);
+                zEntEvent(ball, b, eEventHit, hitParams, NULL, 0);
+            }
         }
         else if (b != NULL)
         {

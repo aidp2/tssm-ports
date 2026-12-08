@@ -313,7 +313,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
       where SpongeBob is and the way he faces then. The follow-through, the 0.6 s before the
       next bowl and the plain and upgraded bowls are the original's. Not while the game holds
       his controls (a cutscene starting): then the original toss. Applies at once. In co-op the
-      host decides (the shared cheats record's port word, bit 13, protocol 14).
+      host decides (the shared cheats record's port word, bit 13, protocol 17).
     - **SpongeBowl: Multiple bowling balls** (`[game] spongebowl_multiple`; on the 3DS,
       Switch and Android **Many balls**): SpongeBob can bowl while a ball is still out, and the
       one out rolls on (`zEntPlayer.cpp`, `PcBowlHandOff`). The game has one ball for each

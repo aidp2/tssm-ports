@@ -174,7 +174,7 @@ void iCoopScopeLeave(xBase*, U32)
 {
 }
 
-void iCoopGuestThingHit(xBase*, U32)
+void iCoopGuestThingHit(xBase*, xBase*, U32)
 {
 }
 

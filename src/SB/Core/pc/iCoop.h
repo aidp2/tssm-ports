@@ -230,11 +230,13 @@ void iCoopScopeLeave(xBase* to, U32 toEvent);
 // iCoopGuestThingHit only then (FALSE whenever co-op is off).
 extern bool gCoopGuestHits;
 // Guest, zEntEvent, for an event the game's own code sent (no sender: an
-// attack's, a throw's, the cruise bubble's): a hit on a mover the host owns,
-// or on a plain object or platform of the state table, whose links start on
-// it, is also asked of the host (EV_THING_HIT), whose own thing then runs
-// them. Nothing happens here: this game's own event goes on.
-void iCoopGuestThingHit(xBase* to, U32 toEvent);
+// attack's, a throw's, the cruise bubble's; or this player's SpongeBowl ball,
+// which xEntBoulder_Update makes the sender of its hits): a hit on a mover the
+// host owns, or on a plain object or platform of the state table, whose links
+// start on it, is also asked of the host (EV_THING_HIT), whose own thing then
+// runs them. Any other sender is left alone. Nothing happens here: this game's
+// own event goes on.
+void iCoopGuestThingHit(xBase* from, xBase* to, U32 toEvent);
 
 // --- protocol 9's title hooks: Join level (docs/MULTIPLAYER.md 15.6) ---------------------
 
