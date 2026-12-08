@@ -180,7 +180,7 @@ SmdhNames namesFor(const MakerSettings& s, const std::string& buildName)
     n.shortName = name;
     n.longName = name;
     // The HOME Menu's name bubble breaks a long name where the line is full, even inside a
-    // word ("Movie Vide / ogame" on the console). A long name gets its own line break at the
+    // word (seen on the console). A long name gets its own line break at the
     // space nearest its middle.
     if (name.size() > 30 && name.find(u'\n') == std::u16string::npos)
     {
