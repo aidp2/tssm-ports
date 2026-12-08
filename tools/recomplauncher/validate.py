@@ -31,10 +31,18 @@ import sys
 def read_table(path):
     table = {}
     text = open(path, encoding="utf-8").read()
-    pattern = (r'\{ "(\w+)", "(\w+)", ("[^"]*"|TSSM_EXTRAS_DEFAULT),(.*?)ICONFIG_(\w+),\s*'
+    # A default can be a macro the table defines per platform (Android's render
+    # size: #ifdef __ANDROID__ ... #else ... #endif). The last definition is the
+    # desktop one, which is the one this file (shipped with the desktop
+    # downloads) is checked against.
+    macros = {}
+    for m in re.finditer(r'^#define (ICONFIG_DEFAULT_\w+) ("[^"]*")', text, re.M):
+        macros[m.group(1)] = m.group(2)
+    pattern = (r'\{ "(\w+)", "(\w+)", ("[^"]*"|TSSM_EXTRAS_DEFAULT|ICONFIG_DEFAULT_\w+),(.*?)ICONFIG_(\w+),\s*'
                r'(NULL|"[^"]*"),\s*([-0-9.f]+|kNone),\s*([-0-9.f]+|kNone)\s*\}')
     for m in re.finditer(pattern, text, re.S):
         section, name, default, _, kind, words, lo, hi = m.groups()
+        default = macros.get(default, default)
         default = "xbox" if default == "TSSM_EXTRAS_DEFAULT" else default.strip('"')
         words = [] if words == "NULL" else words.strip('"').split("|")
 
