@@ -613,7 +613,7 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     its setting where the port has one (the same key its own tab changes), a built-in code that is
     added to My codes and turned on, or the game's own cheat or Extras item (while a level is
     running). A row that does not run yet is greyed with the reason ("coming in 1.0.0", "later",
-    "planned for 0.9.9, not in this build yet", or what the code engine says). A tick that changes
+    "planned, not in this build yet", or what the code engine says). A tick that changes
     your save asks a second time. Buttons are named by the chosen glyphs; the 3DS, Switch and
     Android show the short labels.
   - **My codes:** the player's codes from `codes.ini` (Dolphin's format), each with its tick, name,

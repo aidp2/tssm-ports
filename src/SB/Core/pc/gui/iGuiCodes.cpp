@@ -360,7 +360,7 @@ namespace
             else if ((e->route == ICODE_ROUTE_PLANNED_SETTING || e->route == ICODE_ROUTE_SETTING) &&
                      e->release == ICODE_RELEASE_099)
             {
-                snprintf(state, sizeof(state), "planned for 0.9.9, not in this build yet%s%s",
+                snprintf(state, sizeof(state), "planned, not in this build yet%s%s",
                          e->place[0] != '\0' ? " (" : "", e->place[0] != '\0' ? e->place : "");
                 if (e->place[0] != '\0')
                 {
