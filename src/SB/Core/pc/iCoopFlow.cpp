@@ -1427,7 +1427,23 @@ namespace
         bool shown = sFollowTalk == sShownTalk;
         if ((ztalkbox*)sFollowTalk != ztalkbox::get_active())
         {
-            sFollowTalk = NULL; // over here
+            // Over here. The host's talk shown here can go without its stop
+            // while the host's still runs: this game's level reset
+            // (ztalkbox::reset_all, from its own ForceSceneReset or a lost
+            // chance with no host to come back beside) drops it past stop().
+            // It is shown again (StartShown waits for plain play, closes what
+            // the copy opened, and the copy catches up to the host's steps).
+            if (shown && !sHostTalkStopped && sPendingShow == NULL && sHostTalk >= 0 &&
+                (size_t)sHostTalk < sTalks.size() && sTalks[sHostTalk] == sFollowTalk && PartnerHereNow(now))
+            {
+                printf("tssm: coop: talk: the host's talk %d shown here went without its stop (this game's level "
+                       "reset); it is shown again\n",
+                       (int)sHostTalk);
+                fflush(stdout);
+                sPendingShow = sFollowTalk;
+                sPendingAt = now;
+            }
+            sFollowTalk = NULL;
         }
         else if (!PartnerHereNow(now))
         {
