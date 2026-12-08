@@ -6835,7 +6835,7 @@ turns too, which the check, by place only, did not see), `drive` 29 of 29, `give
 ## 34. Review fixes for the combined tree (2026-12-08, no wire change)
 
 The review of the combined 0.9.9 tree (v099-int) found these in co-op; each has its test. No
-message changed: protocol version 20 stands. The new `coop_test.py` variants are `talk-retell`,
+message changed: protocol version 20 stood on its own (35, merged after it, makes it 21). The new `coop_test.py` variants are `talk-retell`,
 `talk-host-stall`, `talk-defeat` and `movie-cut`; each failed on the tree before its fix.
 
 - **A step jump of a whole ring of talk answers.** The guest keeps the host's answers to a talk's
@@ -7006,6 +7006,15 @@ has a guest's ask. `kProtoVersion` is 21; 20 was never released. 21 is the 0.9.9
 now (31's tables, with `EV_TALK` from the guest for `TALK_ASK`). `tssm_nettest` [2e]'s known
 answers at 21: the ID of an unknown build `11783767905c58d0b8821de539e1cf86`, the test salt's
 `bdf272a52c8565e30b3382b4b96cf754`, a fingerprint's version code `bdb71f1d`.
+
+**After the merge into the combined tree (2026-12-08).** This section was 34 on its own branch; it
+is 35 here, after the combined tree's own review fixes (34, which changed no message). The merged
+tree is protocol 21. The known answers above were worked out again for it the same way as before,
+SHA-256 of "tssm-coop build/2 <id> proto 21[ test-salt]" (the same sum gives 20's known answers of
+31 back, which checks the method): they are the ones above, unchanged. `tools/coop_id.cmake` gives
+the merged tree the co-op version code `4a1c73df` (protocol 21). A protocol 20 build (any earlier
+0.9.9 test build) and this one refuse each other at the handshake, so every system is rebuilt
+from this tree together.
 
 No decomp file changed (only `iCoopFlow.cpp`, `iCoopPuppet.cpp`, `iCoopInternal.h`,
 `iNetProto.*` and the tests), so the GameCube program is untouched.
