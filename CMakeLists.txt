@@ -298,6 +298,8 @@ if(WIN32)
 else()
   set(HOST_SOURCES ${PC_DIR}/iHostPosix.cpp)
 endif()
+# The name on screen, before and after the game files are accepted (iHost.h).
+list(APPEND HOST_SOURCES ${PC_DIR}/iHostTitle.cpp)
 # Starting a second copy of the game (local co-op) is Windows only.
 if(NOT WIN32)
   list(APPEND HOST_SOURCES ${PC_DIR}/iHostChildNull.cpp)
@@ -686,16 +688,19 @@ target_sources(tssm_rw PRIVATE ${PC_DIR}/iLoadFrame.cpp)
 target_sources(tssm_rw PRIVATE ${PC_DIR}/iXboxWaterGrid.cpp)
 
 # --- the program's name and version ------------------------------------------------
-# TSSM_PC_TITLE is what the program calls itself: the launcher's and the
-# game's window titles, the launcher's heading, the overlay's title, the About
-# tab's heading, every message box's caption, the first line of config.ini and
-# of the save tools' help, and the name in tssm.exe's version information
-# (Explorer's Properties, Task Manager, the volume mixer; with TSSM_PC_VERSION).
-# The game's own screens come from the player's game files and are not
-# touched. TSSM_VERSION_LINE is the About tab's version line. The TSSM
-# Dehydrated release sets all three (src/SB/Core/pc/README.md, "Building the
-# TSSM Dehydrated release").
-set(TSSM_PC_TITLE "The SpongeBob SquarePants Movie Video Game" CACHE STRING
+# TSSM_PC_TITLE is what the program calls itself: every message box's caption,
+# the first line of config.ini and of the save tools' help, the notices, and
+# the name in tssm.exe's version information (Explorer's Properties, Task
+# Manager, the volume mixer; with TSSM_PC_VERSION). The launcher's and the
+# game's window titles, the launcher's heading, the overlay's title and the
+# About tab's heading show it too, until the player's game files are accepted;
+# with the default name they then show the long name, "The SpongeBob
+# SquarePants Movie: Dehydrated" (iHost.h, iHostDisplayTitle). A name of a
+# builder's own is shown as given throughout. The game's own screens come from
+# the player's game files and are not touched. TSSM_VERSION_LINE is the About
+# tab's version line. The TSSM Dehydrated release sets all three
+# (src/SB/Core/pc/README.md, "Building the TSSM Dehydrated release").
+set(TSSM_PC_TITLE "TSSM Dehydrated" CACHE STRING
   "The program's name: window titles, the launcher, the overlay, message boxes, tssm.exe's version information")
 set(TSSM_PC_VERSION "0.9.8" CACHE STRING
   "The version in tssm.exe's version information: up to four numbers, such as 0.9.1")
@@ -1757,6 +1762,18 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_poserowstest ${PC_DIR}/tests/poserowstest.cpp)
   target_include_directories(tssm_poserowstest PRIVATE ${PC_DIR})
   add_test(NAME tssm_poserowstest COMMAND tssm_poserowstest)
+endif()
+
+# --- tssm_titletest ---------------------------------------------------------------
+# The program's name on screen (iHost.h, iHostDisplayTitle): "TSSM Dehydrated"
+# until the game files are accepted, the long name after, a builder's own name
+# (TSSM_PC_TITLE) as given; no game, no window. Run it as `tssm_titletest`.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_titletest ${PC_DIR}/tests/titletest.cpp ${PC_DIR}/iHostTitle.cpp)
+  target_include_directories(tssm_titletest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_definitions(tssm_titletest PRIVATE "TSSM_GAME_TITLE=\"${TSSM_PC_TITLE}\"")
+  add_test(NAME tssm_titletest COMMAND tssm_titletest)
 endif()
 
 # --- tssm_hudtest -----------------------------------------------------------------

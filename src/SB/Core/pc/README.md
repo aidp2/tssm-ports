@@ -1,4 +1,4 @@
-# The SpongeBob SquarePants Movie: PC port
+# TSSM Dehydrated: the PC platform layer
 
 The decompiled game code, compiled with a host toolchain against the PC
 platform layer in this directory, rendering through librw and reading the
@@ -17,8 +17,8 @@ There are two ways to play: download the ready-made *TSSM Dehydrated* zip from
 the repository's Releases page (this port under that neutral name, with the
 port's own simple icon), or build it yourself from this source as below. Either
 way you bring your own copy of the game's files, Xbox, GameCube or PS2 ("The game's
-files", below). A build of your own is called *The SpongeBob SquarePants Movie
-Video Game*. Both carry the port's sponge-block icon (`dist/pc`) on the
+files", below). A build of your own is called *TSSM Dehydrated* too, unless it
+is given a name of its own (`TSSM_PC_TITLE`, below). Both carry the port's sponge-block icon (`dist/pc`) on the
 program, its windows and the taskbar; a build of your own can carry one made
 from a picture of your choice instead (`docs/ICON.md`).
 
@@ -56,7 +56,7 @@ By hand:
 | `TSSM_D3D11_DEBUG_LAYER` | OFF | Debug builds: librw asks Direct3D 11 for its debug layer. Needs Windows' optional Graphics Tools feature; without it the D3D11 device does not open, which is why it is off |
 | `TSSM_LIBRW_PATCHES` | ON | apply the port's librw fixes (`tools/librw/*.patch`) to `third_party/librw`; needs git. `docs/RENDERING.md` |
 | `TSSM_SOURCE_CHECK` | ON | stop the build when a git checkout is only partly updated: submodules left at another commit, a git command cut off (`tools/check_source.cmake`, "Updating your build" below) |
-| `TSSM_PC_TITLE` | `The SpongeBob SquarePants Movie Video Game` | the program's name: the launcher's and the game's window titles, the launcher's heading, the settings window's title and About tab, message boxes, the first line of `config.ini`, and the name in `tssm.exe`'s version information (Explorer's Properties, Task Manager). No double quotes, backslashes or `%` |
+| `TSSM_PC_TITLE` | `TSSM Dehydrated` | the program's name: message boxes, the first line of `config.ini` and of the save tools' help, the notices, and the name in `tssm.exe`'s version information (Explorer's Properties, Task Manager). The launcher's and the game's window titles, the launcher's heading, the settings window's title and the About tab's heading show it until the game's files are found and accepted; with the default name they then show the long name, *The SpongeBob SquarePants Movie: Dehydrated* (`iHost.h`, `iHostDisplayTitle`), and a name of your own stays as given. No double quotes, backslashes or `%` |
 | `TSSM_PC_VERSION` | `0.9.8` | the version in `tssm.exe`'s version information: up to four numbers |
 | `TSSM_VERSION_LINE` | empty | the About tab's version line; empty: the branch and the build's commit |
 | `TSSM_ICON_DIR` | empty | a folder made by `tools/make_icons.ps1`: the icon of `tssm.exe` and of its windows (`docs/ICON.md`); empty: the port's sponge block, `dist/pc` |

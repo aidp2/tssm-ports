@@ -1,6 +1,6 @@
 # The PC port's GUI: launcher and in-game overlay
 
-The PC port of The SpongeBob SquarePants Movie has its own interface for everything the console never
+TSSM Dehydrated, the PC port of The SpongeBob SquarePants Movie, has its own interface for everything the console never
 had to ask: which renderer, which window mode, where the game's files are, which key does what. It is
 drawn with [Dear ImGui](https://github.com/ocornut/imgui) (MIT), pinned as the `third_party/imgui`
 submodule at release **v1.92.9b**. Dear ImGui runs on Windows, Linux and Android, and it handles touch.
@@ -1017,7 +1017,13 @@ the variable for that run.
 - The vendored SDL is built with `SDL_RENDER` and `SDL_DIALOG` on. An installed SDL3 normally has both.
 - The About tab's version line is the branch at configure time and the build's own commit (`iBuildCommit`), or `TSSM_VERSION_LINE` when
   given (a release build's version). Its heading, the overlay's title, the launcher's heading and both windows'
-  titles are `TSSM_PC_TITLE` (src/SB/Core/pc/README.md).
+  titles are `TSSM_PC_TITLE` ("TSSM Dehydrated" by default; src/SB/Core/pc/README.md) until the game's files are
+  accepted -- the launcher's check of the folder Play would use, or the game's start-up check -- and then, for the
+  default name only, the long name "The SpongeBob SquarePants Movie: Dehydrated" (`iHostDisplayTitle`, iHost.h).
+  The launcher's window is retitled the frame its folder is found good (and back if it is lost); the game's window
+  opens after the check. The overlay keeps its ImGui id (`###tssm_overlay`), so it stays the same window when the
+  name changes. Message boxes, `config.ini`'s first line and `tssm.exe`'s version information keep `TSSM_PC_TITLE`.
+  `tssm_titletest` checks the names; `tools/title_test.py` reads the real windows' titles.
 - The About tab's notices are generated at configure time into `gui/iGuiNotices.inc` in the build directory, from each
   component's own license file: this repository's `LICENSE` (CC0), ImGui, SDL, librw, FFmpeg's
   `copyright` from vcpkg, and Vulkan's when that backend is built.

@@ -516,6 +516,10 @@ static void CheckAssets()
         }
         fflush(stdout);
     }
+
+    // The game's files are found and readable: from here the windows may
+    // show the long name (iHost.h). The boxes above keep the build-time one.
+    iHostSetGameFilesAccepted(true);
 }
 // --- RenderWare --------------------------------------------------------------
 
@@ -637,7 +641,8 @@ static S32 iRenderWareInit2()
     iBackendResolve();
 
     iWindowParams windowParams;
-    windowParams.title = TSSM_GAME_TITLE;
+    // Opened after CheckAssets, so the long name when it is the default one.
+    windowParams.title = iHostDisplayTitle();
     windowParams.width = iScreenWidth();
     windowParams.height = iScreenHeight();
     windowParams.mode = sWindowMode;
@@ -687,6 +692,9 @@ static S32 iRenderWareInit2()
         RwEngineTerm();
         return TRUE;
     }
+    // Every backend has made its window by now (GL3's inside RwEngineStart).
+    printf("tssm: window title: %s\n", iWindowGetTitle());
+    fflush(stdout);
 
     RwTextureSetReadCallBack(TextureRead);
     RwRenderStateSet(rwRENDERSTATECULLMODE, (void*)rwCULLMODECULLBACK);
