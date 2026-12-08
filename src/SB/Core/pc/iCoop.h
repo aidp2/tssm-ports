@@ -305,7 +305,10 @@ bool iCoopMaySkipShow();
 // its text; a guest whose copy does not run shows it: iCoopTalkShown is TRUE
 // for that copy (its teleport tag does nothing and it takes the player's
 // control), and iCoopTalkShownEvent sends its own events' links (TRUE: done
-// here; only its look and sound). iCoopTalkStarting at start_talk's start.
+// here; only its look and sound). Both hold until that copy has ended, also
+// when co-op stopped or the session went meanwhile (21.7), and
+// iCoopTalkHold keeps it waiting until then. iCoopTalkStarting at
+// start_talk's start.
 void iCoopTalkStarting(xBase* talk);
 void iCoopTalkStarted(xBase* talk, const char* text, const void* cb);
 void iCoopTalkStopped(xBase* talk);

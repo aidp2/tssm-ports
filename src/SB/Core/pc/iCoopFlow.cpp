@@ -992,8 +992,12 @@ namespace
                (unsigned long long)(iCoopNowNs() / kNsPerMs));
         fflush(stdout);
         sFollowTalk = NULL;
+        // Its own stop (OnStop, and a yes-or-no's answer) still sends only
+        // the talk's look: sShownTalk goes only after it, also when co-op
+        // has stopped by now (iCoopTalkShownEvent).
         ((ztalkbox*)t)->stop_talk();
         CloseOpened();
+        sShownTalk = NULL;
     }
 
     // The guest: the host's talk, which no copy here runs, starts here as a
@@ -1246,6 +1250,7 @@ void iCoopFlowOffline()
     // pace (iCoopTalkHold), so nothing waits for the host meanwhile.
     EndShown("the session is gone");
     sPendingShow = NULL;
+    sShownTalk = NULL;
     sFollowTalk = NULL;
     sOwnTalk = NULL;
     // The host tells its talk that runs again when the guest is back.
@@ -2313,9 +2318,16 @@ void iCoopTalkStopped(xBase* talk)
 
 S32 iCoopTalkHold(xBase* talk, U8* answer)
 {
-    if (!iCoopRunning() || !Guest() || talk == NULL || !iCoopConnected())
+    if (talk == NULL)
     {
         return 0;
+    }
+    if (!iCoopRunning() || !Guest() || !iCoopConnected())
+    {
+        // The host's talk shown here (only a guest's game shows one) stays
+        // held until co-op's frame ends it (EndShown): the guest's own
+        // buttons do not move it on meanwhile.
+        return talk == sShownTalk ? 1 : 0;
     }
     U64 now = iCoopNowNs();
     if (talk == sFollowTalk)
@@ -2358,14 +2370,18 @@ void iCoopTalkStepped(xBase* talk, bool yes, bool quit)
     PushTalk(idx, TALK_STEP, sSyncedSteps, (U8)((yes ? TALKF_YES : 0) | (quit ? TALKF_QUIT : 0)));
 }
 
+// sShownTalk is only ever set on a guest (StartShown), and it stays set
+// until its copy has ended (EndShown, a start of this game's own on the box,
+// a level change, co-op's reset): so a copy that ends because co-op stopped
+// or the session went still sends only its look, in its own stop too.
 bool iCoopTalkShown(xBase* talk)
 {
-    return talk != NULL && talk == sShownTalk && iCoopRunning() && Guest();
+    return talk != NULL && talk == sShownTalk;
 }
 
 bool iCoopTalkShownEvent(xBase* origin, U32 event)
 {
-    if (origin == NULL || origin != sShownTalk || !iCoopRunning() || !Guest())
+    if (origin == NULL || origin != sShownTalk)
     {
         return false;
     }
