@@ -1957,7 +1957,14 @@ def run(a, scene, variant):
         os.makedirs(mod, exist_ok=True)
         dest = "PT01"
         exit_frame = JT_EXIT
-        sc = {"exit": JT_EXIT, "host_script": b_every(JT_HOST_GO + 200, JT_HOST_GO + 800),
+        # The host presses through PT01's opening Mindy talk, as the other
+        # PT01 variants do: its fly-through runs to about 1400 here, and the
+        # talk's pages then turn by themselves until about 1750, its last
+        # page waiting for B. Left open, the guest that joins sees the host's
+        # talk and is placed beside the host only when it ends
+        # (docs/MULTIPLAYER.md 29; iCoopWorld.cpp GuestPlaceOnArrival).
+        sc = {"exit": JT_EXIT, "host_script": b_every(JT_HOST_GO + 200, JT_HOST_GO + 800) + "," +
+              b_every(JT_PRESS + 100, JT_PRESS + 300),
               "guest_script": b_every(JT_JOIN + 100, JT_JOIN + 700)}
         host_place = "%d:%s" % (JT_PRESS - 100, PRESS_BUTTON_VIEW)
         guest_place = ""
