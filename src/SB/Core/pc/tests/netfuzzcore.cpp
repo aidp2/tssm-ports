@@ -205,6 +205,11 @@ void validate_payload(const Payload& p, Role from)
                 CHECK(from == Role::Host && scene_valid(e.scene) && e.id != 0 && e.id < kMaxMovies &&
                       e.kind >= MOVIE_START && e.kind < MOVIE_END);
                 break;
+            // Protocol 17
+            case EV_HIT_ANSWER:
+                CHECK(from == Role::Host && scene_valid(e.scene) && e.id < kMaxNetIds);
+                CHECK(e.kind == HA_BROKEN || e.kind == HA_WHOLE);
+                break;
             case EV_JOIN_REQ:
                 CHECK(from == Role::Client && e.id != 0 && scene_valid(e.scene));
                 break;
@@ -1939,6 +1944,29 @@ std::vector<std::vector<uint8_t>> fuzz_seeds(FuzzRig& rig)
         sp.ev_count = 5;
         for (int i = 0; i < 5; i++)
             sp.ev[i] = g[i];
+        n = encode_payload(sp, Role::Host, b, sizeof b);
+        s.emplace_back(b, b + n);
+    }
+    // Protocol 17: the host's answers to two of the guest's hits on crates
+    // (one broke, one stays whole), beside a state.
+    {
+        GameEvent g[2];
+        memset(g, 0, sizeof g);
+        g[0].type = EV_HIT_ANSWER;
+        g[0].scene = 'D' | 'E' << 8 | '0' << 16 | '2' << 24;
+        g[0].table = 0x5B0C11A7;
+        g[0].id = 212;
+        g[0].kind = HA_BROKEN;
+        g[1] = g[0];
+        g[1].id = 1023;
+        g[1].kind = HA_WHOLE;
+        payload_clear(&sp);
+        sp.has = HAS_PSTATE | HAS_EVENT;
+        sp.pstate = p.pstate;
+        sp.ev_first = 0;
+        sp.ev_count = 2;
+        sp.ev[0] = g[0];
+        sp.ev[1] = g[1];
         n = encode_payload(sp, Role::Host, b, sizeof b);
         s.emplace_back(b, b + n);
     }

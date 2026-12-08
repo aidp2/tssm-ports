@@ -120,6 +120,11 @@ namespace
     const F32 kReachZap = kReachBowl + 4.0f;
     // Crates and breakables: a car through a pile hits up to 15 at once.
     const F32 kBoxesPerSec = 20.0f;
+    // Protocol 17 (21.6): the host's answers to the guest's hits on crates, a
+    // second at most (an honest guest's claims on crates are a few a second:
+    // one per crate per kClaimEvery), so a flood of claims cannot fill the
+    // host's event queue with answers.
+    const F32 kAnswersPerSec = 30.0f;
     // The enemies' own invulnerability after a hit (cfg_common's tym_invuln),
     // kept for each player on the host.
     const U64 kOwnInvuln = 500 * kNsPerMs;
@@ -228,6 +233,7 @@ namespace
     const U64 kHoldFor = 2500 * kNsPerMs; // a held hit is dropped after this long
     Bucket sHitBucket;
     Bucket sBoxBucket;
+    Bucket sAnswerBucket; // host: protocol 17's answers (kAnswersPerSec)
     U32 sHitsApplied, sHitsRefused, sHitsNoEffect;
     bool sApplying;   // host: a guest's hit is being applied
     xBase* sApplyTarget; // and the enemy it is on (another one hurt meanwhile is not the guest's hit)
@@ -1202,6 +1208,73 @@ namespace
             }
             fflush(stdout);
         }
+    }
+
+    // Protocol 17 (21.6): after the guest's claim `e`, whether the crate it
+    // names is still whole here, for the guest's slide (its game lets its
+    // player through the crate until this answer; a whole one puts it back).
+    // Only crates are answered (the guest waits for no other), and only for
+    // this level's table.
+    void HostAnswerCrate(const GameEvent& e, U64 now)
+    {
+        U32 scene, hash;
+        S32 count;
+        if (!LevelTable(&scene, &hash, &count) || e.scene != scene || e.table != hash || e.id >= (U16)count)
+        {
+            return;
+        }
+        xEnt* ent = iCoopWorldEnemy(e.id);
+        if (ent == NULL || !Tiki(ent))
+        {
+            return;
+        }
+        zNMECommon* nme = Enemy(ent);
+        // Whole: there, open to hits (its damage takes it to its dying goal and
+        // clears this at once, zNMETiki::Damage) and solid for players.
+        bool whole = PresentAnywhere(nme) && nme->flg_vuln != 0 && (ent->chkby & XENT_COLLTYPE_PLYR) != 0;
+        if (!sAnswerBucket.take(now, kAnswersPerSec))
+        {
+            if (LogOk(LOG_HIT))
+            {
+                printf("tssm: coop: no answer for the guest's hit on crate %d: too many answers a second\n",
+                       (int)e.id);
+                fflush(stdout);
+            }
+            return;
+        }
+        GameEvent a;
+        memset(&a, 0, sizeof(a));
+        a.type = EV_HIT_ANSWER;
+        a.scene = e.scene;
+        a.table = e.table;
+        a.id = e.id;
+        a.kind = whole ? HA_WHOLE : HA_BROKEN;
+        bool sent = iCoopPushEvent(a);
+        if (LogOk(LOG_HIT))
+        {
+            printf("tssm: coop: the guest's hit on crate %d answered: %s%s\n", (int)e.id,
+                   whole ? "whole" : "broken", sent ? "" : " (could not be queued)");
+            fflush(stdout);
+        }
+    }
+
+    // Guest (protocol 17): the host's answer for a crate this player's slide
+    // went into (iCoopWorldPassAnswer acts on it).
+    void GuestHitAnswer(const GameEvent& e)
+    {
+        U32 scene, hash;
+        S32 count;
+        if (!LevelTable(&scene, &hash, &count) || e.scene != scene || e.table != hash || e.id >= (U16)count)
+        {
+            if (LogOk(LOG_HIT))
+            {
+                printf("tssm: coop: the host's answer for crate %d is for another level or table; ignored\n",
+                       (int)e.id);
+                fflush(stdout);
+            }
+            return;
+        }
+        iCoopWorldPassAnswer((S32)e.id, e.kind == HA_BROKEN);
     }
 
     // --- the host: the guest's pickups ----------------------------------------------------------
@@ -2781,6 +2854,14 @@ void iCoopCombatFrame(U64 now, const PlayerState* partner, U64 partnerAt)
             if (!guest)
             {
                 HostHit(e, partner, now);
+                HostAnswerCrate(e, now);
+            }
+            break;
+        // Protocol 17: the host's answer to a hit on a crate (21.6).
+        case EV_HIT_ANSWER:
+            if (guest)
+            {
+                GuestHitAnswer(e);
             }
             break;
         case EV_PICKUP:
@@ -3054,6 +3135,13 @@ bool iCoopGuestHit(xBase* b, S32 dmgtype, const F32* vecHit)
         printf("tssm: coop: hit claim sent: thing %d attack %d level %d%s\n", (int)id, (int)atk, (int)level,
                zEntPlayerPcBowlInOlder() ? " (an older SpongeBowl ball)" : "");
         fflush(stdout);
+    }
+    if (atk == ATK_SLIDE && Tiki(ent))
+    {
+        // Protocol 17 (21.6): the slide goes on through the crate, as the
+        // game's own does once its crate breaks, while the host decides; its
+        // answer keeps that or puts this player back.
+        iCoopWorldPassStart(id);
     }
     return true;
 }

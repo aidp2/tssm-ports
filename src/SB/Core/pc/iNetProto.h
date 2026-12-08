@@ -66,7 +66,9 @@ namespace iNet {
 // from v099-c3-car (its own "17", numbered after the merges): PLAYER_STATE's `rot` and `lean`, the
 // sender's model's whole orientation and its root animation's two blend weights, so the partner's
 // Patty Wagon (and sled) is drawn tilted and leaning as its own player sees it (docs/MULTIPLAYER.md
-// 21.6).
+// 21.6); merged from v099-c3-slide (its own "17", numbered after the merges): the host's answer to
+// the guest's hit on a crate (EV_HIT_ANSWER), so the guest's slide goes on through a crate the host
+// breaks and stops at one it keeps (docs/MULTIPLAYER.md 21.6).
 enum : uint16_t
 {
     kProtoVersion = 18
@@ -445,6 +447,9 @@ enum EventType : uint8_t
     EV_TALK = 20,  // host to guest: talk box `id` of the level's talk table (hash `table`) started, moved on
                    // (`bits`: the step's number from 1, `level`: TALKF_*) or stopped (`kind`: TALK_*)
     EV_MOVIE = 21, // host to guest: story movie `id` (the game's movie number) started or ended (`kind`: MOVIE_*)
+    // Protocol 17
+    EV_HIT_ANSWER = 22, // host to guest: after the guest's EV_HIT on crate `id` of the table `table`, whether the
+                        // crate is broken or whole on the host now (`kind`: HA_*)
     EV_END
 };
 
@@ -672,6 +677,14 @@ enum GrantResult : uint8_t
     GR_YOURS = 1, // the guest took it: its game plays the pickup (and gets the health)
     GR_NO = 2,    // not taken (gone already, too far, too fast, another level)
     GR_END
+};
+
+// EV_HIT_ANSWER (protocol 17): the host's crate after the guest's hit on it.
+enum HitAnswer : uint8_t
+{
+    HA_BROKEN = 1, // broken by this hit or before it, or breaking (no longer in the players' way)
+    HA_WHOLE = 2,  // whole: the hit was refused or did not break it
+    HA_END
 };
 
 // EV_PICKUP's `kind`: how the guest's game came to take it (protocol 7).
