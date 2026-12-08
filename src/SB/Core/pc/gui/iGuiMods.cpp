@@ -414,7 +414,7 @@ namespace
         ImGui::Checkbox("Follow", &sFollowLog);
 #else
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
-        ImGui::InputTextWithHint("##filter", "filter", sFilter, sizeof(sFilter));
+        iGui::TextField("##filter", "filter", sFilter, sizeof(sFilter));
         ImGui::SameLine();
         ImGui::Checkbox("Follow", &sFollowLog);
         ImGui::SameLine();
@@ -443,6 +443,7 @@ namespace
             iGui::OpenFolder(path);
         }
         ImGui::EndDisabled();
+        iGui::PadHere();
 #endif
 
 #ifdef __3DS__

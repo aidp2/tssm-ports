@@ -453,7 +453,12 @@ namespace
     // --- this player's character -------------------------------------------------------
 
     bool sLevelPending;   // a level started (or a session): apply the setting once
+    // When the level's switch began to wait, moved on by the time it was held
+    // (LevelHeld): now - sLevelPendingAt is the play it has waited through.
     U64 sLevelPendingAt;
+    U64 sLevelStartAt;    // when the level (or the session) started here, for the log
+    U64 sLookFrameAt;     // this function's last frame (0: none yet)
+    const char* sLevelHeldWhy; // the last reason the switch's wait was held
     zScene* sLevelScene;
     U32 sLevelSceneId;
     S32 sManualTo = -1;   // a switch asked for in the tab or with LB (CHAR_*)
@@ -494,8 +499,9 @@ namespace
     bool sPartnerFallback;
 
     const U64 kManualFor = 3000 * kNsPerMs;   // a switch asked for waits this long to be possible
-    const U64 kLevelFor = 30000 * kNsPerMs;   // a level's own switch waits this long
+    const U64 kLevelFor = 30000 * kNsPerMs;   // a level's own switch waits this long in play
     const U64 kSwitchGap = 700 * kNsPerMs;    // switches at most this often
+    const U64 kLongFrame = 250 * kNsPerMs;    // a frame this long held a movie or a stall, not play
     const U64 kLookEvery = 250 * kNsPerMs;    // EV_LOOK at most this often
     const U64 kLbHold = 600 * kNsPerMs;       // held this long, LB changes the costume
 
@@ -619,6 +625,63 @@ namespace
             return -2;
         }
         return sPartnerChar == CHAR_PATRICK ? CHAR_SPONGEBOB : CHAR_PATRICK;
+    }
+
+    // Why the level's switch does not count this moment against its 30 s
+    // (NULL: it does). The wait is there so a switch never comes in the middle
+    // of play; a talk (this game's or the host's shown here), a cutscene or
+    // fly-through (this game's or the host's), a pause, control held by the
+    // level, or a movie or a stall (`gap`: a frame that long) is not play, and
+    // the switch is still made when it ends (docs/MULTIPLAYER.md 32).
+    const char* LevelHeld(U64 now, U64 gap, const PlayerState* partner)
+    {
+        if (gap > kLongFrame)
+        {
+            return "a movie or a stall";
+        }
+        if (iCoopFlowTalkBusy(now))
+        {
+            return "a talk";
+        }
+        if (globals.cmgr != NULL || zCameraIsFlyCamRunning())
+        {
+            return "a cutscene";
+        }
+        if (gGameState != eGameState_Play || zGameIsPaused())
+        {
+            return "a pause";
+        }
+        if (globals.player.ControlOff)
+        {
+            return "the level holding this player's control";
+        }
+        if (partner != NULL && partner->scene == globals.sceneCur->sceneID && (partner->flags & PS_CUTSCENE))
+        {
+            return "the host's cutscene";
+        }
+        return NULL;
+    }
+
+    // Why the level's switch was given up, for its log line.
+    const char* LevelWhyNot(U64 now, const char* whyNot, const PlayerState* partner)
+    {
+        if (whyNot != NULL)
+        {
+            return whyNot;
+        }
+        if (iCoopFlowTalkBusy(now))
+        {
+            return "a talk";
+        }
+        if (partner == NULL || partner->scene != globals.sceneCur->sceneID)
+        {
+            return "the host is not in this level";
+        }
+        if (partner->flags & PS_SPECIAL)
+        {
+            return "the host is in a special move";
+        }
+        return "the host's character here is not known yet";
     }
 
     // How many costumes of character `ch` this player may wear besides the
@@ -801,6 +864,10 @@ void iCoopLookFrame(U64 now, const PlayerState* partner)
 {
     ReadSettings();
     LogPartnerLook(now);
+    // Since this function's last frame (a movie plays, and a stall stops the
+    // game, inside one frame).
+    const U64 gap = sLookFrameAt != 0 && now > sLookFrameAt ? now - sLookFrameAt : 0;
+    sLookFrameAt = now;
     if (globals.sceneCur == NULL || Player() == NULL)
     {
         return;
@@ -814,14 +881,16 @@ void iCoopLookFrame(U64 now, const PlayerState* partner)
         sLastChar = -1;
         sLookDirty = true;
         sLevelPending = true;
-        sLevelPendingAt = now;
+        sLevelPendingAt = sLevelStartAt = now;
+        sLevelHeldWhy = NULL;
     }
     if (globals.sceneCur != sLevelScene || globals.sceneCur->sceneID != sLevelSceneId)
     {
         sLevelScene = globals.sceneCur;
         sLevelSceneId = globals.sceneCur->sceneID;
         sLevelPending = true;
-        sLevelPendingAt = now;
+        sLevelPendingAt = sLevelStartAt = now;
+        sLevelHeldWhy = NULL;
         sManualTo = -1;
         sLookDirty = true;
     }
@@ -930,12 +999,33 @@ void iCoopLookFrame(U64 now, const PlayerState* partner)
     // The level's (or the session's) start: the setting, once.
     if (sLevelPending && sManualTo < 0)
     {
-        if (now - sLevelPendingAt > kLevelFor || globals.player.model_spongebob == NULL ||
-            globals.player.model_patrick == NULL)
+        // docs/MULTIPLAYER.md 32: the 30 s count play only. A talk the host's
+        // pace holds here, a fly-through after it or a pause could outlast
+        // them, and the guest then stayed the host's character all level.
+        const char* held = LevelHeld(now, gap, partner);
+        if (held != NULL)
+        {
+            sLevelPendingAt = sLevelPendingAt + gap < now ? sLevelPendingAt + gap : now;
+            sLevelHeldWhy = held;
+        }
+        if (globals.player.model_spongebob == NULL || globals.player.model_patrick == NULL)
         {
             sLevelPending = false;
         }
-        else if (whyNot == NULL && now - sLastSwitchAt >= kSwitchGap)
+        else if (now - sLevelPendingAt > kLevelFor)
+        {
+            sLevelPending = false;
+            printf("tssm: coop: the level's character switch was not made: no chance in its 30 s of play "
+                   "(%s; %.1f s in the level)\n",
+                   LevelWhyNot(now, whyNot, partner), (double)((now - sLevelStartAt) / kNsPerMs) / 1000.0);
+            fflush(stdout);
+        }
+        // The automatic switch also waits for a talk (21.3: it must not reset
+        // the player and camera in the middle of the host's talk). A switch
+        // asked for does not: a talk that freezes the player stops it anyway.
+        // Nor in the frame after a movie or a stall: the host's state here is
+        // old then, so its talk would seem over for that frame.
+        else if (whyNot == NULL && held == NULL && now - sLastSwitchAt >= kSwitchGap)
         {
             S32 want = LevelChoice(partner);
             if (want != -2)
@@ -946,6 +1036,12 @@ void iCoopLookFrame(U64 now, const PlayerState* partner)
                     SwitchTo(want, now,
                              sCharSetting == ICOOP_CHAR_AUTO ? "a guest takes the other character than the host's"
                                                             : "[coop] character");
+                    printf("tssm: coop: the level's character switch made %.1f s into the level, after %.1f s of "
+                           "play (last held by %s)\n",
+                           (double)((now - sLevelStartAt) / kNsPerMs) / 1000.0,
+                           (double)((now - sLevelPendingAt) / kNsPerMs) / 1000.0,
+                           sLevelHeldWhy != NULL ? sLevelHeldWhy : "nothing");
+                    fflush(stdout);
                 }
             }
         }

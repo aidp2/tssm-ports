@@ -302,6 +302,15 @@ bool scene_valid(uint32_t t)
     return true;
 }
 
+// Protocol 19: PLAYER_STATE's rot is all zero (none) or a quaternion whose
+// parts are never -32768 (so +-32767 is the only full scale, as SE_ROT's).
+static bool pstate_rot_valid(const int16_t r[4])
+{
+    for (int i = 0; i < 4; i++)
+        if (r[i] == -32768) return false;
+    return true;
+}
+
 static bool pstate_fields_valid(const PlayerState& s)
 {
     if (s.slot >= kMaxPlayers || s.character >= CHAR_END) return false;
@@ -318,6 +327,7 @@ static bool pstate_fields_valid(const PlayerState& s)
     for (int i = 0; i < 3; i++)
         if (!(s.pos[i] >= -kWorldLimit && s.pos[i] <= kWorldLimit)) return false; // NaN fails too
     if (!(s.anim_time >= 0.0f && s.anim_time <= kAnimTimeLimit)) return false;
+    if (!pstate_rot_valid(s.rot)) return false;
     return s.health <= kPlayerHealthMax;
 }
 
@@ -336,6 +346,9 @@ static void put_pstate(Writer& w, const PlayerState& s)
     w.u8(s.health);
     w.u16(s.parts);
     w.u8(s.model);
+    for (int i = 0; i < 4; i++) w.i16(s.rot[i]);
+    w.u8(s.lean[0]);
+    w.u8(s.lean[1]);
 }
 
 static void get_pstate(Reader& r, PlayerState* s)
@@ -360,6 +373,10 @@ static void get_pstate(Reader& r, PlayerState* s)
     s->parts = r.u16();
     s->model = r.u8();
     if (s->model >= kModelEnd && s->model != kModelUnknown) r.fail();
+    for (int i = 0; i < 4; i++) s->rot[i] = r.i16();
+    if (!pstate_rot_valid(s->rot)) r.fail();
+    s->lean[0] = r.u8();
+    s->lean[1] = r.u8();
 }
 
 size_t encode_player_state(const PlayerState& s, uint8_t* out, size_t cap)
@@ -566,9 +583,13 @@ size_t event_size(uint8_t type)
     case EV_LEVEL_STATE_ACK: return 1 + 4 + 2 + 1;
     case EV_PRESS: return 1 + 4 + 4 + 2 + 4 + 12;
     case EV_PRESS_ACK: return 1 + 4 + 4 + 2 + 1;
+    case EV_THING_HIT: return 1 + 4 + 4 + 2 + 1 + 1 + 12;
     case EV_JOIN_REQ: return 1 + 4 + 2;
     case EV_JOIN_ACK: return 1 + 4 + 2 + 1;
     case EV_EXTRAS: return 1 + 4 + 1 + 1 + sizeof(GameEvent::cheats) + 4;
+    case EV_TALK: return 1 + 4 + 4 + 2 + 1 + 1 + 4;
+    case EV_MOVIE: return 1 + 4 + 2 + 1;
+    case EV_HIT_ANSWER: return 1 + 4 + 4 + 2 + 1;
     default: return 0;
     }
 }
@@ -606,7 +627,9 @@ static bool in_limit(const float v[3], float limit)
 // block and says it came, claims its button presses, which the host answers,
 // and asks for the host's save parts to join it from its title and says they
 // came (protocol 9); the host says which Xbox extras its game runs with
-// (protocol 10).
+// (protocol 10); the host answers the guest's hits on crates (protocol 19).
+// The host tells its talks, and the guest asks it to lead a task's reminder
+// talk of its own (EV_TALK: TALK_ASK only from the guest, protocol 21).
 static bool event_from_ok(uint8_t type, Role from)
 {
     switch (type)
@@ -617,6 +640,7 @@ static bool event_from_ok(uint8_t type, Role from)
     case EV_LEVEL_STATE_REQ:
     case EV_LEVEL_STATE_ACK:
     case EV_PRESS:
+    case EV_THING_HIT:
     case EV_JOIN_REQ:
     case EV_JOIN_ACK:
     case EV_READY: return from == Role::Client;
@@ -627,8 +651,11 @@ static bool event_from_ok(uint8_t type, Role from)
     case EV_LEVEL:
     case EV_GO:
     case EV_EXTRAS:
+    case EV_MOVIE:
+    case EV_HIT_ANSWER:
     case EV_SHOW: return from == Role::Host;
-    case EV_LOOK: return true;
+    case EV_LOOK:
+    case EV_TALK: return true; // EV_TALK: the guest's TALK_ASK, the host's others (event_valid)
     default: return false;
     }
 }
@@ -665,12 +692,26 @@ bool event_valid(const GameEvent& e, Role from)
         if (e.id >= kMaxShows || e.kind < SHOW_CUTSCENE_START || e.kind >= SHOW_END) return false;
         return e.kind == SHOW_CUTSCENE_START ? (e.level & ~SHOWF_MASK) == 0 : e.level == 0;
     case EV_LOOK: return e.kind < CHAR_END && e.level < kCostumeChoices && e.sub < kCostumeChoices;
+    case EV_TALK:
+        if (e.id >= kMaxTalks || e.kind < TALK_START || e.kind >= TALK_END) return false;
+        // Protocol 21: the guest sends only TALK_ASK, the host never.
+        if ((e.kind == TALK_ASK) != (from == Role::Client)) return false;
+        if (e.kind == TALK_ASK) return e.bits != 0 && e.level == 0; // `bits`: its text's asset ID
+        if (e.kind == TALK_START) return e.level == 0; // `bits`: the text's asset ID (protocol 20)
+        if (e.kind == TALK_STEP) return e.bits >= 1 && e.bits <= kMaxTalkSteps && (e.level & ~TALKF_MASK) == 0;
+        return e.bits <= kMaxTalkSteps && e.level == 0;
+    case EV_MOVIE: return e.id != 0 && e.id < kMaxMovies && e.kind >= MOVIE_START && e.kind < MOVIE_END;
+    case EV_HIT_ANSWER: return e.id < kMaxNetIds && e.kind >= HA_BROKEN && e.kind < HA_END;
     case EV_LEVEL_STATE_REQ: return e.id != 0;
     case EV_LEVEL_STATE_ACK: return e.id != 0 && e.kind >= LBA_TAKEN && e.kind < LBA_END;
     case EV_PRESS:
         return e.id < kMaxStateThings && e.bits != 0 && (e.bits & ~(uint32_t)kPressBits) == 0 &&
                in_limit(e.pos, kWorldLimit);
     case EV_PRESS_ACK: return e.id < kMaxStateThings && e.kind >= PRA_DONE && e.kind < PRA_END;
+    case EV_THING_HIT:
+        return e.kind >= HE_HIT && e.kind < HE_END && e.level < THT_END &&
+               e.id < (e.level == THT_WORLD ? (uint16_t)kMaxNetIds : (uint16_t)kMaxStateThings) &&
+               in_limit(e.pos, kWorldLimit);
     case EV_JOIN_REQ: return e.id != 0;
     case EV_JOIN_ACK: return e.id != 0 && e.kind >= LBA_TAKEN && e.kind < LBA_END;
     case EV_EXTRAS:
@@ -781,6 +822,55 @@ const char* press_answer_text(uint8_t a)
     case PRA_RATE: return "too many presses a second";
     case PRA_PLACE: return "not a place the guest was seen at (its place is ignored for a while after it moved faster "
                            "than a player can, or its state is old)";
+    default: return "an answer of no known kind";
+    }
+}
+
+float thing_hit_reach(uint8_t kind)
+{
+    // As press_reach: a hit from the player's own place, a throw, the
+    // SpongeBowl, the cruise bubble.
+    switch (kind)
+    {
+    case HE_THROW: return 45.0f;
+    case HE_BOWL: return 60.0f;
+    case HE_CRUISE: return 150.0f;
+    default: return 7.0f;
+    }
+}
+
+uint8_t thing_hit_answer(const GameEvent& e, const ThingHitFacts& f)
+{
+    if (!f.level)
+        return PRA_LEVEL;
+    if (!f.in_table || !f.hittable)
+        return PRA_NOT_BUTTON;
+    if (!f.linked)
+        return PRA_ATTACK;
+    if (!f.on || !f.shown || !f.solid)
+        return PRA_OFF;
+    // NaN fails both.
+    if (!f.placed || !(f.said >= 0.0f && f.said <= kPressSaidSlack))
+        return PRA_PLACE;
+    if (!(f.reach >= 0.0f && f.reach <= thing_hit_reach(e.kind) + kPressSlack))
+        return PRA_REACH;
+    if (!f.rate)
+        return PRA_RATE;
+    return PRA_DONE;
+}
+
+const char* thing_hit_answer_text(uint8_t a)
+{
+    switch (a)
+    {
+    case PRA_DONE: return "hit";
+    case PRA_LEVEL: return "not the host's level or table";
+    case PRA_NOT_BUTTON: return "not a mover or plain object of the table";
+    case PRA_ATTACK: return "nothing of the thing's starts on this hit";
+    case PRA_OFF: return "switched off, hidden or not solid on the host";
+    case PRA_REACH: return "out of reach";
+    case PRA_RATE: return "too many hits a second";
+    case PRA_PLACE: return "not a place the guest was seen at";
     default: return "an answer of no known kind";
     }
 }
@@ -1040,6 +1130,22 @@ static void put_event(Writer& w, const GameEvent& e)
         w.u8(e.kind);
         w.u8(e.level);
         break;
+    case EV_TALK:
+        w.u32(e.table);
+        w.u16(e.id);
+        w.u8(e.kind);
+        w.u8(e.level);
+        w.u32(e.bits);
+        break;
+    case EV_MOVIE:
+        w.u16(e.id);
+        w.u8(e.kind);
+        break;
+    case EV_HIT_ANSWER:
+        w.u32(e.table);
+        w.u16(e.id);
+        w.u8(e.kind);
+        break;
     case EV_LOOK:
         w.u8(e.kind);
         w.u8(e.level);
@@ -1062,6 +1168,13 @@ static void put_event(Writer& w, const GameEvent& e)
         w.u32(e.table);
         w.u16(e.id);
         w.u8(e.kind);
+        break;
+    case EV_THING_HIT:
+        w.u32(e.table);
+        w.u16(e.id);
+        w.u8(e.kind);
+        w.u8(e.level);
+        for (int i = 0; i < 3; i++) w.f32(e.pos[i]);
         break;
     case EV_JOIN_REQ:
         w.u16(e.id);
@@ -1131,6 +1244,22 @@ static void get_event(Reader& r, Role from, GameEvent* e)
         e->kind = r.u8();
         e->level = r.u8();
         break;
+    case EV_TALK:
+        e->table = r.u32();
+        e->id = r.u16();
+        e->kind = r.u8();
+        e->level = r.u8();
+        e->bits = r.u32();
+        break;
+    case EV_MOVIE:
+        e->id = r.u16();
+        e->kind = r.u8();
+        break;
+    case EV_HIT_ANSWER:
+        e->table = r.u32();
+        e->id = r.u16();
+        e->kind = r.u8();
+        break;
     case EV_LOOK:
         e->kind = r.u8();
         e->level = r.u8();
@@ -1153,6 +1282,13 @@ static void get_event(Reader& r, Role from, GameEvent* e)
         e->table = r.u32();
         e->id = r.u16();
         e->kind = r.u8();
+        break;
+    case EV_THING_HIT:
+        e->table = r.u32();
+        e->id = r.u16();
+        e->kind = r.u8();
+        e->level = r.u8();
+        for (int i = 0; i < 3; i++) e->pos[i] = r.f32(kWorldLimit);
         break;
     case EV_JOIN_REQ:
         e->id = r.u16();
@@ -1804,7 +1940,7 @@ uint8_t cntr_check(uint32_t w[kCntrWords], size_t counters, size_t* at, size_t* 
     return PF_OK;
 }
 
-// M1's four types, STALL, EVENT, REL_ACK and GHOST from either side;
+// M1's four types, STALL, EVENT, REL_ACK, GHOST and BOWLS from either side;
 // SNAPSHOT, PICKUPS, PROGRESS, COUNTERS, LEVEL_BLOCK, LEVEL_STATE and SAVE_PART
 // only from the host and SNAP_ACK only from the guest (M2, M3, protocol 7,
 // protocol 9, protocol 14). Everything else, INPUT (reserved) included, is a
@@ -1928,6 +2064,91 @@ bool ghost_in_offer(GhostIn* in, const GhostMsg& g)
     return true;
 }
 
+// --- BOWLS (protocol 18) ---------------------------------------------------------------
+
+static bool bowl_ball_valid(const BowlBall& b)
+{
+    if (b.flags & ~BB_MASK) return false;
+    if ((b.flags & BB_LIGHTNING) && (!(b.flags & BB_UPGRADED) || (b.flags & BB_POPPED))) return false;
+    for (int i = 0; i < 3; i++)
+        if (!(b.pos[i] >= -kWorldLimit && b.pos[i] <= kWorldLimit)) return false; // NaN fails too
+    return rot_valid(b.rot);
+}
+
+bool bowls_valid(const Bowls& b)
+{
+    if (!scene_valid(b.scene) || b.count < 1 || b.count > kMaxBowlBalls || b.zaps > kMaxBowlZaps) return false;
+    unsigned lightning = 0, popped = 0;
+    for (unsigned i = 0; i < b.count; i++)
+    {
+        if (!bowl_ball_valid(b.b[i])) return false;
+        if (i > 0 && b.b[i].serial <= b.b[i - 1].serial) return false; // ascending, no repeats
+        if (b.b[i].flags & BB_LIGHTNING) lightning++;
+        if (b.b[i].flags & BB_POPPED) popped++;
+    }
+    if (lightning > 1 || (b.zaps > 0 && lightning != 1) || popped > kMaxBowlPops) return false;
+    for (unsigned i = 0; i < b.zaps; i++)
+        for (int k = 0; k < 3; k++)
+            if (b.zap[i][k] == -32768) return false; // so +-32767 is the only full scale (canonical)
+    return true;
+}
+
+static void put_bowls(Writer& w, const Bowls& b)
+{
+    w.u32(b.scene);
+    w.u8(b.count);
+    w.u8(b.zaps);
+    for (unsigned i = 0; i < b.count; i++)
+    {
+        const BowlBall& e = b.b[i];
+        w.u16(e.serial);
+        w.u8(e.flags);
+        for (int k = 0; k < 3; k++) w.f32(e.pos[k]);
+        for (int k = 0; k < 4; k++) w.i16(e.rot[k]);
+    }
+    for (unsigned i = 0; i < b.zaps; i++)
+        for (int k = 0; k < 3; k++) w.i16(b.zap[i][k]);
+}
+
+// Reads a whole BOWLS body of `len` bytes: the counts are checked against their
+// limits and against `len` before any ball is read, then every rule as it is.
+static void get_bowls(Reader& r, size_t len, Bowls* b)
+{
+    memset(b, 0, offsetof(Bowls, b));
+    b->scene = r.u32();
+    if (!scene_valid(b->scene)) r.fail();
+    b->count = r.u8();
+    b->zaps = r.u8();
+    if (b->count < 1 || b->count > kMaxBowlBalls || b->zaps > kMaxBowlZaps) r.fail();
+    if (!r.ok || len != kBowlsHeaderSize + kBowlBallSize * (size_t)b->count + kBowlZapSize * (size_t)b->zaps)
+    {
+        r.fail();
+        b->count = 0;
+        b->zaps = 0;
+        return;
+    }
+    unsigned lightning = 0, popped = 0;
+    for (unsigned i = 0; i < b->count && r.ok; i++)
+    {
+        BowlBall& e = b->b[i];
+        e.serial = r.u16();
+        if (i > 0 && e.serial <= b->b[i - 1].serial) r.fail();
+        e.flags = r.u8();
+        for (int k = 0; k < 3; k++) e.pos[k] = r.f32(kWorldLimit);
+        for (int k = 0; k < 4; k++) e.rot[k] = r.i16();
+        if (r.ok && !bowl_ball_valid(e)) r.fail();
+        if (e.flags & BB_LIGHTNING) lightning++;
+        if (e.flags & BB_POPPED) popped++;
+    }
+    if (lightning > 1 || (b->zaps > 0 && lightning != 1) || popped > kMaxBowlPops) r.fail();
+    for (unsigned i = 0; i < b->zaps && r.ok; i++)
+        for (int k = 0; k < 3; k++)
+        {
+            b->zap[i][k] = r.i16();
+            if (b->zap[i][k] == -32768) r.fail();
+        }
+}
+
 static bool msg_allowed(uint8_t type, Role from)
 {
     switch (type)
@@ -1939,7 +2160,8 @@ static bool msg_allowed(uint8_t type, Role from)
     case MSG_STALL:
     case MSG_EVENT:
     case MSG_REL_ACK:
-    case MSG_GHOST: return true;
+    case MSG_GHOST:
+    case MSG_BOWLS: return true;
     case MSG_SNAPSHOT:
     case MSG_PICKUPS:
     case MSG_PROGRESS:
@@ -1974,6 +2196,8 @@ bool parse_payload(const uint8_t* d, size_t n, Role from, Payload* p)
         case MSG_PLAYER_STATE:
             if (len != kPlayerStateSize) return false;
             get_pstate(b, &p->pstate);
+            // Protocol 20: only the host runs a talk the other sees.
+            if ((p->pstate.flags & PS_TALK) && from != Role::Host) return false;
             break;
         case MSG_SNAPSHOT: get_snapshot(b, &p->snap); break;
         case MSG_SNAP_ACK:
@@ -2025,6 +2249,9 @@ bool parse_payload(const uint8_t* d, size_t n, Role from, Payload* p)
         case MSG_GHOST:
             get_ghost(b, len, &p->ghost);
             break;
+        case MSG_BOWLS:
+            get_bowls(b, len, &p->bowls);
+            break;
         }
         if (!b.done()) return false; // short, malformed, or trailing bytes
         p->has |= 1u << type;
@@ -2060,6 +2287,7 @@ size_t encode_payload(const Payload& p, Role from, uint8_t* out, size_t cap)
     if (p.has & HAS_PSTATE)
     {
         if (!pstate_fields_valid(p.pstate)) return 0;
+        if ((p.pstate.flags & PS_TALK) && from != Role::Host) return 0;
         at = begin_msg(w, MSG_PLAYER_STATE);
         put_pstate(w, p.pstate);
         end_msg(w, at);
@@ -2170,6 +2398,14 @@ size_t encode_payload(const Payload& p, Role from, uint8_t* out, size_t cap)
         w.u16(p.ghost.id);
         w.u16(p.ghost.ack);
         w.bytes(p.ghost.data, p.ghost.len);
+        end_msg(w, at);
+    }
+    if (p.has & HAS_BOWLS)
+    {
+        if (!bowls_valid(p.bowls))
+            return 0;
+        at = begin_msg(w, MSG_BOWLS);
+        put_bowls(w, p.bowls);
         end_msg(w, at);
     }
     return w.ok ? w.len : 0;

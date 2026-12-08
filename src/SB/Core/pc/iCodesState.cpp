@@ -990,6 +990,14 @@ void iCodesSettingApply(const iCodeListEntry* e, bool on, S32 value,
 
 bool iCodesRequestFolder(char* out, size_t size)
 {
+    // Under RecompLauncher everything the game writes stays in the launcher's
+    // data folder, which it moves, backs up and uninstalls with the game.
+    const char* launcher = getenv("RECOMPLAUNCHER_DATA");
+    if (launcher != NULL && launcher[0] != '\0')
+    {
+        snprintf(out, size, "%s/requests", launcher);
+        return true;
+    }
     char base[900];
     if (iHostUserDataDir(base, sizeof(base)))
     {
@@ -1045,7 +1053,10 @@ bool iCodesSaveRequest(S32 index, const char* note, char* shown, size_t shownSiz
         snprintf(why, whySize, "The request file could not be written.");
         return false;
     }
-    snprintf(shown, shownSize, "requests/%s in your user folder", name.c_str());
+    const char* launcher = getenv("RECOMPLAUNCHER_DATA");
+    snprintf(shown, shownSize, "requests/%s in %s", name.c_str(),
+             launcher != NULL && launcher[0] != '\0' ? "the game's RecompLauncher data folder"
+                                                      : "your user folder");
     return true;
 }
 

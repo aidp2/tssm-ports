@@ -24,6 +24,10 @@ static const U64 NS_PER_SEC = 1000000000ULL;
 // exactly the sort of thing a careless sed over this tree would mangle.
 static const char BS_CHAR = (char)92;
 
+// A path's buffer. Its characters are UTF-8 under tssm.exe's manifest, where one
+// of the MAX_PATH UTF-16 units Windows allows can take three bytes.
+static const DWORD kPathBytes = MAX_PATH * 3 + 1;
+
 // QueryPerformanceCounter, not GetTickCount: the same reason POSIX uses
 // CLOCK_MONOTONIC rather than the wall clock. QPC is monotonic and, since
 // Windows 7, consistent across cores.
@@ -258,9 +262,9 @@ bool iHostRemoveDir(const char* path)
 
 bool iHostTempDir(char* out, size_t outsize)
 {
-    char buf[MAX_PATH + 1];
+    char buf[kPathBytes];
     DWORD n = GetTempPathA(sizeof(buf), buf);
-    if (n == 0 || n > MAX_PATH)
+    if (n == 0 || n >= sizeof(buf))
     {
         return false;
     }
@@ -286,18 +290,18 @@ bool iHostTempDir(char* out, size_t outsize)
 
 bool iHostExeDir(char* out, size_t outsize)
 {
-    char buf[MAX_PATH + 1];
+    char buf[kPathBytes];
 
     // Cleared first: GetModuleFileName reports truncation only through
     // GetLastError, and leaves it alone when it succeeds -- so without this the
     // test below would read whatever the last unrelated Win32 call left there.
     SetLastError(ERROR_SUCCESS);
 
-    DWORD n = GetModuleFileNameA(NULL, buf, MAX_PATH + 1);
+    DWORD n = GetModuleFileNameA(NULL, buf, sizeof(buf));
 
     // It truncates rather than failing when the buffer is too small. A
     // truncated path names a different file, so it is a failure here.
-    if (n == 0 || n > MAX_PATH || GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+    if (n == 0 || n >= sizeof(buf) || GetLastError() == ERROR_INSUFFICIENT_BUFFER)
     {
         return false;
     }
@@ -440,7 +444,7 @@ bool iHostChildStart(iHostChild* c, const char* exe, const char* envBlock)
     {
         return false;
     }
-    char path[MAX_PATH + 1];
+    char path[kPathBytes];
     snprintf(path, sizeof(path), "%s", exe);
     for (char* p = path; *p != '\0'; p++)
     {
@@ -449,7 +453,7 @@ bool iHostChildStart(iHostChild* c, const char* exe, const char* envBlock)
             *p = BS_CHAR;
         }
     }
-    char cmd[MAX_PATH + 4];
+    char cmd[kPathBytes + 3];
     snprintf(cmd, sizeof(cmd), "\"%s\"", path);
 
     SIZE_T size = 0;
@@ -581,10 +585,10 @@ void iHostChildFree(iHostChild* c)
 
 bool iHostExePath(char* out, size_t outsize)
 {
-    char buf[MAX_PATH + 1];
+    char buf[kPathBytes];
     SetLastError(ERROR_SUCCESS);
-    DWORD n = GetModuleFileNameA(NULL, buf, MAX_PATH + 1);
-    if (n == 0 || n > MAX_PATH || GetLastError() == ERROR_INSUFFICIENT_BUFFER)
+    DWORD n = GetModuleFileNameA(NULL, buf, sizeof(buf));
+    if (n == 0 || n >= sizeof(buf) || GetLastError() == ERROR_INSUFFICIENT_BUFFER)
     {
         return false;
     }
@@ -805,7 +809,7 @@ namespace
         {
             return false;
         }
-        char path[MAX_PATH + 1];
+        char path[kPathBytes];
         DWORD n = sizeof(path);
         const bool ok = QueryFullProcessImageNameA(p, 0, path, &n) != 0;
         CloseHandle(p);
@@ -862,18 +866,18 @@ bool iHostOtherCopyInFront()
 
     // Both names are asked of the system the same way, so a renamed copy of
     // the executable counts as another game only when it has the same name.
-    static char self[MAX_PATH + 1] = "";
+    static char self[kPathBytes] = "";
     if (self[0] == '\0' && !ProcessExeName(GetCurrentProcessId(), self, sizeof(self)))
     {
         return false;
     }
-    char other[MAX_PATH + 1];
+    char other[kPathBytes];
     return ProcessExeName(pid, other, sizeof(other)) && _stricmp(self, other) == 0;
 }
 
 bool iHostAbsolutePath(const char* path, char* out, size_t outsize)
 {
-    char buf[MAX_PATH + 1];
+    char buf[kPathBytes];
 
     DWORD n = GetFullPathNameA(path, (DWORD)sizeof(buf), buf, NULL);
     if (n == 0 || n >= sizeof(buf))
@@ -972,24 +976,65 @@ bool iHostSetFileTime(const char* path, S64 unixSeconds)
 
 bool iHostCommandLine(S32* argc, char*** argv)
 {
-    // The CRT's own copy, in the ANSI code page like every path through here
-    // (the *A calls above).
+    // The CRT's own copy, in the program's code page like every path through
+    // here (the *A calls above): UTF-8 under tssm.exe's manifest.
     *argc = (S32)__argc;
     *argv = __argv;
     return __argv != NULL;
 }
 
+bool iHostFromSystemCodePage(char* s, size_t size)
+{
+    // Without the manifest (a test program, Windows before 10 1903) the *A
+    // calls take the system's code page themselves.
+    if (s == NULL || GetACP() != CP_UTF8 ||
+        MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0) > 0)
+    {
+        return false;
+    }
+
+    // GetACP is the manifest's now; the system's own is the locale's.
+    DWORD codePage = 0;
+    if (GetLocaleInfoW(LOCALE_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
+                       (LPWSTR)&codePage, sizeof(codePage) / sizeof(WCHAR)) == 0 ||
+        codePage == 0 || codePage == CP_UTF8)
+    {
+        return false;
+    }
+
+    wchar_t wide[1024];
+    char utf8[3 * 1024];
+    if (MultiByteToWideChar(codePage, MB_ERR_INVALID_CHARS, s, -1, wide, 1024) <= 0 ||
+        WideCharToMultiByte(CP_UTF8, 0, wide, -1, utf8, (int)sizeof(utf8), NULL, NULL) <= 0 ||
+        strlen(utf8) >= size)
+    {
+        return false;
+    }
+    memcpy(s, utf8, strlen(utf8) + 1);
+    return true;
+}
+
+// The wide calls, converted in the program's code page (CP_ACP: UTF-8 under
+// the manifest) like the *A calls: FindFirstFileA's name field is MAX_PATH
+// bytes, which a long name in UTF-8 (about 130 Cyrillic letters) overflows,
+// and the listing would stop there.
 struct iHostDir
 {
     HANDLE h;
-    WIN32_FIND_DATAA fd;
+    WIN32_FIND_DATAW fd;
     bool pending;
+    char name[kPathBytes];
 };
 
 iHostDir* iHostDirOpen(const char* path)
 {
     char pattern[1024];
     snprintf(pattern, sizeof(pattern), "%s/*", path);
+    wchar_t wpattern[1024];
+    if (MultiByteToWideChar(CP_ACP, 0, pattern, -1, wpattern, 1024) <= 0)
+    {
+        return NULL;
+    }
 
     iHostDir* d = (iHostDir*)malloc(sizeof(iHostDir));
     if (d == NULL)
@@ -997,7 +1042,7 @@ iHostDir* iHostDirOpen(const char* path)
         return NULL;
     }
 
-    d->h = FindFirstFileA(pattern, &d->fd);
+    d->h = FindFirstFileW(wpattern, &d->fd);
     if (d->h == INVALID_HANDLE_VALUE)
     {
         free(d);
@@ -1021,19 +1066,25 @@ const char* iHostDirNext(iHostDir* d)
     {
         if (!d->pending)
         {
-            if (!FindNextFileA(d->h, &d->fd))
+            if (!FindNextFileW(d->h, &d->fd))
             {
                 return NULL;
             }
         }
         d->pending = false;
 
-        if (strcmp(d->fd.cFileName, ".") == 0 || strcmp(d->fd.cFileName, "..") == 0)
+        if (wcscmp(d->fd.cFileName, L".") == 0 || wcscmp(d->fd.cFileName, L"..") == 0)
         {
             continue;
         }
 
-        return d->fd.cFileName;
+        // Fails only on a name longer than Windows allows.
+        if (WideCharToMultiByte(CP_ACP, 0, d->fd.cFileName, -1, d->name, (int)sizeof(d->name),
+                                NULL, NULL) <= 0)
+        {
+            continue;
+        }
+        return d->name;
     }
 }
 

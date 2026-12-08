@@ -317,6 +317,13 @@ void iHostPrintCallers(const char* why, S32 maxFrames);
 // process.
 bool iHostCommandLine(S32* argc, char*** argv);
 
+// Text typed into a file in the system's own code page, as UTF-8, in place.
+// Windows only, and only while the program's code page is UTF-8 (tssm.exe's
+// manifest): a config.ini path saved as ANSI by hand, or a mods.ini written
+// from the folder listing, from before the manifest, still names the same folder. False, and `s` as it was, when it is already
+// UTF-8, will not fit in `size`, or there is nothing to do (every other host).
+bool iHostFromSystemCodePage(char* s, size_t size);
+
 // Case-insensitive compare, for the disc filesystem's benefit. POSIX spells it
 // strcasecmp and Windows spells it _stricmp.
 S32 iHostStrCaseCmp(const char* a, const char* b);
@@ -338,11 +345,38 @@ const char* iHostName();
 // this to have reached anyone.
 void iHostErrorBox(const char* title, const char* message);
 
-// The program's name, as its windows and its message boxes are titled. The
-// platform layer gets it from CMake's TSSM_PC_TITLE (CMakeLists.txt, "the
-// program's name and version"), which a build can set to a name of its own.
+// The program's build-time name: message boxes, config.ini's first line, the
+// save tools' help, tssm.exe's version information. The platform layer gets it
+// from CMake's TSSM_PC_TITLE (CMakeLists.txt, "the program's name and
+// version"), which a build can set to a name of its own.
+#define TSSM_DEFAULT_TITLE "TSSM Dehydrated"
 #ifndef TSSM_GAME_TITLE
-#define TSSM_GAME_TITLE "The SpongeBob SquarePants Movie Video Game"
+#define TSSM_GAME_TITLE TSSM_DEFAULT_TITLE
 #endif
+
+// The long name, shown only once the player's own game files are there: what
+// the program ships with never carries the game's title (iHostTitle.cpp).
+#define TSSM_LONG_TITLE "The SpongeBob SquarePants Movie: Dehydrated"
+
+// The name the windows, the overlay's title bar and the About tab's heading
+// show: TSSM_GAME_TITLE until the game files are accepted, then the long name
+// -- for the default name only; a builder's own name is shown as given.
+const char* iHostDisplayTitle();
+
+// iHostDisplayTitle's answer for a build called buildName, with the game files
+// accepted or not.
+const char* iHostTitleFor(const char* buildName, bool accepted);
+
+// Where the port accepts (or, in the launcher, stops accepting) the game files:
+// the launcher's check of the folder Play would use, and the game's start-up
+// check (iSystem.cpp's CheckAssets). True when the display name changed, so a
+// window already open can be retitled.
+bool iHostSetGameFilesAccepted(bool accepted);
+bool iHostGameFilesAccepted();
+
+// The About tab's notice that the game belongs to its owners: it names the
+// game only once the game files are accepted, as the titles do.
+const char* iHostDisclaimerFor(bool accepted);
+const char* iHostDisclaimer();
 
 #endif

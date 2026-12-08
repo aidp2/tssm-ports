@@ -193,6 +193,15 @@ bool iModFindMovie(const char* gameName, char* out, size_t outsize);
 // overlay for the file.
 void* iModApplyIniOverlays(const char* rel, const char* text, U32 len, U32* outSize);
 
+// A mod's .txt file as the TEXT asset it replaces (docs/MODDING.md): `size`
+// bytes of UTF-8 in, the game's own form out -- a 32-bit length, the
+// characters (two bytes for each one above ASCII, as the discs store them), a
+// NUL, padding to four bytes. Returns a malloc'd buffer of *outSize bytes, or
+// NULL. When `undrawable` is given it receives the letters no font of the game
+// draws, in UTF-8 and each once, for the log.
+U8* iModEncodeText(const U8* utf8, U32 size, U32* outSize, char* undrawable = NULL,
+                   size_t undrawableSize = 0);
+
 // Sets up the texture hook (iModTexture.cpp). Called by iModInit.
 void iModTextureInstall();
 

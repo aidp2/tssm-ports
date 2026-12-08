@@ -244,15 +244,21 @@ void iGui::DrawAbout()
 #if defined(TSSM_GUI_TITLE)
     // A build's own name (the 3DS's TSSM_3DS_TITLE, CMakeLists.txt).
     ImGui::SeparatorText(TSSM_GUI_TITLE);
-#elif TSSM_GUI_CONSOLE
-    ImGui::SeparatorText("The SpongeBob SquarePants Movie (port)");
 #else
-    ImGui::SeparatorText(TSSM_GAME_TITLE ": PC port");
+    char heading[192];
+#if TSSM_GUI_CONSOLE
+    snprintf(heading, sizeof(heading), "%s (port)", iHostDisplayTitle());
+#else
+    snprintf(heading, sizeof(heading), "%s: PC port", iHostDisplayTitle());
+#endif
+    ImGui::SeparatorText(heading);
 #endif
 #ifdef __3DS__
     // The number the HOME Menu or the Homebrew Launcher shows, then the build's own.
     ImGui::Text("Version %s for New 3DS", TSSM_3DS_VERSION_TEXT);
     ImGui::TextWrapped("Build %s", TSSM_GUI_VERSION);
+#elif defined(TSSM_GUI_VERSION)
+    ImGui::Text("Version %s", TSSM_GUI_VERSION);
 #else
     ImGui::Text("Version %s", TSSM_GUI_VERSION);
 #endif
@@ -341,10 +347,7 @@ void iGui::DrawAbout()
     }
 
     ImGui::Spacing();
-    ImGui::TextWrapped("This port contains no game data. It reads the files of your own copy of "
-                       "the Xbox, GameCube or PlayStation 2 release. The SpongeBob SquarePants Movie and its "
-                       "characters "
-                       "belong to their owners; this project is not affiliated with them.");
+    ImGui::TextWrapped("%s", iHostDisclaimer());
 
 #ifdef __3DS__
     // What differs with each disc's files (docs/3DS.md, "The game's files").

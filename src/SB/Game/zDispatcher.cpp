@@ -34,6 +34,7 @@
 #include "xDynAsset.h"
 
 #ifdef PLATFORM_PC
+#include "iCoop.h"
 #include "iReplay.h"
 #endif
 
@@ -662,10 +663,21 @@ void ZDSP_elcb_event(xBase* from, xBase* xb, U32 toEvent, const F32* toParam, xB
     case eEventPlayMovie:
     {
         zFMVFile* file = zFMVFileGetFile((eFMVFile)(U32)*toParam);
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 21.4): the host's story movie plays on
+        // the guest too, and only the host skips it; a guest's own start of the one it just
+        // played with the host's is not played again. Nothing when co-op is off.
+        if (file != NULL && !iCoopMovieSkipStart((U32)*toParam))
+        {
+            zFMVPlay(file->fileName, 0x90001, 0.1f, 0, true, true);
+            iCoopMovieStopped((U32)*toParam);
+        }
+#else
         if (file != NULL)
         {
             zFMVPlay(file->fileName, 0x90001, 0.1f, 0, true, true);
         }
+#endif
         break;
     }
     case eEventDispatcherScreenAdjustON:

@@ -29,6 +29,7 @@
 
 #ifdef PLATFORM_PC
 #include "iCheats.h"
+#include "iCoop.h"
 #include "iPlayerMoves.h"
 #include <stdio.h>
 #endif
@@ -218,6 +219,14 @@ namespace
 
     static inline void trigger(U32 event)
     {
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 29): the host's talk shown on a guest
+        // sends only its look and sound, at once. Nothing when co-op is off.
+        if (iCoopTalkShownEvent(shared.active, event))
+        {
+            return;
+        }
+#endif
         if (shared.delay_events)
         {
             shared.triggered.push_back();
@@ -245,6 +254,34 @@ namespace
 
     static void trigger_pads(U32 pressed)
     {
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 7.2): a guest in the host's level
+        // does not start a pad's trip to another level (a challenge's warp). Its press is
+        // dropped before the trip's timer takes control; R still keeps the belly flop.
+        if (pressed != 0)
+        {
+            static const U32 kPads[][2] = {
+                { XPAD_BUTTON_UP, eEventPadPressUp },         { XPAD_BUTTON_DOWN, eEventPadPressDown },
+                { XPAD_BUTTON_LEFT, eEventPadPressLeft },     { XPAD_BUTTON_RIGHT, eEventPadPressRight },
+                { XPAD_BUTTON_START, eEventPadPressStart },   { XPAD_BUTTON_SELECT, eEventPadPressSelect },
+                { XPAD_BUTTON_R1, eEventPadPressR1 },         { XPAD_BUTTON_R2, eEventPadPressR2 },
+                { XPAD_BUTTON_L1, eEventPadPressL1 },         { XPAD_BUTTON_L2, eEventPadPressL2 },
+                { XPAD_BUTTON_X, eEventPadPressX },           { XPAD_BUTTON_O, eEventPadPressO },
+                { XPAD_BUTTON_SQUARE, eEventPadPressTriangle }, { XPAD_BUTTON_TRIANGLE, eEventPadPressSquare },
+            };
+            for (U32 i = 0; i < sizeof(kPads) / sizeof(kPads[0]); i++)
+            {
+                if ((pressed & kPads[i][0]) && iCoopRefusePadPress(shared.active, kPads[i][1]))
+                {
+                    if (kPads[i][0] == XPAD_BUTTON_R1)
+                    {
+                        iPlayerMovesTakeR();
+                    }
+                    pressed &= ~kPads[i][0];
+                }
+            }
+        }
+#endif
         if (pressed & XPAD_BUTTON_UP)
         {
             trigger(eEventPadPressUp);
@@ -917,6 +954,14 @@ namespace
         {
             return true;
         }
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 29): the host's talk shown on a guest
+        // does not move the guest's player. Nothing when co-op is off.
+        if (iCoopTalkShown(shared.active))
+        {
+            return true;
+        }
+#endif
 
         const teleport_context& c = *(const teleport_context*)j.context;
 
@@ -1824,6 +1869,10 @@ void ztalkbox::start_talk(const char* s, callback* cb, zNPC::base* npc)
     this->npc = npc;
 
     stop_talk();
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 29). Nothing when co-op is off.
+    iCoopTalkStarting(this);
+#endif
     xSndMgrStopSounds(2, false);
     activate(*this);
 
@@ -1835,8 +1884,9 @@ void ztalkbox::start_talk(const char* s, callback* cb, zNPC::base* npc)
 
 #ifdef PLATFORM_PC
     // cheats.talk_control (iCheats.h): the talk box takes no control (nor does a trap tag
-    // in its text, trigger_trap).
-    if (asset->trap && !iCheatsInForce(iCHEAT_TALK_CONTROL))
+    // in its text, trigger_trap). Online co-op (docs/MULTIPLAYER.md 29): the host's talk
+    // shown on a guest holds the guest's player as a trap does.
+    if ((asset->trap || iCoopTalkShown(this)) && !iCheatsInForce(iCHEAT_TALK_CONTROL))
 #else
     if (asset->trap)
 #endif
@@ -1875,6 +1925,12 @@ void ztalkbox::start_talk(const char* s, callback* cb, zNPC::base* npc)
     }
 
     shared.state->start();
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 21.3, 29): the host tells the guest of a
+    // talk that does something; a guest whose same talk runs follows the host's pace. Nothing
+    // when co-op is off.
+    iCoopTalkStarted(this, s, cb);
+#endif
 }
 
 void ztalkbox::start_talk(U32 text_id, callback* cb, zNPC::base* npc)
@@ -1917,6 +1973,10 @@ namespace
             return;
         }
 
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 21.3). Nothing when co-op is off.
+        iCoopTalkStopped(shared.active);
+#endif
         shared.state->stop();
         hide_prompts();
         shared.active->MasterTellSlaves(0);
@@ -2040,6 +2100,44 @@ void ztalkbox::load(xBase& data, xDynAsset& asset, size_t)
     ((ztalkbox&)data).load((const asset_type&)asset);
 }
 
+#ifdef PLATFORM_PC
+namespace
+{
+    // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 21.3). A guest's talk box that runs the
+    // host's talk waits for the host's steps and takes its answers (its own buttons, times and
+    // voice waits do not move it on); the host's steps go to the guest. With co-op off,
+    // iCoopTalkHold says 0 and this is the state's own update.
+    static state_enum coop_update(xScene& s, F32 dt)
+    {
+        if (shared.state->type != STATE_WAIT || shared.active == NULL)
+        {
+            return shared.state->update(s, dt);
+        }
+        wait_state_type* w = (wait_state_type*)shared.state;
+        U8 answer = 0;
+        S32 hold = iCoopTalkHold(shared.active, &answer);
+        if (hold == 1)
+        {
+            *pad_pressed() &= ~(XPAD_BUTTON_X | XPAD_BUTTON_SQUARE | XPAD_BUTTON_TRIANGLE);
+            return STATE_WAIT;
+        }
+        if (hold == 2)
+        {
+            *pad_pressed() &= ~(XPAD_BUTTON_X | XPAD_BUTTON_SQUARE | XPAD_BUTTON_TRIANGLE);
+            w->answer_yes = (answer & 1) != 0;
+            shared.quitting = (answer & 2) != 0;
+            return STATE_NEXT;
+        }
+        state_enum t = w->update(s, dt);
+        if (t == STATE_NEXT)
+        {
+            iCoopTalkStepped(shared.active, w->answer_yes != 0, shared.quitting != 0);
+        }
+        return t;
+    }
+} // namespace
+#endif
+
 void ztalkbox::update_all(xScene& s, F32 dt)
 {
     if (zGameIsPaused())
@@ -2051,7 +2149,11 @@ void ztalkbox::update_all(xScene& s, F32 dt)
     {
         shared.delay_events = true;
 
+#ifdef PLATFORM_PC
+        state_enum newtype = coop_update(s, dt);
+#else
         state_enum newtype = shared.state->update(s, dt);
+#endif
         if (newtype == shared.state->type)
         {
             break;

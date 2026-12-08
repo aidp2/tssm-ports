@@ -93,6 +93,11 @@ namespace
         {
             return "spinner";
         }
+        // The SpongeBowl options' checks (tools/gameplay_runs.py): Mervyn deflects the ball.
+        if (type >= NME_TYPE_MERVYN_V1 && type <= NME_TYPE_MERVYN_V3)
+        {
+            return "mervyn";
+        }
         return NULL;
     }
 

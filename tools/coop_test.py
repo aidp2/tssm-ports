@@ -12,12 +12,12 @@
                                          far-area|both-hit|drive|arena|boxes|boxes-resync|
                                          breakables|zap|tokens|maintoken|given|upgrade|
                                          own-level|maintoken-death|keep-reset|arena-waves|
-                                         maintoken-stop]
+                                         maintoken-stop|maintoken-fade]
                               [--fight combat|respawn|host-death|bowl|host-paused|levels|
                                        far-area|both-hit|drive|arena|boxes|boxes-resync|
                                        breakables|zap|tokens|maintoken|given|upgrade|
                                        own-level|maintoken-death|keep-reset|arena-waves|
-                                       maintoken-stop]
+                                       maintoken-stop|maintoken-fade]
                               [--stall SECONDS] [--stall-frame N] [--hitch [FRAME:]SEC]
                               [--guest-exe build-x86/tssm.exe] [--all] [--stall-all]
                               [--drag-all]
@@ -138,7 +138,33 @@ M3's fights (docs/MULTIPLAYER.md 6.7), each with its own placing and scripts:
                             beside it once it plays again.
   --variant bowl            TT01 (the guest is SpongeBob there): the guest bowls
                             at a spinning robot from 7 units; the host applies
-                            the SpongeBowl's claims.
+                            the SpongeBowl's claims, and draws the guest's
+                            balls (protocol 18, below).
+  --fight bowl-many         the bowl fight with the host's "Instant bowling"
+                            and "Multiple bowling balls" on: several of the
+                            guest's balls out at once, the older ones' hits
+                            claimed too; the host draws them all, and its own
+                            balls' counters stay at 0 (it bowls none: what it
+                            draws hits nothing).
+  --fight bowl-see          protocol 18 (docs/MULTIPLAYER.md 22): TT01, both
+                            SpongeBob, both options on, both bowl down a lane:
+                            each copy's balls as sent reach the other (every
+                            logged BOWLS the same), the other draws as many as
+                            rolled 100 ms before, each on its way (within 0.25
+                            units of the sender's own path), several at once,
+                            and plays each of its pops once where it popped.
+  --fight bowl-see-up       the same with the upgraded SpongeBowl, a bowl
+                            every 120 frames and a press 45 after each, which
+                            sets the ball off as in the original (one ball at
+                            a time, set-offs on both),
+                            each pop is an explosion on the other screen too,
+                            the newest ball's lightning is drawn there, and its
+                            zaps when the thrower had some.
+  --fight bowl-flood        TT01: the guest's game makes up 16 new popped balls
+                            in every BOWLS it sends (TSSM_TEST_COOP_BOWL_FLOOD, a
+                            partner that floods pops): the host plays each at
+                            most once, at most 8 a frame (the rest later or let
+                            go), logs at most 16 a second, and counts them.
   --variant host-paused     DE01: the combat fight with the host's game paused
                             (its pause menu) while the guest's first spins
                             land: the host refuses those claims (no enemy is
@@ -156,6 +182,9 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             guest's hit counts too, and the robot falls.
   --variant drive           BB01: the guest drives its Patty Wagon into a pile
                             of crates: the car's hits (attack 9) break them.
+                            Then both drive and turn, and park on a slope:
+                            each screen's partner car is posed as its own
+                            player has it (protocol 19, MULTIPLAYER.md 23).
   --variant arena           AM01, the first combat arena: the guest spins at an
                             enemy the arena's spawner brought back (its hits
                             are applied), an enemy's fog breath hurts the
@@ -169,8 +198,27 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             and break.
   --variant breakables      TT01: the guest breaks barrels (breakables): the
                             host breaks them too.
+  --variant slide           DE02 (protocol 19, docs/MULTIPLAYER.md 24): the
+                            guest's sled slides into the line of three crates;
+                            its slide goes through them as the host's does
+                            (speed after each crate and time past it within a
+                            small margin of the host's on the same crate, after
+                            a level reset makes them whole again). While the
+                            host's game is paused, the guest slides into the
+                            stack: the host keeps it whole, and the guest is
+                            put back and does not go through.
+  --variant slide-late      DE02 (24), the host's answers 600 ms late
+                            (TSSM_COOP_NETSIM on the host) and its game
+                            paused: the guest's sled goes into the line's
+                            crates before the first "whole" answer; it is put
+                            back at the first crate and stays short of it
+                            (the later crates' answers do not move it on).
+                            Then its session ends (Stop) while a pass waits:
+                            that crate is solid for its player again at once.
   --variant zap             BB02: the guest's upgraded SpongeBowl: its
-                            lightning (attack 10) is applied.
+                            lightning (attack 10) is applied; the host draws
+                            the guest's balls, their lightning and zaps
+                            (protocol 18).
   --variant tokens          DE01, both with 3 tokens: a token only the guest's
                             game showed is counted for both; the count and the
                             moves are the host's on both; at Mindy (5 tokens)
@@ -184,6 +232,10 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             upgrade in its pause menu (TSSM_TEST_UPGRADE): the
                             host's save gets it, the guest plays its film. A
                             second purchase with the menu closed is refused.
+  --variant upgrade-health  DE01, both with two upgrade points: the guest buys
+                            SpongeBob's and Patrick's first health upgrades (0
+                            to 1): no crash, and each film is the new level's,
+                            played once the host's progress has it.
   --variant own-level       BB02, following off: the host goes to DE01; the
                             guest stays, its own progress back once the host
                             has gone, breaks crates there and takes their
@@ -197,6 +249,9 @@ Protocol 7's fixes (docs/MULTIPLAYER.md 13), each a fight of its own:
                             (the Co-op tab's Stop) while the guest's reward
                             plays: the token's level signal still fires on
                             the host, with co-op off.
+  --variant maintoken-fade  DE01: as maintoken, but the host is defeated
+                            in the end fade after the guest's reward: as after
+                            its own reward the hit is ignored, the level ends.
   --variant car-wreck       BB01: the guest's Patty Wagon is wrecked (one
                             hit at one hit point, TSSM_TEST_HEALTH 0): it
                             comes back beside the host's, whole, with no lost
@@ -329,9 +384,9 @@ M5's join flow and dropped connections (docs/MULTIPLAYER.md 8.8):
                             the test can type it; its tab and the HUD's corner
                             code captured); the guest's tab searches by itself
                             when it opens, lists the host, and a virtual
-                            controller moves to the row, picks it with A and
-                            opens the code entry with Start (its pad opens by
-                            itself); it types a wrong code (the d-pad, A and B
+                            controller moves to the row and opens the code
+                            entry with A (its QWERTY pad opens by itself);
+                            it types a wrong code (the d-pad, A and B
                             for the first keys, the pad's test action for the
                             rest) and is refused, goes back, closes the
                             overlay (the search ends) and opens it (the tab
@@ -367,6 +422,11 @@ M5's join flow and dropped connections (docs/MULTIPLAYER.md 8.8):
                             network" lists it, unticking takes it off the list
                             again, and the guest joins by address; the host's
                             screen shows the join code only while visible.
+  --variant lan-pads        owner's test 2026-12-06 (items 1, 2): a virtual
+                            controller's A on "Your name" opens the QWERTY name
+                            pad and types the name's last letter (a small t);
+                            a tap on the Ready row opens the code entry and its
+                            QWERTY pad at once; the host's 8-symbol code joins.
   --variant lan-retry       the row picked by a tap, the code entry opened with
                             its field holding the keyboard and a wrong code
                             typed frames later: that code is the one refused;
@@ -374,6 +434,16 @@ M5's join flow and dropped connections (docs/MULTIPLAYER.md 8.8):
                             stays all on screen while the list fills in again;
                             the right code joins. With --phone, at a phone's
                             layout.
+  --variant lan-typed       the code entry typed on the overlay's pad for real
+                            (docs/GUI.md "Typing"): the host's code is 1QAZ2WSX
+                            (TSSM_TEST_COOP_CODE); a virtual controller goes to
+                            the Ready row and presses A (the entry and its pad
+                            open, the cursor on 1), types 1QAZ with A and the
+                            d-pad; then taps (SDL's touch mouse, through
+                            TSSM_GUI_PAD_TEST) type 2WSX and press the pad's
+                            Join: the guest joins. The pad and the code's field
+                            stay all on screen. With --phone, at a phone's
+                            layout (every field types on the pad there).
   --variant kick            BB02: the host kicks the guest (TSSM_TEST_COOP_KICK)
                             once both are in view: the guest is told "the host
                             removed you", does not join again by itself, and
@@ -542,6 +612,13 @@ SCENES = {
         "host_script": "10:a",
         "guest_script": "10:a",
     },
+    # Rub-a-Dub-Dub: only as the level a follow goes to. Its boulders and
+    # seesaws carry dressing of each game's own (the carried check).
+    "DE02": {
+        "exit": 2100,
+        "host_script": "10:a",
+        "guest_script": "10:a",
+    },
     "PT01": {
         "exit": 2300,
         "host_script": "10:a,1050:b/1,1120:b/1",
@@ -593,7 +670,11 @@ SESSION_TIMEOUT_S = 10  # iNetSession.h's kSessionTimeout
 TAB_HOST, TAB_JOIN, TAB_AGAIN, TAB_OPTIONS = 300, 450, 750, 1500  # the tab variant's frames
 LAN_PORT_OFFSET = 100  # every run's discovery port (loopback only): the game port plus this, never 2172
 # The home network's short variants: no shared play to check, only the tab.
-LAN_SHORT = ("lan-version", "lan-files", "lan-full", "lan-none", "lan-hidden", "lan-retry")
+LAN_SHORT = ("lan-version", "lan-files", "lan-full", "lan-none", "lan-hidden", "lan-retry", "lan-pads",
+             "lan-typed")
+# lan-typed: a host code whose keys are all in the pad's first two columns
+# (1 Q A Z, 2 W S X), so the controller's path to each is straight down or up.
+LAN_TYPED_CODE = "1QAZ2WSX"
 LAN_VARIANTS = ("lan",) + LAN_SHORT
 LAN_NAV = "down.down"  # the virtual controller's way from the tab's first stop to the list's row
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -602,9 +683,9 @@ CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 PHONE = None
 
 
-def join_code():
-    """A random join code of the game's own form (12 of the 32 symbols)."""
-    return "".join(CROCKFORD[b & 31] for b in os.urandom(12))
+def join_code(n=12):
+    """A random join code of the game's own form (n of the 32 symbols: 8 for "Host on this network")."""
+    return "".join(CROCKFORD[b & 31] for b in os.urandom(n))
 SNAP_SPEED = 35.0  # iCoopWorld.cpp kSnapSpeed: a faster move between two samples is not slid
 # The refusal variants: the guest's own environment, and what its log must say.
 REFUSALS = {
@@ -849,6 +930,118 @@ def teleports(host):
                 out.setdefault(thing, []).append(t)
         last[thing] = (t, pos, flags)
     return out
+
+
+CARRIED = re.compile(r"tssm: coop: carried ([0-9a-f]+) on ([0-9a-f]+) mode (\d+) frame (\d+) off (\S+) (\S+) (\S+)"
+                     r"(?: culled (\d))?")
+
+# Protocol 19 (docs/MULTIPLAYER.md 23): how a player's model is posed, as its
+# own game draws it ("self", at that game's frame) and as the other game draws
+# it ("drawn", from the state of that frame): the root's up vector, the bones'
+# summed up vector in the model's space (the body's lean, the wheels) and the
+# root animation's two blend weights.
+POSE = re.compile(r"tssm: coop: pose (self|drawn) frame (\d+) f (\S+) model (\d+) up (\S+) (\S+) (\S+) "
+                  r"bones (\S+) (\S+) (\S+) lean (\S+) (\S+) anim ([0-9a-f]+) blend (\d)")
+CAR_MODEL = 25  # zConfig.h's CAR_NORMAL: the Patty Wagon
+# What the partner's car on one screen may differ from its own player's at the
+# same frame: the drawn one is between two states 1-3 frames apart (the
+# interpolation), the owner's bones are its last drawn pose, and the lean goes
+# in 64ths. Fixed runs: up <= 1.0 deg, the body <= 7.2 deg (a car settling on
+# its springs), the lean <= 0.05; before the fix the body was 21 deg off at
+# rest (up to 54 in a turn), the lean 1.0 and the up as far as the slope.
+POSE_UP_DEG = 3.0
+POSE_BONES_DEG = 10.0
+POSE_LEAN = 0.1
+POSE_SLOPE_DEG = 4.0  # the owner's car this far off upright: on a slope (or in the air)
+# A test's TSSM_TEST_PLACE moves a car at once, and the frames right after are
+# not compared: its lean jumps there (the game's bun lags behind the move) and
+# the drawn car is between the states before and after the jump.
+POSE_PLACED_FRAMES = 20
+TEST_PLACED = re.compile(r"tssm: test: frame (\d+): player moved from")
+
+
+def angle_deg(a, b):
+    la, lb = math.hypot(*a), math.hypot(*b)
+    if la < 1e-6 or lb < 1e-6:
+        return 180.0
+    c = sum(x * y for x, y in zip(a, b)) / (la * lb)
+    return math.degrees(math.acos(max(-1.0, min(1.0, c))))
+
+
+def pose_pairs(drawer, owner, model=CAR_MODEL):
+    """Each pose `drawer` drew of the partner's model `model` beside `owner`'s
+    own at the same frame: (frame, root angle, bones angle, lean difference,
+    the owner's tilt from upright, the owner's lean, same animation). The
+    body and the lean compare only where the owner's car plays the drawn
+    animation and is not in a transition's blend (`same`): the puppet takes a
+    new animation at once, without the blend (2.3, since M1)."""
+    own = {}
+    placed = [int(x) for x in TEST_PLACED.findall(owner)]
+    for m in POSE.finditer(owner):
+        f = int(m.group(2))
+        if (m.group(1) == "self" and int(m.group(4)) == model and
+                not any(0 <= f - p < POSE_PLACED_FRAMES for p in placed)):
+            own[f] = m
+    out = []
+    for m in POSE.finditer(drawer):
+        if m.group(1) != "drawn" or int(m.group(4)) != model or int(m.group(2)) not in own:
+            continue
+        o = own[int(m.group(2))]
+        up_d, up_o = [float(m.group(i)) for i in (5, 6, 7)], [float(o.group(i)) for i in (5, 6, 7)]
+        b_d, b_o = [float(m.group(i)) for i in (8, 9, 10)], [float(o.group(i)) for i in (8, 9, 10)]
+        lean = max(abs(float(m.group(i)) - float(o.group(i))) for i in (11, 12))
+        same = m.group(13) == o.group(13) and o.group(14) == "0"
+        out.append((int(m.group(2)), angle_deg(up_d, up_o), angle_deg(b_d, b_o), lean,
+                    angle_deg(up_o, (0.0, 1.0, 0.0)), float(o.group(11)), same))
+    return out
+
+
+def pose_checks(row, host, guest, slope=True):
+    """Owner's test 2026-12-07: the partner's Patty Wagon is drawn on each
+    screen as its own player sees it (not leaned fully over), on flat ground
+    and on a slope."""
+    for drawer, owner, who in ((host, guest, "the guest's car on the host's screen"),
+                               (guest, host, "the host's car on the guest's screen")):
+        pairs = pose_pairs(drawer, owner)
+        same = [p for p in pairs if p[6]]
+        flat = [p for p in pairs if p[4] <= 1.0]
+        tilted = [p for p in pairs if p[4] >= POSE_SLOPE_DEG]
+        leaning = [p for p in same if abs(p[5] - 1.0) >= 0.25]  # into a turn (1.0: upright)
+        worst = lambda ps, k: max(ps, key=lambda p: p[k], default=None)
+        wu, wb, wl = worst(pairs, 1), worst(same, 2), worst(same, 3)
+        ok = (len(pairs) >= 20 and len(same) >= 20 and len(flat) >= 5 and
+              ((len(tilted) >= 5 and len(leaning) >= 1) or not slope) and
+              wu[1] <= POSE_UP_DEG and wb[2] <= POSE_BONES_DEG and wl[3] <= POSE_LEAN)
+        row("%s is posed as its own player has it (up <= %.0f deg, body <= %.0f deg, lean <= %.2f)%s" % (
+                who, POSE_UP_DEG, POSE_BONES_DEG, POSE_LEAN, ", flat and on a slope" if slope else ""), ok,
+            "%d frames compared (%d flat, %d tilted %.0f+ deg, the most %.1f deg; %d in one animation, %d of them "
+            "leaning); worst up %.1f deg (frame %s), body %.1f deg (frame %s), lean %.3f (frame %s)" % (
+                len(pairs), len(flat), len(tilted), POSE_SLOPE_DEG, max((p[4] for p in pairs), default=0.0),
+                len(same), len(leaning), wu[1] if wu else -1, wu[0] if wu else "-", wb[2] if wb else -1,
+                wb[0] if wb else "-", wl[3] if wl else -1, wl[0] if wl else "-"))
+
+
+def carried(host, guest):
+    """Each game's own things on a shared carrier (a balloon's box and button,
+    a boulder's dressing): the guest's last place on its carrier against the
+    host's (TSSM_COOP_LOG). The host's from frames its child's group was
+    updated in only (a far one sits where the asset put it until the host
+    comes near); the guest's whether or not. (children compared, worst, its ids)"""
+    def last(log, awake_only):
+        out = {}
+        for m in CARRIED.finditer(log):
+            if awake_only and m.group(8) == "1":
+                continue
+            out[m.group(1)] = (m.group(2), tuple(float(m.group(k)) for k in (5, 6, 7)))
+        return out
+    h, g = last(host, True), last(guest, False)
+    worst, where = 0.0, ""
+    both = sorted(set(h) & set(g))
+    for k in both:
+        d = sum((a - b) ** 2 for a, b in zip(h[k][1], g[k][1])) ** 0.5
+        if d > worst:
+            worst, where = d, "%s on %s" % (k, h[k][0])
+    return len(both), worst, where
 
 
 def compare_shown(host, guest, skip=None):
@@ -1359,6 +1552,383 @@ def run(a, scene, variant):
             "join": {"exit": exit_frame, "frames": [1150, 1330, 2350, 2650], "hud": exit_frame - 100,
                      "gui": exit_frame - 60},
         }
+    elif variant == "thing-hit-bowl":
+        # PT01: the guest (SpongeBob, its own [coop] character) is put on top
+        # of SECRET_PADDLE_MECH_01, a mover whose only link starts on the
+        # SpongeBowl's hit, and its ball hits it as xEntBoulder_Update does
+        # (the ball the sender, TSSM_TEST_EVENT's bowl): the hit is asked of
+        # the host, whose own paddle runs its link.
+        mod = boot_mod(assets, out, "PT01")
+        exit_frame = PRESS_EXIT
+        sc = {"exit": exit_frame, "host_script": SCENES["PT01"]["host_script"],
+              "guest_script": SCENES["PT01"]["guest_script"]}
+        dest = "PT01"
+        watch = "%d-%d/10:%s" % (THING_HIT_BOWL_FRAME - 100, exit_frame - 50, THING_HIT_BOWL_ID)
+        host_place = "1200:%s" % PRESS_VIEW
+        guest_place = ""
+        host_extra = {"TSSM_TEST_WATCH": watch, "TSSM_TEST_HEALTH_KEEP": "3"}
+        guest_extra = {"TSSM_TEST_WATCH": watch, "TSSM_TEST_HEALTH_KEEP": "3",
+                       "TSSM_TEST_PLACE_ON": "1250:%s:0.5:0" % THING_HIT_BOWL_ID,
+                       "TSSM_TEST_EVENT": "%d:%s:bowl" % (THING_HIT_BOWL_FRAME, THING_HIT_BOWL_ID),
+                       "CONFIG": "[coop]\ncharacter = spongebob\n"}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [THING_HIT_BOWL_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [THING_HIT_BOWL_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant in THING_HIT_VARIANTS:
+        # DE01 after its opening: the host stays at the start, the guest is put
+        # by the first flip platform and bashes it (the Bash's own hit event,
+        # TSSM_TEST_EVENT); both watch the platform turn.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = 2300
+        sc["exit"] = exit_frame
+        watch = "%d-%d/10:%s,%s" % (THING_HIT_FRAME - 100, exit_frame - 50, THING_HIT_ID, THING_HIT_PLAIN_ID)
+        host_place = ""
+        guest_place = "1060:60.4:1.9:97.5:180,1650:181.2:8.6:-81.5:180"
+        host_extra = {"TSSM_TEST_WATCH": watch, "TSSM_TEST_HEALTH_KEEP": "3"}
+        guest_extra = {"TSSM_TEST_WATCH": watch, "TSSM_TEST_HEALTH_KEEP": "3",
+                       "TSSM_TEST_EVENT": "%d:%s:bash,%d:%s:bash" % (THING_HIT_FRAME, THING_HIT_ID,
+                                                                    THING_HIT_PLAIN_FRAME, THING_HIT_PLAIN_ID)}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [THING_HIT_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [THING_HIT_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "movie":
+        # Owner's test 2026-12-06 (item 12): story movies. Both boot into DE01;
+        # after its opening the host's game runs GIVE_POWERUP_SCRIPT (whose
+        # dispatcher plays movie 20; the guest's game never runs it): the guest
+        # plays the host's movie, its own presses of A do not skip it, and the
+        # host's skip ends it there. Then the host goes to BB02 and the guest
+        # follows: both games start BB02's opening movie (50) by themselves;
+        # the guest's is taken for the host's, and ends with it.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = MOVIE_BB02_FRAME + 1500
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = SCENES["DE01"]["host_script"] + ",%d:a/1," % MOVIE_HOST_SKIP + ",".join(
+            "%d:a/1" % f for f in range(MOVIE_BB02_FRAME + 500, MOVIE_BB02_FRAME + 1301, 100))
+        sc["guest_script"] = SCENES["DE01"]["guest_script"] + "," + ",".join(
+            "%d:a/1" % f for f in range(MOVIE_RUN_FRAME + 60, MOVIE_HOST_SKIP - 40, 20)) + "," + ",".join(
+            "%d:a/1" % f for f in range(MOVIE_BB02_FRAME + 200, MOVIE_BB02_FRAME + 460, 20))
+        host_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (MOVIE_RUN_FRAME, MOVIE_SCRIPT_ID),
+                      "TSSM_TEST_SCENE": "%d:BB02" % MOVIE_BB02_FRAME}
+        guest_extra = {}
+        timing = {
+            "host": {"exit": exit_frame + 300, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant in ("talk", "talk-full"):
+        # Owner's test 2026-12-06 (items 9 and 11): both boot into DE01; the
+        # host reads Mindy's opening talk slowly (B late), the guest presses B
+        # early and often and then walks. The guest's talk follows the host's
+        # pace: its B does nothing, it stays frozen in it while the host reads,
+        # and it ends with the host's.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = 2100
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(TALK_HOST_B, TALK_HOST_B + 401, 50))
+        sc["guest_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(760, TALK_GUEST_WALK - 9, 25)) + \
+            ",%d:up/60" % TALK_GUEST_WALK + "," + ",".join("%d:b/1" % f for f in range(TALK_HOST_B + 450, 1900, 50)) + \
+            ",%d:up/60" % TALK_AFTER_WALK
+        # Owner's test 2026-12-07 (a): after the talk the guest's camera, control and text boxes.
+        guest_extra["TSSM_TEST_CAMLOG"] = "10"
+        if variant == "talk-full":
+            # The review of 2026-12-07: the host's queue to the guest is full
+            # when its talk moves on; the steps wait on the host and go out
+            # once there is room, so the guest's talk still ends with the host's.
+            host_extra["TSSM_TEST_COOP_TALK_FULL"] = str(TALK_FULL_TRIES)
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [TALK_GUEST_WALK + 30, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [TALK_GUEST_WALK + 30, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "talk-switch":
+        # docs/MULTIPLAYER.md 32: the guest's start-of-level switch when a talk
+        # comes first. Both boot into DE01; the guest's game stops 2 s
+        # (TSSM_TEST_STALL, a hitch) just before the opening fly-through ends,
+        # so Mindy's opening talk is running on the guest before its switch
+        # can be made (the switch waits out the fly-through: the host's is a
+        # cutscene). The host reads slowly (its B late): the talk runs past the
+        # switch's 30 s. Then the guest pauses for 12 s, longer than the 5 s the
+        # switch used to keep after a talk. The switch must still be made, once
+        # the pause ends.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = TALK_SWITCH_RESUME + 480
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(TALK_SWITCH_HOST_B, TALK_SWITCH_HOST_B + 401,
+                                                                            50))
+        sc["guest_script"] = "10:a,%d:start/1,%d:start/1" % (TALK_SWITCH_PAUSE, TALK_SWITCH_RESUME)
+        guest_extra["TSSM_TEST_STALL"] = "%d:%g" % TALK_SWITCH_STALL
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [TALK_SWITCH_HOST_B + 100, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [TALK_SWITCH_HOST_B + 100, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant in TALK_REMINDER_VARIANTS:
+        # The owner's answer of 2026-12-08 (docs/MULTIPLAYER.md 35): BB03's
+        # Mindy talk again, by the host and then by the guest (TALK_REMINDER).
+        # Both log their camera group, control and text boxes every 10 frames.
+        f = TALK_REMINDER[variant]
+        dest = f["scene"]
+        mod = boot_mod(assets, out, dest)
+        exit_frame = f["exit"]
+        sc = {"exit": exit_frame, "host_script": f["host_script"], "guest_script": f["guest_script"]}
+        host_place = ""
+        guest_place = ""
+        host_extra = {"TSSM_TEST_EVENT": f["event"], "TSSM_TEST_CAMLOG": "10"}
+        guest_extra = {"TSSM_TEST_CAMLOG": "10"}
+        if f.get("guest_event"):
+            guest_extra["TSSM_TEST_EVENT"] = f["guest_event"]
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [f["frame"], exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [f["frame"], exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant in TALK_FAR_VARIANTS + TALK_FIX_VARIANTS:
+        # Owner 2026-12-07 (docs/MULTIPLAYER.md 29): "Any talks that actually
+        # do anything should be synced even at far distances", and "In I'm
+        # ready depression though, the Mindy talk there should be synced".
+        # talk-depression: BB03 (I'm Ready... Depression); the host's game runs
+        # Mindy's trigger script (MINDY_FORCE_SCRIPT, as walking into its
+        # trigger runs it): her talk teleports the host to her, 110 units from
+        # the guest, who stays at the level's start. talk-far: TT01; the host
+        # is put at the Sonic Wave ring challenge's pad, 120 units from the
+        # guest, and its task's talk starts (TSSM_TEST_EVENT, as the pad's R
+        # starts it); the host answers yes, which starts the challenge there.
+        # Then the host starts a talk that only chats (a challenge pad's prompt),
+        # which stays its own. Meanwhile the guest presses A and walks: it
+        # stays frozen and in place in the host's talk, and walks after it.
+        f = TALK_FAR[variant]
+        dest = f["scene"]
+        mod = boot_mod(assets, out, dest)
+        exit_frame = f["exit"]
+        sc = {"exit": exit_frame, "host_script": f["host_script"], "guest_script": f["guest_script"]}
+        host_place = f.get("host_place", "")
+        guest_place = ""
+        host_extra = {"TSSM_TEST_EVENT": f["event"]}
+        guest_extra = {}
+        # The review of 2026-12-08 (TALK_FIX_VARIANTS): each side's own test
+        # settings for the ways the talk ends.
+        host_extra.update(f.get("host_env", {}))
+        guest_extra.update(f.get("guest_env", {}))
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [f["frame"], exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [f["frame"], exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "movie-skipall":
+        # Owner 2026-12-07 (docs/MULTIPLAYER.md 29), for a guest with Skip all
+        # movies on: "Follow host always." As movie's DE01 part: the host's
+        # game runs GIVE_POWERUP_SCRIPT (movie 20); the guest, with
+        # game.skip_all_movies on, plays it anyway and it ends with the host's
+        # skip. The guest's own movie (its own script's start of movie 20
+        # later, after the host's has played) is still skipped at once.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = MOVIE_SKIPALL_OWN + 400
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = SCENES["DE01"]["host_script"] + ",%d:a/1" % MOVIE_HOST_SKIP
+        sc["guest_script"] = SCENES["DE01"]["guest_script"]
+        host_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (MOVIE_RUN_FRAME, MOVIE_SCRIPT_ID)}
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (MOVIE_SKIPALL_OWN, MOVIE_SCRIPT_ID),
+                       "CONFIG": "[game]\nskip_all_movies = on\n"}
+        timing = {
+            "host": {"exit": exit_frame + 300, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [MOVIE_RUN_FRAME + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "movie-cut":
+        # docs/MULTIPLAYER.md 34: both boot into DE01; after its opening the
+        # guest's game plays a story movie of its own (movie 50, 25 s: PlayMovie
+        # to DE01's dispatcher, as a level's script sends it), and about 8 s into
+        # it the host's game runs GIVE_POWERUP_SCRIPT (movie 20). The guest's
+        # movie must end for the host's, which then plays there.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = MOVIE_CUT_HOST + 700
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = SCENES["DE01"]["host_script"]
+        sc["guest_script"] = SCENES["DE01"]["guest_script"]
+        host_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (MOVIE_CUT_HOST, MOVIE_SCRIPT_ID)}
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:movie%d" % (MOVIE_CUT_OWN, MOVIE_CUT_DISP, MOVIE_BB02_ID)}
+        timing = {
+            "host": {"exit": exit_frame + 300, "frames": [MOVIE_CUT_OWN + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [MOVIE_CUT_OWN + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "movie-reminder":
+        # The review of 2026-12-08 (docs/MULTIPLAYER.md 35): as movie-cut, the
+        # guest's own movie 50 at its MOVIE_CUT_OWN, its copy of DE01's main
+        # task put at the end just before (TSSM_TEST_EVENT taskend). About 8 s
+        # into the movie the host's game puts its task at the end too and talks
+        # to Mindy: her end talk, which only repeats the task (shared, 35). It
+        # must not end the guest's movie; the guest shows it after the movie,
+        # while the host still reads it (its A from MOVIE_REMINDER_PAGES).
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = MOVIE_REMINDER_EXIT
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = ""
+        sc["host_script"] = SCENES["DE01"]["host_script"] + "," + ",".join(
+            "%d:a/1" % f for f in range(MOVIE_REMINDER_PAGES, MOVIE_REMINDER_PAGES + 501, 60))
+        sc["guest_script"] = SCENES["DE01"]["guest_script"]
+        host_extra = {"TSSM_TEST_EVENT": "%d:%s:taskend,%d:%s:talk" % (
+            MOVIE_CUT_HOST - 20, DE01_MAIN_TASK, MOVIE_CUT_HOST, DE01_MAIN_TASK)}
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:taskend,%d:%s:movie%d" % (
+            MOVIE_CUT_OWN - 50, DE01_MAIN_TASK, MOVIE_CUT_OWN, MOVIE_CUT_DISP, MOVIE_BB02_ID)}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [MOVIE_CUT_OWN + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [MOVIE_CUT_OWN + 120, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "rejoin":
+        # Owner's test 2026-12-06 (item 13): DE01 after its opening, beside the
+        # host; the guest's control is taken (a script's ControlOff, as a stuck
+        # talk or warp would leave it) and its walk does nothing; then the Co-op
+        # tab's Rejoin: it leaves, joins again, loads the level from the host's
+        # block, is put beside the host and walks again.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = REJOIN_WALK_FRAME + 400
+        sc["exit"] = exit_frame
+        host_place = "1060:58.3:1.9:102.4:0"
+        guest_place = "1060:60.0:1.9:101.9:0"
+        sc["guest_script"] = SCENES["DE01"]["guest_script"] + ",%d:up/60,%d:up/60" % (
+            REJOIN_STUCK_WALK, REJOIN_WALK_FRAME)
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:controloff" % (REJOIN_STUCK_FRAME, HERO_ID),
+                       "TSSM_TEST_COOP_REJOIN": str(REJOIN_FRAME)}
+        timing = {
+            "host": {"exit": exit_frame + 300, "frames": [REJOIN_FRAME - 50, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [REJOIN_FRAME - 50, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "target-tour":
+        # Owner's test 2026-12-06 (item 5): "the camera got stuck after
+        # hitting the target, as the host". DE01's bash targets whose press
+        # runs a camera show (a script's StartConversation, Switch and
+        # EndConversation on camera markers, with its ControlOff and
+        # ControlOn): the host presses each in turn (TSSM_TEST_PRESS, the
+        # game's own zEntButton_Press), standing by it, with the guest beside
+        # it; after each show the host's camera group must hold one camera
+        # again (the follow camera) and its control must be back.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        exit_frame = TOUR_EXIT
+        sc["exit"] = exit_frame
+        host_place = ",".join("%d:%s" % (f - 100, at) for f, _, at, _, _ in TOUR)
+        guest_place = ",".join("%d:%s" % (f - 100, at) for f, _, _, at, _ in TOUR)
+        host_extra = {"TSSM_TEST_PRESS": ",".join("%d:%s:4" % (f, b) for f, b, _, _, _ in TOUR),
+                      "TSSM_TEST_CAMLOG": "10", "TSSM_TEST_HEALTH_KEEP": "3"}
+        guest_extra = {"TSSM_TEST_HEALTH_KEEP": "3"}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [TOUR[0][0] + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [TOUR[0][0] + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "tower-fall":
+        # Owner's test 2026-12-07 (b): DE02's second Plankton tower (tower 1).
+        # Sliding through its sign (TOWER_1_START_FALL_TRIG) runs
+        # TOWER_1_FALL_SCRIPT_01: the player frozen and hidden, a conversation
+        # camera, and a boulder launched from TOWER_1_BLDRGEN, whose object
+        # (TOWER_1_FAKEBLDR_SIMP) rides the shared TOWER_1_TRACK_PLAT_11. Only
+        # that boulder reaching TOWER_1_BLDR_TRIG_03 runs TOWER_1_FALL_SCRIPT_02,
+        # which gives the player and the camera back. The guest slides in,
+        # then the host from a few steps behind (let go 100 frames later, so
+        # its trigger, which the state table brings to the guest, is still on
+        # there when the guest comes), each game running its own show (a
+        # trigger walked into is each game's own, 15.5). Held on this stretch
+        # before the slide, or at the level's start: a sled keeps the way it
+        # slid.
+        # Short, as DE02's teeter dressing drifts on its carrier on both games
+        # over time (the carried check, 27).
+        sc = dict(SCENES["DE02"])
+        dest = "DE02"
+        mod = boot_mod(assets, out, "DE02")
+        exit_frame = TOWER_EXIT
+        sc["exit"] = exit_frame
+        sc["host_script"] = sc["guest_script"] = "10:a," + ",".join("%d:b/1" % f for f in range(300, 1451, 50))
+        host_place = "1400:%s" % TOWER_BEHIND
+        guest_place = "1400:%s,%d:%s" % (TOWER_START, TOWER_AT, TOWER_SLIDE)
+        common = {"TSSM_TEST_CAMLOG": "10", "TSSM_TEST_HEALTH_KEEP": "3", "TSSM_TEST_PLACE_CAMERA": "reset"}
+        host_extra = dict(common, TSSM_TEST_HOLD="1400-%d" % (TOWER_HOST_AT - 1))
+        guest_extra = dict(common, TSSM_TEST_HOLD="1400-%d" % (TOWER_AT - 1))
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [TOWER_AT + 200, TOWER_AT + 600],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [TOWER_AT + 200, TOWER_AT + 600],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
+    elif variant == "pad":
+        # Owner's test 2026-12-06 (item 8): DE01 after its opening, the guest
+        # stands on the floating-block challenge pad and presses R on its
+        # prompt (whose warp timer takes control, then sends the player to
+        # FB01), then walks. The host stays at the start.
+        sc = dict(SCENES["DE01"])
+        sc.pop("chase", None)
+        dest = "DE01"
+        mod = boot_mod(assets, out, "DE01")
+        # Then the warp's timer is run by itself (TSSM_TEST_EVENT, as a script
+        # could): its portal is refused, and the control it took comes back.
+        exit_frame = 2300
+        sc["exit"] = exit_frame
+        host_place = ""
+        guest_place = "%d:%s:0" % (PAD_PLACE_FRAME, PAD_PLACE)
+        sc["guest_script"] = SCENES["DE01"]["guest_script"] + ",%d:rt/1,%d:rt/1,%d:up/80,%d:down/80" % (
+            PAD_PRESS_FRAME, PAD_PRESS_FRAME + 100, PAD_WALK_FRAME, PAD_TIMER_FRAME + 150)
+        guest_extra = {"TSSM_TEST_EVENT": "%d:%s:run" % (PAD_TIMER_FRAME, PAD_TIMER_ID)}
+        timing = {
+            "host": {"exit": exit_frame + 200, "frames": [PAD_PRESS_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+            "join": {"exit": exit_frame, "frames": [PAD_PRESS_FRAME + 60, exit_frame - 200],
+                     "hud": exit_frame - 100, "gui": exit_frame - 60},
+        }
     elif variant in PRESS_VARIANTS:
         # Protocol 9 (docs/MULTIPLAYER.md 15.5): the guest's button presses,
         # in PT01 by SPIKEWALL_BUTTON_01 (a SpongeBowl, a cruise bubble or a
@@ -1416,7 +1986,14 @@ def run(a, scene, variant):
         os.makedirs(mod, exist_ok=True)
         dest = "PT01"
         exit_frame = JT_EXIT
-        sc = {"exit": JT_EXIT, "host_script": b_every(JT_HOST_GO + 200, JT_HOST_GO + 800),
+        # The host presses through PT01's opening Mindy talk, as the other
+        # PT01 variants do: its fly-through runs to about 1400 here, and the
+        # talk's pages then turn by themselves until about 1750, its last
+        # page waiting for B. Left open, the guest that joins sees the host's
+        # talk and is placed beside the host only when it ends
+        # (docs/MULTIPLAYER.md 29; iCoopWorld.cpp GuestPlaceOnArrival).
+        sc = {"exit": JT_EXIT, "host_script": b_every(JT_HOST_GO + 200, JT_HOST_GO + 800) + "," +
+              b_every(JT_PRESS + 100, JT_PRESS + 300),
               "guest_script": b_every(JT_JOIN + 100, JT_JOIN + 700)}
         host_place = "%d:%s" % (JT_PRESS - 100, PRESS_BUTTON_VIEW)
         guest_place = ""
@@ -1617,15 +2194,17 @@ def run(a, scene, variant):
     lan_port = a.port + LAN_PORT_OFFSET
     third = None
     holder = None
-    lan_code = join_code()
+    # "Host on this network"'s code: 8 symbols since the owner's test of
+    # 2026-12-06 (item 1: a shorter code to type).
+    lan_code = join_code(8) if variant != "lan-typed" else LAN_TYPED_CODE
     if variant in LAN_VARIANTS:
         # The home network through the loopback test hooks only: the host's
         # answers on 127.0.0.1 at a test port, the guest asking 127.0.0.1.
         host_extra["TSSM_COOP_LAN_PORT"] = guest_extra["TSSM_COOP_LAN_PORT"] = str(lan_port)
         guest_extra["TSSM_COOP_LAN_TARGET"] = "127.0.0.1"
         host_extra["TSSM_TEST_COOP_CODE"] = lan_code
-        wrong = "01" + join_code()[2:]
-        tab_secrets = (password, lan_code, wrong, "%s-%s-%s" % (lan_code[:4], lan_code[4:8], lan_code[8:]))
+        wrong = "01" + join_code(8)[2:]
+        tab_secrets = (password, lan_code, wrong, "%s-%s" % (lan_code[:4], lan_code[4:]))
         if variant != "lan-full":
             host_extra["TSSM_COOP"] = guest_extra["TSSM_COOP"] = "off"
         if variant in LAN_SHORT:
@@ -1642,15 +2221,15 @@ def run(a, scene, variant):
         lan_host = "150:name=Host,open=on,hostlan;400:shot=lan_host;450:open=off"
         if variant == "lan":
             # The first join through the real widgets, by a controller: down
-            # to the row, A picks it, Start opens the code entry and its pad
-            # (by itself), then two keys (A on 0, right, A on 1, down, A on 9,
-            # B deletes it), ten more on the pad. The second through the test
+            # to the row, A opens the code entry and its pad at once, then two
+            # keys on the QWERTY pad (A on 1, right, A on 2, down, A on W, B
+            # deletes it), six more on the pad. The second through the test
             # actions, its search stopped (as when the minute ends) while the
             # code entry is open.
             host_extra["TSSM_TEST_COOP_TAB"] = lan_host + ";500:hudshot=lan_hud_code"
             guest_extra["TSSM_TEST_COOP_TAB"] = (
                 "150:name=LanGuest,open=on;420:listed,shot=lan_list;"
-                "430:vpad=%s.a.start.a.right.a.down.a.b;535:pad=%s,shot=lan_pad;560:joincode;"
+                "430:vpad=%s.a.a.right.a.down.a.b;535:pad=%s,shot=lan_pad;560:joincode;"
                 "590:shot=lan_refused;605:stop;615:open=off;650:open=on;"
                 "740:listed,pick=Host,joinpicked=pad;750:find=off;765:shot=lan_search_over;"
                 "770:pad=%s;780:vpad=start;880:open=off" % (LAN_NAV, wrong[2:], lan_code))
@@ -1682,6 +2261,17 @@ def run(a, scene, variant):
             guest_extra["TSSM_TEST_COOP_TAB"] = (
                 "150:name=LanGuest,open=on;160:shot=lan_none_searching;660:listed,shot=lan_none_checklist;"
                 "700:open=off;750:address=127.0.0.1:%d,password=%s,join" % (a.port, lan_code))
+        elif variant == "lan-typed":
+            # The code typed on the pad for real: the controller's A on the
+            # row opens the entry with its pad (the cursor on 1); A, down and
+            # up type 1QAZ; taps type 2WSX and press the pad's Join.
+            host_extra["TSSM_TEST_COOP_TAB"] = lan_host
+            guest_extra["TSSM_TEST_COOP_TAB"] = (
+                "150:name=LanGuest,open=on;420:listed;430:vpad=%s.a.a.down.a.down.a.down.a;560:padview;"
+                "800:padview;900:open=off" % LAN_NAV)
+            # The check after the typing reads SDL's own text-input state, so
+            # the system keyboard staying off is seen, not only not logged.
+            guest_extra["TSSM_GUI_PAD_TEST"] = "620:type=2WSX;690:check=Join code;700:tap=key:Done"
         elif variant == "lan-retry":
             # A tap picks the row; the code entry opens with the keyboard on
             # its field, and the wrong code is typed frames later. Try again
@@ -1692,6 +2282,17 @@ def run(a, scene, variant):
                 "150:name=LanGuest,open=on;420:listed,tap=Host;435:pick=Host;440:joinpicked;470:code=%s;"
                 "490:joincode;600:shot=lan_retry_refused,tryagain;606:padview;760:listed,padview,shot=lan_retry_pad;"
                 "780:code=%s;800:joincode;1000:open=off" % (wrong, lan_code))
+        elif variant == "lan-pads":
+            # Owner's test 2026-12-06, items 1 and 2: a controller's first
+            # press shows its cursor (on "Your name"), A opens the QWERTY
+            # name pad (its cursor on 1); down
+            # to Q, right four times to T, A types a small t, Start is done.
+            # A tap on the Ready row opens the code entry and its pad at once;
+            # the host's 8-symbol code on the pad joins.
+            host_extra["TSSM_TEST_COOP_TAB"] = lan_host
+            guest_extra["TSSM_TEST_COOP_TAB"] = (
+                "150:name=LanGues,open=on;300:vpad=down.a.down.right.right.right.right.a.start;372:shot=lan_pads_namepad;400:shot=lan_pads_name;"
+                "420:listed,tap=Host;445:padview,shot=lan_pads_code;460:pad=%s,joincode;600:open=off" % lan_code)
         elif variant == "lan-hidden":
             host_extra["TSSM_TEST_COOP_TAB"] = (
                 "150:name=Host,open=on,host;400:shot=lan_hidden_host;450:open=off;700:visible=on;1000:visible=off")
@@ -1713,6 +2314,11 @@ def run(a, scene, variant):
         # fly-through state on both.
         extra["TSSM_COOP_SYNC_CAPTURE"] = "%d:%d" % (1000, 150)
         extra["TSSM_TEST_CAMLOG"] = "10"
+
+    if variant in MUSIC_VARIANTS:
+        # Owner's test 2026-12-06 (item 10): the guest's song, logged when it
+        # changes (TSSM_TEST_MUSICLOG), must play at the end of the run.
+        guest_extra.setdefault("TSSM_TEST_MUSICLOG", "600")
 
     # --host-env / --guest-env K=V: a test variable of one copy's own (say a
     # mouse of the test's, TSSM_TEST_MOUSE), on top of the run's.
@@ -1915,6 +2521,24 @@ def run(a, scene, variant):
             re.search(r"no_time_limit\s*=\s*on", cfg) is None, "")
     elif variant == "ghost":
         ghost_checks(row, a, host, guest)
+    elif variant in TALK_FIX_VARIANTS:
+        # Only these rows: the session ends on purpose in talk-leave, and the
+        # guest's own level reset in talk-reset; the shared world's rows are
+        # the other variants'.
+        row("host connected", "coop: connected (hosting)" in host)
+        row("guest connected", "coop: connected (joined)" in guest)
+        talk_fix_checks(row, variant, host, guest)
+    elif variant in TALK_REMINDER_VARIANTS:
+        # Only its own rows: BB03's shared world is talk-depression's (whose
+        # crate row fails the same on every build, docs/MULTIPLAYER.md 29).
+        row("host connected", "coop: connected (hosting)" in host)
+        row("guest connected", "coop: connected (joined)" in guest)
+        if variant == "talk-race":
+            talk_race_checks(row, host, guest)
+        elif variant == "talk-end":
+            talk_end_checks(row, host, guest)
+        else:
+            talk_reminder_checks(row, host, guest)
     elif variant == "kick":
         row("host connected", "coop: connected (hosting)" in host)
         row("guest connected", "coop: connected (joined)" in guest)
@@ -1949,9 +2573,29 @@ def run(a, scene, variant):
             other, hostchar = "SpongeBob", "Patrick"
             row("guest kept SpongeBob, the other character than the host's Patrick",
                 sw is None or sw.group(1) == "SpongeBob", sw.group(0) if sw else "no switch")
-        elif fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("one_char"):
-            # A one-character level (the Patty Wagon, an arena): no switch.
-            other = hostchar = FIGHT_SETUPS[fight]["one_char"]
+        elif fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("both_spongebob"):
+            # Both play SpongeBob by their [coop] character (TSSM_TEST_COOP_LOOK), to bowl.
+            other = hostchar = "SpongeBob"
+            row("both play SpongeBob (each its own [coop] character)",
+                "coop: look from TSSM_TEST_COOP_LOOK: spongebob" in host and
+                "coop: look from TSSM_TEST_COOP_LOOK: spongebob" in guest and (sw is None or sw.group(1) == "SpongeBob"),
+                sw.group(0) if sw else "no switch on the guest")
+        elif variant == "thing-hit-bowl":
+            # The guest's own [coop] character is SpongeBob, as PT01 starts
+            # the host: it keeps him (no switch), and each draws the other as
+            # SpongeBob.
+            other = hostchar = "SpongeBob"
+            row("guest kept SpongeBob, its own [coop] character (the host's too)", sw is None,
+                sw.group(0) if sw else "no switch")
+        elif (fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("one_char")) or variant == "tower-fall" or (
+                variant in TALK_FAR_VARIANTS and TALK_FAR[variant].get("one_char")):
+            # A one-character level (the Patty Wagon, an arena, DE02's sled, BB03): no switch.
+            if fight in FIGHT_SETUPS:
+                other = hostchar = FIGHT_SETUPS[fight]["one_char"]
+            elif variant in TALK_FAR_VARIANTS:
+                other = hostchar = TALK_FAR[variant]["one_char"]
+            else:
+                other = hostchar = "SpongeBob"
             row("one-character level: the guest plays its character too (no switch)", sw is None,
                 sw.group(0) if sw else "no switch")
         else:
@@ -2027,7 +2671,7 @@ def run(a, scene, variant):
             after_ms = 3000
         skip = (lambda sid: s0 - 200 <= sid <= s1 + after_ms) if (s0 and s1) else None
         if journey or (fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("hitch_skip")) or \
-                variant in PRESS_VARIANTS or variant == "join-title":
+                variant in PRESS_VARIANTS or variant in ("join-title", "target-tour", "tower-fall", "talk-switch"):
             # (The press runs too: the button's camera show and its loads
             # stop a game for a moment.)
             # Each level load, and each cutscene that loads at once, stops a
@@ -2040,6 +2684,18 @@ def run(a, scene, variant):
             test_skip = skip
             skip = lambda sid: (any(a - 200 <= sid <= b + 1000 for a, b in hitches) or
                                 (test_skip is not None and test_skip(sid)))
+        if variant == "rejoin":
+            # From the Rejoin to a second after the guest is put beside the
+            # host again, the guest's world is its own (and its level loads).
+            lf = guest.find("coop: rejoin: left the host's game")
+            pl = guest.find("coop: rejoined the host's game; placed")
+            b4 = [int(m.group(1)) for m in re.finditer(r"coop: sync (\d+) at host ms", guest[:lf])] if lf >= 0 else []
+            af = [int(m.group(1)) for m in re.finditer(r"coop: sync (\d+) at host ms", guest[pl:])] if pl >= 0 else []
+            if b4:
+                w0, w1 = b4[-1], (af[0] + 1000) if af else 10 ** 12
+                print("the Rejoin: host ms %d to %d not compared" % (w0, w1))
+                test_skip2 = skip
+                skip = lambda sid: w0 <= sid <= w1 or (test_skip2 is not None and test_skip2(sid))
         if variant in ("own-show", "replay-show"):
             # While the guest's game plays its own cutscene, its game is in the
             # cutscene and poses nothing (the host's things hold still there):
@@ -2074,6 +2730,19 @@ def run(a, scene, variant):
                               windows[-1])
             if windows:
                 skip = lambda sid: any(w0 <= sid <= w1 for w0, w1 in windows)
+        if variant == "talk-switch":
+            # The guest's pause: its game, and the host's things there, keep
+            # still while the host's go on. From its START to a second after
+            # the one that ends it, not compared.
+            p0 = guest.find("press %d:start/1" % TALK_SWITCH_PAUSE)
+            p1 = guest.find("press %d:start/1" % TALK_SWITCH_RESUME)
+            b = [int(m.group(1)) for m in re.finditer(r"coop: sync (\d+) at host ms", guest[:p0])] if p0 >= 0 else []
+            a2 = [int(m.group(1)) for m in re.finditer(r"coop: sync (\d+) at host ms", guest[p1:])] if p1 >= 0 else []
+            if b:
+                w0, w1 = b[-1], (a2[0] + 1000) if a2 else 10 ** 12
+                print("the guest's pause: host ms %d to %d not compared" % (w0, w1))
+                skip_pause = skip
+                skip = lambda sid: w0 <= sid <= w1 or (skip_pause is not None and skip_pause(sid))
         per = {}
         moments, pairs, worst, where = compare_syncs(host, guest, skip, per)
         row("same places at the same moments (sync captures, <= 0.25)%s" % (
@@ -2112,21 +2781,24 @@ def run(a, scene, variant):
         row("the guest posed the host's things without a gap", not flicker,
             "%d starts and stops%s" % (len(flips), ("; gaps: " + ", ".join(flicker[:4])) if flicker else ""))
         moved = re.findall(r"coop: pose (?:check|outside its samples): .*", guest)
-        known = []
-        if journey or (fight in FIGHT_SETUPS and FIGHT_SETUPS[fight].get("scripted_movers")):
-            # BB01's platforms run by the level's own scripts (each game's own,
-            # docs/MULTIPLAYER.md 7.9) can be put back by a script of the
-            # guest's for a frame; listed, not counted.
-            level, moved, known = None, [], []
-            for line in guest.splitlines():
-                m = re.search(r"coop: level (\w+) shares", line)
-                if m:
-                    level = m.group(1)
-                elif re.search(r"coop: pose (?:check|outside its samples): ", line):
-                    (known if level == "BB01" else moved).append(line.strip())
+        # docs/MULTIPLAYER.md 33: a move by the guest's own copy of a level
+        # script (BB01's fly-through resets a statue, its wrecking balls reset
+        # every swing) is put back before the frame is drawn ("pose kept");
+        # anything else that moves a posed thing still fails here, in BB01 too.
+        kept = re.findall(r"coop: pose kept: (thing \d+ \(\w+\) was moved [\d.]+ by this game's own event \d+ "
+                          r"from \w+)", guest)
         row("the guest posed the host's things between their samples, and nothing moved them after", not moved,
-            "; ".join(moved[:2]) + ("; in BB01 (its scripted platforms, not counted): %d, e.g. %s" %
-                                    (len(known), known[0]) if known else ""))
+            "; ".join(moved[:2]) + ("; moves by this game's own events put back: %d, e.g. %s" % (len(kept), kept[0])
+                                    if kept else ""))
+        if CARRIED.search(host):
+            # Owner's test 2026-12-06: DE01's balloon boxes and buttons, DE02's
+            # boulder dressing, apart from what carries them on the guest.
+            n, worst3, where3 = carried(host, guest)
+            # At least 5 compared, or every one the host logged awake where a
+            # level has fewer (BB01's: 3).
+            want = min(5, len(set(m.group(1) for m in CARRIED.finditer(host) if m.group(8) != "1")))
+            row("each game's own things sit on the host's carriers as on the host (<= 0.1)",
+                n >= max(1, want) and worst3 <= 0.1, "%d compared, worst %.3f %s" % (n, worst3, where3))
         if journey:
             journey_checks(row, host, guest, host_dir, guest_dir, stall_side, a.stall if stall_side else 0,
                            stall_frame if stall_side else 0)
@@ -2142,6 +2814,36 @@ def run(a, scene, variant):
             save_checks(row, host, guest, host_dir, guest_dir)
         elif variant in PRESS_VARIANTS:
             press_checks(row, variant, host, guest)
+        elif variant == "thing-hit-bowl":
+            thing_hit_bowl_checks(row, host, guest)
+        elif variant in THING_HIT_VARIANTS:
+            thing_hit_checks(row, host, guest)
+        elif variant == "pad":
+            pad_checks(row, host, guest)
+        elif variant == "rejoin":
+            rejoin_checks(row, host, guest)
+        elif variant == "target-tour":
+            target_tour_checks(row, host)
+        elif variant == "tower-fall":
+            tower_fall_checks(row, host, guest)
+        if variant in MUSIC_VARIANTS:
+            music_end_check(row, guest)
+        if variant in ("talk", "talk-full"):
+            talk_checks(row, host, guest)
+            if variant == "talk-full":
+                talk_full_checks(row, host)
+        elif variant == "movie":
+            movie_checks(row, host, guest)
+        elif variant in TALK_FAR_VARIANTS:
+            talk_far_checks(row, variant, host, guest)
+        elif variant == "movie-skipall":
+            movie_skipall_checks(row, host, guest)
+        elif variant == "movie-cut":
+            movie_cut_checks(row, host, guest)
+        elif variant == "movie-reminder":
+            movie_reminder_checks(row, host, guest)
+        elif variant == "talk-switch":
+            talk_switch_checks(row, host, guest)
         elif variant == "own-show":
             started = guest.find("event 190 to de0789d3 (TSSM_TEST_EVENT)")
             taken = guest.find("coop: a skip by this player was taken: the show is this game's own")
@@ -2186,6 +2888,19 @@ def run(a, scene, variant):
             ok, detail = apart(host, guest)
             row("the two players stay apart after the level's opening", ok, detail)
         if variant == "follow":
+            # Owner's test 2026-12-06 (items 9 and 11): the level's opening
+            # talk follows the host's pace on the guest, and the guest is put
+            # beside the host only once it is over (not in the middle of it,
+            # where the camera reset left the guest's camera behind).
+            talk_end = [x.end() for x in re.finditer(r"coop: talk: the host's talk \d+ (?:ended here after|stopped "
+                                                     r"after \d+ steps; it stops here)", guest)]
+            placed_at = guest.find("arrived in the host's level; placed")
+            followed = re.search(r"coop: talk: the host's talk \d+ \(\w+\) (plays here too|started here too|started "
+                                 r"here late|is shown here)", guest)
+            row("the opening talk followed the host's, and the guest was put beside the host after it",
+                followed is not None and bool(talk_end) and placed_at > talk_end[0],
+                "followed: %s; its end at %s, placed at %d" % (followed.group(1) if followed else "no",
+                                                              talk_end[:1], placed_at))
             row("the guest followed the host to %s" % dest, "coop: following the host to %s" % dest in guest)
             m = re.search(r"arrived in the host's level; placed (.*?) at (\S+) (\S+) (\S+) \(the host at (\S+) (\S+) "
                           r"(\S+)\)", guest)
@@ -2223,8 +2938,10 @@ def run(a, scene, variant):
                 bad[0].strip() if bad else "")
     for role, d, *_ in procs:
         frames = os.listdir(os.path.join(d, "frames"))
-        # maintoken-stop: the host's co-op HUD is gone with co-op.
-        shots = ("coop_tab.png",) if fight == "maintoken-stop" and role == "host" else ("coop_tab.png", "hud.png")
+        # maintoken-stop: the host's co-op HUD is gone with co-op; talk-leave:
+        # the guest's likewise.
+        gone = (fight == "maintoken-stop" and role == "host") or (variant == "talk-leave" and role != "host")
+        shots = ("coop_tab.png",) if gone else ("coop_tab.png", "hud.png")
         missing = [p for p in shots if p not in frames]
         sync = [f for f in frames if f.startswith("sync_")]
         if variant not in REFUSALS and variant not in LAN_SHORT + ("title", "kick", "settings") and len(sync) < 5:
@@ -2258,6 +2975,203 @@ def own_flags(log):
     return [int(m.group(11)) for m in STATE.finditer(log) if m.group(1) == "self"]
 
 
+# Protocol 18 (docs/MULTIPLAYER.md 22): each copy's SpongeBowl balls on the other's screen.
+BOWLS_SELF = re.compile(r"tssm: coop: bowls self frame (\d+) ms (\d+): (\d+)((?: \d+:\d+:\S+)*) zaps (\d+)")
+BOWLS_PARTNER = re.compile(r"tssm: coop: bowls partner frame (\d+): (\d+)((?: \d+:\d+:\S+)*) zaps (\d+)")
+BALLS_DRAWN = re.compile(r"tssm: coop: partner balls drawn ms (\d+): (\d+)((?: \d+:\S+)*)")
+OWN_POP = re.compile(r"tssm: coop: own SpongeBowl ball (\d+) popped at (\S+) (\S+) (\S+) ms (\d+)(.*)")
+PARTNER_POP = re.compile(r"tssm: coop: the partner's SpongeBowl ball (\d+) popped at (\S+) (\S+) (\S+) ms (\d+)(.*)")
+BOWL_ROW = re.compile(r"tssm: test: frame (\d+): bowl rolling (\d+) older (\d+) released (\d+) hits (\d+) .* "
+                      r"setoff (\d+)")
+BB_POPPED, BB_LIGHTNING, BB_UPGRADED = 4, 2, 1
+
+
+def ball_list(text):
+    """' 7:0:1.0,2.0,3.0 ...' -> [(serial, flags, (x, y, z))]."""
+    out = []
+    for item in text.split():
+        serial, flags, pos = item.split(":")
+        out.append((int(serial), int(flags), tuple(float(v) for v in pos.split(","))))
+    return out
+
+
+def drawn_list(text):
+    """' 7:1.0,2.0,3.0 ...' -> [(serial, (x, y, z))]."""
+    out = []
+    for item in text.split():
+        serial, pos = item.split(":")
+        out.append((int(serial), tuple(float(v) for v in pos.split(","))))
+    return out
+
+
+def to_path(p, path):
+    """The distance from p to the polyline `path` (a point alone: to it)."""
+    if not path:
+        return float("inf")
+    if len(path) == 1:
+        return math.dist(p, path[0])
+    best = float("inf")
+    for a, b in zip(path, path[1:]):
+        ab = [y - x for x, y in zip(a, b)]
+        ap = [y - x for x, y in zip(a, p)]
+        l2 = sum(v * v for v in ab)
+        t = 0.0 if l2 == 0 else max(0.0, min(1.0, sum(x * y for x, y in zip(ab, ap)) / l2))
+        best = min(best, math.dist(p, [x + t * v for x, v in zip(a, ab)]))
+    return best
+
+
+def bowls_seen_one(row, sender, viewer, who, other, several):
+    """`other` draws `who`'s balls: as sent, as many as rolled, each on its way, its pops once."""
+    sent = [(int(m.group(1)), int(m.group(2)), ball_list(m.group(4)), int(m.group(5)))
+            for m in BOWLS_SELF.finditer(sender)]
+    by_frame = dict((f, (b, z)) for f, _, b, z in sent)
+    seen = [(int(m.group(1)), ball_list(m.group(3)), int(m.group(4))) for m in BOWLS_PARTNER.finditer(viewer)]
+    bad = []
+    for f, balls, zaps in seen:
+        if f not in by_frame:
+            bad.append("frame %d never logged as sent" % f)
+            continue
+        sb, sz = by_frame[f]
+        same = (len(sb) == len(balls) and sz == zaps and
+                all(a[0] == b[0] and a[1] == b[1] and max(abs(x - y) for x, y in zip(a[2], b[2])) <= 0.002
+                    for a, b in zip(sb, balls)))
+        if not same:
+            bad.append("frame %d: got %s, sent %s" % (f, balls[:3], sb[:3]))
+    row("%s's SpongeBowl balls reached the %s as sent (every logged message the same)" % (who, other),
+        len(seen) >= 5 and not bad, "%d logged on arrival, %d of %d sends; %s" % (
+            len(seen), len(seen), len(sent), "; ".join(bad[:3])))
+
+    # Each ball's way as sent (its places in order, its pop's place last), and what rolled when.
+    paths = {}
+    times = []
+    for f, ms, balls, _ in sent:
+        times.append((ms, set(s for s, fl, _ in balls if not fl & BB_POPPED)))
+        for s, fl, p in balls:
+            if not paths.get(s) or paths[s][-1] != p:
+                paths.setdefault(s, []).append(p)
+    times.sort()
+    drawn = [(int(m.group(1)), drawn_list(m.group(3))) for m in BALLS_DRAWN.finditer(viewer)]
+    count_bad, off = [], []
+    most = 0
+    for ms, balls in drawn:
+        most = max(most, len(balls))
+        # Drawn 100 ms back, between the states around then (each takes a moment to arrive: up to
+        # 80 ms and its jitter under netsim).
+        t = ms - 100
+        near = [r for m2, r in times if t - 250 <= m2 <= t + 30]
+        have = set(s for s, _ in balls)
+        if near and not (set.intersection(*near) <= have <= set.union(*near)):
+            count_bad.append("ms %d: drew %s, rolled %s" % (ms, sorted(have), [sorted(r) for r in near][:3]))
+        for s, p in balls:
+            d = to_path(p, paths.get(s, []))
+            if d > 0.25:
+                off.append("ball %d at ms %d: %.2f off its way" % (s, ms, d))
+    # Enough drawn frames to judge: five, or each ball that rolled drawn at least once (the zap
+    # fight rolls three short balls, each on one or two of the log frames, every tenth).
+    rolled = set(s for _, r in times for s in r)
+    shown = set(s for _, balls in drawn for s, _ in balls)
+    enough = len(drawn) >= 5 or (bool(rolled) and rolled <= shown)
+    ok = enough and len(count_bad) <= len(drawn) // 10 and not off and (most >= 2 or not several)
+    row("the %s drew %s's balls as many as rolled 100 ms before (%d of %d drawn frames), each on its way "
+        "(within 0.25 units)%s" % (other, who, len(drawn) - len(count_bad), len(drawn),
+                                    ", several at once" if several else ""),
+        ok, "at most %d at once; %s %s" % (most, "; ".join(count_bad[:2]), "; ".join(off[:3])))
+
+    # Its pops: each played once on the other screen, where it popped (but the last second's,
+    # which the other copy may have closed on).
+    own = [(int(m.group(1)), tuple(float(m.group(i)) for i in (2, 3, 4)), int(m.group(5)), m.group(6))
+           for m in OWN_POP.finditer(sender)]
+    played = [(int(m.group(1)), tuple(float(m.group(i)) for i in (2, 3, 4)), int(m.group(5)), m.group(6))
+              for m in PARTNER_POP.finditer(viewer)]
+    end = max([ms for ms, _ in drawn] + [p[2] for p in played] + [0])
+    due = [p for p in own if p[2] <= end - 1000]
+    missing = [p[0] for p in due if [q[0] for q in played].count(p[0]) != 1]
+    wrong = [q[0] for q in played if not any(p[0] == q[0] and math.dist(p[1], q[1]) <= 0.002 for p in own)]
+    row("each of %s's pops played once on the %s's screen, where it popped" % (who, other),
+        bool(due) and not missing and not wrong,
+        "%d popped (%d due), %d played; missing or twice %s; elsewhere %s" % (
+            len(own), len(due), len(played), missing[:5], wrong[:5]))
+    return sent, played
+
+
+def bowls_seen_checks(row, fight, host, guest):
+    """Protocol 18 (docs/MULTIPLAYER.md 22): what each copy draws of the other's SpongeBowl balls."""
+    several = fight in ("bowl-many", "bowl-see")
+    gsent, hplayed = bowls_seen_one(row, guest, host, "the guest", "host", several)
+    if fight == "bowl-many":
+        # The host bowls none: its own balls' counters stay at 0 while it draws the guest's (what
+        # it draws is in no grid and hits nothing; the guest's hits are its claims).
+        rows = [m.groups() for m in BOWL_ROW.finditer(host)]
+        row("the host bowled nothing and its balls hit nothing while it drew the guest's (one source of truth)",
+            bool(rows) and all(r[1] == "0" and r[3] == "0" and r[4] == "0" for r in rows),
+            "%d rows; last %s" % (len(rows), rows[-1] if rows else None))
+    if fight not in ("bowl-see", "bowl-see-up"):
+        return
+    hsent, gplayed = bowls_seen_one(row, host, guest, "the host", "guest", several)
+    if fight == "bowl-see-up":
+        for who, log, sent, played, viewer in (("host", host, hsent, gplayed, guest),
+                                               ("guest", guest, gsent, hplayed, host)):
+            rows = [m.groups() for m in BOWL_ROW.finditer(log)]
+            row("the %s's press set its upgraded ball off, as the original: one ball at a time" % who,
+                bool(rows) and int(rows[-1][5]) >= 1 and all(int(r[1]) <= 1 for r in rows),
+                "%s set off; at most %d rolling" % (rows[-1][5] if rows else "-",
+                                                    max([int(r[1]) for r in rows] + [0])))
+            row("the %s's upgraded balls exploded on the other screen too" % who,
+                bool(played) and all("(upgraded: its explosion)" in q[3] for q in played),
+                "%d pops, %d explosions" % (len(played), sum(1 for q in played if "its explosion" in q[3])))
+            bolts = re.findall(r"coop: the partner's SpongeBowl ball \d+ has its lightning \((\d+) bolts\)", viewer)
+            lit = [b for b in sent if any(fl & BB_LIGHTNING for _, fl, _ in b[2])]
+            # Its 16 bolts, as many as the game's 80 can spare beside this copy's own (kBoltReserve).
+            row("the %s's newest upgraded ball's lightning was drawn on the other screen" % who,
+                bool(lit) and any(0 < int(b) <= 16 for b in bolts),
+                "%d sends with lightning; drawn with %s bolts" % (len(lit), bolts[:6]))
+            zapped = [b[3] for b in sent if b[3] > 0]
+            drawn_zaps = [int(z) for z in re.findall(r"coop: the partner's SpongeBowl ball \d+ zaps (\d+)", viewer)]
+            row("the %s's zaps were drawn on the other screen when it had some" % who,
+                not zapped or any(z > 0 for z in drawn_zaps),
+                "%d sends with zaps (at most %d); drawn %s" % (len(zapped), max(zapped + [0]), drawn_zaps[:8]))
+
+
+# A partner that floods pops (TSSM_TEST_COOP_BOWL_FLOOD): the receiver's limits.
+FLOOD_SENT = re.compile(r"tssm: coop: test: BOWLS flood frame (\d+): made-up pops (\d+)-(\d+) \((\d+) in all\)")
+POPS_COUNTED = re.compile(r"tssm: coop: the partner's SpongeBowl pops: (\d+) played, (\d+) let go, "
+                          r"(\d+) not logged, at most (\d+) in a frame")
+POPS_PER_FRAME = 8
+POP_LINES_PER_SECOND = 16
+
+
+def bowls_flood_checks(row, host, guest):
+    """The guest makes up 16 new popped balls in every BOWLS: the host plays each at most once."""
+    sent = set()
+    for m in FLOOD_SENT.finditer(guest):
+        sent.update(range(int(m.group(2)), int(m.group(3)) + 1))
+    # Far more than the receiver keeps of the numbers it played (its ring), so a pop it walks again
+    # after its number fell out of that would play again.
+    row("the guest flooded the host with made-up pops (each BOWLS full of new numbers)", len(sent) >= 1000,
+        "%d made-up pops sent" % len(sent))
+    played = [(int(m.group(1)), int(m.group(5))) for m in PARTNER_POP.finditer(host)]
+    counts = {}
+    for s, _ in played:
+        counts[s] = counts.get(s, 0) + 1
+    twice = sorted(s for s, n in counts.items() if n > 1)
+    unknown = sorted(s for s in counts if s not in sent)
+    row("the host played each made-up pop at most once (none replayed)", bool(played) and not twice and not unknown,
+        "%d pop lines, %d numbers; twice or more %s; never sent %s" % (len(played), len(counts), twice[:6],
+                                                                      unknown[:6]))
+    per_second = {}
+    for _, ms in played:
+        per_second[ms // 1000] = per_second.get(ms // 1000, 0) + 1
+    most_lines = max(per_second.values()) if per_second else 0
+    row("the host logged at most %d pops a second" % POP_LINES_PER_SECOND,
+        bool(played) and most_lines <= POP_LINES_PER_SECOND, "at most %d in a second" % most_lines)
+    counted = [tuple(int(v) for v in m.groups()) for m in POPS_COUNTED.finditer(host)]
+    last = counted[-1] if counted else None
+    row("the host played at most %d of them a frame, each once (its counts within what was sent)" % POPS_PER_FRAME,
+        last is not None and last[0] >= 100 and last[0] + last[1] <= len(sent) and
+        max(c[3] for c in counted) <= POPS_PER_FRAME and last[2] >= 1,
+        "last count %s (played, let go, not logged, most in a frame); %d sent" % (last, len(sent)))
+
+
 def fight_checks(row, fight, host, guest, timing):
     """M3's checks (docs/MULTIPLAYER.md 6.7)."""
     sent = [m.groups() for m in DAMAGE_SENT.finditer(host)]
@@ -2286,7 +3200,11 @@ def fight_checks(row, fight, host, guest, timing):
             "the host's own states paused: %d; %d claims refused for the pause; %d applied, %d of them during it" % (
                 paused, len(refused_at), len(applied_at),
                 sum(1 for i in applied_at if refused_at and refused_at[0] < i < refused_at[-1])))
-    if fight in ("combat", "bowl", "host-paused"):
+    if fight in ("bowl", "bowl-many", "bowl-see", "bowl-see-up"):
+        bowls_seen_checks(row, fight, host, guest)
+    if fight == "bowl-flood":
+        bowls_flood_checks(row, host, guest)
+    if fight in ("combat", "bowl", "bowl-many", "host-paused"):
         claims = len(re.findall(r"coop: hit claim sent", guest))
         applied = [m.groups() for m in HIT_APPLIED.finditer(host)]
         refused = re.findall(r"coop: the guest's hit on thing \d+.*refused: (.*)", host)
@@ -2299,12 +3217,26 @@ def fight_checks(row, fight, host, guest, timing):
         row("the guest defeated an enemy: it died once on the host and blew up on the guest's screen",
             bool(defeated) and set(defeated) <= shown and all(deaths.count(t) == 1 for t in defeated),
             "defeated %s; death effects on the host %s; shown on the guest %s" % (defeated, deaths, sorted(shown)))
-        if fight == "bowl":
+        if fight in ("bowl", "bowl-many"):
             # From a distance: the SpongeBowl (attack 5), checked against its
             # own reach on the host.
             bowls = [a for a in applied if a[1] == "5"]
             row("the guest's SpongeBowl hit from afar and the host applied it (attack 5)", bool(bowls),
                 "%d SpongeBowl hits applied of %d" % (len(bowls), len(applied)))
+        if fight == "bowl-many":
+            # "Multiple bowling balls" (the host's): the guest's older balls' hits are claims as
+            # the newest's are, and the host applies them.
+            out = [int(m) for m in re.findall(r"tssm: test: frame \d+: bowl rolling (\d+)", guest)]
+            row("the host's options reached the guest: two or more of its balls out at once",
+                bool(out) and max(out) >= 2, "at most %d" % max(out or [0]))
+            older = re.findall(r"coop: hit claim sent: thing \d+ attack 5 level \d+ \(an older SpongeBowl ball\)",
+                               guest)
+            broke = re.findall(r"coop: the guest's hit on breakable thing \d+ \(attack \d+\) applied", host)
+            row("the guest's older SpongeBowl balls hit too: their claims sent, and the host applied every claim",
+                bool(older) and len(applied) + len(broke) == claims and not refused,
+                "%d of %d claims from older balls; %d applied (%d on breakables), %d refused (%s)" % (
+                    len(older), claims, len(applied) + len(broke), len(broke), len(refused),
+                    "; ".join(sorted(set(refused))[:3])))
     # Pickups the guest touched (the shiny objects by the robot): each asked of
     # the host, counted there once, and played on the guest once.
     asked = re.findall(r"coop: pickup (\d+) asked of the host", guest)
@@ -2323,6 +3255,12 @@ def fight_checks(row, fight, host, guest, timing):
             down >= 1 and len(back) == down and m is not None and 1.0 <= d <= 3.0 and all(int(h) > 1 for _, h in back),
             "defeated %d, back %s, %s" % (down, back, ("placed %s, %.2f units from the host" % (m.group(2), d))
                                           if m else "never placed"))
+        # Owner's test 2026-12-06 (item 10): the defeat turns the music down to
+        # a tenth, and single-player's level reset (skipped here) brings it back.
+        music = re.findall(r"coop: the music comes back after the respawn: target (\S+) \(was (\S+)\)", guest)
+        row("the guest's music came back up after each respawn (the defeat left it at 0.10)",
+            len(music) == len(back) >= 1 and all(t == "1.00" and w == "0.10" for t, w in music),
+            "; ".join("target %s, was %s" % m for m in music) or "no music line")
         row("nothing was reset: no lost life, the guest's level not loaded again, the host never defeated",
             "loses a life as in single-player" not in guest and len(re.findall(r"coop: level DE01 shares", guest)) == 1
             and not any(f & 16 for f in own_flags(host)) and "the guest was defeated; its own game brings it back"
@@ -2348,6 +3286,161 @@ REFUSED = re.compile(r"coop: the guest's hit on (?:breakable )?thing (\d+)(?: \(
 SENT_ANIM = re.compile(r"tssm: coop: world sent ms (\d+) thing (\d+) pos \S+ \S+ \S+ anim (\S+) flags (\d+)")
 PROG = re.compile(r"coop: progress from the host: tokens (\d+), shiny objects (\d+), upgrade points (\d+) \(spent "
                   r"(-?\d+)\), moves ((?:\d+ ?){8}), health (\d+) (\d+)")
+
+
+def upgrade_film(guest, move):
+    """The guest's upgrade film of a move: (level, level when asked, the movie it opened) or Nones."""
+    m = re.search(r"coop: the upgrade film of move %d plays: level (\d+) \(was (\d+) when asked\)" % move, guest)
+    if m is None:
+        return (None, None, "")
+    nxt = re.search(r"tssm: (?:movie ([^\r\n]+)|no movie for '([^']*)')", guest[m.end():])
+    return (int(m.group(1)), int(m.group(2)), (nxt.group(1) or nxt.group(2) or "").strip() if nxt else "")
+
+
+# The slide fight (protocol 19, docs/MULTIPLAYER.md 24): TSSM_TEST_PLAYERLOG's
+# lines, DE02's line of three crates (WOOD_CRATE_102, 101, 100, in the order
+# the sled meets them) and the stack's lower row, and the sled's way.
+PLAYER_LOG = re.compile(r"tssm: test: frame (\d+): player at \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\) vel y \S+ "
+                        r"jump \d+ anim \S+ slide (-?[\d.]+) (-?[\d.]+) sliding (\d+) dt ([\d.]+)")
+SLIDE_LINE = (("WOOD_CRATE_102", 157.61, -106.49), ("WOOD_CRATE_101", 153.84, -110.65),
+              ("WOOD_CRATE_100", 149.99, -113.88))
+SLIDE_WAY = (-8.618 / 12.0, -8.350 / 12.0)
+STACK_Z = 87.5  # the stack's lower row (z 87.5 to 88.1), met going -z
+
+
+def player_rows(log, first, last, start=0):
+    """(frame, x, y, z, dt) of TSSM_TEST_PLAYERLOG's lines for frames first..last, from text offset `start`."""
+    return [(int(m.group(1)), float(m.group(2)), float(m.group(3)), float(m.group(4)), float(m.group(8)))
+            for m in PLAYER_LOG.finditer(log, start) if first <= int(m.group(1)) <= last]
+
+
+def slide_through(rows):
+    """Per crate of the line: None where the sled did not get 3 units past it, else (its speed over the
+    10 frames before it was 3 units short of the crate, its speed over the 10 frames after it passed the
+    crate, the time from 3 units short of the crate to 3 units past it, its slowest frame in that
+    stretch: a crate that holds the sled up for a moment shows there)."""
+    def speed(a, b):
+        if b <= a:
+            return 0.0
+        d = math.hypot(rows[b][1] - rows[a][1], rows[b][3] - rows[a][3])
+        t = sum(r[4] for r in rows[a + 1:b + 1])
+        return d / t if t > 0 else 0.0
+    out = []
+    for name, cx, cz in SLIDE_LINE:
+        along = [(r[1] - cx) * SLIDE_WAY[0] + (r[3] - cz) * SLIDE_WAY[1] for r in rows]
+        side = [abs(-(r[1] - cx) * SLIDE_WAY[1] + (r[3] - cz) * SLIDE_WAY[0]) for r in rows]
+
+        def first_past(v):
+            return next((i for i, s in enumerate(along) if s >= v and side[i] < 3.0), None)
+        i0, ic, i1 = first_past(-3.0), first_past(0.0), first_past(3.0)
+        if i0 is None or ic is None or i1 is None:
+            out.append((name, None))
+            continue
+        out.append((name, (speed(max(0, i0 - 10), i0), speed(ic, min(len(rows) - 1, ic + 10)),
+                           sum(r[4] for r in rows[i0 + 1:i1 + 1]), min(speed(i, i + 1) for i in range(i0, i1)))))
+    return out
+
+
+def slide_checks(row, host, guest):
+    g = slide_through(player_rows(guest, 880, 1099))
+    h = slide_through(player_rows(host, 1780, 1950))
+    went = len(re.findall(r"coop: thing \d+: this player's slide went into the crate", guest))
+    broke = len(re.findall(r"coop: thing \d+: the host broke the crate this player's slide went into", guest))
+    row("the guest's sled went into the line's crates and the host broke them (its answers: broken)",
+        went >= 3 and broke >= 3, "%d crates gone into, %d answered broken; the host's answers: %s" % (
+            went, broke, ", ".join(re.findall(r"coop: the guest's hit on crate \d+ answered: (\w+)", host)[:6])))
+
+    def fmt(r):
+        return "-" if r is None else "%.2f before, %.2f after, %.3f s past it, slowest frame %.2f" % r
+    for (name, gr), (_, hr) in zip(g, h):
+        ok = (gr is not None and hr is not None and hr[1] > 4.0 and
+              abs(gr[1] - hr[1]) <= max(1.0, 0.1 * hr[1]) and abs(gr[2] - hr[2]) <= max(0.06, 0.15 * hr[2]) and
+              gr[3] >= 0.75 * hr[3])
+        row("the guest's slide through %s as the host's (speed after it within 10%%, time past it within 15%%, "
+            "slowest frame at least 75%%)" % name, ok, "guest %s; host %s" % (fmt(gr), fmt(hr)))
+    # The stack, while the host's game was paused: the host kept the crate
+    # whole, the guest was put back where it hit it and did not go through.
+    stack = re.search(r"tssm: test: frame 125\d: player at", guest)
+    back = guest.find("this player is put back where its slide hit it", stack.start() if stack else len(guest))
+    after = player_rows(guest, 1250, 1399, back) if back >= 0 else []
+    through = [r for r in after if r[3] < STACK_Z - 0.5]
+    row("while the host's game was paused, the stack stayed whole: the guest was put back and did not go through",
+        "answered: whole" in host and back >= 0 and bool(after) and not through,
+        "%s; the guest's nearest after it: z %s (the stack's row at %.1f)" % (
+            "put back" if back >= 0 else "not put back", "%.2f" % min(r[3] for r in after) if after else "-",
+            STACK_Z))
+
+
+PLAYER_AT = re.compile(r"tssm: test: frame (\d+): player at \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\)")
+CRATE_LOG = re.compile(r"tssm: test: frame (\d+): crate (\w+) at \((-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\) "
+                       r"shown (\d) solid (\d) vuln \d, (-?[\d.]+) from the player")
+SLIDE_LATE_SECOND = 1700  # the slide-late fight's second slide (its Stop 44 frames later)
+WENT_INTO = re.compile(r"coop: thing (\d+): this player's slide went into the crate")
+PUT_BACK = re.compile(r"coop: thing (\d+): the host keeps the crate whole \(answer after (\d+) ms\); this player is "
+                      r"put back")
+
+
+def slide_late_checks(row, host, guest):
+    """The slide-late fight (24): two "whole" answers in a row, and a session that ends during a pass."""
+    name, cx, cz = SLIDE_LINE[0]
+    start = re.search(r"tssm: test: frame 900: player at", guest)
+    end = re.search(r"tssm: test: frame 1100: player at", guest)
+    s0 = start.start() if start else len(guest)
+    s1 = end.start() if end else len(guest)
+    went = [(m.start(), m.group(1)) for m in WENT_INTO.finditer(guest, s0, s1)]
+    backs = [(m.start(), m.group(1), int(m.group(2))) for m in PUT_BACK.finditer(guest, s0, s1)]
+    first = backs[0] if backs else None
+    before = [t for o, t in went if first and o < first[0]]
+    row("while the host's game was paused, the guest's sled went into two or more of the line's crates before the "
+        "first \"whole\" answer came", "answered: whole" in host and first is not None and len(set(before)) >= 2,
+        "%d passes before the first put-back (things %s); %d put-backs in all" % (
+            len(before), ", ".join(before), len(backs)))
+    nxt = next((o for o, t in went if first and o > first[0]), s1)
+    more = [b for b in backs if first and first[0] < b[0] < nxt]
+    row("the first \"whole\" answer put the guest back at the first crate it met, and the later crates' answers did "
+        "not move it on", first is not None and bool(before) and first[1] == before[0] and not more,
+        "put back at thing %s (first met: %s); later put-backs before its next pass: %s" % (
+            first[1] if first else "-", before[0] if before else "-",
+            ", ".join("thing %s after %d ms" % (b[1], b[2]) for b in more) or "none"))
+    # After the put-back the sled may slide on past the crate's side (the
+    # slope's pull, the crate solid): only a jump shows a put-back elsewhere.
+    pos = [(int(m.group(1)), float(m.group(2)), float(m.group(4)))
+           for m in PLAYER_AT.finditer(guest, first[0] if first else s1, nxt)]
+    jumps = [(b[0], math.hypot(b[1] - a[1], b[2] - a[2])) for a, b in zip(pos, pos[1:])]
+    big = max(jumps, key=lambda j: j[1]) if jumps else None
+    row("after that put-back the guest was not moved again until its next pass (no jump over 1.5 units "
+        "between frames)", big is not None and big[1] <= 1.5,
+        "%d frames, largest step %s" % (len(pos), "%.2f at frame %d" % (big[1], big[0]) if big else "-"))
+
+    # The session ends (the Co-op tab's Stop) while the guest's second slide
+    # waits for the host's answer on the line's first crate.
+    stop = guest.find("coop tab (test): Stop pressed")
+    tabs = [int(m.group(1)) for m in re.compile(r"tssm: test: frame (\d+): the Co-op tab \(TSSM_TEST_COOP_TAB\)")
+            .finditer(guest, 0, max(stop, 0))]
+    sf = tabs[-1] if stop >= 0 and tabs else -1
+    crate = [(int(m.group(1)), int(m.group(6)), int(m.group(7)), float(m.group(8))) for m in CRATE_LOG.finditer(guest)
+             if abs(float(m.group(3)) - cx) < 0.1 and abs(float(m.group(5)) - cz) < 0.1]
+    passing = [f for f, shown, solid, _ in crate if SLIDE_LATE_SECOND <= f < sf and shown == 1 and solid == 0]
+    # The second slide's pass, and any answer for that thing between it and the Stop.
+    m2 = re.search(r"tssm: test: frame %d: player at" % SLIDE_LATE_SECOND, guest)
+    second = WENT_INTO.search(guest, m2.start(), stop) if stop >= 0 and m2 else None
+    answered = second is not None and bool(re.search(
+        r"coop: (?:thing %s: the (?:host broke|crate is solid)|the host's answer for thing %s )" % (
+            second.group(1), second.group(1)), guest[second.end():stop]))
+    # Its next state after the Stop: solid again at once, with the player still
+    # by it. Not the sled's own hit on it a frame later (this game's own now:
+    # it breaks), nor the level's reset to the checkpoint once the session is
+    # over (EndInPlaceFrame, when the level is not as this game had it), which
+    # come after and would hide a crate left passable.
+    nxt_state = next((c for c in crate if c[0] >= sf), None) if sf >= 0 else None
+    back = (nxt_state is not None and nxt_state[0] <= sf + 3 and nxt_state[1] == 1 and nxt_state[2] == 1 and
+            nxt_state[3] < 10.0)
+    row("the guest's session ended (Stop) while its slide went through %s waiting for the host's answer: the crate "
+        "was solid for its player again at once" % name,
+        second is not None and bool(passing) and not answered and back,
+        "Stop at frame %d; the crate passable from frame %s; an answer before the Stop: %s; its next state: %s" % (
+            sf, passing[0] if passing else "-", "yes" if answered else "no",
+            "frame %d shown %d solid %d, %.2f from the player" % nxt_state if nxt_state else "-"))
 
 
 def fix_checks(row, fight, host, guest, host_dir, guest_dir):
@@ -2411,6 +3504,7 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
         row("the host applied them: the crates the car hit broke", bool(car_applied) and len(hidden) >= 2,
             "%d applied (%d defeated); crates 162-166 hidden on the host at the end: %s; refusals: %s" % (
                 len(car_applied), sum(1 for a in car_applied if a[-1]), hidden, why))
+        pose_checks(row, host, guest)
     elif fight == "arena":
         pooled = [c for c in claims if int(c[0]) <= 33]
         row("the guest's hits on the arena's spawned enemies were sent and applied", bool(pooled) and bool(applied),
@@ -2449,6 +3543,10 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
             whole >= 1 and bool(late) and any(a[4] for a in applied),
             "%d crates made whole; %d claims after the host's world came back; %d applied (%d broke)" % (
                 whole, len(late), len(applied), sum(1 for a in applied if a[4])))
+    elif fight == "slide":
+        slide_checks(row, host, guest)
+    elif fight == "slide-late":
+        slide_late_checks(row, host, guest)
     elif fight == "breakables":
         broke = set(b[0] for b in breaks if b[2])
         here = set(re.findall(r"coop: the host broke thing (\d+); broken here too", guest))
@@ -2462,6 +3560,16 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
         row("the upgraded SpongeBowl's lightning (attack 10) was sent and applied", not notsent and bool(zaps),
             "%d lightning claims; %d applied; %d 'damage type 24 not sent'; refusals: %s" % (
                 sum(1 for c in claims if c[1] == "10"), len(zaps), len(notsent), why))
+        # Protocol 18 (docs/MULTIPLAYER.md 22): the host (Patrick) draws the guest's upgraded
+        # balls, their lightning and the zaps they pick, which hit nothing there (the claims do).
+        sent, _ = bowls_seen_one(row, guest, host, "the guest", "host", False)
+        bolts = re.findall(r"coop: the partner's SpongeBowl ball \d+ has its lightning \((\d+) bolts\)", host)
+        zapped = [b[3] for b in sent if b[3] > 0]
+        drawn = [int(z) for z in re.findall(r"coop: the partner's SpongeBowl ball \d+ zaps (\d+)", host)]
+        row("the host drew the guest's lightning, and its zaps (one bolt to each)",
+            any(0 < int(b) <= 16 for b in bolts) and bool(zapped) and any(z > 0 for z in drawn),
+            "lightning with %s bolts; %d sends with zaps (at most %d); drawn %s" % (
+                bolts[:4], len(zapped), max(zapped + [0]), drawn[:8]))
     elif fight == "tokens":
         took = re.findall(r"coop: the guest took pickup (\d+) .*?; counted here \(shiny objects \d+, tokens (\d+)\)",
                           host)
@@ -2512,6 +3620,24 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
             closed is not None and closed.group(1).startswith("the guest's pause menu is not open") and
             "gave this player move 1" not in guest,
             closed.group(0)[len("coop: "):] if closed else "not refused")
+        # Owner's test 2026-12-06, item 3: the film is the new level's, played
+        # once the host's progress has it (the Karate Spin's level 1 is no film).
+        f = upgrade_film(guest, 0)
+        row("the guest's film is the upgrade's (Karate Spin level 2), played once the host's progress had level 2",
+            f[0] == 2 and f[1] == 1 and f[2].lower().endswith("ps_krat2.bik"), "level %s, was %s, movie %r" % f)
+    elif fight == "upgrade-health":
+        for i, char, movie in ((8, "SpongeBob", "ps_hlth4.bik"), (9, "Patrick", "pp_hlth4.bik")):
+            done = re.search(r"coop: the guest's upgrade of move %d applied: now level 1" % i, host)
+            f = upgrade_film(guest, i)
+            row("%s's first health upgrade (move %d, 0 to 1): the host's save got it; the guest's film is the "
+                "level-1 one (%s), played once the host's progress had it" % (char, i, movie),
+                done is not None and f[0] == 1 and f[1] == 0 and f[2].lower().endswith(movie),
+                "host: %s; the guest's film: level %s, was %s, movie %r" % (
+                    done.group(0)[len("coop: "):] if done else "no upgrade", f[0], f[1], f[2]))
+        progs = [m.groups() for m in PROG.finditer(guest)]
+        row("the guest did not crash, and has both health upgrades from the host",
+            "CRASH" not in guest and any(p[5] == "1" and p[6] == "1" for p in progs),
+            "health from the host: %s" % sorted(set((p[5], p[6]) for p in progs)))
     elif fight == "own-level":
         back = re.search(r"coop: this player's own progress is back \(the host is in another level\): tokens (\d+), "
                          r"shiny objects (\d+)", guest)
@@ -2528,11 +3654,13 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
     elif fight == "maintoken-death":
         took = host.find("coop: the guest took pickup 206 ")
         died = host.find("the player is defeated (TSSM_TEST_HEALTH)")
+        reset = host.find("a lost chance: the level is reset", died)
         done = host.find("coop: the guest's token: its reward is over")
         lvl = host.find("going to DE02; the guest is told (EV_LEVEL)")
         row("the host was defeated during the guest's token reward; once it played again its level still ended",
-            0 <= took < died < done < lvl and "level DE02 shares" in guest and "level DE02 shares" in host,
-            "taken at %d, defeated at %d, the token's signal at %d, the level end at %d" % (took, died, done, lvl))
+            0 <= took < died < reset < done < lvl and "level DE02 shares" in guest and "level DE02 shares" in host,
+            "taken at %d, defeated at %d, reset at %d, the token's signal at %d, the level end at %d" %
+            (took, died, reset, done, lvl))
         gave = guest.find("coop: the host gave this player pickup 206 ")
         went = guest.find("coop: the host is going to DE02 (EV_LEVEL)")
         shots = re.findall(r"capture: frame \d+ -> (.*?sync_\d+\.png)", guest[gave:went]) if 0 <= gave < went else []
@@ -2551,6 +3679,25 @@ def fix_checks(row, fight, host, guest, host_dir, guest_dir):
                                    if up else ("refused, the screen left as it was" if refused else "not tried")) +
             "%d frames between the token and the host's level end; brightness %s" % (
                 len(lum), [round(v, 1) if v is not None else None for v in lum][:16]))
+    elif fight == "maintoken-fade":
+        done = host.find("coop: the guest's token: its reward is over")
+        died = host.find("the player is defeated (TSSM_TEST_HEALTH)")
+        lvl = host.find("going to DE02; the guest is told (EV_LEVEL)")
+        watch = [(m.start(), int(m.group(1)), int(m.group(2))) for m in
+                 re.finditer(r"tssm: watch: frame (\d+) player \S+ \S+ \S+ health (\d+)", host)]
+        def at(pos):
+            # The last watched frame before a place in the log.
+            f = [w[1] for w in watch if w[0] < pos] if pos >= 0 else []
+            return f[-1] if f else None
+        after = [w[2] for w in watch if 0 <= died < w[0] and (lvl < 0 or w[0] < lvl)]
+        row("the host's defeat came after the guest's token reward and before its level ended (the end fade)",
+            0 <= done < died < lvl,
+            "frames: the reward over %s, the kill %s, the level end %s; the host's health after the kill: %s" % (
+                at(done), at(died), at(lvl), sorted(set(after)) or "not watched"))
+        row("as after its own reward the hit was ignored: no lost chance, no level reset",
+            died >= 0 and "a lost chance: the level is reset" not in host and bool(after) and min(after) > 0,
+            "level resets on the host: %d" % host.count("a lost chance: the level is reset"))
+        row("both players went to DE02", "level DE02 shares" in guest and "level DE02 shares" in host, "")
     elif fight == "maintoken-stop":
         took = host.find("coop: the guest took pickup 206 ")
         stop = host.find("coop tab (test): Stop pressed")
@@ -3096,6 +4243,13 @@ def lan_silence(port, host_log, out, deadline):
         out["error"] = "the prober's socket failed: %s" % e
 
 
+def proto_version():
+    """kProtoVersion from iNetProto.h, so the checks follow the code."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "SB", "Core", "pc", "iNetProto.h")
+    m = re.search(r"kProtoVersion\s*=\s*(\d+)", open(path, encoding="utf-8").read())
+    return int(m.group(1)) if m else -1
+
+
 def lan_offer(d):
     """A version 1 OFFER as a dict, or None (iNetDisc.h's layout, read here
     on its own as a check of the C++ side)."""
@@ -3146,17 +4300,19 @@ def lan_checks(row, host, guest, host_dir, guest_dir, port, lan_port, tab_secret
     found = re.findall(r"coop: lan: found a game: (.*)", guest)
     row("the guest's finder listed the host: its name, Windows, waiting, the game port, ready",
         "Host (Windows, waiting), game port %d: ready" % port in found, "; ".join(found[:3]))
-    vp = guest.find("coop tab (test): a virtual controller plugged in, 10 presses")
+    vp = guest.find("coop tab (test): a virtual controller plugged in, 9 presses")
     real = guest.find("coop tab: picked Host's game in the list", max(vp, 0))
     entry = guest.find("coop tab: the code entry for Host's game, with the code pad", max(real, 0))
-    row("a controller picked the row with A, and Start opened the code entry with its pad (no test shortcut)",
+    row("a controller's A on the row opened the code entry with its pad at once (no test shortcut)",
         0 <= vp < real < entry and entry < guest.find("coop tab (test): Join (list) pressed", max(entry, 0)),
         "plugged in at %d, picked at %d, entry at %d" % (vp, real, entry))
     picks = re.findall(r"coop tab \(test\): picked (.*)", guest)
     row("the second time, the test action picked it, with the host's level", len(picks) == 1 and
         picks[0].startswith("Host (Windows, ") and ", not in a level," not in picks[0], "; ".join(picks))
-    row("a controller typed on the code pad: A on 0, right, A on 1, down, A on 9, B deleted it (2 left)",
-        vp >= 0 and "presses are done; the code reads 2 characters" in guest[vp:], "")
+    done = re.search(r"presses are done; the code reads (\d+) characters; keys it pressed on the pads: (\w+)",
+                     guest[max(vp, 0):])
+    row("a controller typed on the QWERTY code pad: A on 1, right, A on 2, down, A on W, B deleted it (2 left)",
+        vp >= 0 and done is not None and done.groups() == ("2", "12W"), done.group(0) if done else "")
     closed = guest.find("coop tab: no longer shown; no more searching")
     row("closing the overlay ended the search; opening it again searched again",
         0 <= closed < guest.find("searching for games on this network (the tab opened)", closed), "at %d" % closed)
@@ -3166,8 +4322,8 @@ def lan_checks(row, host, guest, host_dir, guest_dir, port, lan_port, tab_secret
     row("with the search stopped and the list empty, the open code entry still joined",
         0 <= e2 < off < j2 < guest.find("coop: connected (joined)", max(j2, 0)) and
         "that game is no longer in the list" not in guest, "entry %d, stopped %d, join %d" % (e2, off, j2))
-    row("the code pad's keys typed the rest (10, then 12)",
-        "coop tab (test): 10 code pad keys pressed" in guest and "coop tab (test): 12 code pad keys pressed" in guest)
+    row("the code pad's keys typed the rest (6, then the host's 8)",
+        "coop tab (test): 6 code pad keys pressed" in guest and "coop tab (test): 8 code pad keys pressed" in guest)
     st = guest.find("coop tab (test): a virtual controller plugged in, 1 presses")
     jn = guest.find("coop tab: joining Host's game from the list", max(st, 0))
     row("the controller's Start on the pad joined with the right code",
@@ -3202,8 +4358,10 @@ def lan_checks(row, host, guest, host_dir, guest_dir, port, lan_port, tab_secret
     row("a good question: one answer, smaller than the question (%s bytes)" % (len(good[0]) if good else "-"),
         o is not None and len(good[0]) < 128, "%d answers" % len(good))
     if o:
-        row("the answer: protocol 9, the question's nonce, the game port, the host's co-op version and name",
-            o["proto"] == 9 and o["nonce"] == probed["nonce"] and o["port"] == port and o["instance"] != 0 and
+        pv = proto_version()
+        row("the answer: protocol %d (the code's), the question's nonce, the game port, the host's co-op version "
+            "and name" % pv,
+            o["proto"] == pv and o["nonce"] == probed["nonce"] and o["port"] == port and o["instance"] != 0 and
             bool(hv) and o["build"][:4].hex() == hv[0] and o["name"] == "Host" and o["platform"] == 1,
             "proto %d port %d build %s name %s" % (o["proto"], o["port"], o["build"].hex(), o["name"]))
         row("the answer says the game has a player now, and its level", o["state"] == 1 and
@@ -3301,10 +4459,65 @@ def lan_short_checks(row, variant, host, guest, third, host_dir, guest_dir, thir
                            guest[max(again, 0):])
         row("the code pad was all on screen when it opened and after the list filled in",
             len(views) == 2 and all(v[0] == "is all in view" for v in views), "; ".join(a + b for a, b in views))
+        fields = re.findall(r"padview: the code's field (is in view above the pad|is NOT in view above the pad)",
+                            guest[max(again, 0):])
+        row("the code's field stayed in view above the pad both times",
+            len(fields) == 2 and all(f == "is in view above the pad" for f in fields), str(fields))
         row("the right code joined after Try again", "coop: connected (joined)" in guest and
             guest.count("coop: connected (joined)") == 1, "")
         miss = shots(guest_dir, ("lan_retry_refused", "lan_retry_pad"))
         row("pictures of the refusal and the pad after Try again", not miss, "missing %s" % miss if miss else "")
+    elif variant == "lan-pads":
+        opened = guest.find("coop tab: the name pad opened (a controller's A on Your name)")
+        done = re.search(r"presses are done; the code reads \d+ characters; keys it pressed on the pads: (\w+)", guest)
+        closed = guest.find("coop tab: the name pad closed; the name reads 8 characters")
+        row("a controller's A on Your name opened the QWERTY name pad; down, right four times and A typed a small "
+            "t (1, Q, W, E, R, T), Start closed it",
+            0 <= opened < closed and done is not None and done.group(1) == "t",
+            "opened at %d, closed at %d, keys %s" % (opened, closed, done.group(1) if done else "-"))
+        row("the host knows the guest by the name finished on the pad", "coop: the other player's name: LanGuest" in host)
+        tap = guest.find("coop tab (test): a tap on the row of Host")
+        pick = guest.find("coop tab: picked Host's game in the list", max(tap, 0))
+        entry = guest.find("coop tab: the code entry for Host's game, with the code pad", max(pick, 0))
+        row("a tap on the Ready row opened the code entry with its pad at once (no Join press)",
+            0 <= tap < pick < entry and "Join (list) pressed" not in guest, "tap %d, pick %d, entry %d" % (tap, pick, entry))
+        view = re.search(r"padview: the code pad (is all in view|is NOT all in view|no code pad shown)", guest)
+        row("the QWERTY code pad was all on screen", view is not None and view.group(1) == "is all in view",
+            view.group(0) if view else "")
+        field = re.search(r"padview: the code's field (is in view above the pad|is NOT in view above the pad)", guest)
+        row("the code's field was in view above the pad", field is not None and field.group(1).startswith("is in"),
+            field.group(0) if field else "")
+        row("the host's 8-symbol code, typed on the pad, joined",
+            "coop tab (test): 8 code pad keys pressed" in guest and guest.count("coop: connected (joined)") == 1, "")
+        miss = shots(guest_dir, ("lan_pads_namepad", "lan_pads_name", "lan_pads_code"))
+        row("pictures of the name pad, its result and the code pad", not miss, "missing %s" % miss if miss else "")
+    elif variant == "lan-typed":
+        entry = guest.find("coop tab: the code entry for Host's game, with the code pad")
+        opened = guest.find("pad: open for 'Join code'", max(entry, 0))
+        row("the controller's A on the Ready row opened the code entry with its pad",
+            0 <= entry < opened, "entry at %d, pad at %d" % (entry, opened))
+        done = re.search(r"presses are done; the code reads (\d+) characters; keys it pressed on the pads: (\w+)",
+                         guest)
+        row("A, down and up typed 1QAZ from the cursor's start on 1 (the code reads 4)",
+            done is not None and done.group(1) == "4" and done.group(2) == "1QAZ",
+            done.group(0) if done else "-")
+        typed = guest.find("pad test: present", max(opened, 0))
+        row("taps on the pad's keys typed the rest and pressed its Join",
+            "typed on the pad" in guest and "a tap on 'key:Done'" in guest and "typing stopped" not in guest and
+            "; no tap" not in guest, "")
+        row("the code typed on the pad joined, once", guest.count("coop: connected (joined)") == 1 and
+            "joining Host's game from the list" in guest and "was refused" not in guest, "")
+        views = re.findall(r"padview: the code pad (is all in view|is NOT all in view|no code pad shown)", guest)
+        fields = re.findall(r"padview: the code's field (is in view above the pad|is NOT in view above the pad)", guest)
+        row("the pad and the code's field were all on screen while typing",
+            len(views) >= 1 and views[0] == "is all in view" and len(fields) >= 1 and fields[0].startswith("is in"),
+            "%s %s" % (views, fields))
+        check = re.search(r"pad test: present \d+: check 'Join code': (\d+) characters; the pad is ([^;]+); "
+                          r"the field (is being typed in|is not being typed in); the system keyboard is (on|off)", guest)
+        row("the system keyboard was never asked for, and SDL's text input was off while the pad typed",
+            "pad: the system keyboard for" not in guest and check is not None and check.group(4) == "off" and
+            check.group(2) == "open for it" and check.group(3) == "is not being typed in",
+            check.group(0) if check else "no check line")
     elif variant == "lan-hidden":
         row("Host over the internet: hosting, not visible on this network",
             re.search(r"coop tab \(test\): Host pressed\s*$", host, re.M) is not None and
@@ -3530,6 +4743,1063 @@ def join_title_checks(row, host, guest, host_dir, guest_dir):
     for role, log in (("host", host), ("join", guest)):
         bad = [l for l in log.splitlines() if "unknown animation state" in l or "protocol errors" in l]
         row("%s: no unknown animation or protocol error" % role, not bad, bad[0].strip() if bad else "")
+
+
+def thing_hit_checks(row, host, guest):
+    """thing-hit: the guest's Bash on the host's flip platform runs its links
+    on the host, and the platform turns on both screens."""
+    asked = re.search(r"coop: hit: shared thing (\d+) \(%s\) hit here \(event \d+\); asked of the host" %
+                      THING_HIT_ID, guest)
+    applied = re.search(r"coop: hit: the guest's hit on shared thing (\d+) \(%s, event \d+, (\S+) away\) "
+                        r"applied in DE01: (\d+) events ran in its scope" % THING_HIT_ID, host)
+    row("the guest's Bash on the flip platform was asked of the host, and the host's ran it",
+        asked is not None and applied is not None and asked.group(1) == applied.group(1),
+        "asked: %s; applied: %s" % (asked.group(0)[11:] if asked else "no", applied.group(0)[11:] if applied else "no"))
+    plain = re.search(r"coop: hit: state table thing (\d+) \(%s\) hit here \(event \d+\); asked of the host" %
+                      THING_HIT_PLAIN_ID, guest)
+    ran = re.search(r"coop: hit: the guest's hit on state table thing (\d+) \(%s, event \d+, (\S+) away\) "
+                    r"applied in DE01" % THING_HIT_PLAIN_ID, host)
+    answer = re.search(r"coop: press: the host's answer for button (\d+): (.*)", guest)
+    row("then its Bash on the wood platform (the state table's): asked, run on the host, answered",
+        plain is not None and ran is not None and answer is not None and
+        plain.group(1) == ran.group(1) == answer.group(1) and answer.group(2) == "pressed",
+        "asked: %s; applied: %s; answer: %s" % (plain.group(0)[11:] if plain else "no",
+                                                ran.group(0)[11:] if ran else "no",
+                                                answer.group(0)[11:] if answer else "no"))
+    row("no hit of the guest's refused", "coop: hit: the guest's hit on" not in host or
+        " refused: " not in "".join(re.findall(r"coop: hit: the guest's hit on .*", host)),
+        "; ".join(re.findall(r"coop: hit: the guest's hit on .* refused: .*", host))[:200])
+
+    def hidden(log):
+        v = [(int(m.group(1)), int(m.group(2))) for m in re.finditer(
+            r"tssm: watch: frame (\d+) %s type \d+ enabled \d+ visible (\d+)" % THING_HIT_PLAIN_ID, log)]
+        before = [s for f, s in v if f <= THING_HIT_FRAME + 100]
+        after = [s for f, s in v if f > THING_HIT_PLAIN_FRAME + 100]
+        return bool(before) and before[-1] == 1 and bool(after) and after[-1] == 0, \
+            "shown %s before, %s at the end" % (before[-1:] or "?", after[-1:] or "?")
+    ok, detail = hidden(host)
+    row("the wood platform is gone on the host", ok, detail)
+
+    def turned(log):
+        ups = [(int(m.group(1)), tuple(float(m.group(k)) for k in (2, 3, 4))) for m in re.finditer(
+            r"tssm: watch: frame (\d+) %s .* up (\S+) (\S+) (\S+)" % THING_HIT_ID, log)]
+        before = [u for f, u in ups if f <= THING_HIT_FRAME]
+        after = [(f, u) for f, u in ups if f > THING_HIT_FRAME]
+        if not before or not after:
+            return None, "no watch lines"
+        u0 = before[-1]
+        most = max(after, key=lambda fu: math.dist(fu[1], u0))
+        return math.dist(most[1], u0), "up %s, then %s at frame %d" % (u0, most[1], most[0])
+
+    h, hd = turned(host)
+    g, gd = turned(guest)
+    row("the flip platform turned on the host", h is not None and h > 0.5, hd)
+    row("and on the guest (the host's snapshots)", g is not None and g > 0.5, gd)
+
+
+def thing_hit_bowl_checks(row, host, guest):
+    """thing-hit-bowl: the guest's SpongeBowl ball hits the host's mover (the
+    ball is the hit's sender, as xEntBoulder_Update sends it); the hit is asked
+    of the host and the host's own paddle runs its link."""
+    sent = re.search(r"tssm: test: frame \d+: the SpongeBowl ball ([0-9a-f]{8}) hits %s" % THING_HIT_BOWL_ID, guest)
+    row("the guest's SpongeBowl ball hit the paddle (TSSM_TEST_EVENT bowl)",
+        sent is not None and sent.group(1) != "00000000", sent.group(0)[6:] if sent else "no ball hit")
+    asked = re.search(r"coop: hit: (shared|state table) thing (\d+) \(%s\) hit here \(event 358\); asked of the "
+                      r"host \(by the SpongeBowl ball\)" % THING_HIT_BOWL_ID, guest)
+    applied = re.search(r"coop: hit: the guest's hit on (shared|state table) thing (\d+) \(%s, event 358, (\S+) "
+                        r"away\) applied in PT01: (\d+) events ran in its scope" % THING_HIT_BOWL_ID, host)
+    row("the ball's hit was asked of the host, and the host's paddle ran it",
+        asked is not None and applied is not None and asked.groups()[:2] == applied.groups()[:2],
+        "asked: %s; applied: %s" % (asked.group(0)[11:] if asked else "no", applied.group(0)[11:] if applied else "no"))
+    row("no hit of the guest's refused", not re.search(r"coop: hit: the guest's hit on .* refused: ", host),
+        "; ".join(re.findall(r"coop: hit: the guest's hit on .* refused: .*", host))[:200])
+
+
+def movie_checks(row, host, guest):
+    """movie (item 12): the host's story movies play on the guest, only the
+    host skips them, and the guest's copy ends with the host's (within a
+    second): movie 20, which only the host's script starts, and BB02's opening
+    movie 50, which both games start by themselves."""
+    sent = re.findall(r"coop: movie: movie (\d+) sent to the guest", host)
+    over = {int(m.group(1)): int(m.group(2)) for m in re.finditer(
+        r"coop: movie: movie (\d+) is over; the guest is told \(clock ms (\d+)\)", host)}
+    ends = {int(m.group(1)): int(m.group(2)) for m in re.finditer(
+        r"coop: movie: the host's movie (\d+) ended there \(played out or skipped\); it ends here too "
+        r"\(clock ms (\d+)\)", guest)}
+    for m in re.finditer(r"coop: movie: the host's movie (\d+) is over here \(clock ms (\d+)\)", guest):
+        ends.setdefault(int(m.group(1)), int(m.group(2)))
+    own_skip = re.findall(r"tssm: movie skipped \(buttons", guest)
+    refused = guest.count("coop: movie: a skip by this player was not taken")
+    plays = re.search(r"coop: movie: the host's movie 20 \(\S+\) plays here too", guest)
+    row("the host's movie 20 (its script only) played on the guest too",
+        "20" in sent and plays is not None, "sent %s; %s" % (sent, plays.group(0)[6:] if plays else "not played"))
+    row("the guest's presses of A did not skip the host's movies", refused >= 1 and not own_skip,
+        "%d refusals logged, %d skips of its own" % (refused, len(own_skip)))
+    for movie in (20, MOVIE_BB02_ID):
+        h, g = over.get(movie), ends.get(movie)
+        row("the guest's movie %d ended with the host's (within a second)" % movie,
+            h is not None and g is not None and abs(g - h) <= 1000,
+            "host's end at clock ms %s, the guest's at %s" % (h, g))
+    adopted = re.search(r"coop: movie: movie %d playing here is the host's too" % MOVIE_BB02_ID, guest)
+    again = re.search(r"coop: movie: the host's movie %d (?:already played here|ended there before)" % MOVIE_BB02_ID,
+                      guest)
+    row("BB02's opening movie, started by both: the guest's own was taken for the host's and not played twice",
+        adopted is not None and again is not None and guest.count("(%s) plays here too" % "FMV\\bb02") == 0,
+        "%s; %s" % (adopted.group(0)[6:] if adopted else "not taken", again.group(0)[6:] if again else "-"))
+
+
+def talk_checks(row, host, guest):
+    """talk (items 9 and 11): Mindy's opening talk in DE01 runs at the host's
+    pace on the guest: the guest's early B presses do not move it on, it stays
+    frozen in it (its walk does nothing) while the host reads, and its talk ends
+    with the host's (the same steps, within a second)."""
+    own = states(guest, "self")
+    a = [p for f, (p, _) in sorted(own.items()) if TALK_GUEST_WALK - 60 <= f < TALK_GUEST_WALK]
+    b = [p for f, (p, _) in sorted(own.items()) if TALK_GUEST_WALK + 70 <= f < TALK_GUEST_WALK + 120]
+    d = math.dist(a[-1], b[-1]) if a and b else None
+    row("the guest stays in the talk while the host reads (its early B and its walk do nothing)",
+        d is not None and d < 0.2, "moved %s units" % ("%.2f" % d if d is not None else "?"))
+    sent = re.findall(r"coop: talk: talk (\d+) \((\w+)\) sent to the guest", host)
+    follows = re.findall(r"coop: talk: the host's talk (\d+) \((\w+)\) (plays here too|started here too|"
+                         r"started here late; it catches up)", guest)
+    row("the host told the guest of its talk, and the guest's same talk followed it",
+        bool(sent) and bool(follows) and follows[0][1] == sent[0][1],
+        "sent %s; followed %s" % (sent[:3], follows[:3]))
+    stops = [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in re.finditer(
+        r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)]
+    ends = []
+    for m in re.finditer(r"coop: talk: the host's talk (\d+) ended here after (\d+) steps \(clock ms (\d+)\)", guest):
+        ends.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    for m in re.finditer(r"coop: talk: the host's talk (\d+) stopped after (\d+) steps; it stops here too "
+                         r"\(clock ms (\d+)\)", guest):
+        ends.append((int(m.group(1)), int(m.group(2)), int(m.group(3))))
+    pairs = []
+    for t, n, ms in stops:
+        mine = [e for e in ends if e[0] == t and abs(e[2] - ms) <= 1000]
+        pairs.append((t, n, ms, mine[0] if mine else None))
+    first = pairs[0] if pairs else None
+    row("the guest's talk ended with the host's (the same steps, within a second)",
+        first is not None and first[3] is not None and first[3][1] == first[1],
+        ("host: talk %s, %s steps, at clock ms %s; guest: %s" % first) if first else "the host's talk never stopped")
+    row("the guest never went on alone (the host stayed)", "coop: talk: the host is gone" not in guest, "")
+    talk_after_checks(row, guest)
+
+
+TEXT_BOXES = re.compile(r"tssm: test: frame (\d+): text boxes shown: (\d+)((?: [0-9a-f]{8})*)")
+
+
+def talk_after_checks(row, guest):
+    """Owner's test 2026-12-07 (a), DE01's opening: once the host's talk with Mindy has ended (and the guest
+    then presses B through where its text boxes were), nothing of the talk is left on the guest: no box of
+    the talk (its text, prompt or quit box) shown, its control back, its camera group down to the follow
+    camera, and it walks."""
+    end = re.search(r"coop: talk: the host's talk \d+ (?:ended here after|stopped after \d+ steps; it stops here)", guest)
+    groups = [(m.start(), int(m.group(1)), int(m.group(2)), int(m.group(7), 16)) for m in CAMGROUP.finditer(guest)]
+    boxes = [(m.start(), int(m.group(1)), set(m.group(3).split())) for m in TEXT_BOXES.finditer(guest)]
+    start = guest.find("coop: talk: the host's talk")
+    end_frame = max([g[1] for g in groups if end is not None and g[0] < end.start()] or [0])
+    talk_boxes = set()
+    for at, f, ids in boxes:
+        if 0 <= start < at and (end is None or at < end.start()):
+            talk_boxes |= ids
+    after = [g for g in groups if end is not None and g[1] >= end_frame + 60]
+    left = sorted(set().union(*[ids for _, f, ids in boxes if end is not None and f >= end_frame + 60]) & talk_boxes)
+    row("after the host's talk: no box of the talk left up on the guest, its control back, one camera (owner (a))",
+        end is not None and bool(talk_boxes) and bool(after) and not left and
+        all(g[2] == 1 and g[3] == 0 for g in after),
+        "talk ended near frame %d; the talk's boxes %s; left up %s; after it %s" % (
+            end_frame, sorted(talk_boxes), left, [(g[1], g[2], "%x" % g[3]) for g in after][-1:]))
+    own = states(guest, "self")
+    a = [p for f, (p, _) in sorted(own.items()) if TALK_AFTER_WALK - 60 <= f < TALK_AFTER_WALK]
+    b = [p for f, (p, _) in sorted(own.items()) if TALK_AFTER_WALK + 70 <= f < TALK_AFTER_WALK + 130]
+    d = math.dist(a[-1], b[-1]) if a and b else None
+    row("the guest walks after the talk and its B presses", d is not None and d > 1.0,
+        "moved %s units" % ("%.2f" % d if d is not None else "?"))
+
+
+LEVEL_SWITCH_MADE = re.compile(r"coop: the level's character switch made ([\d.]+) s into the level, after ([\d.]+) s "
+                               r"of play \(last held by ([^)]*)\)")
+
+
+def talk_switch_checks(row, host, guest):
+    """talk-switch (docs/MULTIPLAYER.md 32): the guest's start-of-level switch,
+    still to be made when Mindy's opening talk began (the guest's game
+    stopped as the fly-through ended), waits through a talk that runs past its 30 s and a pause of 12 s
+    after it, and is made when the pause ends: its 30 s count play only."""
+    talk = guest.find("coop: talk: the host's talk")
+    first = guest.find("coop: switched to")
+    row("the switch was still to be made when the talk began (the guest's game stopped as the fly-through ended)",
+        "(TSSM_TEST_STALL)" in guest and talk >= 0 and (first < 0 or first > talk),
+        "talk at %d, the first switch at %d in the guest's log" % (talk, first))
+    end = re.search(r"coop: talk: the host's talk \d+ (?:ended here after|stopped after \d+ steps; it stops here)", guest)
+    paused = [f for f in own_flags(guest) if f & 4]
+    row("the guest paused after the talk for longer than 5 s", end is not None and len(paused) >= 36,
+        "%d of its own states paused" % len(paused))
+    made = LEVEL_SWITCH_MADE.search(guest)
+    sw = guest.find("coop: switched to Patrick (a guest takes the other character than the host's)")
+    row("the level's switch was made after the talk and the pause, past 30 s in the level but within 30 s of play",
+        made is not None and end is not None and sw > end.start() and float(made.group(1)) > 30.0 and
+        float(made.group(2)) <= 30.0 and "a pause" in made.group(3),
+        made.group(0)[6:] if made else "no switch (%s)" % (
+            re.search(r"coop: the level's character switch was not made[^\n]*", guest).group(0)[6:]
+            if "switch was not made" in guest else "and no line saying it was given up"))
+    row("the switch was not given up", "coop: the level's character switch was not made" not in guest, "")
+
+
+def event_number(name):
+    """The game's own number of event eEvent<name> (xEvent.h's order)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "SB", "Core", "x", "xEvent.h")
+    names, on = [], False
+    for line in open(path, encoding="latin-1"):
+        if "enum en_xEventTags" in line:
+            on = True
+            continue
+        if on:
+            if line.strip().startswith("}"):
+                break
+            m = re.match(r"\s*(e\w+)\s*,?", line)
+            if m:
+                names.append(m.group(1))
+    return names.index("eEvent" + name)
+
+
+def talk_far_checks(row, variant, host, guest):
+    """talk-depression, talk-far (docs/MULTIPLAYER.md 29): the host's talk
+    that does something, far from the guest, is shown on the guest: the guest
+    stays frozen and in place (not teleported to the talk) while it keeps
+    walking and pressing A, its copy sends only the talk's look and sound, and
+    it ends with the host's (the same steps, within a second); then the guest
+    walks. talk-far: the host's yes starts the ring challenge there only, and
+    a talk that only chats stays the host's own. The two games' frames drift
+    apart, so the talk's span on the guest is read from its own log."""
+    f = TALK_FAR[variant]
+    talk = f["talk"]
+    does = re.search(r"coop: talk: talk (\d+) \(%s, text (\w+)\) does something \(([^)]*)\); the guest sees it" % talk,
+                     host)
+    sent = re.search(r"coop: talk: talk (\d+) \(%s\) sent to the guest" % talk, host)
+    shown = re.search(r"coop: talk: the host's talk (\d+) \(%s\) is shown here" % talk, guest)
+    row("the host's talk does something and went to the guest, which shows it (no copy of its own ran)",
+        does is not None and sent is not None and shown is not None,
+        "%s; %s; %s" % (does.group(0)[6:] if does else "the host's talk not classed as doing something",
+                        "sent" if sent else "not sent", "shown" if shown else "not shown"))
+    stops = [(int(m.group(1)), int(m.group(2)), int(m.group(3))) for m in re.finditer(
+        r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)]
+    ends = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.start()) for m in re.finditer(
+        r"coop: talk: the host's talk (\d+) (?:ended here after|stopped after) (\d+) steps(?:; it stops here too)? "
+        r"\(clock ms (\d+)\)", guest)]
+    idx = int(shown.group(1)) if shown else -1
+    hs = [x for x in stops if x[0] == idx]
+    pair = [e for e in ends if hs and e[0] == idx and abs(e[2] - hs[0][2]) <= 1000]
+    row("the guest's copy ended with the host's talk (the same steps, within a second)",
+        bool(hs) and bool(pair) and pair[0][1] == hs[0][1] and hs[0][1] >= 1,
+        "host: %s; guest: %s" % (hs[:1] or "never stopped", [e[:3] for e in pair[:1]] or [e[:3] for e in ends[:2]]))
+    # The guest's own states (frame, position) in its log's order, and the
+    # host's as the guest drew it, also in its log's order: a partner
+    # sample's frame is the host's own, which can run 100 or more frames
+    # apart from the guest's.
+    own = [(m.start(), int(m.group(2)), (float(m.group(5)), float(m.group(6)), float(m.group(7))))
+           for m in STATE.finditer(guest) if m.group(1) == "self"]
+    seen = [(m.start(), (float(m.group(5)), float(m.group(6)), float(m.group(7))))
+            for m in STATE.finditer(guest) if m.group(1) == "partner"]
+    t0 = shown.end() if shown else None
+    mine = [e for e in ends if e[0] == idx and t0 is not None and e[3] > t0]
+    t1 = mine[0][3] if mine else None  # its end here, in time or not (the row above judges that)
+    inside = [(fr, p, at) for at, fr, p in own if t0 is not None and t1 is not None and t0 < at < t1]
+    inside = inside[15:]  # the talk's own start (its ControlOff) settles first
+    if inside:
+        first = inside[0][1]
+        worst = max(math.dist(first, x[1]) for x in inside)
+        span = inside[-1][0] - inside[0][0]
+        # The host as the guest drew it next, at that moment of the guest's log.
+        hp = [p for at, p in seen if at > inside[0][2]]
+        far = math.dist(first, hp[0]) if hp else 0.0
+    else:
+        worst, span, far = None, 0, 0.0
+    row("the host is far from the guest during its talk (more than 30 units)", far > 30.0, "%.1f units" % far)
+    row("the guest stays frozen and in place in the host's talk (it walks and presses A all along)",
+        worst is not None and worst < 0.2 and span >= 100,
+        "moved at most %s units over %d of its frames" % ("%.2f" % worst if worst is not None else "?", span))
+    after = [(fr, p) for at, fr, p in own if t1 is not None and at > t1]
+    moved = max((math.dist(after[0][1], p) for _, p in after[30:200]), default=0.0) if after else 0.0
+    row("the guest walks after the host's talk (not left frozen)", moved > 1.0, "%.2f units" % moved)
+    row("the guest's copy did not run the talk's own doings (only its look and sound)",
+        "coop: talk: the host's talk shown here does not send event" in guest and
+        "coop: talk: the host is gone" not in guest, "")
+
+    own_by_frame = states(guest, "self")
+    if variant == "talk-far":
+        # The yes runs the challenge's start script (RingChallengeStart and
+        # the Sonic Wave's launch) on the host; the guest's copy holds it back.
+        yes = re.search(r"coop: talk: the host's talk shown here does not send event %d to %s here \(event %d\)" % (
+            event_number("Run"), f["start_script"], event_number("TalkBox_OnYes")), guest)
+        row("the host answered yes; the guest's copy took the answer but did not start the challenge here",
+            yes is not None, yes.group(0)[6:] if yes else "no OnYes link held back on the guest")
+        chat = f["chat"]
+        stays = re.search(r"coop: talk: talk \d+ \(%s, text \w+\) only chats; it stays this game's own" % chat, host)
+        row("a talk of the host's that only chats stays its own (not sent, not shown)",
+            stays is not None and "(%s) sent to the guest" % chat not in host and "(%s) is shown here" % chat not in guest
+            and "(%s, text" % chat not in guest, stays.group(0)[6:] if stays else "not classed as chat")
+        span = [p for fr, (p, _) in sorted(own_by_frame.items()) if f["chat_walk"][0] <= fr < f["chat_walk"][1]]
+        d4 = max((math.dist(span[0], p) for p in span), default=0.0)
+        row("the guest walks while the host's chat-only talk is open", d4 > 1.0, "%.2f units" % d4)
+
+
+def talk_fix_checks(row, variant, host, guest):
+    """talk-leave, talk-replace, talk-lost, talk-reset (the review of
+    2026-12-08, docs/MULTIPLAYER.md 30): TT01's ring talk, started by the
+    host 120 units from the guest and shown on the guest, ended in a way the
+    plain talk-far does not take. talk-leave: the guest stops co-op during it;
+    its copy's stop must still send only the talk's look (RING_TALKBOX's
+    OnStop starts RING_PROMPT_TALKBOX, which stays held back). talk-replace:
+    the host's chat-only prompt takes the talk's place without its stop; the
+    host must still send the stop, and the guest's copy end with it.
+    talk-lost: the host's stop is dropped (TSSM_TEST_COOP_TALK_DROPSTOP); the
+    guest's copy ends through the host's state, and the guest's own talk on
+    that box later is its own, not taken for the host's. talk-reset: the
+    guest's level is reset during it (TSSM_TEST_RESET, as its own
+    ForceSceneReset); the host's talk is shown again and ends with the host's."""
+    f = TALK_FAR[variant]
+    talk = f["talk"]
+    shown_re = r"coop: talk: the host's talk (\d+) \(%s\) is shown here" % talk
+    shown = re.search(shown_re, guest)
+    row("the host's talk went to the guest, which shows it (no copy of its own ran)",
+        shown is not None and re.search(r"coop: talk: talk \d+ \(%s\) sent to the guest" % talk, host) is not None,
+        shown.group(0)[6:] if shown else "not shown")
+    idx = int(shown.group(1)) if shown else -1
+    t0 = shown.end() if shown else len(guest)
+    stops = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.group(4) or "") for m in re.finditer(
+        r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)( \([^)\n]*\))?", host)]
+    ends = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.start()) for m in re.finditer(
+        r"coop: talk: the host's talk (\d+) (?:ended here after|stopped after) (\d+) steps(?:; it stops here too)? "
+        r"\(clock ms (\d+)\)", guest)]
+    own = [(m.start(), int(m.group(2)), (float(m.group(5)), float(m.group(6)), float(m.group(7))))
+           for m in STATE.finditer(guest) if m.group(1) == "self"]
+
+    def walks_after(at):
+        after = [p for a, _, p in own if a > at]
+        return max((math.dist(after[0], p) for p in after[30:200]), default=0.0) if after else 0.0
+
+    if variant == "talk-leave":
+        stop = guest.find("coop tab (test): Stop pressed", t0)
+        ended = guest.find("coop: talk: the host's talk %d shown here ends: co-op stopped" % idx, max(stop, 0))
+        row("the guest stopped co-op while the host's talk was shown, and the shown copy ended with it",
+            shown is not None and stop >= 0 and ended >= 0 and not any(e[3] < stop for e in ends if e[0] == idx),
+            "Stop at %d, the copy's end at %d" % (stop, ended))
+        held = re.search(r"coop: talk: the host's talk shown here does not send event %d to %s here \(event %d\)" % (
+            event_number("StartConversation"), f["prompt"], event_number("TalkBox_OnStop")), guest[max(ended, 0):])
+        row("the copy's stop, after co-op stopped, still sent only the talk's look (its OnStop's prompt held back)",
+            ended >= 0 and held is not None, held.group(0)[6:] if held else "the stop's links ran in the guest's game")
+    elif variant == "talk-replace":
+        chat = f["chat"]
+        stays = re.search(r"coop: talk: talk \d+ \(%s, text \w+\) only chats; it stays this game's own" % chat, host)
+        row("the host's chat-only prompt took the talk's place (it stays the host's own)",
+            stays is not None and "(%s) is shown here" % chat not in guest, stays.group(0)[6:] if stays else "-")
+        hs = [s for s in stops if s[0] == idx and "another talk took its place" in s[3]]
+        row("the host told the guest its talk stopped when another took its place",
+            bool(hs), "talk %d, %d steps, clock ms %d" % hs[0][:3] if hs else "no stop sent for the replaced talk")
+        pair = [e for e in ends if hs and e[0] == idx and e[1] == hs[0][1] and abs(e[2] - hs[0][2]) <= 1000]
+        row("the guest's copy ended with that stop (the same steps, within a second)", bool(pair),
+            "guest: %s" % ([e[:3] for e in pair[:1]] or [e[:3] for e in ends[:2]] or "no end with the host's"))
+        row("the guest walks after the host's talk", walks_after(pair[0][3] if pair else len(guest)) > 1.0, "")
+    elif variant == "talk-lost":
+        dropped = host.find("coop: talk (test): a stop for the guest is dropped")
+        row("the host's stop was dropped (TSSM_TEST_COOP_TALK_DROPSTOP)", dropped >= 0, "")
+        # The copy ends without the stop: with the host's last step (its yes
+        # ends the talk), or through the host's state if a step is missing.
+        ended = [e for e in ends if e[0] == idx and e[3] > t0]
+        nostate = guest.find("coop: talk: the host's talk %d shown here ends: the host's state says it runs no talk" %
+                             idx, t0)
+        if ended:
+            nostate = ended[0][3] if nostate < 0 else min(nostate, ended[0][3])
+        row("the guest's copy ended without the host's stop (with its last step, or through the host's state)",
+            nostate >= 0 and "coop: talk: the host's talk %d stopped there" % idx not in guest[t0:],
+            "ended at %d" % nostate)
+        mark = guest.find("coop: talk: the host's talk %d is over there" % idx, t0)
+        row("the guest counts the host's talk as over (no 120 s busy, no hijack)", mark >= 0, "")
+        mine = guest.find("event %d to %s (TSSM_TEST_EVENT)" % (event_number("StartConversation"), f["task"]),
+                          max(nostate, 0))
+        later = guest[mine:] if mine >= 0 else ""
+        taken = re.search(r"coop: talk: the host's talk %d \(%s\) (?:started here too|started here late)" % (idx, talk),
+                          later)
+        row("the guest's own talk on that box later is its own (not taken for the host's lost one)",
+            mine >= 0 and taken is None, taken.group(0)[6:] if taken else ("started" if mine >= 0 else "not started"))
+    elif variant == "talk-reset":
+        reset = guest.find("the level is reset as after a lost chance (TSSM_TEST_RESET)", t0)
+        again = re.search(shown_re, guest[reset:]) if reset >= 0 else None
+        row("the guest's level was reset during the shown talk, and the host's talk was shown again after it",
+            reset >= 0 and again is not None and not any(e[3] < reset for e in ends if e[0] == idx),
+            again.group(0)[6:] if again else ("reset at %d; not shown again" % reset))
+        hs = [s for s in stops if s[0] == idx]
+        pair = [e for e in ends if hs and e[0] == idx and e[3] > reset >= 0 and e[1] == hs[0][1] and
+                abs(e[2] - hs[0][2]) <= 1000]
+        row("the copy shown again ended with the host's talk (the same steps, within a second)", bool(pair),
+            "host: %s; guest: %s" % (hs[:1] or "never stopped", [e[:3] for e in pair[:1]] or "no end after the reset"))
+        row("the guest walks after the host's talk", walks_after(pair[0][3] if pair else len(guest)) > 1.0, "")
+    elif variant in ("talk-retell", "talk-host-stall", "talk-defeat"):
+        hs = [s for s in stops if s[0] == idx]
+        pair = [e for e in ends if hs and e[0] == idx and e[3] > t0 and e[1] == hs[0][1] and
+                abs(e[2] - hs[0][2]) <= 1000]
+        if variant == "talk-retell":
+            again = re.search(r"coop: talk \(test\): talk %d is told again at once after its step (\d+) answered yes" %
+                              idx, host)
+            row("the host told its talk again at once after its yes (TSSM_TEST_COOP_TALK_RETELL)", again is not None,
+                again.group(0)[6:] if again else "no re-tell")
+            # A guest that starts its copy over (it joined, or came back) gets
+            # the answers with the re-tell.
+            carried = re.search(r"coop: talk: talk %d \(\w+\) sent to the guest \(clock ms \d+\) again \(test\); "
+                                r"with its (\d+) answered step\(s\), the last (\d+)" % idx, host)
+            row("the host's re-tell carried its answered step",
+                again is not None and carried is not None and carried.group(2) == again.group(1),
+                carried.group(0)[6:] if carried else "no answered step with the re-tell")
+            kept = re.search(r"coop: talk: the host's talk %d \(%s\) is told again; it is followed here already" % (
+                idx, talk), guest[t0:])
+            row("the guest took the re-tell as the same talk (its copy kept its place)", kept is not None,
+                kept.group(0)[6:] if kept else "not taken as the same talk")
+            # The yes runs the challenge's start script on the host; the
+            # guest's copy holds it back, so its line says the copy took the
+            # yes, not a no or nothing.
+            yes = re.search(r"coop: talk: the host's talk shown here does not send event %d to %s here \(event %d\)" % (
+                event_number("Run"), RING_START_SCRIPT, event_number("TalkBox_OnYes")), guest)
+            row("the guest's copy took the host's yes after the re-tell", yes is not None,
+                yes.group(0)[6:] if yes else "no OnYes on the guest's copy")
+        elif variant == "talk-host-stall":
+            stall = re.search(r"tssm: test: frame \d+: the game thread stops for (\S+) s \(TSSM_TEST_STALL\)", host)
+            row("the host's game stopped for 4 s during its talk", stall is not None and float(stall.group(1)) >= 4.0,
+                stall.group(0)[6:] if stall else "no stall")
+            gone = guest.find("coop: talk: the host's talk %d shown here ends: the host is gone" % idx, t0)
+            row("the guest's copy stayed shown through the host's stall (not ended as gone)", gone < 0,
+                "ended as gone at %d" % gone if gone >= 0 else "")
+        else:
+            hit = guest.find("coop: talk (test): this player is defeated as the host's talk %s starts" % talk)
+            down = guest.find("coop: this player was defeated; it comes back beside the host", max(hit, 0))
+            back = re.compile(r"coop: this player is back \(respawn \d+\), health \d+").search(guest, max(down, 0))
+            t1 = pair[0][3] if pair else None
+            row("the guest was defeated as the host's talk started, and came back beside the host before it ended",
+                hit >= 0 and down >= 0 and back is not None and t1 is not None and back.start() < t1,
+                "defeated at %d, back at %s, the copy's end at %s" % (down, back.start() if back else "-", t1))
+            row("the host's talk was shown on the guest only once it was back (not while it was down)",
+                shown is not None and back is not None and shown.start() > back.start(),
+                "shown at %s, back at %s" % (shown.start() if shown else "-", back.start() if back else "-"))
+            # Its own states from a moment after it was both back (the place
+            # beside the host settles) and in the shown talk, to the copy's end.
+            start = max(back.end(), shown.end()) if back is not None and shown is not None else None
+            inside = [(fr, p) for at, fr, p in own if start is not None and t1 is not None and start < at < t1]
+            # Its states are logged every 10 frames: 3 of them, 30 frames.
+            # Along the ground only (x, z): the test's host stands where it
+            # falls during its talk (the ring variants' place), and the guest
+            # put beside it falls with it; walking is what the talk must hold.
+            inside = inside[3:]
+            worst = max((math.dist((inside[0][1][0], inside[0][1][2]), (p[0], p[2])) for _, p in inside),
+                        default=None) if inside else None
+            span = inside[-1][0] - inside[0][0] if inside else 0
+            row("back beside the host, the guest stays held by the talk until it ends (it walks and presses A)",
+                worst is not None and worst < 0.2 and span >= 60,
+                "moved at most %s units along the ground over %d of its frames" % (
+                    "%.2f" % worst if worst is not None else "?", span))
+        row("the guest's copy ended with the host's talk (the same steps, within a second)", bool(pair),
+            "host: %s; guest: %s" % (hs[:1] or "never stopped", [e[:3] for e in pair[:1]] or [e[:3] for e in ends[:2]]))
+        row("the guest walks after the host's talk", walks_after(pair[0][3] if pair else len(guest)) > 1.0, "")
+
+
+def movie_cut_checks(row, host, guest):
+    """movie-cut (docs/MULTIPLAYER.md 34): the guest's own story movie ends
+    when the host's movie starts, also when that is more than 3 s into it (the
+    guest sends no state while its movie plays, only its stall beats), and the
+    host's movie then plays on the guest."""
+    own = re.search(r"coop: movie: this player's own start of movie 50 plays \(clock ms (\d+)\)", guest)
+    sent = host.find("coop: movie: movie 20 sent to the guest")
+    cut = re.search(r"coop: movie: this player's own movie 50 ends: the host's movie wins \(clock ms (\d+)\)", guest)
+    row("the guest's own movie 50 played (its own dispatcher's start)", own is not None, own.group(0)[6:] if own else "")
+    row("the host sent its movie 20 while the guest's own movie played", sent >= 0, "")
+    took = int(cut.group(1)) - int(own.group(1)) if cut and own else None
+    row("the guest's own movie ended for the host's, more than 3 s into it (and before its own end, 25 s)",
+        took is not None and 3000 < took < 20000, "after %s ms" % took)
+    plays = re.compile(r"coop: movie: the host's movie 20 \(\S+\) plays here too").search(guest, cut.end() if cut else 0)
+    row("the host's movie 20 then played on the guest", cut is not None and plays is not None, "")
+
+
+def movie_reminder_checks(row, host, guest):
+    """movie-reminder (the review of 2026-12-08, docs/MULTIPLAYER.md 35): the
+    host's talk that only repeats a task (DE01's end talk), started while the
+    guest's own story movie plays, does not end that movie (a reminder does
+    not cut into what the guest does); the movie plays to its end, and the
+    talk is shown on the guest after it, with the host's text, and ends with
+    the host's."""
+    talk = DE01_MAIN_TALK
+    own = re.search(r"coop: movie: this player's own start of movie 50 plays \(clock ms (\d+)\)", guest)
+    row("the guest's own movie 50 played (its own dispatcher's start)", own is not None, own.group(0)[6:] if own else "")
+    hev = host.find("tssm: test: frame %d: event %d to " % (MOVIE_CUT_HOST, event_number("StartConversation")))
+    m = re.compile(r"coop: talk: talk (\d+) \(%s, text (\w+)\) (is shared|does something|only chats)( \(([^)]*)\))?"
+                   % talk).search(host, hev if hev >= 0 else len(host))
+    sent = re.compile(r"coop: talk: talk %s \(%s\) sent to the guest \(clock ms (\d+)\)" % (
+        m.group(1) if m else "-1", talk)).search(host, m.end() if m else len(host))
+    over = re.search(r"coop: movie: this player's own movie 50 is over \(clock ms (\d+)\)", guest)
+    row("the host's end talk is shared (its task's end stage) and went to the guest while the guest's movie played",
+        m is not None and m.group(3) == "is shared" and "end" in (m.group(5) or "") and sent is not None and
+        own is not None and over is not None and int(own.group(1)) < int(sent.group(1)) < int(over.group(1)),
+        "%s; sent at %s, the movie from %s to %s" % (m.group(0)[6:] if m else "no host talk",
+                                                     sent.group(1) if sent else "-", own.group(1) if own else "-",
+                                                     over.group(1) if over else "-"))
+    idx = int(m.group(1)) if m else -1
+    text = m.group(2) if m else "-"
+    cut = re.search(r"coop: movie: this player's own movie 50 ends: the host's (\w+) wins", guest)
+    on = re.search(r"coop: movie: the host's talk %d \(%s, text %s\) only repeats its task: this player's own movie 50 "
+                   r"plays on" % (idx, talk, text), guest)
+    took = int(over.group(1)) - int(own.group(1)) if over and own else None
+    row("the guest's movie was not ended by the talk and played to its own end (25 s)",
+        cut is None and on is not None and took is not None and took >= 22000,
+        "%s; %s; the movie lasted %s ms" % (cut.group(0)[6:] if cut else "not cut",
+                                            "the talk passed over" if on else "no pass-over logged", took))
+    shown = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here[^\n]*\(text (\w+)\)" % (idx, talk)).search(
+        guest, over.end() if over else len(guest))
+    row("after the movie the guest shows the host's talk with the same text",
+        shown is not None and shown.group(1) == text,
+        "host text %s; guest %s" % (text, shown.group(0)[6:] if shown else "not shown after the movie"))
+    stop = re.compile(r"coop: talk: talk %d stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)" % idx).search(
+        host, sent.end() if sent else len(host))
+    end = re.compile(r"coop: talk: the host's talk %d (?:ended here after|stopped after) (\d+) steps(?:; it stops here "
+                     r"too)? \(clock ms (\d+)\)" % idx).search(guest, shown.end() if shown else len(guest))
+    row("the guest's copy ended with the host's talk (the same steps, within a second)",
+        stop is not None and end is not None and stop.group(1) == end.group(1) and int(stop.group(1)) >= 1 and
+        abs(int(stop.group(2)) - int(end.group(2))) <= 1000,
+        "host: %s; guest: %s" % (stop.group(0)[6:] if stop else "never stopped", end.group(0)[6:] if end else "never ended"))
+
+
+def _talk_left(log, t0, t1):
+    """What a talk left on one copy, from its TSSM_TEST_CAMLOG lines: the
+    text boxes shown between log offsets t0 and t1 (the talk's), and the
+    camera group lines of the 200 frames from 60 frames after its end: (the
+    talk's boxes, the boxes of those still up after it, those lines as
+    (frame, cameras, control off))."""
+    groups = [(m.start(), int(m.group(1)), int(m.group(2)), int(m.group(7), 16)) for m in CAMGROUP.finditer(log)]
+    boxes = [(m.start(), int(m.group(1)), set(m.group(3).split())) for m in TEXT_BOXES.finditer(log)]
+    talk = set()
+    for at, _, ids in boxes:
+        if t0 < at < t1:
+            talk |= ids
+    end_frame = max([g[1] for g in groups if g[0] < t1] or [0])
+    after = [(f, n, c) for _, f, n, c in groups if end_frame + 60 <= f <= end_frame + 260]
+    left = set()
+    for _, f, ids in boxes:
+        if end_frame + 60 <= f <= end_frame + 260:
+            left |= ids & talk
+    return talk, sorted(left), after
+
+
+def _moved_after(log, at, first=30, last=200):
+    """How far a copy's own player went in its states logged after offset `at`
+    (from its state `first` to its state `last` after it)."""
+    own = [(float(m.group(5)), float(m.group(6)), float(m.group(7))) for m in STATE.finditer(log)
+           if m.group(1) == "self" and m.start() > at]
+    return max((math.dist(own[0], p) for p in own[first:last]), default=0.0) if own else 0.0
+
+
+def talk_reminder_checks(row, host, guest):
+    """talk-reminder (the owner's answer of 2026-12-08, docs/MULTIPLAYER.md 35):
+    BB03's Mindy talk when she is spoken to again (her task's reminder stage)
+    is shared, whoever starts it. The host's: it goes to the guest, which shows
+    the same text in step (its walk and A do nothing) and ends with it. The
+    guest's: the host is asked, leads it (its A pages it, the guest's A does
+    nothing) with the same text, and both end together. After each, on both:
+    no box of the talk left up, control back, the follow camera alone, and
+    the player walks."""
+    f = TALK_REMINDER["talk-reminder"]
+    talk = f["talk"]
+    stops = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.start()) for m in re.finditer(
+        r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)]
+    ends = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.start()) for m in re.finditer(
+        r"coop: talk: the host's talk (\d+) (?:ended here after|stopped after) (\d+) steps(?:; it stops here too)? "
+        r"\(clock ms (\d+)\)", guest)]
+
+    def ended_together(idx, h_at, g_at):
+        hs = [x for x in stops if x[0] == idx and x[3] > h_at]
+        gs = [e for e in ends if e[0] == idx and e[3] > g_at]
+        ok = bool(hs) and bool(gs) and hs[0][1] == gs[0][1] and hs[0][1] >= 1 and abs(hs[0][2] - gs[0][2]) <= 1000
+        return ok, (hs[0] if hs else None), (gs[0] if gs else None), \
+            "host: %s; guest: %s" % (hs[0][:3] if hs else "never stopped", gs[0][:3] if gs else "never ended")
+
+    def after_rows(who, log, t0, t1):
+        boxes, left, after = _talk_left(log, t0, t1)
+        row("after it, on the %s: no box of the talk left up, its control back, the follow camera alone" % who,
+            t1 < len(log) and bool(boxes) and bool(after) and not left and all(n == 1 and c == 0 for _, n, c in after),
+            "the talk's boxes %s; left up %s; after it %s" % (sorted(boxes), left, after[-1:] or "no line"))
+
+    # 1. The host's reminder talk.
+    hev = host.find("event %d to %s (TSSM_TEST_EVENT)" % (event_number("StartConversation"), f["task"]))
+    hev = hev if hev >= 0 else len(host)
+    m = re.compile(r"coop: talk: talk (\d+) \(%s, text (\w+)\) (is shared|does something|only chats)( \(([^)]*)\))?"
+                   % talk).search(host, hev)
+    sent = m is not None and re.compile(r"coop: talk: talk %s \(%s\) sent to the guest" % (m.group(1), talk)).search(
+        host, m.end()) is not None
+    row("the host's reminder talk with Mindy is shared (its task's reminder stage) and went to the guest",
+        m is not None and m.group(3) == "is shared" and "reminder" in (m.group(5) or "") and sent,
+        m.group(0)[6:] if m else "no talk after the host's StartConversation")
+    idx = int(m.group(1)) if m else -1
+    text = m.group(2) if m else "-"
+    # On the guest, after its own first talk with Mindy (its frame 2400): the
+    # host's first talk (her description) was shown before it.
+    gown = guest.find("event %d to %s (TSSM_TEST_EVENT)" % (event_number("StartConversation"), f["task"]))
+    shown = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here[^\n]*\(text (\w+)\)" % (idx, talk)).search(
+        guest, gown if gown >= 0 else len(guest))
+    row("the guest shows it with the same text",
+        shown is not None and shown.group(1) == text,
+        "host text %s; guest %s" % (text, shown.group(0)[6:] if shown else "not shown"))
+    ok, hs, gs, detail = ended_together(idx, m.end() if m else len(host), shown.end() if shown else len(guest))
+    row("the guest's copy ended with the host's talk (the same steps, within a second)", ok, detail)
+    g0 = shown.end() if shown else len(guest)
+    g1 = gs[3] if gs else len(guest)
+    # Its states (every 10 frames) while the copy runs, the first 15 left
+    # out (the talk's start settles); its walk and A run from its frame 3700.
+    own = [(int(m2.group(2)), (float(m2.group(5)), float(m2.group(6)), float(m2.group(7))))
+           for m2 in STATE.finditer(guest) if m2.group(1) == "self" and g0 < m2.start() < g1][15:]
+    worst = max((math.dist(own[0][1], p) for _, p in own), default=None) if own else None
+    walked = [fr for fr, _ in own if fr >= 3710]
+    row("the guest stays frozen in it (it walks and presses A meanwhile)",
+        worst is not None and worst < 0.2 and len(walked) >= 5,
+        "moved at most %s units over %d of its states, %d of them while it walked" % (
+            "%.2f" % worst if worst is not None else "?", len(own), len(walked)))
+    after_rows("guest", guest, g0, g1)
+    after_rows("host", host, m.end() if m else len(host), hs[3] if hs else len(host))
+    row("the guest walks after it", _moved_after(guest, g1) > 1.0, "%.2f units" % _moved_after(guest, g1))
+
+    # 2. The guest's own reminder talk.
+    gev = guest.find("event %d to %s (TSSM_TEST_EVENT)" % (event_number("StartConversation"), f["task"]), g1)
+    gev = gev if gev >= 0 else len(guest)
+    ask = re.compile(r"coop: talk: talk (\d+) \(%s, text (\w+)\) is shared \(([^)]*)\); the host is asked to lead it "
+                     r"\(clock ms (\d+)\)" % talk).search(guest, gev)
+    row("the guest's own reminder talk is shared: the host is asked to lead it",
+        ask is not None and "reminder" in ask.group(3), ask.group(0)[6:] if ask else "no ask after the guest's start")
+    gidx = int(ask.group(1)) if ask else -1
+    gtext = ask.group(2) if ask else "-"
+    asked = re.compile(r"coop: talk: the guest asks to lead its talk %d \(%s, text (\w+)\) \(clock ms" % (gidx, talk)).search(
+        host)
+    led = re.compile(r"coop: talk: talk %d \(%s, text (\w+)\) is the guest's task talk, led here" % (gidx, talk)).search(
+        host, asked.end() if asked else len(host))
+    lsent = re.compile(r"coop: talk: talk %d \(%s\) sent to the guest \(clock ms (\d+)\)" % (gidx, talk)).search(
+        host, led.end() if led else len(host))
+    row("the host took the ask and leads the guest's talk with the same text, within a second of the ask",
+        asked is not None and led is not None and lsent is not None and led.group(1) == gtext and
+        abs(int(lsent.group(1)) - int(ask.group(4))) <= 1000,
+        "guest text %s; host %s; sent %s ms after the ask" % (
+            gtext, led.group(0)[6:] if led else ("asked, not led" if asked else "no ask came"),
+            int(lsent.group(1)) - int(ask.group(4)) if lsent and ask else "?"))
+    follow = re.compile(r"coop: talk: the host's talk %d \(%s\) plays here too; its pace is the host's \(text (\w+)\)"
+                        % (gidx, talk)).search(guest, ask.end() if ask else len(guest))
+    row("the guest's own copy follows the host's pace (the same text)",
+        follow is not None and follow.group(1) == gtext, follow.group(0)[6:] if follow else "not followed")
+    ok2, hs2, gs2, detail2 = ended_together(gidx, lsent.end() if lsent else len(host),
+                                            follow.end() if follow else len(guest))
+    row("the guest's talk ended with the host's lead (the same steps, within a second)", ok2, detail2)
+    h0 = lsent.end() if lsent else len(host)
+    h1 = hs2[3] if hs2 else len(host)
+    hown = [p for at, _, p in ((m2.start(), 0, (float(m2.group(5)), float(m2.group(6)), float(m2.group(7))))
+                                for m2 in STATE.finditer(host) if m2.group(1) == "self") if h0 < at < h1]
+    hworst = max((math.dist(hown[0], p) for p in hown), default=None) if hown else None
+    row("the host stays in place while it leads the guest's talk (not moved by it)",
+        hworst is not None and hworst < 0.2, "moved at most %s units over %d of its states" % (
+            "%.2f" % hworst if hworst is not None else "?", len(hown)))
+    after_rows("guest", guest, follow.end() if follow else len(guest), gs2[3] if gs2 else len(guest))
+    after_rows("host", host, h0, h1)
+    row("the host walks after it", _moved_after(host, h1) > 1.0, "%.2f units" % _moved_after(host, h1))
+    row("the guest walks after it", _moved_after(guest, gs2[3] if gs2 else len(guest)) > 1.0,
+        "%.2f units" % _moved_after(guest, gs2[3] if gs2 else len(guest)))
+    row("neither side's talk went on alone (no host gone, no lead ended early)",
+        "coop: talk: the host is gone" not in guest and "led here ends:" not in host, "")
+
+
+def talk_end_checks(row, host, guest):
+    """talk-end (the review of 2026-12-08, docs/MULTIPLAYER.md 35): DE01's main task's end talk, whose text
+    is also its success text. 1. The guest's: the host takes its ask (any stage the text is, not only the
+    first, counts), leads it with the same text, and both end together. 2. The host's, while the guest's
+    control is held by a script: it waits to be shown on the guest (a reminder does not cut into what the
+    guest does), is shown once the guest's control is back, and ends with the host's. After each: no box of
+    the talk left up and control back on both; both walk at the end."""
+    f = TALK_REMINDER["talk-end"]
+    talk = f["talk"]
+    stops = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.start()) for m in re.finditer(
+        r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)]
+    ends = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), m.start()) for m in re.finditer(
+        r"coop: talk: the host's talk (\d+) (?:ended here after|stopped after) (\d+) steps(?:; it stops here too)? "
+        r"\(clock ms (\d+)\)", guest)]
+
+    def ended_together(idx, h_at, g_at):
+        hs = [x for x in stops if x[0] == idx and x[3] > h_at]
+        gs = [e for e in ends if e[0] == idx and e[3] > g_at]
+        ok = bool(hs) and bool(gs) and hs[0][1] == gs[0][1] and hs[0][1] >= 1 and abs(hs[0][2] - gs[0][2]) <= 1000
+        return ok, (hs[0] if hs else None), (gs[0] if gs else None), \
+            "host: %s; guest: %s" % (hs[0][:3] if hs else "never stopped", gs[0][:3] if gs else "never ended")
+
+    def after_rows(who, log, t0, t1):
+        boxes, left, after = _talk_left(log, t0, t1)
+        row("after it, on the %s: no box of the talk left up, its control back" % who,
+            t1 < len(log) and bool(boxes) and bool(after) and not left and all(c == 0 for _, _, c in after),
+            "the talk's boxes %s; left up %s; after it %s" % (sorted(boxes), left, after[-1:] or "no line"))
+
+    def test_event(log, frame, what):
+        at = log.find("tssm: test: frame %d: event %d to " % (frame, event_number(what)))
+        return at if at >= 0 else len(log)
+
+    # 1. The guest's end talk.
+    gev = test_event(guest, f["guest_ask"], "StartConversation")
+    ask = re.compile(r"coop: talk: talk (\d+) \(%s, text (\w+)\) is shared \(([^)]*)\); the host is asked to lead it "
+                     r"\(clock ms (\d+)\)" % talk).search(guest, gev)
+    row("the guest's own end talk (its text also the success text) is shared: the host is asked to lead it",
+        ask is not None and "end" in ask.group(3), ask.group(0)[6:] if ask else "no ask after the guest's start")
+    gidx = int(ask.group(1)) if ask else -1
+    gtext = ask.group(2) if ask else "-"
+    asked = re.compile(r"coop: talk: the guest asks to lead its talk %d \(%s, text (\w+)\)([^\n]*)" % (gidx, talk)).search(
+        host)
+    led = re.compile(r"coop: talk: talk %d \(%s, text (\w+)\) is the guest's task talk, led here" % (gidx, talk)).search(
+        host, asked.end() if asked else len(host))
+    lsent = re.compile(r"coop: talk: talk %d \(%s\) sent to the guest \(clock ms (\d+)\)" % (gidx, talk)).search(
+        host, led.end() if led else len(host))
+    row("the host took the ask (not refused) and leads it with the same text, within a second of the ask",
+        asked is not None and "refused" not in asked.group(2) and led is not None and lsent is not None and
+        led.group(1) == gtext and abs(int(lsent.group(1)) - int(ask.group(4))) <= 1000,
+        "guest text %s; host: %s" % (gtext, (led.group(0) if led else asked.group(0) if asked else "no ask came")[6:]))
+    follow = re.compile(r"coop: talk: the host's talk %d \(%s\) plays here too; its pace is the host's \(text (\w+)\)"
+                        % (gidx, talk)).search(guest, ask.end() if ask else len(guest))
+    row("the guest's own copy follows the host's pace (the same text)",
+        follow is not None and follow.group(1) == gtext, follow.group(0)[6:] if follow else "not followed")
+    ok1, hs1, gs1, detail1 = ended_together(gidx, lsent.end() if lsent else len(host),
+                                            follow.end() if follow else len(guest))
+    row("the guest's talk ended with the host's lead (the same steps, within a second)", ok1, detail1)
+    h0 = lsent.end() if lsent else len(host)
+    h1 = hs1[3] if hs1 else len(host)
+    hown = [(float(m2.group(5)), float(m2.group(6)), float(m2.group(7))) for m2 in STATE.finditer(host)
+            if m2.group(1) == "self" and h0 < m2.start() < h1]
+    hworst = max((math.dist(hown[0], p) for p in hown), default=None) if hown else None
+    row("the host stays in place while it leads the guest's talk (not moved by it)",
+        hworst is not None and hworst < 0.2, "moved at most %s units over %d of its states" % (
+            "%.2f" % hworst if hworst is not None else "?", len(hown)))
+    after_rows("guest", guest, follow.end() if follow else len(guest), gs1[3] if gs1 else len(guest))
+    after_rows("host", host, h0, h1)
+
+    # 2. The host's end talk while the guest's control is held.
+    hev = test_event(host, f["host_end"], "StartConversation")
+    m = re.compile(r"coop: talk: talk (\d+) \(%s, text (\w+)\) (is shared|does something|only chats)( \(([^)]*)\))?"
+                   % talk).search(host, hev)
+    sent = m is not None and re.compile(r"coop: talk: talk %s \(%s\) sent to the guest" % (m.group(1), talk)).search(
+        host, m.end()) is not None
+    row("the host's end talk is shared (its task's end stage) and went to the guest",
+        m is not None and m.group(3) == "is shared" and "end" in (m.group(5) or "") and sent,
+        m.group(0)[6:] if m else "no talk after the host's StartConversation")
+    idx = int(m.group(1)) if m else -1
+    text = m.group(2) if m else "-"
+    held = test_event(guest, f["guest_hold"], "ControlOff")
+    free = test_event(guest, f["guest_free"], "ControlOn")
+    # After part 1 ended on the guest (its frames can run behind the host's: the host's start may come before
+    # the guest's own ControlOff at its 2600).
+    told = re.compile(r"coop: talk: the host's talk %d \(%s, text %s\) started" % (idx, talk, text)).search(
+        guest, gs1[3] if gs1 else held)
+    waits = re.compile(r"coop: talk: the host's talk %d only repeats its task; it waits to be shown here: ([^\n]*)"
+                       % idx).search(guest, told.end() if told else len(guest))
+    shown = re.compile(r"coop: talk: the host's talk %d \(%s\) is shown here[^\n]*\(text (\w+)\)" % (idx, talk)).search(
+        guest, told.end() if told else len(guest))
+    # The guest is busy from its 2600: a script holds its control, and in DE01 its game's own tutorial hint
+    # (TUTORIAL_TALKBOX, from a timer) runs from about its 2690; the log names the first reason it finds.
+    ctl = [int(x.group(7), 16) for x in CAMGROUP.finditer(guest) if held < x.start() < free]
+    row("on the guest, busy (a script holds its control, its own hint talk runs), the host's end talk waits "
+        "(not shown, nothing of the guest's closed) until it is free",
+        told is not None and told.start() < free and waits is not None and waits.start() < free and
+        ("control" in waits.group(1) or "talk of this player's own" in waits.group(1)) and bool(ctl) and
+        all(c & 0x2 for c in ctl) and shown is not None and shown.start() > free,
+        "told %s; %s; shown %s" % ("before the guest's control came back" if told and told.start() < free else "late",
+                                   waits.group(0)[6:] if waits else "no wait logged",
+                                   "after its control came back" if shown and shown.start() > free else
+                                   ("while its control was held" if shown else "never")))
+    row("the guest shows it once its control is back, with the same text",
+        shown is not None and shown.start() > free and shown.group(1) == text,
+        "host text %s; guest %s" % (text, shown.group(0)[6:] if shown else "not shown"))
+    ok2, hs2, gs2, detail2 = ended_together(idx, m.end() if m else len(host), shown.end() if shown else len(guest))
+    row("the guest's copy ended with the host's talk (the same steps, within a second)", ok2, detail2)
+    after_rows("guest", guest, shown.end() if shown else len(guest), gs2[3] if gs2 else len(guest))
+    after_rows("host", host, m.end() if m else len(host), hs2[3] if hs2 else len(host))
+    g2 = gs2[3] if gs2 else len(guest)
+    h2 = hs2[3] if hs2 else len(host)
+    row("the host walks after it", _moved_after(host, h2) > 1.0, "%.2f units" % _moved_after(host, h2))
+    row("the guest walks after it", _moved_after(guest, g2) > 1.0, "%.2f units" % _moved_after(guest, g2))
+    row("no talk of the guest's own was closed for the host's, and no lead ended early",
+        "closes: the host's talk" not in guest and "led here ends:" not in host, "")
+
+
+def _control_runs(log, bit):
+    """The spans (first frame, last frame) in which a copy's TSSM_TEST_CAMLOG lines show `bit` in its control
+    off flags."""
+    runs, first, last = [], None, None
+    for m in CAMGROUP.finditer(log):
+        fr, c = int(m.group(1)), int(m.group(7), 16)
+        if c & bit:
+            first = fr if first is None else first
+            last = fr
+        elif first is not None:
+            runs.append((first, last))
+            first = None
+    if first is not None:
+        runs.append((first, last))
+    return runs
+
+
+def talk_race_checks(row, host, guest):
+    """talk-race (the owner's answer of 2026-12-08, docs/MULTIPLAYER.md 35, "Yes let it restart the race
+    for both"): BB01's Mindy talk again (her main challenge's reminder, whose links start the Patty Wagon's
+    engine: the race's start) does something, so the host's goes to the guest (29). The guest's game, which
+    runs the race too (its task at the reminder), talks to Mindy itself in the host's pace, so its own links
+    run: the race starts again in both games (a countdown on each, as long as the other's). The guest is
+    frozen in the talk, and both end together. Afterwards neither is left stranded or frozen: the talk's
+    boxes gone, control back after the countdown, and both drive."""
+    f = TALK_REMINDER["talk-race"]
+    talk = f["talk"]
+    hev = host.find("event %d to %s (TSSM_TEST_EVENT)" % (event_number("StartConversation"), f["task"]))
+    hev = hev if hev >= 0 else len(host)
+    m = re.compile(r"coop: talk: talk (\d+) \(%s, text (\w+)\) (does something|is shared|only chats)" % talk).search(
+        host, hev)
+    sent = m is not None and re.compile(r"coop: talk: talk %s \(%s\) sent to the guest" % (m.group(1), talk)).search(
+        host, m.end()) is not None
+    row("the host's race reminder talk does something and went to the guest (as before)",
+        m is not None and m.group(3) == "does something" and sent, m.group(0)[6:] if m else "no talk after the event")
+    idx = int(m.group(1)) if m else -1
+    text = m.group(2) if m else "-"
+    told = re.compile(r"coop: talk: the host's talk %d \(%s, text %s\) started" % (idx, talk, text)).search(guest)
+    # The owner's (b): the guest's game, which runs the race too (its task at the reminder), talks to Mindy
+    # itself, in the host's pace, so its links (the race's start) run there.
+    own = re.compile(r"coop: talk: the host's talk %d starts its task again, which this game runs too \(task %s "
+                     r"at its reminder\): it runs here as this game's own task talk" % (idx, f["task"])).search(
+        guest, told.end() if told else len(guest))
+    shown = re.compile(r"coop: talk: the host's talk %d \(%s\) (?:started here (?:late|too)|plays here too)[^\n]*\(text %s\)"
+                       % (idx, talk, text)).search(guest, own.end() if own else len(guest))
+    row("the guest's game runs it as its own task talk (its race too: its task at the reminder), in the host's "
+        "pace, with the same text", told is not None and own is not None and shown is not None,
+        "host text %s; guest %s" % (text, shown.group(0)[6:] if shown else (
+            own.group(0)[6:] if own else ("told, not run as its own" if told else "not told"))))
+    stops = [(int(x.group(2)), int(x.group(3)), x.start()) for x in re.finditer(
+        r"coop: talk: talk (\d+) stopped after (\d+) steps; the guest is told \(clock ms (\d+)\)", host)
+        if int(x.group(1)) == idx and m is not None and x.start() > m.end()]
+    ends = [(int(x.group(2)), int(x.group(3)), x.start()) for x in re.finditer(
+        r"coop: talk: the host's talk (\d+) (?:ended here after|stopped after) (\d+) steps(?:; it stops here too)? "
+        r"\(clock ms (\d+)\)", guest) if int(x.group(1)) == idx and shown is not None and x.start() > shown.end()]
+    g0 = shown.end() if shown else len(guest)
+    g1 = ends[0][2] if ends else len(guest)
+    # The race's start: what the talk's signals send (its scripts that start the race, a fade). The guest's
+    # own task talk runs them (a shown copy of the host's would hold them back).
+    signals = {event_number("TalkBox_OnSignal%d" % i) for i in range(20)}
+    held_re = r"coop: talk: the host's talk shown here does not send event (\d+) to (\w+) here \(event (\d+)\)"
+    held = [(int(e), d) for e, d, src in re.findall(held_re, guest[g0:g1]) if int(src) in signals]
+    row("the guest's copy held back none of the race's start (its own links run)", shown is not None and not held,
+        "%d held back %s" % (len(held), held[:3]))
+    row("the guest's copy ended with the host's talk (the same steps, within a second)",
+        bool(stops) and bool(ends) and stops[0][0] == ends[0][0] >= 1 and abs(stops[0][1] - ends[0][1]) <= 1000,
+        "host: %s; guest: %s" % (stops[0][:2] if stops else "never stopped", ends[0][:2] if ends else "never ended"))
+    own = [(float(x.group(5)), float(x.group(6)), float(x.group(7))) for x in STATE.finditer(guest)
+           if x.group(1) == "self" and g0 < x.start() < g1][3:]
+    worst = max((math.dist(own[0], p) for p in own), default=None) if own else None
+    row("the guest stays frozen in it (its accelerator does nothing)",
+        worst is not None and worst < 0.2 and len(own) >= 4,
+        "moved at most %s units over %d of its states" % ("%.2f" % worst if worst is not None else "?", len(own)))
+    for who, log, t0, t1 in (("guest", guest, g0, g1),
+                             ("host", host, m.end() if m else len(host), stops[0][2] if stops else len(host))):
+        groups = [(x.start(), int(x.group(1)), int(x.group(7), 16)) for x in CAMGROUP.finditer(log)]
+        boxes = [(x.start(), int(x.group(1)), set(x.group(3).split())) for x in TEXT_BOXES.finditer(log)]
+        f0 = max([g[1] for g in groups if g[0] < t0] or [0])
+        f1 = max([g[1] for g in groups if g[0] < t1] or [0])
+        # The talk's own boxes: those it showed that were not up just before it
+        # (a race's countdown box is up before and after it on the host).
+        before = set().union(*([ids for _, fr, ids in boxes if f0 - 100 <= fr < f0] or [set()]))
+        during = set().union(*([ids for at, _, ids in boxes if t0 < at < t1] or [set()]))
+        mine = during - before
+        left = sorted(set().union(*([ids for _, fr, ids in boxes if f1 + 60 <= fr <= f1 + 600] or [set()])) & mine)
+        back = [fr for _, fr, c in groups if f1 <= fr <= f1 + 600 and c == 0]
+        last = [c for _, fr, c in groups if fr > f1]
+        row("after it, on the %s: no box of the talk left up, its control back (and kept)" % who,
+            t1 < len(log) and bool(mine) and not left and bool(back) and bool(last) and last[-1] == 0,
+            "the talk's boxes %s; left up %s; control back at frame %s" % (sorted(mine), left,
+                                                                          back[0] if back else "never"))
+        d = _moved_after(log, t1, 60, 400)
+        row("the %s drives afterwards (not stranded)" % who, d > 3.0, "%.2f units" % d)
+    # The owner's (b): the race starts again. The host's game holds its control for the race's countdown
+    # (control off bit 2, as at the race's first start after the opening talk) soon after the talk, then lets
+    # it go; the guest's game does the same.
+    h_end = max([int(x.group(1)) for x in CAMGROUP.finditer(host) if stops and x.start() < stops[0][2]] or [0])
+    runs = _control_runs(host, 0x2)
+    again = [r for r in runs if h_end <= r[0] <= h_end + 400]
+    before = [r for r in runs if r[1] < h_end - 100]
+    row("the host's race started again after the talk: its countdown held its control, as at the race's first "
+        "start, then let it go",
+        bool(again) and bool(before) and again[0][1] - again[0][0] >= 150 and
+        abs((again[0][1] - again[0][0]) - (before[0][1] - before[0][0])) <= 60 and again[0][1] < h_end + 1000,
+        "talk ended at host frame %d; countdown now %s, at the first start %s" % (
+            h_end, again[0] if again else "none", before[0] if before else "none"))
+    g_end = max([int(x.group(1)) for x in CAMGROUP.finditer(guest) if x.start() < g1] or [0])
+    g_again = [r for r in _control_runs(guest, 0x2) if g_end <= r[0] <= g_end + 400]
+    row("the guest's race started again too: its countdown held its control after the talk, as long as the host's, "
+        "then let it go",
+        bool(g_again) and bool(again) and abs((g_again[0][1] - g_again[0][0]) - (again[0][1] - again[0][0])) <= 60 and
+        g_again[0][1] < g_end + 1000,
+        "talk ended at guest frame %d; its countdown %s; the host's %s" % (
+            g_end, g_again[0] if g_again else "none", again[0] if again else "none"))
+
+
+def movie_skipall_checks(row, host, guest):
+    """movie-skipall (owner 2026-12-07, "Follow host always"): a guest with
+    Skip all movies on still plays the host's movie, its own A does not skip
+    it, and it ends with the host's skip; the guest's own start of a movie (not
+    the host's) is still skipped at once."""
+    plays = re.search(r"coop: movie: the host's movie 20 \(\S+\) plays here too", guest)
+    over = re.search(r"coop: movie: movie 20 is over; the guest is told \(clock ms (\d+)\)", host)
+    end = re.search(r"coop: movie: the host's movie 20 (?:ended there \(played out or skipped\); it ends here too|"
+                    r"is over here) \(clock ms (\d+)\)", guest)
+    ran = guest.find("(TSSM_TEST_EVENT)")
+    first = guest[:ran] if ran >= 0 else guest
+    row("the guest (Skip all movies on) played the host's movie 20 and was not skipped by its setting",
+        plays is not None and "movie skipped (Skip all movies)" not in first, plays.group(0)[6:] if plays else "")
+    row("the guest's copy ended with the host's (within a second: it played as long)",
+        over is not None and end is not None and abs(int(over.group(1)) - int(end.group(1))) <= 1000,
+        "host %s, guest %s" % (over.group(1) if over else "-", end.group(1) if end else "-"))
+    later = guest[ran:] if ran >= 0 else ""
+    row("the guest's own start of a movie later is still skipped by its setting (or not played twice)",
+        ran >= 0 and ("movie skipped (Skip all movies)" in later or "was not played: it just played" in later),
+        "")
+
+
+TALK_FULL_TRIES = 40
+
+
+def talk_full_checks(row, host):
+    """talk-full (the review of 2026-12-07): the host's first tries to send a
+    talk step find its queue to the guest full; the step is kept, goes out
+    once there is room, and the talk still ends with the host's on the guest
+    (talk_checks)."""
+    full = len(re.findall(r"coop: talk \(test\): the queue to the guest is full", host))
+    kept = host.find("coop: talk: an event for the guest did not fit; it is kept and sent again next frame")
+    out = host.find("coop: talk: the kept talk events reached the queue to the guest", max(kept, 0))
+    row("the host's talk steps waited while its queue was full (%d tries), then went out" % TALK_FULL_TRIES,
+        full == TALK_FULL_TRIES and 0 <= kept < out, "full %d times; kept at %d, out at %d" % (full, kept, out))
+
+
+def rejoin_checks(row, host, guest):
+    """rejoin (item 13): the guest, stuck (its control taken), presses Rejoin:
+    it leaves, joins the same host again, loads the level from the host's
+    block, is put beside the host and walks again; the host sees it leave and
+    join again, and nothing timed out."""
+    own = states(guest, "self")
+
+    def walked(first, last):
+        a = [p for f, (p, _) in sorted(own.items()) if first - 60 <= f < first]
+        b = [p for f, (p, _) in sorted(own.items()) if first + 70 <= f < last]
+        return (math.dist(a[-1], b[-1]) if a and b else None), a[-1:], b[-1:]
+
+    d0, a0, b0 = walked(REJOIN_STUCK_WALK, REJOIN_STUCK_WALK + 150)
+    row("the guest was stuck before the Rejoin (its control taken: its walk did nothing)",
+        d0 is not None and d0 < 0.2, "moved %s units (%s to %s)" % ("%.2f" % d0 if d0 is not None else "?", a0, b0))
+    left = guest.find("coop: rejoin: left the host's game; joining it again")
+    back = guest.find("coop: rejoin: back in the host's game", max(left, 0))
+    reload = guest.find("coop: DE01 loads again to take the host's level block", max(back, 0))
+    placed = re.search(r"coop: rejoined the host's game; placed (.*?) at (\S+) (\S+) (\S+) \(the host at (\S+) (\S+) (\S+)\)",
+                       guest[max(reload, 0):]) if reload >= 0 else None
+    d = math.dist([float(placed.group(i)) for i in (2, 3, 4)], [float(placed.group(i)) for i in (5, 6, 7)])         if placed else 0.0
+    row("Rejoin: the guest left, joined again, loaded the level from the host's block and was put beside the host",
+        0 <= left < back < reload and placed is not None and 1.0 <= d <= 3.0,
+        "left at %d, back at %d, loaded at %d, %s" % (left, back, reload,
+                                                      ("placed %.2f units from the host" % d) if placed else "not placed"))
+    d1, a1, b1 = walked(REJOIN_WALK_FRAME, REJOIN_WALK_FRAME + 200)
+    row("after the Rejoin the guest walks again", d1 is not None and d1 > 1.0,
+        "moved %s units" % ("%.2f" % d1 if d1 is not None else "?"))
+    row("the host saw the guest leave and join again (two joins, no timeout)",
+        host.count("coop: connected (hosting)") == 2 and "the other player left" in host and
+        "timed out" not in host and "connection was lost" not in host,
+        "%d joins" % host.count("coop: connected (hosting)"))
+    row("the guest kept the session: no own-level reset, no save, the host's level not left",
+        "the session is over" not in guest and "own game's first" not in guest and
+        "could not join the host's game again" not in guest and "going to " not in guest[max(left, 0):], "")
+
+
+CAMGROUP = re.compile(r"tssm: test: frame (\d+): camera group: (\d+) cameras, showing priority (-?\d+); player at "
+                      r"\((\S+), (\S+), (\S+)\), control off ([0-9a-f]+)")
+
+
+def show_ran(groups, at):
+    """(the frame its show's camera came, the first frame after it with the follow camera alone, the lines
+    of the 80 frames after that): a show started by a slide at frame `at`."""
+    came = next((g[0] for g in groups if at < g[0] <= at + 300 and g[1] == 2), None)
+    back = next((g[0] for g in groups if came is not None and g[0] > came and g[1] == 1 and g[2] == 0), None)
+    after = [g for g in groups if back is not None and back <= g[0] <= back + 80]
+    return came, back, after
+
+
+def tower_fall_checks(row, host, guest):
+    """tower-fall (owner's test 2026-12-07 (b)): DE02's tower 1. The guest slides through its sign, then the
+    host: each one's show takes its control and camera and gives them back (the follow camera alone,
+    control on, the sled sliding on) within the show's length."""
+    for who, log, at in (("guest", guest, TOWER_AT), ("host", host, TOWER_HOST_AT)):
+        g = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), (float(m.group(4)), float(m.group(5)),
+              float(m.group(6))), int(m.group(7), 16)) for m in CAMGROUP.finditer(log)]
+        came, back, after = show_ran(g, at)
+        moved = math.dist(after[0][3], after[-1][3]) if after else 0.0
+        row("tower 1: the %s's show ran and gave its control and camera back (one camera, control on, moving)" % who,
+            came is not None and back is not None and back - at <= TOWER_SHOW and bool(after) and
+            all(x[1] == 1 and x[4] == 0 for x in after) and moved > 2.0,
+            "slid from %d, show's camera at %s, back at %s; after: %s, moved %.1f" % (
+                at, came, back, [(x[0], x[1], "%x" % x[4]) for x in after[-1:]], moved))
+
+
+def target_tour_checks(row, host):
+    """target-tour (item 5): after each target's camera show the host's camera group holds the follow
+    camera alone again and its control is back, as in single player."""
+    groups = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(7), 16)) for m in CAMGROUP.finditer(host)]
+    for i, (f, button, _, _, show) in enumerate(TOUR):
+        # From the show's end (two copies run near 53 frames a second, the lengths are at 60) to just
+        # before the next place (its camera reset), or the exit.
+        until = TOUR[i + 1][0] - 110 if i + 1 < len(TOUR) else TOUR_EXIT - 70
+        pressed = re.search(r"frame %d: %s pressed with 00004 \(TSSM_TEST_PRESS\): state 0, then 1" % (f, button), host)
+        during = [g for g in groups if f < g[0] <= f + 30]
+        after = [g for g in groups if f + show + 30 <= g[0] <= until]
+        row("%s: the host's camera show ran and ended (one camera again, control back)" % button,
+            pressed is not None and any(g[1] == 2 for g in during) and len(after) > 0 and
+            all(g[1] == 1 and g[2] == 0 and g[3] == 0 for g in after),
+            "%s; during %s; after %s" % ("pressed" if pressed else "not pressed", during[-1:] if during else "none",
+                                         after[-1:] if after else "none"))
+
+
+MUSIC = re.compile(r"tssm: test: frame (\d+): music slot 0 (none|has a song) (playing|silent) vol (\S+) target (\S+), "
+                   r"slot 1 (none|has a song) kind (\d+) vol (\S+), paused (\d), cutscene (\w+), talk (\w+)")
+
+
+def music_end_check(row, guest):
+    """Item 10: at the guest's last music line (TSSM_TEST_MUSICLOG) its song plays, unpaused, at full
+    volume or on its way there (a talk box or a cutscene still open at the exit is not counted)."""
+    lines = list(MUSIC.finditer(guest))
+    last = lines[-1] if lines else None
+    open_now = last is not None and (last.group(11) != "none" or last.group(10) != "none")
+    row("the guest's music plays at the end (song there, not paused, target full)",
+        last is not None and (open_now or (last.group(2) == "has a song" and last.group(9) == "0" and
+                                           float(last.group(5)) >= 0.99)),
+        last.group(0)[12:] if last else "no music line in the guest's log")
+
+
+def pad_checks(row, host, guest):
+    """pad (item 8): the guest's R on DE01's floating-block challenge pad is
+    not taken (the host starts other levels), and the guest still walks."""
+    refused = re.search(r"coop: a press on %s \(event \d+\) that leads to FB01 was not taken" % PAD_TALK_ID, guest)
+    ran = guest.find("%s (TSSM_TEST_EVENT)" % PAD_TIMER_ID)
+    trip = re.search(r"coop: a portal to FB01 was not taken", guest[:ran] if ran >= 0 else guest)
+    row("the guest's R on the challenge pad was not taken (the host starts other levels)",
+        refused is not None and trip is None,
+        "%s; the warp's portal %s" % (refused.group(0)[6:] if refused else "no refusal",
+                                      "reached" if trip else "never reached"))
+    own = states(guest, "self")
+    before = [p for f, (p, _) in sorted(own.items()) if PAD_PRESS_FRAME + 150 <= f < PAD_WALK_FRAME]
+    after = [p for f, (p, _) in sorted(own.items()) if PAD_WALK_FRAME + 90 <= f < PAD_WALK_FRAME + 200]
+    moved = math.dist(before[-1], after[-1]) if before and after else 0.0
+    row("the guest walks after the press (not left frozen)", moved > 1.0,
+        "%.2f units from %s to %s" % (moved, before[-1] if before else "?", after[-1] if after else "?"))
+    timer = guest.find("coop: a portal to FB01 was not taken", max(ran, 0)) if ran >= 0 else -1
+    back = guest.find("coop: the control the trip took is given back", max(timer, 0))
+    before = [p for f, (p, _) in sorted(own.items()) if PAD_TIMER_FRAME + 60 <= f < PAD_TIMER_FRAME + 150]
+    after = [p for f, (p, _) in sorted(own.items()) if PAD_TIMER_FRAME + 240 <= f < PAD_TIMER_FRAME + 350]
+    moved = math.dist(before[-1], after[-1]) if before and after else 0.0
+    row("the warp's timer run by itself: its portal refused, the control it took given back, the guest walks",
+        0 <= timer < back and moved > 1.0, "refused at %d, given back at %d; walked %.2f units" % (timer, back, moved))
+    row("the guest stays in DE01", "scene DE01" in guest[-20000:] and "going to FB01" not in guest, "")
 
 
 def press_checks(row, variant, host, guest):
@@ -3776,11 +6046,13 @@ def journey_stall_checks(row, host, guest, stall_side, stall, stall_frame, c):
 
 
 FIGHTS = {"combat": "combat", "respawn": "respawn", "host-death": "host-death", "bowl": "bowl",
-          "host-paused": "host-paused", "levels": "levels"}
+          "bowl-many": "bowl-many", "bowl-see": "bowl-see", "bowl-see-up": "bowl-see-up",
+          "bowl-flood": "bowl-flood", "host-paused": "host-paused", "levels": "levels"}
 # Protocol 7's fixes (docs/MULTIPLAYER.md 13): each a fight of its own.
-FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "zap", "tokens",
-              "maintoken", "given", "upgrade", "own-level", "maintoken-death", "keep-reset", "arena-waves",
-              "maintoken-stop", "car-wreck", "oob", "car-health")
+FIX_FIGHTS = ("far-area", "both-hit", "drive", "arena", "boxes", "boxes-resync", "breakables", "slide", "slide-late",
+              "zap", "tokens",
+              "maintoken", "given", "upgrade", "upgrade-health", "own-level", "maintoken-death", "keep-reset", "arena-waves",
+              "maintoken-stop", "maintoken-fade", "car-wreck", "oob", "car-health")
 FIGHTS.update({k: k for k in FIX_FIGHTS})
 
 
@@ -3874,6 +6146,90 @@ FIGHT_SETUPS = {
         "host_place": "1100:12.0:12.8:61.0:180",
         "guest_place": "1100:12.0:11.0:52.0:0",
     },
+    # The bowl fight with the host's "Instant bowling" and "Multiple bowling balls" on (the host
+    # decides both for the guest): the guest bowls as fast as the game takes it (B for 3 frames
+    # every 12) from 14 units (a ball takes over a second to get there), so two or three of its balls
+    # are out at once and older ones reach the robot.
+    # Their hits are claims as the newest ball's are (an older ball's says so in the guest's log);
+    # two balls on the robot within 0.3 s make one claim (the guest's own limit per enemy).
+    "bowl-many": {
+        "scene": "TT01",
+        "exit": 2650,
+        "host_script_more": ",1080:b/1",
+        "guest_script_more": ",1080:b/1," + ",".join(
+            "%d:b/3" % f for k in (1300, 1700, 2100) for f in range(k + 150, k + 390, 12)),
+        "guest_extra": {"TSSM_TEST_FACE": "1300-2100/400:a1462dbc:14.0", "TSSM_TEST_POWERUP": "1200:1",
+                        "TSSM_TEST_HEALTH_KEEP": "3", "TSSM_TEST_BOWLLOG": "1300-2550"},
+        # Protocol 18: the host bowls none, so its own balls' counters stay at 0 while it draws the
+        # guest's (what it draws hits nothing).
+        "host_extra": {"TSSM_TEST_POWERUP": "1150:1", "TSSM_TEST_BOWLLOG": "1300-2750",
+                       "CONFIG": "[game]\nspongebowl_instant = on\nspongebowl_multiple = on\n"},
+        "host_place": "1100:12.0:12.8:61.0:180",
+        "guest_place": "1100:12.0:11.0:52.0:0",
+    },
+    # Protocol 18 (docs/MULTIPLAYER.md 22): each player sees the other's SpongeBowl balls. TT01, both
+    # SpongeBob (TSSM_TEST_COOP_LOOK; a fresh save's own SpongeBowl from TSSM_TEST_POWERUP), the
+    # host's "Instant bowling" and "Multiple bowling balls" on; both bowl as fast as the game takes
+    # it (B for 3 frames every 12), both from the host's place down the same lane (-z, by the
+    # spinning robot; each game's balls meet only its own world, the other player there being a
+    # puppet), each put back there every 400 frames (the robot pushes; TSSM_TEST_FACE at it put a
+    # player over the void when the robot went for the other one, and a ball from where the robot
+    # stands ends at once), bowling from 150 frames after. The guest waits by the robots first (from
+    # 1100 to 1300), so the host's moving things are among those it logs as received.
+    "bowl-see": {
+        "scene": "TT01",
+        "exit": 2650,
+        "both_spongebob": True,
+        "host_script_more": ",1080:b/1," + ",".join(
+            "%d:b/3" % f for k in (1300, 1700, 2100) for f in range(k + 150, k + 390, 12)),
+        "guest_script_more": ",1080:b/1," + ",".join(
+            "%d:b/3" % f for k in (1300, 1700, 2100) for f in range(k + 150, k + 390, 12)),
+        "guest_extra": {"TSSM_TEST_POWERUP": "1200:1", "TSSM_TEST_HEALTH_KEEP": "3",
+                        "TSSM_TEST_BOWLLOG": "1300-2550", "TSSM_TEST_COOP_LOOK": "spongebob,0,0"},
+        "host_extra": {"TSSM_TEST_POWERUP": "1150:1", "TSSM_TEST_HEALTH_KEEP": "3",
+                       "TSSM_TEST_BOWLLOG": "1300-2750", "TSSM_TEST_COOP_LOOK": "spongebob,0,0",
+                       "CONFIG": "[game]\nspongebowl_instant = on\nspongebowl_multiple = on\n"},
+        "host_place": ",".join("%d:12.0:12.8:61.0:180" % f for f in (1100, 1300, 1700, 2100)),
+        "guest_place": "1100:12.0:11.0:52.0:180," + ",".join("%d:12.0:12.8:61.0:180" % f
+                                                             for f in (1300, 1700, 2100)),
+    },
+    # The same with the upgraded SpongeBowl (the host's save's, level 2): a bowl every 120 frames
+    # and a second press 45 frames after each (past the game's 0.6 s between bowls, before the
+    # ball's end at the lane's wall, about 1 s), which sets the rolling ball off.
+    "bowl-see-up": {
+        "scene": "TT01",
+        "exit": 2650,
+        "both_spongebob": True,
+        "host_script_more": ",1080:b/1," + ",".join(
+            "%d:b/3" % (f + d) for k in (1300, 1700, 2100) for f in range(k + 150, k + 390, 120)
+            for d in (0, 45)),
+        "guest_script_more": ",1080:b/1," + ",".join(
+            "%d:b/3" % (f + d) for k in (1300, 1700, 2100) for f in range(k + 150, k + 390, 120)
+            for d in (0, 45)),
+        "guest_extra": {"TSSM_TEST_POWERUP": "1200:2", "TSSM_TEST_HEALTH_KEEP": "3",
+                        "TSSM_TEST_BOWLLOG": "1300-2550", "TSSM_TEST_COOP_LOOK": "spongebob,0,0"},
+        "host_extra": {"TSSM_TEST_POWERUP": "1150:2", "TSSM_TEST_HEALTH_KEEP": "3",
+                       "TSSM_TEST_BOWLLOG": "1300-2750", "TSSM_TEST_COOP_LOOK": "spongebob,0,0",
+                       "CONFIG": "[game]\nspongebowl_instant = on\nspongebowl_multiple = on\n"},
+        "host_place": ",".join("%d:12.0:12.8:61.0:180" % f for f in (1100, 1300, 1700, 2100)),
+        "guest_place": "1100:12.0:11.0:52.0:180," + ",".join("%d:12.0:12.8:61.0:180" % f
+                                                             for f in (1300, 1700, 2100)),
+    },
+    # A partner that floods pops: from its frame 1300 to 2300 the guest's every BOWLS brings 16
+    # made-up popped balls, each a new number, by the host (TSSM_TEST_COOP_BOWL_FLOOD; it bowls
+    # none of its own). The host plays each once, at most 8 a frame, and logs at most 16 a second.
+    # The guest waits by the robots first (1100 to 1300), as in bowl-see, so the host's moving
+    # things are among those it logs as received.
+    "bowl-flood": {
+        "scene": "TT01",
+        "exit": 2650,
+        "host_script_more": ",1080:b/1",
+        "guest_script_more": ",1080:b/1",
+        "guest_extra": {"TSSM_TEST_HEALTH_KEEP": "3", "TSSM_TEST_COOP_BOWL_FLOOD": "1300-2300"},
+        "host_extra": {"TSSM_TEST_HEALTH_KEEP": "3"},
+        "host_place": "1100:12.0:12.8:61.0:180",
+        "guest_place": "1100:12.0:11.0:52.0:180,1300:12.0:12.8:58.0:180",
+    },
     # --- protocol 7's fixes ---------------------------------------------------------------
     # The host stays at DE01's start; the guest spins at a crate (thing 73) in
     # a part of the level the host's game culls.
@@ -3902,15 +6258,20 @@ FIGHT_SETUPS = {
         "netsim": "40,10,1",
     },
     # BB01: the guest's wagon faces the pile of crates (things 162-166) and
-    # drives into it.
+    # drives into it. Then (protocol 19, the owner's test of 2026-12-07: the
+    # partner's car leaned fully over) each drives on, turning left and right
+    # (the guest with a boost), and at 1620 both are put on the 7-degree slope
+    # west of there, parked: pose_checks compares each screen's partner car
+    # with its own player's, on flat ground, into turns and on the slope.
     "drive": {
         "scene": "BB01",
-        "exit": 1600,
+        "exit": 2000,
         "one_char": "SpongeBob",  # the Patty Wagon, SpongeBob's character
         "scripted_movers": True,
-        "guest_script_more": ",1200:a/120",
-        "guest_place": "1150:-0.5:13.5:308.4:180",
-        "host_place": "1150:2.0:13.5:318.0:180",
+        "guest_script_more": ",1200:a/120,1340:a/240,1350:left/60,1380:rt/20,1440:right/80",
+        "host_script_more": ",1400:a/200,1420:right/60,1500:left/60",
+        "guest_place": "1150:-0.5:13.5:308.4:180,1620:-49.6:10.6:285.6:298",
+        "host_place": "1150:2.0:13.5:318.0:180,1620:-59.1:9.7:286.3:269",
     },
     # AM01: the guest spins at the wave's first fogger (thing 10, brought
     # back by a spawner), taps LB at 1200; the host stays at the start, kept
@@ -3966,6 +6327,78 @@ FIGHT_SETUPS = {
         "guest_script_more": "," + spins(1380, 1470, 30) + "," + spins(1700, 1940, 30),
         "guest_extra": {"TSSM_TEST_FACE": "1000-1001/100:0f18e01c:1.5", "TSSM_TEST_BLACKOUT": "1150:7"},
         "host_place": "1000:24.3:1.5:-30.5:180",
+    },
+    # DE02 (protocol 19, docs/MULTIPLAYER.md 24): both players held at the
+    # level's start (TSSM_TEST_HOLD) after the opening. The guest's sled is put
+    # on the slide 7 units before the line of three crates (WOOD_CRATE_102 to
+    # 100) and sent into them at 12 units a second (TSSM_TEST_SLIDE: the
+    # sled's own speed for the first frames); in single player it breaks all
+    # three without losing speed. While the host's game is paused (start), the
+    # guest slides into the stack of seven, which the host keeps whole. The
+    # host's level reset (a lost chance) makes the line whole again, and the
+    # host's sled slides into it the same way. Each copy logs its player
+    # (TSSM_TEST_PLAYERLOG) and the crates near it (TSSM_TEST_CRATELOG).
+    # Each copy's frames: the guest's run behind the host's (about 50 frames,
+    # more for a slower copy), so the host's pause (its 1250 to 1500) comes
+    # well after the guest's line (its 900 to 1000) and covers the guest's
+    # stack (its 1250, the stack met about 40 frames later).
+    "slide": {
+        "scene": "DE02",
+        "exit": 2100,
+        "one_char": "SpongeBob",
+        "host_script_more": "," + ",".join("%d:a/2" % f for f in range(300, 580, 60)) + "," +
+                            ",".join("%d:b/1" % f for f in range(330, 610, 60)) + ",1250:start/1,1500:start/1",
+        "guest_script_more": "," + ",".join("%d:a/2" % f for f in range(300, 580, 60)) + "," +
+                             ",".join("%d:b/1" % f for f in range(330, 610, 60)),
+        "guest_place": "640:100.85:45.2:-5.35:0,900:%s,1100:100.85:45.2:-5.35:0,1250:%s,1400:100.85:45.2:-5.35:0" % (
+            "162.60:26.67:-101.65:-134.1", "106.30:14.05:96.00:180"),
+        "guest_extra": {"TSSM_TEST_HOLD": "640-899,1100-1249,1400-2100",
+                        "TSSM_TEST_SLIDE": "900-908:-8.618:-8.350,1250-1258:0:-12", "TSSM_TEST_PLAYERLOG": "880-1400",
+                        "TSSM_TEST_CRATELOG": "880-1450"},
+        "host_place": "640:100.85:45.2:-5.35:0,1800:162.60:26.67:-101.65:-134.1,1950:100.85:45.2:-5.35:0",
+        "host_extra": {"TSSM_TEST_HOLD": "640-1799,1950-2300", "TSSM_TEST_RESET": "1600",
+                       "TSSM_TEST_SLIDE": "1800-1808:-8.618:-8.350", "TSSM_TEST_PLAYERLOG": "1780-1950",
+                       "TSSM_TEST_CRATELOG": "1780-1950"},
+    },
+    # DE02 (24): the host's answers come 600 ms late (TSSM_COOP_NETSIM on the
+    # host, so the guest's claims still arrive at once; 800 ms made the join's
+    # handshake miss its 10 s now and then), and the host's game is paused
+    # (start) while the guest is at the line: its frames 850 to 1300 (the
+    # guest's 800 to 1150) and 1600 to 2000 (the guest's 1700 to its Stop),
+    # so it answers every claim "whole" and the line stays whole. The guest's
+    # sled is put 7 units before crate 102 at its 800, held there and sent
+    # into the line at 900 as in the slide fight: it goes into 102 and 101
+    # (about 0.45 s apart) before 102's answer, which puts it back short of
+    # 102; the later crates' answers must not move it on. (Placed 1.7 s
+    # before the slide, and the sled's own speed held at 0 from its 1000 on,
+    # so it only creeps back into 102: a placing and a put-back of more than
+    # a few units within 2 s look like a teleport to the host, which then
+    # ignores the guest's place for 2 s.) At its 1150 it is put back at the
+    # start; at 1700 the same slide again, and at 1744 (about 16 frames after
+    # it goes into 102, well inside the 600 ms) the guest presses Stop: its
+    # session ends with that pass waiting, and its own copy of 102 must be
+    # solid for its player again at once (TSSM_TEST_CRATELOG). Its HUD and
+    # Co-op tab are written before (exit 1740 for those; the guest itself
+    # exits at 1900, the host at 2100).
+    "slide-late": {
+        "scene": "DE02",
+        "exit": 1740,
+        "guest_exit": 1900,
+        "host_exit": 2100,
+        "one_char": "SpongeBob",
+        "host_script_more": "," + ",".join("%d:a/2" % f for f in range(300, 580, 60)) + "," +
+                            ",".join("%d:b/1" % f for f in range(330, 610, 60)) + ",850:start/1,1300:start/1,1600:start/1,2000:start/1",
+        "guest_script_more": "," + ",".join("%d:a/2" % f for f in range(300, 580, 60)) + "," +
+                             ",".join("%d:b/1" % f for f in range(330, 610, 60)),
+        "guest_place": "640:100.85:45.2:-5.35:0,800:%s,1150:100.85:45.2:-5.35:0,%d:%s" % (
+            "162.60:26.67:-101.65:-134.1", SLIDE_LATE_SECOND, "162.60:26.67:-101.65:-134.1"),
+        "guest_extra": {"TSSM_TEST_HOLD": "640-899,1150-%d" % (SLIDE_LATE_SECOND - 1),
+                        "TSSM_TEST_SLIDE": "900-908:-8.618:-8.350,1000-1149:0:0,%d-%d:-8.618:-8.350" % (
+                            SLIDE_LATE_SECOND, SLIDE_LATE_SECOND + 8),
+                        "TSSM_TEST_PLAYERLOG": "880-1800", "TSSM_TEST_CRATELOG": "880-1800",
+                        "TSSM_TEST_COOP_TAB": "%d:stop" % (SLIDE_LATE_SECOND + 44)},
+        "host_place": "640:100.85:45.2:-5.35:0",
+        "host_extra": {"TSSM_TEST_HOLD": "640-2100", "TSSM_COOP_NETSIM": "600,0,0"},
     },
     # TT01: the guest's karate at the barrels by the start (breakables).
     "breakables": {
@@ -4028,12 +6461,26 @@ FIGHT_SETUPS = {
     # DE01, both saves with an upgrade point: the guest's pause menu (START
     # at 1350, closed at 1500) buys the Karate Spin's upgrade (move 0); a
     # second purchase (move 1) at 1700, with the menu closed, is refused.
+    # Since the owner's test of 2026-12-06 (item 3) the purchase plays the
+    # Karate Spin's level-2 film (before, the level-1 entry: no film), whose
+    # frames take the START at 1500 as its skip: a second START at 1550
+    # closes the menu.
     "upgrade": {
         "exit": 2100,
         "ini": {"G.UnusedSkillPoints": "1"},
         "host_script_more": ",1100:b/1",
-        "guest_script_more": ",1100:b/1,1350:start/1,1500:start/1",
+        "guest_script_more": ",1100:b/1,1350:start/1,1500:start/1,1550:start/1",
         "guest_extra": {"TSSM_TEST_UPGRADE": "1400:0,1700:1"},
+    },
+    # Owner's test 2026-12-06, item 3: as upgrade, both saves with two points:
+    # the guest's pause menu buys SpongeBob's first health upgrade (move 8,
+    # 0 to 1: the purchase that crashed the phone) and then Patrick's (9).
+    "upgrade-health": {
+        "exit": 2100,
+        "ini": {"G.UnusedSkillPoints": "2"},
+        "host_script_more": ",1100:b/1",
+        "guest_script_more": ",1100:b/1,1350:start/1,1500:start/1",
+        "guest_extra": {"TSSM_TEST_UPGRADE": "1400:8,1450:9"},
     },
     # BB02, following off: the host goes to DE01 at 1000; the guest stays.
     # Once the host has been gone 3 s the guest's own progress is back; it
@@ -4057,11 +6504,22 @@ FIGHT_SETUPS = {
         "exit": 3500,
         "hitch_skip": True,
         "host_script_more": ",1100:b/1",
-        "host_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_HEALTH": "1640:0",
+        "host_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_HEALTH": "token+5000:0",
                        "TSSM_COOP_SYNC_CAPTURE": "1000:70"},
         # Captures all the way to the level end (the guest's screen there).
         "guest_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_FACE": "1300-1600/20:7ecc0fde:0.3",
                         "TSSM_COOP_SYNC_CAPTURE": "1000:70"},
+    },
+    # DE01: as maintoken, the host defeated 6.25 s after it counted the
+    # guest's token: after the reward's end (5.8 s), inside the 1 s end fade.
+    # The watch lines give the frames and the host's health.
+    "maintoken-fade": {
+        "exit": 3200,
+        "hitch_skip": True,
+        "host_script_more": ",1100:b/1",
+        "host_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_HEALTH": "token+6250:0",
+                       "TSSM_TEST_WATCH": "1300-2400/1:32745c7c"},
+        "guest_extra": {"TSSM_TEST_EVENT": "1200:fbe20710:run", "TSSM_TEST_FACE": "1300-1600/20:7ecc0fde:0.3"},
     },
     # DE01: as maintoken, the host's Co-op tab's Stop 1.75 s after it counted
     # the guest's token, inside the token's 5.8 s.
@@ -4161,14 +6619,283 @@ GHOST_DRAWING = re.compile(r"tssm: ghost: drawing (the partner's|this player's) 
 # out of the button's camera show) and where the button is pressed from
 # (SPIKEWALL_BUTTON_01 is at -5, 8, 37: 14 units off, within a throw's reach).
 PRESS_VARIANTS = ("press", "press-pressed", "press-refused")
+# Protocol 15 (docs/MULTIPLAYER.md 15.12): the guest's Bash on DE01's first flip
+# platform (FLIPPLAT_MECH_03, by the start), a mover the host owns. Owner's
+# test 2026-12-06: the guest's bash flipped nothing.
+THING_HIT_ID = "ae65fcfa"
+THING_HIT_FRAME = 1400
+# Then on WOODPLAT_SIMP_01, a plain object of the state table whose Bash links
+# hide it (and blow it up): the guest is put on it first.
+THING_HIT_PLAIN_ID = "c20a4288"
+THING_HIT_PLAIN_FRAME = 1850
+# And a guest's SpongeBowl ball on PT01's SECRET_PADDLE_MECH_01 (at 56.3,
+# 15.7, 23.4; its one link starts on the SpongeBowl's hit and runs
+# SECRET_SCRIPT_01): the ball sends its hits as their sender, which the hook
+# first left out (review of v099-combo).
+THING_HIT_BOWL_ID = "cfdf1859"
+THING_HIT_BOWL_FRAME = 1650
+THING_HIT_VARIANTS = ("thing-hit", "thing-hit-bowl")
+# Owner's test 2026-12-06 (item 8): DE01's floating-block challenge pad
+# (WARP_FLOATINGBLOCK_TRIG_01 opens FLOATINGBLOCK_WARP_TALKBOX_01, whose R runs
+# FB_WARP_TIMER_01: ControlOff, then TeleportPlayer to FB01_PORTAL_01).
+PAD_TALK_ID = "7c6525a8"
+# Owner's test 2026-12-06 (items 9 and 11): DE01's opening talk; the host's B
+# from TALK_HOST_B, the guest's walk at TALK_GUEST_WALK (while the host reads).
+TALK_HOST_B = 1250
+# Owner's test 2026-12-06 (item 12): DE01's GIVE_POWERUP_SCRIPT (its
+# dispatcher's movie 20), run on the host at MOVIE_RUN_FRAME and skipped there at
+# MOVIE_HOST_SKIP; then BB02, whose SceneBegin plays movie 50 on both.
+MOVIE_SCRIPT_ID = "c0a26a30"
+MOVIE_RUN_FRAME = 1300
+MOVIE_HOST_SKIP = 1700
+MOVIE_BB02_FRAME = 2000
+MOVIE_BB02_ID = 50
+# movie-skipall (docs/MULTIPLAYER.md 29): the guest's own run of the same
+# script, after the host's movie has played on both (Skip all movies skips it).
+MOVIE_SKIPALL_OWN = 2300
+# Owner 2026-12-07 (docs/MULTIPLAYER.md 29): talks that do something, far
+# from the guest. "talk": the talk box's asset ID; "frame": a capture during
+# it; the guest walks and presses A throughout (its frozen span is read from
+# its log). talk-far adds a talk that only chats ("chat", a pad's prompt).
+TALK_FAR_VARIANTS = ("talk-depression", "talk-far")
+# The review of 2026-12-08 (docs/MULTIPLAYER.md 30): the same ring talk as
+# talk-far, ended in other ways (talk_fix_checks).
+TALK_FIX_VARIANTS = ("talk-leave", "talk-replace", "talk-lost", "talk-reset", "talk-retell", "talk-host-stall",
+                     "talk-defeat")
+# movie-cut (docs/MULTIPLAYER.md 34): the guest's own story movie (movie 50,
+# 25 s, sent by the test to DE01's dispatcher as a level's script sends it) at
+# its frame MOVIE_CUT_OWN; the host's movie 20 (GIVE_POWERUP_SCRIPT) at its
+# frame MOVIE_CUT_HOST, about 8 s into the guest's movie.
+MOVIE_CUT_DISP = "69997903"
+# TT01's CHALLENGE_START_SCRIPT, which the ring talk's yes runs (talk-far's "start_script").
+RING_START_SCRIPT = "13b9fa6c"
+MOVIE_CUT_OWN = 1300
+MOVIE_CUT_HOST = 1800
+# movie-reminder (the review of 2026-12-08): DE01's main task
+# (MAINTASK_TASKBOX) and its talk box; the host pages the end talk from its
+# MOVIE_REMINDER_PAGES, after the guest's movie (25 s from MOVIE_CUT_OWN).
+DE01_MAIN_TASK = "32d75649"
+DE01_MAIN_TALK = "b7f75a12"
+MOVIE_REMINDER_PAGES = 3100
+MOVIE_REMINDER_EXIT = 4000
+# The owner's answer of 2026-12-08 (docs/MULTIPLAYER.md 35), "Share reminder
+# talks": Mindy's talk when spoken to again, started once by each player.
+# talk-end (the review of 2026-12-08): DE01's end talk, whose text is also its
+# success text, started by the guest; then the host's while the guest's control
+# is held.
+TALK_REMINDER_VARIANTS = ("talk-reminder", "talk-race", "talk-end")
+
+
+def _walks(first, last):
+    """The guest walks (40 frames in every 50, up and down in turn, so no wall
+    stops it) and presses A from `first` to `last`, through the host's talk
+    and after it."""
+    return ",".join("%d:%s/40" % (f, "up" if (f - first) % 100 == 0 else "down")
+                    for f in range(first, last + 1, 50)) + "," + ",".join(
+        "%d:a/1" % f for f in range(first + 45, last + 1, 100))
+
+
+TALK_FAR = {
+    # BB03's MINDY_FORCE_SCRIPT (ControlOff, Mindy's camera, then at 3 s
+    # ABILITY_TASKBOX's talk on ABILITY_TALKBOX, which teleports the player to
+    # Mindy, 110 units from the level's start).
+    "talk-depression": {
+        "scene": "BB03", "talk": "0a7a160a", "exit": 2700, "frame": 1800,
+        "event": "1300:1cf7becf:run",
+        "host_script": "10:a," + ",".join("%d:a/1" % f for f in range(1700, 2201, 60)),
+        "guest_script": "10:a," + _walks(1500, 2600),
+    },
+    # TT01's Sonic Wave ring challenge: RING_TASKBOX's talk (its description,
+    # then yes or no) on RING_TALKBOX, with the host at the challenge's pad;
+    # the host's A pages on and answers yes (its start script,
+    # CHALLENGE_START_SCRIPT, starts the challenge). Then AM02_TALKBOX, the
+    # combat arena pad's prompt, which only chats; the guest walks while it is
+    # open ("chat_walk", guest frames).
+    "talk-far": {
+        "scene": "TT01", "talk": "6432e770", "exit": 2900, "frame": 1700,
+        "host_place": "1150:107.1:21.0:-3.2:0",
+        "event": "1300:df12e3a7:talk,2400:92a1b11a:talk",
+        "chat": "92a1b11a", "chat_walk": (2600, 2800), "start_script": "13b9fa6c",
+        "host_script": "10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1700, 2101, 100)),
+        "guest_script": "10:a,950:b/1,1030:b/1," + _walks(1400, 2850),
+    },
+}
+# The review of 2026-12-08 (TALK_FIX_VARIANTS): TT01's ring talk as in
+# talk-far ("task": RING_TASKBOX, which the test's StartConversation starts;
+# "prompt": RING_PROMPT_TALKBOX, which RING_TALKBOX's OnStop starts). The
+# guest's frames run about 50 behind the host's; its copy is shown from about
+# its frame 1300.
+_RING = {"scene": "TT01", "talk": "6432e770", "task": "df12e3a7", "prompt": "3d6f7a17",
+         "host_place": "1150:107.1:21.0:-3.2:0", "frame": 1700}
+TALK_FAR.update({
+    # The guest's Co-op tab Stop (iCoopStop) at its frame 1550, while the
+    # host still reads (its A from 1900).
+    "talk-leave": dict(_RING, exit=2500, event="1300:df12e3a7:talk",
+                       host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1900, 2301, 100)),
+                       guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2450),
+                       guest_env={"TSSM_TEST_COOP_TAB": "1550:stop"}),
+    # The host's combat arena pad prompt (AM02_TALKBOX, chat) at its frame
+    # 1600 takes the ring talk's place; the host presses nothing after.
+    "talk-replace": dict(_RING, exit=2500, event="1300:df12e3a7:talk,1600:92a1b11a:talk", chat="92a1b11a",
+                         host_script="10:a,950:b/1,1030:b/1",
+                         guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2450)),
+    # The host reads and answers yes as in talk-far, its stop dropped (the
+    # host's first two stops are: TT01's opening Mindy talk's, then this one's); the
+    # guest starts the same task's talk itself at its frame 2150, after its
+    # copy ended.
+    "talk-lost": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
+                      host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1700, 2101, 100)),
+                      guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
+                      host_env={"TSSM_TEST_COOP_TALK_DROPSTOP": "2"},
+                      guest_env={"TSSM_TEST_EVENT": "2150:df12e3a7:talk"}),
+    # The guest's level is reset at its frame 1500 (in plain play), while
+    # the host still reads (its A from 1900).
+    "talk-reset": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
+                       host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1900, 2301, 100)),
+                       guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
+                       guest_env={"TSSM_TEST_RESET": "1500"}),
+    # The fix pass of 2026-12-08 (docs/MULTIPLAYER.md 34). talk-retell: the
+    # host reads and answers yes as in talk-far, and tells the talk again at
+    # once after its yes (TSSM_TEST_COOP_TALK_RETELL, as to a guest that comes
+    # back into the level); the guest's copy must still take the yes.
+    "talk-retell": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
+                        host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1700, 2101, 100)),
+                        guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
+                        host_env={"TSSM_TEST_COOP_TALK_RETELL": "1"}),
+    # talk-host-stall: the host's game stops for 4 s at its frame 1600 while
+    # its talk is shown on the guest (its A from 1900); the copy must stay
+    # shown through the stall and end with the host's talk.
+    "talk-host-stall": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
+                            host_script="10:a,950:b/1,1030:b/1," +
+                            ",".join("%d:a/1" % f for f in range(1900, 2301, 100)),
+                            guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
+                            host_env={"TSSM_TEST_STALL": "1600:4"}),
+    # talk-defeat: the guest is defeated as the host's talk's start comes
+    # (TSSM_TEST_COOP_DEFEAT_ON_TALK; while a talk is shown the game takes no
+    # damage, so a defeat that matters comes just before it). The talk must be
+    # shown only once the guest is back beside the host, and then hold it
+    # (walking and pressing A all along) until the host's talk ends (its A from
+    # 1900).
+    "talk-defeat": dict(_RING, exit=2700, event="1300:df12e3a7:talk",
+                        host_script="10:a,950:b/1,1030:b/1," + ",".join("%d:a/1" % f for f in range(1900, 2301, 100)),
+                        guest_script="10:a,950:b/1,1030:b/1," + _walks(1400, 2650),
+                        guest_env={"TSSM_TEST_COOP_DEFEAT_ON_TALK": "6432e770"}),
+})
+# talk-reminder (docs/MULTIPLAYER.md 35), BB03: the host's game runs Mindy's
+# trigger script at 1300 (her description talk, as talk-depression; the host
+# reads it with A), the guest's own task talk with her at its 2400 (its own
+# description: still its own, read at its own pace) and the host's again at
+# 3600 (her reminder, ability_reminder_text: shared now, shown on the guest,
+# which walks and presses A meanwhile); then the guest's own again at its 4800
+# (its reminder: the host is asked to lead it, and leads it with its A while
+# the guest's A does nothing). Both walk at the end. ABILITY_TASKBOX's
+# StartConversation is what talking to Mindy sends it.
+TALK_REMINDER = {"talk-reminder": {
+    "scene": "BB03", "talk": "0a7a160a", "task": "855a1241", "exit": 6300, "frame": 3900,
+    "host_reminder": 3600, "guest_reminder": 4800,
+    "event": "1300:1cf7becf:run,3600:855a1241:talk",
+    "guest_event": "2400:855a1241:talk,4800:855a1241:talk",
+    "host_script": "10:a," + ",".join("%d:a/1" % f for f in list(range(1700, 2201, 60)) + list(range(3800, 4201, 60)) +
+                                      list(range(5000, 5601, 60))) +
+                   "," + ",".join("%d:%s/40" % (f, "up" if (f // 50) % 2 == 0 else "down") for f in range(5900, 6151, 50)),
+    "guest_script": "10:a," + ",".join("%d:a/1" % f for f in range(2600, 3261, 60)) + "," + _walks(3700, 4500) + "," +
+                    ",".join("%d:a/1" % f for f in range(5000, 5501, 60)) + "," +
+                    ",".join("%d:%s/40" % (f, "up" if (f // 50) % 2 == 0 else "down") for f in range(5800, 6251, 50)),
+}}
+# talk-race (the owner's answer of 2026-12-08, docs/MULTIPLAYER.md 35: "Yes let
+# it restart the race for both"), BB01: after the level's opening talk (both
+# read it, as BB01's scene does), the host talks to Mindy again at 1300 (her
+# main challenge's reminder, whose link starts the Patty Wagon's engine: the
+# race again) and reads it with A from 1450; the guest presses A (its
+# accelerator) from 1340, through the talk, and both drive afterwards. The
+# guest's own copy of the race's task is put at its reminder at its 1000 (as
+# its own copy of the opening leaves it; when the host's opening was shown
+# there instead, as happens when the guest's game is a moment slower, it is
+# not), so the guest's game runs the race too and the reminder starts it again
+# there as well.
+TALK_REMINDER["talk-race"] = {
+    "scene": "BB01", "talk": "729b551b", "task": "ed7b5152", "exit": 2500, "frame": 1500,
+    "event": "1300:ed7b5152:talk", "guest_event": "1000:ed7b5152:taskreminder",
+    "host_script": SCENES["BB01"]["host_script"] + "," + ",".join("%d:a/1" % f for f in range(1450, 1811, 60)) +
+                   ",2050:a/200,2100:left/40",
+    "guest_script": SCENES["BB01"]["guest_script"] + "," + ",".join("%d:a/20" % f for f in range(1340, 1701, 30)) +
+                    ",2000:a/250,2060:right/40",
+}
+# talk-end (the review of 2026-12-08, docs/MULTIPLAYER.md 35): DE01's main task
+# (MAINTASK_TASKBOX 32d75649, its talk box b7f75a12) uses one text,
+# mainchallenge_success_text, for its success and its end stage. After the
+# level's opening talk (both read it), the guest's game puts its task at the
+# end (TSSM_TEST_EVENT taskend, as the success talk's stop leaves it) and talks
+# to Mindy at its 1720: the end talk, which it asks the host to lead; the host
+# pages it with A from 1900 (the guest's A does nothing then). Then the guest's
+# control is held (a script's ControlOff, at its 2600; DE01's own tutorial hint
+# also starts on the guest's game at about its 2690) and the host's game talks
+# to her at its 2720, its own task at the end too: the host's end talk waits to
+# be shown on the guest, closing nothing of the guest's, until the guest is free
+# (ControlOn at its 3000), and is shown then, in step; the host pages it from
+# 3200. Both walk at the end.
+TALK_REMINDER["talk-end"] = {
+    "scene": "DE01", "talk": "b7f75a12", "task": "32d75649", "exit": 4300, "frame": 2000,
+    "guest_ask": 1720, "guest_hold": 2600, "guest_free": 3000, "host_end": 2720,
+    "event": "2700:32d75649:taskend,2720:32d75649:talk",
+    "guest_event": "1700:32d75649:taskend,1720:32d75649:talk,2600:%s:controloff,3000:%s:controlon" % ("09b80f4a",
+                                                                                                     "09b80f4a"),
+    "host_script": SCENES["DE01"]["host_script"] + "," +
+                   ",".join("%d:a/1" % f for f in list(range(1900, 2401, 60)) + list(range(3200, 3701, 60))) + "," +
+                   ",".join("%d:%s/40" % (f, "up" if (f // 50) % 2 == 0 else "down") for f in range(3900, 4151, 50)),
+    "guest_script": SCENES["DE01"]["guest_script"] + "," + ",".join("%d:a/1" % f for f in range(1900, 2401, 60)) + "," +
+                    ",".join("%d:%s/40" % (f, "up" if (f // 50) % 2 == 0 else "down") for f in range(3900, 4151, 50)),
+}
+TALK_GUEST_WALK = 1050
+# talk-switch (docs/MULTIPLAYER.md 32): the guest's stall (frame, seconds) as
+# the opening fly-through ends, the host's B (the talk's end) late, and the
+# guest's pause after the talk, 12 s.
+TALK_SWITCH_STALL = (680, 2)
+TALK_SWITCH_HOST_B = 2150
+TALK_SWITCH_PAUSE = 2300
+TALK_SWITCH_RESUME = 3020
+TALK_AFTER_WALK = 1910
+# Owner's test 2026-12-06 (item 13): the guest's Rejoin; HERO is the player
+# object of every level.
+HERO_ID = "09b80f4a"
+# target-tour (item 5): (press frame, button, host place, guest place, the show's length in frames at 60
+# a second: its script's ControlOn). Each place is put 100 frames before its press.
+TOUR = ((1200, "TOWER1_BUTTON_01", "6.6:16.7:-39.2:157", "8.6:16.7:-38.0:160", 870),
+        (2300, "PLAT_VISIBLE_BUTTON_01", "131:14:4:90", "129:14:6:90", 210),
+        (2700, "MECH_VISIBLE_BUTTON_01", "141.6:11.4:-45.2:90", "139.6:11.4:-43.2:90", 300),
+        (3200, "SIDEPATH1_BUTTON_01", "148.4:14.8:-4.4:90", "146.4:14.8:-2.4:90", 510),
+        (3900, "TOWER2_BUTTON_01", "176.7:15.7:13.5:90", "174.7:15.7:15.5:90", 410))
+TOUR_EXIT = 4600
+# tower-fall (owner's test 2026-12-07 (b)), DE02: places (x:y:z:yaw). The slide reaches tower 1's sign
+# (TOWER_1_START_FALL_TRIG, x -73.6 to -71.6) going -x; its show lasts about 500 frames (both copies at
+# about 53 a second).
+TOWER_START = "100.85:45.15:-5.35:0"
+TOWER_SLIDE = "-66:34.3:-111.3:270"
+TOWER_BEHIND = "-56:32.2:-108:270"
+TOWER_AT = 1550
+TOWER_HOST_AT = 1650
+TOWER_SHOW = 650
+TOWER_EXIT = 2350
+# The variants whose guest's song is checked at the end (item 10).
+MUSIC_VARIANTS = ("target-tour", "talk", "talk-full", "follow", "replay-show", "own-show", "movie", "rejoin")
+REJOIN_STUCK_FRAME = 1250
+REJOIN_STUCK_WALK = 1350
+REJOIN_FRAME = 1550
+REJOIN_WALK_FRAME = 2400
+PAD_PLACE = "191.9:9.0:-46.6"
+PAD_PLACE_FRAME = 1100
+PAD_PRESS_FRAME = 1300
+PAD_WALK_FRAME = 1600
+PAD_TIMER_ID = "983d8fdb"
+PAD_TIMER_FRAME = 1800
 
 # The settings variant (protocol 12): each copy's own Developer switches and gameplay
 # changes, and the record's port word each gives (iCheats.h's ICHEATS_SHARED_*). Protocol 13:
 # each copy's own challenge options and the record's challenges word each gives
 # (ICHEATS_SHARED_CH_*: rings shown less one in bits 0-2, checkpoints 3, no time limit 4,
 # show both 5, both tokens 6), and different replay and enemy settings (the host's decide).
-# Protocol 14: the host's bash momentum, smash cancel and air bash (bits 22, 23, 30); the guest's
-# are off. And
+# Protocol 14: the host's bash momentum, smash cancel and air bash (bits 22, 23, 30) and the
+# SpongeBowl's instant bowling and multiple balls (bits 13, 14); the guest's are off. And
 # Enhancements >
 # Player options' word (EV_EXTRAS's bits, iGameplayShared.h's IGAMEPLAY_OPTS_*): the host's
 # Fogger size 2x, the dash and the Karate Spin's upgrade off; the guest's 0.5x and the
@@ -4176,7 +6903,8 @@ PRESS_VARIANTS = ("press", "press-pressed", "press-refused")
 SETTINGS_HOST = ("[developer]\nalways_portal = on\n[gameplay]\nmanliness_max = on\nslide_drive_health = on\n"
                  "popper_sneak = on\nfogger_size = 2\nhold_dash = on\n[upgrades]\nkarate_spin_off = on\n"
                  "[game]\npatrick_air_spin = on\npatrick_flop_button = r\nspringboard_boost = 35\nbash_momentum = on\n"
-                 "patrick_smash_cancel = on\nspongebob_air_bash = on\n[rings]\nnext_rings = 3\nno_time_limit = on\n[time]\nboth_tokens = on\n"
+                 "patrick_smash_cancel = on\nspongebob_air_bash = on\nspongebowl_instant = on\n"
+                 "spongebowl_multiple = on\n[rings]\nnext_rings = 3\nno_time_limit = on\n[time]\nboth_tokens = on\n"
                  "[replay]\ntasks = off\n[ghost]\ncoop = mine\n")
 # The record's version 3 (protocol 14, 0.9.9's port cheats): the host's infinite health, upgrade
 # points, No Hans at the world's edge, floaty spins and 20 nitros; the guest's own goo, infinite spins,
@@ -4186,7 +6914,7 @@ SETTINGS_HOST += ("[cheats]\ninfinite_health = on\nupgrade_points = on\nno_hans 
 SETTINGS_HOST_SWITCHES = 0x11
 SETTINGS_HOST_VALUES = 1 | (2 << 4) | (20 << 8)
 SETTINGS_HOST_PORT = ((1 << 16) | (1 << 18) | (1 << 19) | (1 << 20) | (1 << 21) | (1 << 22) | (1 << 23) |
-                      (35 << 24) | (1 << 30))
+                      (35 << 24) | (1 << 30) | (1 << 13) | (1 << 14))
 SETTINGS_HOST_CHALLENGES = 2 | (1 << 4) | (1 << 6)
 SETTINGS_GUEST = ("[developer]\ncharacter_switch = on\n[gameplay]\nspinner_dizzy = on\n"
                   "spinner_dizzy_seconds = 4\nfogger_size = 0.5\n[upgrades]\nspongebowl_off = on\n"
@@ -4793,7 +7521,10 @@ def main():
                                           "look-flood", "replay-show", "title", "tab", "join-title", "settings",
                                           "ghost") + LAN_VARIANTS +
                     FIX_FIGHTS +
-                    LOCAL_VARIANTS + PRESS_VARIANTS,
+                    LOCAL_VARIANTS + PRESS_VARIANTS + THING_HIT_VARIANTS + ("pad", "rejoin", "talk", "talk-full", "movie", "target-tour",
+                                                                       "tower-fall") +
+                    TALK_FAR_VARIANTS + ("movie-skipall",) + TALK_FIX_VARIANTS + ("talk-switch", "movie-cut", "movie-reminder") +
+                    TALK_REMINDER_VARIANTS,
                     default="normal")
     ap.add_argument("--ghost-faster", choices=("host", "guest"), default="guest",
                     help="ghost variant: the copy whose own best is the fast one")

@@ -3078,7 +3078,7 @@ void zSceneUpdate(F32 elapsedSec)
         // Online co-op (docs/MULTIPLAYER.md 5.5): on the guest, a platform the
         // host owns is posed from the host's snapshots instead of moving by
         // itself. FALSE at once when co-op is off.
-        if (iCoopWorldGuestPose(bob, elapsedSec))
+        if (iCoopWorldGuestPose(bob, elapsedSec, isPaused != 0))
         {
             continue;
         }
@@ -3226,6 +3226,8 @@ void zSceneUpdate(F32 elapsedSec)
     {
 #ifdef PLATFORM_PC
         xWaterUpdate(elapsedSec);
+        // "Multiple bowling balls": the older SpongeBowl balls roll on as the scene's does.
+        zEntPlayerPcBowlUpdate(pScene, elapsedSec);
 #endif
         xFXHighDynamicRangeUpdate(elapsedSec);
         zReactiveUpdate(elapsedSec);
@@ -3327,6 +3329,13 @@ void zSceneRenderPreFX()
             entptr--;
         }
 
+#ifdef PLATFORM_PC
+        // "Multiple bowling balls": the older SpongeBowl balls, drawn as the scene's is.
+        zEntPlayerPcBowlRender();
+        // Online co-op (docs/MULTIPLAYER.md 22): the partner's SpongeBowl balls, drawn the same
+        // way. Returns at once when co-op is off.
+        iCoopRenderPartnerBalls();
+#endif
         z::lightweight_manager::render();
         zNMECentral_RenderToBuckets();
         zVent::renderAll();

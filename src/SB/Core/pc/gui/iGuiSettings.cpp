@@ -166,7 +166,7 @@ namespace
     {
         int value = iConfigGetInt(key, def);
         ControlWidth();
-        const bool changed = ImGui::SliderInt(id, &value, lo, hi, format, iGui::kSliderFlags);
+        const bool changed = ImGui::SliderInt(id, &value, lo, hi, format, iGui::SliderFlags(iGui::kSliderFlags));
         if (changed)
         {
             iGui::CommitInt(key, value, false);
@@ -183,7 +183,7 @@ namespace
     {
         float value = iConfigGetFloat(key, def);
         ControlWidth();
-        const bool changed = ImGui::SliderFloat(id, &value, lo, hi, format, iGui::kSliderFlags);
+        const bool changed = ImGui::SliderFloat(id, &value, lo, hi, format, iGui::SliderFlags(iGui::kSliderFlags));
         if (changed)
         {
             iGui::CommitFloat(key, value, false);
@@ -723,8 +723,21 @@ void iGui::SettingsDisplay()
 
         if (sCustom)
         {
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
-            ImGui::InputInt2("##custom", sCustomSize);
+            if (iGui::PadFirst())
+            {
+                // Two number fields with the pad's digits (InputInt2 would open
+                // the system keyboard).
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+                iGui::IntField("##customw", &sCustomSize[0], 0, 0);
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+                iGui::IntField("##customh", &sCustomSize[1], 0, 0);
+            }
+            else
+            {
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
+                ImGui::InputInt2("##custom", sCustomSize);
+            }
             ImGui::SameLine();
             if (ImGui::Button("Use"))
             {
@@ -734,6 +747,7 @@ void iGui::SettingsDisplay()
                 CommitInt("video.height", ch, true);
                 sCustom = false;
             }
+            iGui::PadHere();
         }
         Note("4:3 sizes keep the original framing; wider ones show more at the sides. The picture "
              "is scaled to the window either way.");
@@ -1404,6 +1418,33 @@ void iGui::SettingsGameplayChanges()
                "sideways throw stops with the bash, unless the bash keeps momentum. Off: the "
                "bash only from the ground, as in the original. In co-op the host decides.");
 
+    // iPlayerMoves.h. Read each frame of the wind-up, and at each bowl, so they apply at once.
+    Row("SpongeBowl");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    GameplaySwitch("Instant##bowlinstant", "game.spongebowl_instant", iGAMEPLAY_BOWL_INSTANT,
+                   following);
+#else
+    GameplaySwitch("Instant bowling##bowlinstant", "game.spongebowl_instant",
+                   iGAMEPLAY_BOWL_INSTANT, following);
+#endif
+    HelpMarker("The ball leaves the moment you let go of the button (or the wind-up is full), "
+               "with the power the wind-up has then and the way SpongeBob faces, without the "
+               "rest of the wind-up and the toss. Off: the ball leaves at the end of the toss, "
+               "as in the original. In co-op the host decides.");
+    Row("");
+#if defined(__3DS__) || defined(__SWITCH__) || defined(__ANDROID__)
+    GameplaySwitch("Many balls##bowlmulti", "game.spongebowl_multiple", iGAMEPLAY_BOWL_MULTIPLE,
+                   following);
+#else
+    GameplaySwitch("Multiple bowling balls##bowlmulti", "game.spongebowl_multiple",
+                   iGAMEPLAY_BOWL_MULTIPLE, following);
+#endif
+    HelpMarker("Bowl again while a ball is still out: the one out rolls on to its own end (a "
+               "hit, a wall, too far away), so several roll at once, with no limit of the "
+               "port's. The button follows your upgrade: with the upgraded SpongeBowl it still "
+               "sets your rolling ball off, as in the original. Off: one ball at a time, as in "
+               "the original. In co-op the host decides, and each player sees the other's balls.");
+
     // iEnemyTweaks.h. Read as the enemies use them, so they apply at once. In co-op the
     // host's game runs the enemies, so a joiner's own settings do nothing until the session
     // ends: its rows say so instead.
@@ -1451,7 +1492,7 @@ void iGui::SettingsGameplayChanges()
 #endif
         float seconds = iEnemySpinnerDizzySeconds();
         ControlWidth();
-        bool changed = ImGui::InputFloat("##spinnerdizzysecs", &seconds, 1.0f, 5.0f, "%.1f");
+        bool changed = iGui::FloatField("##spinnerdizzysecs", &seconds, 1.0f, 5.0f, "%.1f");
         if (changed)
         {
             seconds = seconds < kEnemySpinnerDizzyMin ? kEnemySpinnerDizzyMin : seconds;
@@ -1466,6 +1507,7 @@ void iGui::SettingsGameplayChanges()
         }
         HelpMarker("How long a Spinner spins, from the moment it starts, before it gets "
                    "dizzy: 1 to 60 seconds, tenths count. 10 by default.");
+        iGui::PadHere();
     }
 
     // TSSM_GUI_SCROLL_TO=spinners: the tab kept scrolled to here, for a capture (docs/GUI.md).
@@ -2062,7 +2104,7 @@ void iGui::SettingsInterface()
             const float hi = 4.0f;
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 10.0f);
 #endif
-            if (ImGui::SliderFloat("##scale", &value, lo, hi, "%.2fx", iGui::kSliderFlags))
+            if (ImGui::SliderFloat("##scale", &value, lo, hi, "%.2fx", iGui::SliderFlags(iGui::kSliderFlags)))
             {
                 CommitFloat("gui.scale", value, false);
             }

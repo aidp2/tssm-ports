@@ -1165,11 +1165,21 @@ namespace
 #endif
                                        ImGuiWindowFlags_NoScrollWithMouse;
 
+        // The ### id keeps the window the same one whatever the name says.
+        char title[192];
 #if TSSM_GUI_CONSOLE
-        const char* const title = "The SpongeBob SquarePants Movie###tssm_overlay";
+        snprintf(title, sizeof(title), "%s###tssm_overlay", iHostDisplayTitle());
 #else
-        const char* const title = TSSM_GAME_TITLE "  |  PC port###tssm_overlay";
+        snprintf(title, sizeof(title), "%s  |  PC port###tssm_overlay", iHostDisplayTitle());
 #endif
+        // For the log, which tools/title_test.py reads: each name it is shown with.
+        static const char* sLoggedTitle = "";
+        if (strcmp(sLoggedTitle, iHostDisplayTitle()) != 0)
+        {
+            sLoggedTitle = iHostDisplayTitle();
+            printf("tssm: gui: overlay titled %s\n", sLoggedTitle);
+            fflush(stdout);
+        }
         if (ImGui::Begin(title, NULL, flags))
         {
             if (iGui::SaveError() != NULL)
@@ -1466,6 +1476,7 @@ namespace
         ImGui::NewFrame();
 
         iGuiRenderBackground();
+        iGui::PadFrame(sPresents);
         DrawOverlay();
         if (iCoopHudActive())
         {
@@ -1527,6 +1538,7 @@ namespace
             }
 
             SDL_StopTextInput(sWindow);
+            iGui::PadClose("the overlay closed");
             SDL_SetCursor(SDL_GetDefaultCursor());
             iGuiRenderReleaseVolatile();
 #ifdef __3DS__

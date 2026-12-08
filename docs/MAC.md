@@ -68,6 +68,11 @@ lists the keyboard and controller bindings. Cmd+Q quits.
 There is no updater. Download the newer version and replace the app in
 Applications. Settings and saves are in your home folder, so they carry over.
 
+RecompLauncher can also install and update the zip: it carries the
+`recomplauncher.json` the launcher reads, beside the app. Under the launcher,
+settings, saves, mods and logs stay in the game's own `recompdata` folder there
+(`docs/RECOMPLAUNCHER.md`).
+
 ## Build it yourself
 
 You need the Xcode Command Line Tools (`xcode-select --install`), CMake and

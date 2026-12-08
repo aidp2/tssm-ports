@@ -580,7 +580,10 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
 
             // Skip All supplies the same result as a fresh X press, even for a
             // movie that does not accept input. The automatic skip exits before playback.
-            if (skipAll)
+            // Online co-op (docs/MULTIPLAYER.md 29): a guest still plays the host's story
+            // movie, which the host's start and skip lead. Nothing when co-op is off.
+            const bool skipNow = skipAll && (cam == NULL || raster == NULL || !iCoopMovieFollowsHost());
+            if (skipNow)
             {
                 ended_with = XPAD_BUTTON_O;
             }
@@ -602,10 +605,17 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
                         break;
                     }
                 }
+                // Online co-op (docs/MULTIPLAYER.md 21.4): a guest watching the host's story
+                // movie does not skip it; the host's skip ends it for both. Nothing when co-op
+                // is off.
+                if (ended_with != 0 && iCoopMovieSkipRefused())
+                {
+                    ended_with = 0;
+                }
             }
             if (ended_with != 0)
             {
-                if (skipAll)
+                if (skipNow)
                 {
                     printf("tssm: movie skipped (Skip all movies)\n");
                 }
@@ -766,6 +776,12 @@ U32 iFMVPlay(const char* filename, U32 buttons, F32 time, U32 uSubtitlesAID, boo
                 }
             }
 
+            // Online co-op (docs/MULTIPLAYER.md 21.4): the host's story movie ended there
+            // (played out or skipped): the guest's copy ends too.
+            if (iCoopMovieCut())
+            {
+                break;
+            }
             // Online co-op came on while the title's attract movie plays
             // (docs/MULTIPLAYER.md 15.6): it ends, as a skip would end it, so
             // the title's co-op step runs again (the menu loop waits on it).

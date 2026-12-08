@@ -421,7 +421,9 @@ namespace
         STYLE_PS_CIRCLE,
         STYLE_PS_SQUARE,
         STYLE_PS_TRIANGLE,
-        STYLE_STICK // a stick: a ring with a letter
+        STYLE_STICK, // a stick: a ring with a letter
+        STYLE_SPACE, // the space bar: a wide key
+        STYLE_MOUSE  // a mouse, the part pressed filled in (the label says which)
     };
 
     struct Glyph
@@ -519,15 +521,32 @@ namespace
     struct Canvas
     {
         U8 px[kSize * kSize * 4];
+        // Drawing lands only inside this box (a mouse's one button).
+        S32 clipX0, clipY0, clipX1, clipY1;
 
         void clear()
         {
             memset(px, 0, sizeof(px));
+            unclip();
+        }
+
+        void clip(S32 x0, S32 y0, S32 x1, S32 y1)
+        {
+            clipX0 = x0;
+            clipY0 = y0;
+            clipX1 = x1;
+            clipY1 = y1;
+        }
+
+        void unclip()
+        {
+            clip(0, 0, kSize - 1, kSize - 1);
         }
 
         void put(S32 x, S32 y, U8 r, U8 g, U8 b, U8 a)
         {
-            if (x < 0 || y < 0 || x >= kSize || y >= kSize)
+            if (x < clipX0 || y < clipY0 || x > clipX1 || y > clipY1 || x < 0 || y < 0 ||
+                x >= kSize || y >= kSize)
             {
                 return;
             }
@@ -638,6 +657,57 @@ namespace
         }
     };
 
+    // What a mouse picture fills in: the button or the wheel a prompt asks for.
+    const U8 kPressR = 240, kPressG = 130, kPressB = 30;
+
+    // A mouse from above, its two buttons and the wheel between them. `part`
+    // is the glyph's label: mouseL, mouseR, mouseM (the wheel pressed),
+    // mouseWU or mouseWD (the wheel turned, with an arrow for the way).
+    void DrawMouse(const char* part, Canvas& c)
+    {
+        const bool left = strcmp(part, "mouseL") == 0;
+        const bool right = strcmp(part, "mouseR") == 0;
+        const bool up = strcmp(part, "mouseWU") == 0;
+        const bool down = strcmp(part, "mouseWD") == 0;
+        const bool wheel = up || down || strcmp(part, "mouseM") == 0;
+
+        c.roundRect(6.5f, 1.0f, 25.5f, 31.0f, 9.0f, 40, 40, 40, 255);
+        c.roundRect(8.0f, 2.5f, 24.0f, 29.5f, 7.5f, 235, 235, 235, 255);
+        if (left || right)
+        {
+            // The face again in the pressed colour, on that button's side only.
+            c.clip(left ? 0 : 16, 0, left ? 15 : kSize - 1, 13);
+            c.roundRect(8.0f, 2.5f, 24.0f, 29.5f, 7.5f, kPressR, kPressG, kPressB, 255);
+            c.unclip();
+        }
+        // Where the buttons part and where they end.
+        c.line(16.0f, 2.5f, 16.0f, 14.0f, 1.2f, 40, 40, 40);
+        c.line(8.0f, 14.0f, 24.0f, 14.0f, 1.2f, 40, 40, 40);
+
+        if (wheel)
+        {
+            // Bigger when it is the part to use: a small wheel's colour is lost
+            // at the size prompts are drawn.
+            c.roundRect(12.0f, 3.5f, 20.0f, 13.0f, 3.0f, 40, 40, 40, 255);
+            c.roundRect(13.5f, 5.0f, 18.5f, 11.5f, 2.0f, kPressR, kPressG, kPressB, 255);
+        }
+        else
+        {
+            c.roundRect(13.5f, 4.5f, 18.5f, 12.0f, 2.0f, 40, 40, 40, 255);
+            c.roundRect(14.5f, 5.5f, 17.5f, 11.0f, 1.5f, 150, 150, 150, 255);
+        }
+
+        if (up || down)
+        {
+            const F32 tip = up ? 17.5f : 26.5f;
+            const F32 tail = up ? 26.5f : 17.5f;
+            const F32 barb = up ? tip + 3.5f : tip - 3.5f;
+            c.line(16.0f, tail, 16.0f, tip, 2.0f, kPressR, kPressG, kPressB);
+            c.line(16.0f, tip, 12.5f, barb, 2.0f, kPressR, kPressG, kPressB);
+            c.line(16.0f, tip, 19.5f, barb, 2.0f, kPressR, kPressG, kPressB);
+        }
+    }
+
     void Draw(const Glyph& gl, Canvas& c)
     {
         c.clear();
@@ -676,6 +746,19 @@ namespace
             c.circle(16.0f, 16.0f, 13.0f, gl.r, gl.g, gl.b, 255);
             c.circle(16.0f, 16.0f, 9.0f, (U8)(gl.r / 2), (U8)(gl.g / 2), (U8)(gl.b / 2), 255);
             c.text(gl.label, scale, 255, 255, 255);
+            break;
+
+        case STYLE_SPACE:
+            // A key as wide as the picture, the space mark on it.
+            c.roundRect(0.5f, 8.0f, 31.0f, 26.0f, 4.0f, 40, 40, 40, 255);
+            c.roundRect(2.0f, 9.0f, 29.5f, 23.0f, 3.0f, 235, 235, 235, 255);
+            c.line(9.0f, 13.5f, 9.0f, 18.0f, 1.5f, 20, 20, 20);
+            c.line(9.0f, 18.0f, 23.0f, 18.0f, 1.5f, 20, 20, 20);
+            c.line(23.0f, 18.0f, 23.0f, 13.5f, 1.5f, 20, 20, 20);
+            break;
+
+        case STYLE_MOUSE:
+            DrawMouse(gl.label, c);
             break;
 
         default:
@@ -729,15 +812,14 @@ namespace
             const char* cap;
         };
         static const Short kShort[] = {
-            { "space", "SPC" },    { "enter", "ENT" },     { "escape", "ESC" },
+            { "enter", "ENT" },     { "escape", "ESC" },
             { "backspace", "BKS" }, { "tab", "TAB" },      { "shift", "SHF" },
             { "lshift", "SHF" },   { "rshift", "SHF" },    { "ctrl", "CTL" },
             { "lctrl", "CTL" },    { "rctrl", "CTL" },     { "alt", "ALT" },
             { "lalt", "ALT" },     { "ralt", "ALT" },      { "up", "\x01" },
             { "down", "\x02" },       { "left", "<" },        { "right", ">" },
-            { "mouse1", "LMB" },   { "mouse2", "RMB" },    { "mouse3", "MMB" },
-            { "mouse4", "M4" },    { "mouse5", "M5" },     { "wheelup", "WH\x01" },
-            { "wheeldown", "WH\x02" }, { "capslock", "CAP" }, { "insert", "INS" },
+            { "mouse4", "M4" },    { "mouse5", "M5" },     { "capslock", "CAP" },
+            { "insert", "INS" },
             { "delete", "DEL" },   { "home", "HOM" },      { "end", "END" },
             { "pageup", "PGU" },   { "pagedown", "PGD" },  { "comma", "," },
             { "period", "." },     { "minus", "-" },       { "equals", "=" },
@@ -764,6 +846,34 @@ namespace
             return;
         }
         snprintf(out, (size_t)size, "%.4s", token);
+    }
+
+    // The inputs drawn as a picture rather than a cap's text: the space bar,
+    // and a mouse's buttons and wheel. FALSE for any other.
+    bool KeyPicture(const char* token, Glyph& g)
+    {
+        struct Picture
+        {
+            const char* token;
+            Style style;
+            const char* label;
+        };
+        static const Picture kPictures[] = {
+            { "space", STYLE_SPACE, "space" },      { "mouse1", STYLE_MOUSE, "mouseL" },
+            { "mouse2", STYLE_MOUSE, "mouseR" },    { "mouse3", STYLE_MOUSE, "mouseM" },
+            { "wheelup", STYLE_MOUSE, "mouseWU" }, { "wheeldown", STYLE_MOUSE, "mouseWD" },
+        };
+
+        for (U32 i = 0; i < sizeof(kPictures) / sizeof(kPictures[0]); i++)
+        {
+            if (iHostStrCaseCmp(kPictures[i].token, token) == 0)
+            {
+                g.style = kPictures[i].style;
+                SetLabel(g, kPictures[i].label);
+                return true;
+            }
+        }
+        return false;
     }
 
     // A pad input drawn the way `set` prints it.
@@ -1105,6 +1215,10 @@ namespace
             }
             const char* name = (id >= 0) ? iPadBindTokenName(id, tokens, count) : NULL;
 
+            if (name != NULL && KeyPicture(name, g))
+            {
+                return true;
+            }
             g.style = STYLE_KEY;
             char cap[8];
             KeyLabel(name != NULL ? name : "-", cap, sizeof(cap));

@@ -479,6 +479,12 @@ bool iHostUserDataDir(char* out, size_t outsize)
     return true;
 }
 
+bool iHostFromSystemCodePage(char*, size_t)
+{
+    // A file name here is the bytes it is; there is no second code page.
+    return false;
+}
+
 S32 iHostStrCaseCmp(const char* a, const char* b)
 {
     return strcasecmp(a, b);

@@ -372,6 +372,12 @@ void* iWindowNativeHandle()
     return NULL;
 }
 
+// No window title on the 3DS: the HOME Menu's name is the SMDH's (CMakeLists.txt).
+const char* iWindowGetTitle()
+{
+    return "";
+}
+
 // librw's NULL backend creates no window of its own.
 const iWindowDeferred* iWindowDeferredParams()
 {

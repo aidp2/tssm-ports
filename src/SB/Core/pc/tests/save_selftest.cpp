@@ -1307,6 +1307,41 @@ static void testRecovery()
     iSaveStoreSetRoot("");
 }
 
+extern const char* gSaveTestMod; // save_selftest_stubs.cpp's iFileModName
+
+// Under RecompLauncher, TSSM_SAVE_DIR holds the disc's saves and a mod's go to
+// <TSSM_SAVE_DIR>/mods/<name>/saves; without it, or for local co-op's Player 2,
+// TSSM_SAVE_DIR is the folder whatever the mod.
+static void testLauncherModRoot()
+{
+    const std::string saves = at("saves");
+    gSaveTestMod = "hat";
+    iSaveStoreSetRoot("");
+    check(saves == iSaveStoreRoot(), "TSSM_SAVE_DIR without the launcher: the folder, mod or not");
+
+    iHostSetEnv("RECOMPLAUNCHER", "1");
+    iSaveStoreSetRoot("");
+    check(saves + "/mods/hat/saves" == iSaveStoreRoot(), "under the launcher a mod's saves are kept apart");
+
+    iHostSetEnv("TSSM_LOCAL_COOP", "2");
+    iSaveStoreSetRoot("");
+    check(saves == iSaveStoreRoot(), "local co-op's Player 2 under the launcher: its own folder");
+    iHostSetEnv("TSSM_LOCAL_COOP", NULL);
+
+    gSaveTestMod = "";
+    iSaveStoreSetRoot("");
+    check(saves == iSaveStoreRoot(), "under the launcher with no mod: the folder");
+
+    iHostSetEnv("RECOMPLAUNCHER", "0");
+    gSaveTestMod = "hat";
+    iSaveStoreSetRoot("");
+    check(saves == iSaveStoreRoot(), "RECOMPLAUNCHER=0 is not the launcher");
+
+    iHostSetEnv("RECOMPLAUNCHER", NULL);
+    gSaveTestMod = "";
+    iSaveStoreSetRoot("");
+}
+
 int main(int argc, char** argv)
 {
     char tmp[512];
@@ -1354,6 +1389,7 @@ int main(int argc, char** argv)
         testSavesTab();
         testRecovery();
     }
+    testLauncherModRoot();
 
     printf("save_selftest: %d of %d checks passed\n", (int)(sChecks - sFailures), (int)sChecks);
     return sFailures == 0 ? 0 : 1;

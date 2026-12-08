@@ -616,6 +616,10 @@ struct zNMEGoalSpinBattle : zNMEGoalCommon
     void WormsAreMean(zNMESpinner* npc);
     S32 ColChk_Player(zNMESpinner* npc);
     S32 ColChk_BBall(zNMESpinner* npc);
+#ifdef PLATFORM_PC
+    // "Multiple bowling balls": ColChk_BBall's check and smack for one ball (zNMETypeStdSpinner.cpp).
+    S32 PcColChkBBall(zNMESpinner* npc, struct xEntBoulder* bowl);
+#endif
     S32 ColChk_NMEDyn(zNMESpinner* npc);
     void RibbonLoop(zNMESpinner* npc);
 };
@@ -987,6 +991,10 @@ struct zNMEGoalMervBowl : zNMEGoalCommon
     S32 Enter(F32 dt, void* updCtxt);
     S32 Process(en_trantype* trantype, F32 dt, void* updCtxt);
     S32 RepelBowlBall(F32 dt);
+#ifdef PLATFORM_PC
+    // "Multiple bowling balls": the push on one ball, turning to it or not (zNMETypeStdMervyn.cpp).
+    S32 PcRepelBowlBall(F32 dt, struct xEntBoulder* bowl, S32 turn);
+#endif
 };
 
 struct zNMEGoalMervWound : zNMEGoalCommon

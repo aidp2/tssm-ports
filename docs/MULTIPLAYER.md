@@ -166,7 +166,9 @@ How the puppet is driven, without running any of the player's game logic:
   `BeforeAnimMatrices` callbacks (the animation's own and its state's) are
   set to NULL and restored afterwards, because the player's callbacks read
   `globals.player`.
-- Its matrix is built from the network position and yaw.
+- Its matrix is built from the network position and yaw. (Protocol 19: from
+  the partner's whole orientation, and its animation gets the partner's two
+  blend weights: 23.)
 - It is drawn with `xModelRender` (model buckets) next to the local player.
 
 From M2 on, the host also lets its enemies see the partner. There is no second
@@ -569,7 +571,7 @@ protocol violation:
 | PONG (8) | both | id u32 (echo) |
 | DISCONNECT (9) | both | reason u8: 1 quit, 2 kicked, 3 timeout, 4 protocol error |
 
-PLAYER_STATE (42 bytes in M1-M3; 43 from M4):
+PLAYER_STATE (42 bytes in M1-M3; 43 from M4; 53 from protocol 19):
 
 | Offset | Field | Type | Rule (otherwise the message is rejected) |
 |---|---|---|---|
@@ -577,7 +579,7 @@ PLAYER_STATE (42 bytes in M1-M3; 43 from M4):
 | 1 | frame | u32 | sender's frame counter; not newer than the last accepted one (serial-number compare) means "drop, newest wins" |
 | 5 | scene | u32 | scene ID; each of the 4 bytes in `A-Z 0-9` |
 | 9 | character | u8 | 0 SpongeBob, 1 Patrick |
-| 10 | flags | u8 | bit 0 visible, bit 1 special mode, bit 2 paused, bit 3 in cutscene, bit 4 dead or respawning; bits 5-7 zero |
+| 10 | flags | u8 | bit 0 visible, bit 1 special mode, bit 2 paused, bit 3 in cutscene, bit 4 dead or respawning; bit 5 at the title (protocol 9, alone, scene 0); bit 6 the host's talk the guest sees runs (protocol 20, `PS_TALK`, from the host only; 29); bit 7 zero |
 | 11 | position | f32 x 3 | finite, each within +-100,000 |
 | 23 | yaw | u16 | 65,536 = full turn |
 | 25 | velocity | i16 x 3 | hundredths of a unit per second |
@@ -586,6 +588,8 @@ PLAYER_STATE (42 bytes in M1-M3; 43 from M4):
 | 39 | health | u8 | at most 32 |
 | 40 | parts | u16 | bit i: the i-th model in the character's model chain is visible (so held items and accessories match) |
 | 42 | model | u8 | M4: which of the game's 27 player models the player is drawn with (the game's own order), or 255 unknown; anything else rejected (7.5) |
+| 43 | rot | i16 x 4 | protocol 19: the model's orientation, a quaternion (x, y, z, w) scaled to 32,767 as a snapshot's `SE_ROT`; no part -32,768; all zero: none (drawn upright, turned by `yaw`) (23) |
+| 51 | lean | u8 x 2 | protocol 19: the root animation's two blend weights (`xAnimSingle::BilinearLerp`) in 64ths, 0 to 3.98; any value (23) |
 
 Bandwidth: about 76 bytes per packet plus 28 bytes of UDP/IP headers, 30
 times a second: about 3 KB/s each way.
@@ -606,7 +610,8 @@ The tab (overlay, F1 or the pad combo):
   - Port (default 2171).
   - Password: by default a generated join code of 12 characters shown as
     `K7QX-M2PD-9TRW`, with "New code" and "Copy" buttons; or a password the
-    host types, with a warning when it is short.
+    host types, with a warning when it is short. (**Host on this network**
+    makes a shorter one of 8, `K7QX-M2PD`: 14.3.)
   - **Start hosting** / **Stop**.
   - While hosting: "Listening on UDP port 2171", this PC's local
     addresses ("forward UDP 2171 on your router to 192.168.1.23"), and a
@@ -679,7 +684,7 @@ Environment variables (they override the config; mainly for tests):
 | `TSSM_COOP_SYNC_CAPTURE` | `every_ms:count`: tests; capture a frame at the same moments of the host's clock on both copies (5.9) |
 | `TSSM_COOP_NETSIM` | `delay_ms,jitter_ms,loss_pct`: simulate a bad connection (loopback only; ignored otherwise) |
 | `TSSM_COOP_LAN_PORT`, `TSSM_COOP_LAN_TARGET` | tests: the home network's discovery on 127.0.0.1 only (14.2) |
-| `TSSM_TEST_COOP_CODE` | tests: the 12 symbols every new join code is (`iCoopNewJoinCode`), so a test can type what "Host on this network" shows (14.3); only in the loopback test mode (`TSSM_COOP_LAN_PORT`); the log says once that a test code is in use, never the code |
+| `TSSM_TEST_COOP_CODE` | tests: the 8 or 12 symbols every new join code is (`iCoopNewJoinCode`, whichever length it was asked for), so a test can type what "Host on this network" shows (14.3); only in the loopback test mode (`TSSM_COOP_LAN_PORT`); the log says once that a test code is in use, never the code |
 
 Command line:
 
@@ -968,7 +973,24 @@ datagrams 30 times a second (36 KB/s).
   the collision models and the collision grid follow (`xEntEndUpdate`). A
   platform's frame keeps its last place too, so the guest's player rides it
   with the game's own code. While the guest's game is paused, its copies keep
-  still.
+  still, also in the frame a pause ends (the scene's update took the pause at
+  its start and runs nothing else that frame).
+- Things of each game's own that ride a shared thing (DE01's balloon boxes and
+  their buttons, DE02's boulder dressing) move only by their carrier's
+  movement, in the frames both update (`xEntMove`). Owner's test 2026-12-06:
+  on the guest they drifted off their balloons, up to 9 units. So the frame
+  is posed at its own scale (an unscaled pose carried a rotation-attached
+  child by the change of scale too: a third of its offset; the row lengths,
+  frame's and model's, are those of its first pose, kept: measured again from
+  each pose they crept by up to a few percent on a thing held still for long,
+  `tssm_poserowstest`), the guest marks
+  every shared thing that carries one and keeps it updated whatever the
+  camera's distance (base flag 0x80 while it poses the host's things, and so
+  its update group with it), and holds such a carrier still while its group
+  is culled (the first frames, before the flag takes). With `TSSM_COOP_LOG`
+  each game logs where every such child sits on its carrier (`carried`, and
+  whether its group is culled); `tools/coop_test.py` compares them, the
+  host's awake ones only (DE01 normal, DE02 follow, every variant that logs).
 - The guest shows the host's world only once it has a state from the host for
   every thing in the table (the first snapshots carry all of it in a few
   packets: 0.1-0.7 s, 538 things included), or 2 seconds after the first
@@ -1725,6 +1747,22 @@ the middle of a level is worn from the next level (7.4).
   behind: the host's exit takes it along. (A "the guest asks the host" message
   was considered and left out: the host would need a prompt to answer it, and
   walking to the exit together is simpler.)
+- **Challenge and level pads** (owner's test 2026-12-06). A pad's prompt is a
+  talk box whose R runs a warp timer: the timer takes the player's control
+  at once (ControlOff, `CONTROL_OWNER_EVENT`) and sends it through a portal
+  into another level half a second later, counting on the level change to
+  give control back. The guest's portal was refused, so the guest was left
+  frozen on the pad. Now a guest's button press on a talk box in the host's
+  level (`trigger_pads`, a `PLATFORM_PC` block in `zTalkBox.cpp`) is
+  dropped when the talk box's links for that button lead, within four steps
+  through timers, scripts, groups, dispatchers, counters, conditions and
+  talk or task boxes, to a TeleportPlayer to a portal into another level
+  (`iCoopRefusePadPress`); a notice says the host starts challenges and
+  other levels. As a backstop, a refused portal gives back the control an
+  event took (`CONTROL_OWNER_EVENT`), so a trip started some other way never
+  leaves the guest frozen. Test: `coop_test.py --variant pad` (DE01's
+  floating-block pad: R refused, the guest walks; then the warp's timer run
+  by itself: portal refused, control back, the guest walks).
 - **The same level again.** A portal of the host's to the level it is in (a
   task's transport, a replay, a forced reload) is a new visit: the host sends
   EV_LEVEL naming that level and waits as for any other, and a guest in it loads
@@ -1769,9 +1807,11 @@ the middle of a level is worn from the next level (7.4).
   the host's own state, fresh (a stalled host's goes stale, and this waits),
   has said for a second that it is in no cutscene or fly-through, the guest's
   copy ends as the host's end would end it, with a log line.
-- **Talk boxes** (Mindy, the task screen, hints) stay each player's own: each
-  reads at their own pace, while the other plays on; the host's world goes on
-  for both. This was chosen over pausing both: in this game a talk box opens
+- **Talk boxes** (Mindy, the task screen, hints) were each player's own: each
+  read at their own pace, while the other played on; the host's world goes on
+  for both. Since protocol 16 a talk box that runs on both follows the host's
+  pace on the guest (21.3), and since protocol 20 a host's talk that does
+  something is shown on the guest whatever the distance (29). This was chosen over pausing both: in this game a talk box opens
   from the player's own position and buttons, and pausing the other player
   for someone else's reading would be worse than each reading their own.
 
@@ -2508,7 +2548,8 @@ both of the APK's ABIs at API 24. The Android app (branch `port/android`)
 still declares no network permission: co-op on the phone needs
 `<uses-permission android:name="android.permission.INTERNET" />` in its
 manifest, a Co-op tab for touch, and its sockets handled while the app is in
-the background. That is a separate co-op app, beside the normal one (14).
+the background. That was a separate co-op app, beside the normal one (14);
+since 0.9.9 co-op is in the normal app (14.4).
 
 ### 8.10 Security review of M2-M5
 
@@ -2913,7 +2954,14 @@ these, and each milestone's review checks them.
    hash are checked by the host and refused with an explicit reason.
 6. **Password required.** It never crosses the wire; the proof is
    HMAC-based on a PBKDF2 key; both sides prove they know it. The default is a
-   generated 60-bit join code.
+   generated 60-bit join code; **Host on this network** (and a host from the
+   start visible on the network) makes a 40-bit one of 8 symbols, typed on a
+   phone's or a controller's code pad (owner's test 2026-12-06: the 12 took
+   too long). Guessing it online is held to about 20 tries a minute in all
+   (8.2's limits: about 1 in 38 million a day); offline, from a recorded
+   join, each guess costs the PBKDF2 key, months of a strong GPU for 40
+   bits, and a cracked code opens that one hosting only (a new code every
+   time). Over the internet the form keeps the 60-bit code.
 7. **Stateless until authenticated:** the host keeps no state for a source
    until it shows a valid cookie, and allocates nothing for it before the
    proof checks out.
@@ -3268,7 +3316,8 @@ break reaches the guest with the snapshots and plays there. Crates and
 breakables share a bucket of their own, 20 a second (a car through a pile of
 up to 15), apart from the enemies' 12. A crate the host breaks now counts as a
 death for the guest (a hook in `zNMEGoalTikiDying::Exit`), whose copy plays the
-crate's own splinters instead of vanishing.
+crate's own splinters instead of vanishing. A guest's slide goes on through a crate it hits while
+the host decides, and stops at one the host keeps whole (24, protocol 19).
 
 ### 13.3 One progress
 
@@ -3307,7 +3356,12 @@ the host's save is the one progress of the session:
   resent event may come with a state from after the menu closed; then its
   own upgrade points and the game's own rule). The host applies it as the game does, without the
   film; it answers `EV_UPGRADE_ACK`, and on yes the guest's game plays the
-  upgrade's film. The guest acts only on an answer to an ask of its own (that
+  upgrade's film once the host's `PROGRESS` shows the move above the level the
+  guest had when it asked (usually the same frame; the film and its voice line
+  read the new level, as in the game's own purchase: played on the answer
+  alone, a first health upgrade read level 0 and crashed the phone, owner's
+  test 2026-12-06). No such level within 3 s, or a level change or the
+  session's end first: no film, and the log says why. The guest acts only on an answer to an ask of its own (that
   kind and move, within 5 s), once; a refusal's notice names no reason (the
   host's log does).
 - Pickups: a token or chest the guest's own game showed (its own task or
@@ -3470,6 +3524,7 @@ them):
 | `own-level` | BB02, following off: the host leaves, the guest's own progress is back, its crates' shiny objects are in its autosave after the session |
 | `maintoken-death` | DE01: the host defeated 5 s into the guest's main-token reward: its level still ends; the guest's screen comes up after its own fade |
 | `maintoken-stop` | DE01: the host stops hosting 1.75 s into the guest's main-token reward: the token's level signal still fires on the host with co-op off |
+| `maintoken-fade` | DE01: the host defeated in the end fade after the guest's main-token reward: the hit is ignored as after the host's own reward, no level reset, both go to DE02 |
 | `keep-reset` | DE01: the guest's level reset (a lost chance) in the shared level writes its block; leaving, the block it had before the host's world is put back |
 | `arena-waves` | AM01: the guest's kills count "N left" down; the host's own counters end each wave (`TSSM_TEST_SEND`: the count to 1, then a decrement) and, after wave 3, the arena. Every count the host had for 100 ms and every change of its two boxes shows on the guest within 500 ms; the guest's own decrement of wave 1's counter is held, and it shows no wave text of its own |
 
@@ -3589,7 +3644,8 @@ address stays as it is. Co-op stays two players, and a separate co-op build on
 every platform (a PC zip, a co-op app beside the normal one on the phone, a
 co-op `.nro` on the Switch), using the normal game's save and game-files
 folders. The work is on branch `port/lan`, in steps; this section grows with
-it.
+it. (Since 0.9.9 the released builds have co-op in the normal app and
+`.nro` instead; see 14.4.)
 
 ### 14.1 One co-op version on every device
 
@@ -3932,18 +3988,25 @@ a sentence:
 Join is still offered for a row that is not Ready; the handshake's refusal
 then says why, as for a join by address (8.2).
 
-**Joining.** **Join** under the list, Start on a controller while a row is
-picked, or a double click on a row opens the code entry for that game: "Join NAME's game (Windows)", the code as typed in
-large letters with a dash after every four, a **Join code** field and the
+**Joining.** A controller's A or a finger's tap on a Ready row opens the
+code entry for that game at once (owner's test 2026-12-06: one press
+fewer); a mouse click picks the row, and **Join** under the list, Start on
+a controller while a row is picked, or a double click opens it: "Join NAME's game (Windows)", the code as typed in
+large letters with a dash after every four (`XXXX-XXXX` before any), a **Join code** field and the
 **code pad**. The pad opens by itself when the row was picked with a
 controller (ImGui's last navigation came from a gamepad) or a finger (the
 mouse source is a touch screen); **Code pad** opens it for a mouse. A mouse
 and keyboard player just types: the field takes the keyboard focus.
 
-- **The code pad:** the 32 symbols of the join-code alphabet in 4 rows of
-  8, then **Delete**, **Clear**, **Keyboard** and **Join**; at most 12
-  symbols (a longer password is typed). A controller's cursor starts on the
-  first key. The d-pad moves (ImGui's navigation), A types, **B deletes**
+- **The code pad:** a QWERTY keyboard (owner's test 2026-12-06): `1`-`0`,
+  `Q`-`P`, `A`-`L`, `Z`-`M` in columns (1 Q A Z, 2 W S X, ...; a real
+  keyboard's stagger would send the d-pad's down one key to the left, as
+  ImGui scores a move down from the key's left edge). The letters a join
+  code never has (I, L, O, U) are greyed and the controller's cursor passes
+  over them; the rest stay where a keyboard has them. Then **Delete**,
+  **Clear**, **Keyboard** and **Join**; at most 12 symbols (a longer
+  password is typed). The keys fit the tab's width as well as its height.
+  A controller's cursor starts on the first key. The d-pad moves (ImGui's navigation), A types, **B deletes**
   and on an empty code closes the pad, **Y** puts the keyboard in the field,
   **Start** joins (not while Back is held: Back+Start closes the overlay;
   not the Start that opened the entry, in the same frame).
@@ -3965,9 +4028,20 @@ and keyboard player just types: the field takes the keyboard focus.
   still be where the pad was.
 - The "Join by address" form opens by itself the first time the checklist
   shows.
+- **The name pad:** **Name pad** beside "Your name" opens the same QWERTY
+  keyboard for the name: every letter (small, or a capital after **Shift**;
+  on by itself for the first letter), the digits and `. - _` after `M`,
+  then **Shift**, **Space**, **Delete** and **Done**; at most 16
+  characters. On a computer a controller's A on the name field opens it by
+  itself (the field cannot be typed in without a keyboard). On a phone and
+  the Switch every field of the tab opens its on-screen keyboard by a tap or
+  A, with a small **Keyboard** button beside it for the system's (28). On
+  a controller: A types, B deletes (on an empty name it closes the pad), Y
+  is Shift, Start is done. One on-screen keyboard at a time: opening the
+  name pad hides the code pad, and the code entry closes the name pad.
 
-**Hosting.** **Host on this network** is one press: a new join code,
-"Visible on this network" on, the port `[coop] port`. **Host over the
+**Hosting.** **Host on this network** is one press: a new join code of 8
+symbols (`K7QX-M2PD`, section 9 rule 6), "Visible on this network" on, the port `[coop] port`. **Host over the
 internet** opens today's form (port, the code or a password of one's own,
 **Start hosting**) and hosts with "Visible" off. While hosting the tab shows
 the join code in large letters (a typed password is never shown), who others
@@ -3981,7 +4055,7 @@ more than about 10 seconds ends the session.
 
 **The code on screen** (`[coop] show_code`, on; Options: "When hosting on
 this network, show the join code on screen"): while the host waits for a
-player, the HUD layer draws "Join code: K7QX-M2PD-9TRW" at the bottom right
+player, the HUD layer draws "Join code: K7QX-M2PD" at the bottom right
 of the picture, large, so a couch player reads it off the TV. Only for a
 host that may be found on the network (the status's `lanHost`: never local
 co-op's host, never a loopback host outside the loopback test mode) while
@@ -4025,7 +4099,9 @@ lets go of the keyboard first, so either works in a later frame than
 `joinpicked`), `joincode`, `padview` (whether the code pad, as last drawn, is
 all on screen),
 `vpad=a.right.b.start...` (a virtual SDL controller plugged in, pressing
-those buttons 4 frames each with 4 between, then unplugged), `open=on|off`
+those buttons 4 frames each with 4 between, then unplugged; its first press
+only shows ImGui's cursor; once done the log names the pads' keys it
+pressed, a test's own wrong code or name only), `open=on|off`
 (the overlay), `shot=NAME` and `hudshot=NAME` (`TSSM_CAPTURE_DIR/NAME.png`).
 No action logs a code. Every run of `tools/coop_test.py` sets
 `TSSM_COOP_LAN_PORT` (the game port plus 100), so any search or visible host
@@ -4038,10 +4114,10 @@ pictures in each run's `frames` folders):
 - `lan`: both start with co-op off. The host presses **Host on this
   network** (its tab and the HUD's code captured). The guest's tab searches
   by itself and lists the host. Through the real widgets, a virtual
-  controller moves down to the row, picks it with A and opens the code
-  entry with Start (its pad opens by itself), then types the first keys of
-  a wrong code (A on 0, right, A on 1, down, A on 9, B deletes it); the
-  rest on the pad's keys; refused (the list, the pad and the refusal
+  controller moves down to the row and opens the code entry with A (its
+  pad opens by itself), then types the first keys of a wrong code on the
+  QWERTY pad (A on 1, right, A on 2, down, A on W, B deletes it: the log
+  names `12W`); the rest on the pad's keys; refused (the list, the pad and the refusal
   captured). Back, the overlay closed (the search ends) and opened (the tab
   searches again); the test actions open the code entry, the search is
   stopped as when its minute ends (captured: "The search ended..."), and
@@ -4049,6 +4125,13 @@ pictures in each run's `frames` folders):
   prober and the normal run's checks. The host's HUD code is shown while it
   waits and hidden once the guest is in; no code in either log or
   `config.ini`.
+- `lan-pads` (owner's test 2026-12-06, items 1 and 2): a virtual
+  controller's A on "Your name" opens the name pad (cursor on 1); down,
+  right four times and A type a small `t` (1, Q, W, E, R, T), Start closes
+  it, and the host knows the guest as `LanGuest`; a tap on the Ready row
+  opens the code entry with its pad at once (no **Join**); the pad is all
+  on screen; the host's 8-symbol code typed on the pad joins. Also with
+  `--phone`.
 - `lan-version`, `lan-files`: the row and its sentence with both codes;
   joining anyway is refused by the handshake. In `lan-version` a tap (SDL
   touch-mouse events) picks the row.
@@ -4105,10 +4188,17 @@ No firewall prompt.
 
 ### 14.4 The phone and the Switch
 
-Both are co-op builds of their own beside the normal game, on the normal
-game's folders (8 of the plan, the user's decisions). The players' side is in
-`docs/LAN.txt`; the details in `docs/ANDROID.md` ("The co-op app") and
-`docs/SWITCH.md` ("Co-op on the home network").
+Since 0.9.9 the released app and `.nro` have co-op themselves: one download,
+the normal package id, name, icon and updater. On the phone the Wi-Fi locks,
+the network kind and the tab wording moved into the normal app, and the
+save sharing below is no longer needed (the provider stays, for a co-op test
+app installed earlier). The players' side is in `docs/LAN.txt`; the phone's
+details in `docs/ANDROID.md` ("Co-op"). The rest of this section describes
+the separate co-op builds used for testing before 0.9.9.
+
+Both were co-op builds of their own beside the normal game, on the normal
+game's folders (8 of the plan, the user's decisions); the Switch's details
+are in `docs/SWITCH.md` ("Co-op on the home network").
 
 **The phone** (`port/coop.android`): the app `io.github.tssmport.game.coop`,
 "TSSM co-op", installed beside the normal app `io.github.tssmport.game` and
@@ -5073,6 +5163,56 @@ the sections named):
   guest keeps its health; both-hit takes the host's own landed hit and
   either order (15.9).
 
+### 15.12 A guest's hit on a mover or a plain object (protocol version 15)
+
+Owner's test 2026-12-06: the guest's Bash did not flip DE01's flip platforms
+(`FLIPPLAT_MECH_01..06`, platforms of subtype 4 whose Bash links run
+themselves and their pillar). The guest's copy of a mover is posed from the
+host's snapshots (5.5), so its own links ran but moved nothing, and only
+enemies, breakables (13.2) and buttons (15.5) were claimed. The same held
+for every mover or plain object a hit starts, by the level data:
+`WOODPLAT_SIMP_01/02` and `TOWER_1_COLLAPSE_SIMP` (DE01), DE02's sign
+platforms, BB01's motorist platform, BB03's door and organ platform, JK01's
+toaster, PT01/PT03's eye and paddle wheels, PT02's domino statue, TR02/TR03's
+sea-monster heads, the eyestalk boss and the bridge paddle, B401's table.
+
+- **Guest.** `zEntEvent` (a `PLATFORM_PC` block in `xEvent.cpp`, one flag
+  test while co-op is off): an event with no sender (the game's own code
+  sent it: an attack's hit, a throw's, the cruise bubble's), or one this
+  player's SpongeBowl ball sent (since 26.1), that is one of
+  the game's hit events (`HE_*`: the plain hit, melee, bounce, Bash, bowl,
+  slam, throw, cruise bubble, cartwheel), to an enabled entity with a link
+  that starts on it, is also asked of the host when the thing is a mover of
+  the shared table the host's snapshots pose (`THT_WORLD`), or a plain
+  object or platform of the state table (`THT_STATE`). One claim per thing
+  and hit event in 250 ms. The guest's own event goes on, as a button press
+  does.
+- **EV_THING_HIT** (guest to host, 25 bytes): the scene, the table's hash,
+  the thing's place in it, the hit event, the table kind, and the guest
+  player's place.
+- **Host** (`thing_hit_answer`, pure, with `tssm_nettest` cases): its level
+  and table; a mover with no destructible (`THT_WORLD`) or a plain object or
+  platform that is no shared thing (`THT_STATE`); a link of the thing's
+  starts on that hit; enabled, shown (the host's own camera's cull does not
+  count) and taking attacks (`moreFlags` 0x10, or a plain object:
+  `zEntPlayer`'s own test); the guest's place one it was believed at in the
+  last few seconds and the guest not defeated, paused or in a cutscene;
+  within the hit's reach of the thing's bound (as a press's: 7, a throw 45,
+  the bowl 60, the cruise bubble 150, and 3 of slack); four claims a second
+  with the presses, and one per thing and hit event in 250 ms. Then the
+  host's own thing gets the hit (with zEntPlayer's `{ 1, 9 }`) in the
+  partner's scope (15.5), so its links run once and nothing meant for the
+  host's player, camera or screen is handled. The snapshots and the state
+  table bring the result to the guest. A state table thing's claim is
+  answered with EV_PRESS_ACK (its place, a `PRA_*`), and a refused one makes
+  the guest apply the host's state in full for 10 s, as a refused press.
+- **Tests**: `coop_test.py --variant thing-hit` (DE01): the guest bashes
+  `FLIPPLAT_MECH_03` (`TSSM_TEST_EVENT`'s `bash`, the Bash's own hit event
+  from below) and then `WOODPLAT_SIMP_01` standing on it; the platform turns
+  on both games (`TSSM_TEST_WATCH` now logs each object's up axis) and the
+  wood platform is gone on the host. `--variant thing-hit-bowl` (PT01, 26.1):
+  the guest's SpongeBowl ball hits `SECRET_PADDLE_MECH_01`.
+
 ## 16. On the 0.9.4 base: one set of Xbox extras for both games (protocol version 10)
 
 Co-op now runs on the port's 0.9.4 game (`port/lan.094`): the Xbox extras, the
@@ -5193,10 +5333,12 @@ point cost or one-time effect happens again) and has its own back when the sessi
 | `[game] patrick_smash_cancel` | 23 (protocol 14, section 19) | the host's |
 | `[game] springboard_boost` | 24-29: the percent, 0 or 5 to 50 | the host's |
 | `[game] spongebob_air_bash` | 30 (protocol 14, section 19) | the host's |
+| `[game] spongebowl_instant` | 13 (protocol 17, section 19) | the host's |
+| `[game] spongebowl_multiple` | 14 (protocol 17, section 19) | the host's |
 | `[gameplay] manliness_quiet`, `[developer] safe_area` | - | each player's own (only heard or drawn) |
 | `[video] draw_distance`, `race_timer_60ths`, `ui_edges_paused`, `[camera] *_cam_off`, `[input] dpad_move_off`, the startup and movie settings | - | each player's own (picture, camera, controls) |
 
-The game reads the eight gameplay changes (five from protocol 12, the bash momentum, the smash cancel and the air bash from 14) through `iGameplayShared.h`
+The game reads the ten gameplay changes (five from protocol 12, the bash momentum, the smash cancel, the air bash from 14, and the SpongeBowl's two from 17) through `iGameplayShared.h`
 (`iGameplayInForce`, `iGameplaySpringboardPercent`), which answers with the host's while
 `iCheatsFollowing`, as `iDevExtraInForce` does for the Developer tab. The guest's config.ini
 is never written; its Enhancements and Developer rows show the host's, greyed, under a line
@@ -5253,7 +5395,8 @@ Three more 0.9.9 options:
 | `[game] bash_momentum` | the host's | bit 22 of the record's port word (`ICHEATS_SHARED_GP_BASH_MOMENTUM`, in `kCheatsPortGameplay`), read through `iGameplayShared.h` as the other Gameplay changes (17.1); a joiner's Bash row shows the host's, greyed |
 | `[game] patrick_smash_cancel` | the host's | bit 23 of the record's port word (`ICHEATS_SHARED_GP_SMASH_CANCEL`, in `kCheatsPortGameplay`), the same way; a joiner's Patrick's smash row shows the host's, greyed. Protocol 14 was never published, so the bit joined it in place; the co-op version (the build ID) tells the builds apart |
 | `[game] spongebob_air_bash` | the host's | bit 30 of the record's port word (`ICHEATS_SHARED_GP_AIR_BASH`, `kCheatsPortAirBash`: bits 18 to 23 were taken and 24 to 29 are the springboard's percent, so it sits above them), the same way; a joiner's SpongeBob's bash row shows the host's, greyed. It joined protocol 14 in place as the smash cancel did |
-| `[game] skip_all_movies` | each player's own | a movie plays inside each game's own `iFMVPlay` (a level script's PlayMovie runs in the game whose script it is; 15.5), and the session rides out the other game being inside one (`STALL`, 5.11), so a skipped movie is the same as a player pressing X |
+| `[game] spongebowl_instant`, `[game] spongebowl_multiple` | the host's | bits 13 and 14 of the record's port word (`ICHEATS_SHARED_GP_BOWL_INSTANT`, `ICHEATS_SHARED_GP_BOWL_MULTIPLE`, `kCheatsPortBowl`): above bit 18 only bit 31 was left, and the tests keep it as the bit no host may send, so the two sit in the room below 16 that the port's three cheats (bits 0 to 2) leave; the same way. They came in protocol 17: they were made beside 21's protocol 15 and 16 and joined it after, so a protocol 16 build, which refuses these bits, says the other game is a different version at the handshake instead. A joiner's SpongeBowl rows show the host's, greyed. Each game bowls its own balls: a guest's older balls are its own game's, as its first one is, and each hit of theirs on a host's enemy is a claim (`EV_HIT`, `ATK_BOWL`; the upgraded ball's zap `ATK_ZAP`) checked and applied as in 6.2, with its limits (one claim per enemy per 0.3 s on the guest, 12 claims a second on the host): those are claims, not balls. From protocol 18 each game draws the other's balls, the first one and every older one, and their pops, explosions, lightning and zaps (`BOWLS`, section 22); what it draws hits nothing |
+| `[game] skip_all_movies` | each player's own | a movie plays inside each game's own `iFMVPlay` (a level script's PlayMovie runs in the game whose script it is; 15.5), and the session rides out the other game being inside one (`STALL`, 5.11), so a skipped movie is the same as a player pressing X. Since protocol 20 a guest's setting does not skip the host's story movies (29) |
 | `[ghost] time_trial` | each player's own | each records and keeps their own runs, beside their own save |
 | `[ghost] coop` | the host's | the host's MODE says it at the start of every session and whenever it changes, ghost on or off (and its BEST, `kBestMine`); a guest's row is greyed from the moment it joins and shows it (`docs/GHOST.md`, "Co-op") |
 
@@ -5435,3 +5578,1504 @@ the fuzz target's invariant, `tssm_tweaktest` (the word as config.ini gives it, 
 the host's, a bad one taken as all off, its own back after) and `tools/coop_test.py --variant
 settings` (the host's Fogger 2x, dash and Karate Spin off; the guest's 0.5x, SpongeBowl and Throw
 off: the guest's log shows the host's word while joined and its own after the kick).
+
+## 21. The owner's test of 2026-12-06: music, rejoining, shared talks and movies
+
+The owner's test (phone as guest, Switch as host) listed 13 problems. Where each change is described:
+
+- Join code and keyboards: "Host on this network" makes an 8-symbol code (`K7QX-M2PD`, short to
+  type; the host's guess limits keep it safe); the code pad and a new name pad are QWERTY, in straight
+  columns so a d-pad moves straight down (14.3).
+- The guest's crash buying an upgrade: its film waited for nothing and read the film table at level
+  0 - 1; it now plays once the host's progress brings the new level (13.3).
+- Boxes and buttons hung under balloons, and rocks on boulders, sat apart from their carriers on
+  the guest: culled groups, the pause's last frame and a lost scale (5.5).
+- The guest's bash did not flip flip platforms: its hit now goes to the host (15.12, protocol 15).
+- A guest on a challenge pad froze: its press is dropped, and a refused portal gives control back
+  (7.2).
+- Talks, story movies, music after a defeat and Rejoin: 21.1 to 21.4 (protocol 16); review fixes
+  in 21.5; the talks the guest sees whatever the distance, and Skip all movies, in 29
+  (protocol 17 on `v099-c3-talks`, part of 20 here, 31), with their review fixes in 30.
+- Not reproduced, no change: the host's camera stuck after hitting a target (the owner was asked
+  which target). The owner's answer about the target (the guest's, in DE02) and about DE01's
+  opening talk: 27.
+- Crates stopping a slide: the owner's answer was the guest's sled in Rub-a-Dub-Dub (DE02), all
+  boxes; 24 (protocol 19).
+
+### 21.1 The guest's music after a defeat
+
+A defeat turns the music down to a tenth at once (`zEntPlayerFX::SFX::PlayFailure`, called while the
+player's health is 0; Hans's out-of-bounds grab and the car's wreck go the same way). In single
+player the lost chance that follows resets the level, and `zSceneReset`'s `zMusicKill` starts the
+song again at full volume. A guest in the host's level comes back beside the host instead (6.4),
+with nothing reset, so its music stayed at a tenth until a talk or a level change: near silence on
+a phone's speaker. `GuestRespawnNow` (`iCoopCombat.cpp`) now brings the song that plays back up
+over half a second, to full or, with a talk box open, to the talk's dialogue level; only the
+defeat's own level (0.1) is undone, so a temporary song's slot is left alone. Logged: "the music
+comes back after the respawn: target 1.00 (was 0.10)". Test: `coop_test.py --fight respawn`.
+
+A cutscene the host started that does not start on the guest (`zCutsceneMgrEventCB` pauses the
+music before it finds it cannot create the cutscene, original behaviour) no longer leaves the
+guest's music paused: the co-op start that asked for it unpauses it again.
+
+### 21.2 Rejoin
+
+Owner's test 2026-12-06: "a rejoin button for exiting and rejoining when you get stuck or
+encounter a weird glitch". A joined guest's Co-op tab has **Rejoin** next to Leave (a button, so a
+tap or a controller's A reaches it). It posts `CMD_REJOIN` to the I/O thread (`IoManualRejoin`):
+
+- The guest says goodbye (`Client::leave`), so the host lets its place go at once ("the other
+  player left"), and joins the same host again through the joining-again path of 8.3 (`IoRejoin`,
+  the join's own address, password and name kept in memory; refusals as FULL or BUSY are asked
+  again; a minute at most). The phase meanwhile says it joins again, and until two seconds after
+  the new session is up `iCoopJoiningAgain` stays TRUE, so the game thread keeps the session: no
+  own-level reset, no save, the host's extras and cheats kept.
+- Once the new session is up (`iCoopTakeRejoined`), the guest loads its level again from the
+  host's block (`iCoopWorldReloadLevel`, as 19.1's same-level reload) as soon as its game plays
+  (a cutscene or fly-through of its own is ended first), and is put beside the host. The reload is
+  what clears a stuck camera, a lost control owner, a stuck talk box or fade. A host in another
+  level by then is followed instead (a load all the same).
+- Leave, a new join, a kick or a refusal during it end it as they end any joining again.
+
+Test: `coop_test.py --variant rejoin` (DE01: the guest's control taken by a ControlOff, its walk
+does nothing; Rejoin; it is back 0.3 s later, loads DE01 from the host's block, is placed beside
+the host and walks; the host saw one leave and two joins). `TSSM_TEST_COOP_REJOIN=frame` presses
+the button; `TSSM_TEST_EVENT`'s `controloff` sends a ControlOff.
+
+### 21.3 Talks follow the host's pace (protocol version 16)
+
+Owner's test 2026-12-06: "The host should essentially be controlling the guest's talk with Mindy,
+the text and voices should be synced and the text boxes", and, in DE01's opening, the guest could
+walk while the host still talked to Mindy, and the guest's camera went to the level's start in the
+middle of the talk. Until now talk boxes were each player's own (7.3).
+
+- **The talk table.** Each level's talk boxes, in its own entity order, with a hash (built with the
+  show table, `BuildShows`).
+- **The host** (`PLATFORM_PC` blocks in `zTalkBox.cpp`): when a talk starts (`start_talk`, at its
+  end) it sends **EV_TALK** `TALK_START` with the box's place; each time its wait moves on
+  (`coop_update` around the wait state's update) `TALK_STEP` with the step's number and the answer
+  (yes to a yes-or-no question, quitting); when it stops, `TALK_STOP` with the steps it took. Only
+  while the guest is in its level or arriving with it, as for shows.
+- **The guest.** When the host's talk box is the one running here (both games run the level's
+  same scripts, so a level's opening, a talk after a shared cutscene or one both walk into starts on
+  both), it **follows** it: its wait state no longer moves on by the guest's buttons, times or voice
+  waits, only by the host's steps, each with the host's answer, one step for each of the host's
+  (a copy that started late catches up at once). The text, the pages, the voice lines (sound tags),
+  the camera shots and Mindy's moves (signal links) come from the guest's own copy in the same
+  order. When the host's talk stops and the copy here has taken the same steps, it stops too. A talk
+  of the guest's own that starts while the host is in its level waits 1.5 s for the host's word
+  (the host's start may still be coming); then it is the guest's own, at its own pace. The guest
+  never starts a talk only the host has (a talk the host walks up to alone stays the host's).
+  Since protocol 20 (29) only a talk that does something is sent, and the guest shows it even
+  where no copy of its own runs; a talk that only chats is each game's own. Since protocol 21
+  (35) a task's reminder talk (Mindy's when she is spoken to again) is sent too, and one the
+  guest starts is led by the host.
+- **Placing and the rest wait for a talk** (`iCoopFlowTalkBusy`): putting an arriving guest beside
+  the host (also while something holds the guest's control, such as a talk's countdown), the
+  reload that matches the host's level (15.4) and the automatic character switch wait while a talk
+  box runs on the guest, or the host's talk runs there.
+- Nothing of the talk's own links changes: rewards in a talk's signals go through the host as
+  before (13.3).
+
+Tests: `tssm_nettest` (EV_TALK's fields, round trip, refused from the guest), `coop_test.py
+--variant talk` (DE01: the guest presses B early and walks while the host reads; the guest stays in
+the talk, frozen, and its talk ends with the host's, the same 7 steps, within 60 ms) and `--variant
+follow` (the opening talk followed, the guest placed after it).
+
+### 21.4 Story movies follow the host (protocol version 16)
+
+Owner's test 2026-12-06: "Same with movie cutscenes." The level's in-engine cutscenes and
+fly-throughs already followed the host (7.3). Story movies (the dispatcher's PlayMovie, which
+blocks the game thread in `iFMVPlay`) did not: a movie only the host's script starts (a level's
+end, a power-up's) never played on the guest, and the guest skipped its own copy of one both start.
+
+- **The host** (`zDispatcher.cpp`, a `PLATFORM_PC` block): before the movie it sends **EV_MOVIE**
+  `MOVIE_START` with the movie's number, after it `MOVIE_STOP` (played out or skipped).
+- **The guest.** Its I/O thread keeps the host's newest movie (`iCoopHostMovie`), since the game
+  thread may be held in a movie. A start the guest's game has not played plays through the same
+  `zFMVPlay` call. While a movie here is the host's (started by the host's word, or this game's own
+  start of the same movie while the host plays it), the guest's skip is refused (a log line says
+  so; a movie of its own that started 1.5 s ago while the host is in the level counts as the
+  host's until its word comes) and the host's end ends it (`iCoopMovieCut`, checked every frame of
+  `iFMVPlay`). A start of the guest's own script for the movie it just played as the host's is not
+  played again, and the host's start of one the guest already played with it is not either.
+- A guest with **Skip all movies** on skips them as before (its own setting wins); a host with it
+  on ends the guest's copy at once. Since protocol 20 (29) the guest's setting no longer skips
+  the host's movies (the owner: "Follow host always").
+- The upgrade film and the title movies are not the dispatcher's and are never shared.
+
+Test: `coop_test.py --variant movie` (DE01: the host's GIVE_POWERUP_SCRIPT plays movie 20 on both,
+the guest's A presses are refused, both end within 20 ms; then BB02's opening movie 50, started by
+both: the guest's is taken for the host's and ends with the host's skip, within 40 ms).
+
+### 21.5 Review fixes (2026-12-07)
+
+A review of the owner's-test fixes (items 1 to 13) found two real bugs and a few small ones. No
+wire change: still protocol 16 (v099-combo's combined tree is 17: section 26; this merged tree is 19:
+section 25).
+
+- **A talk step or stop the host could not queue was lost.** The guest's copy of a followed talk
+  waits for the host's later steps and its stop, with no time limit (21.3), so a lost stop froze the
+  guest in the talk until the host left the level or the guest pressed Rejoin. That happened when
+  the reliable queue to the guest was full (64 events waiting for their acknowledgement: a host
+  skipping a long talk under lag), or when more than 120 talk events came within a second (the
+  guest's rate limit). Now the host keeps a talk event that does not fit, in order, and tries again
+  each frame (`FlushTalkBacklog` in `iCoopFlow.cpp`); a step without an answer takes the place of a
+  kept step before it, since steps count up from the start, and the guest clears the answers of
+  steps it did not hear. What is kept for a level goes out before the level change, or is dropped
+  with it (the guest's copy then ends as the host leaves). The guest's rate limit no longer drops a
+  talk's stop. The old log line said the guest "goes on at its own pace", which was never so.
+  Test: `coop_test.py --variant talk-full` (as `talk`, with `TSSM_TEST_COOP_TALK_FULL=40`: the host's
+  first 40 tries to queue a step or stop find the queue full; the guest's talk still ends with the
+  host's, the same steps).
+- **The network fuzzer did not know EV_TALK and EV_MOVIE.** `validate_payload`
+  (`tests/netfuzzcore.cpp`) now checks them as the parser does (only from the host, a valid level,
+  the talk's place, kind, step number and flags, the movie's number and kind), and the fuzz seeds
+  have a talk's start, an answered step, its stop and a movie's start and end, so `tssm_nettest`'s
+  fixed-seed fuzz loop reaches them.
+- Small: `gCoopGuestHits` is cleared when co-op stops (`iCoopWorldReset`), as `iCoop.h` promises;
+  in `iFMV.cpp` the attract-movie comment is back above its own check; the `lan` variant compares
+  the home-network answer's protocol with `kProtoVersion` in `iNetProto.h` instead of a fixed 9.
+- Found in the full test run after: 21.3's talk rule had gone into `SwitchWhyNot`, so an LB or tab
+  switch was refused for the whole of a talk that does not freeze the player (BB02's talk 3, which
+  now lasts as long as the host's): the `look` variant's second LB failed. Only the level's
+  automatic switch waits for a talk now; a talk that freezes the player still stops a switch asked
+  for (its ControlOff), as before 21.3. The `carried` check of 5.5 wanted 5 children even in a level
+  with 3 (BB01, AM01); it now wants every one the host logged there.
+- Also found there: after the guest's own level reset (a lost chance), the reset gave 5.5's
+  carriers the asset's flags back and its cull pass put the far ones to sleep, so the guest held
+  them at the level's start until later passes woke them (the `keep-reset` variant's pose check: up
+  to 4.6 off), and the same when posing came back after the host was not heard (`blackout`: 3.7
+  off). `KeepCarriersAwake` now runs one cull pass whenever it sets a carrier's flag (a level's
+  start, after a reset, posing back after a gap), so their groups wake before the next update;
+  `iCoopWorldSceneReset` calls it.
+- And a test fix: the `levels` variant's `carried` check failed (0.938) on a DE01 balloon box the
+  host never came near. Its group stayed culled on the host, so the box still sat where the asset
+  put it, while the guest's (awake) had settled on its balloon, where the host's own settles too
+  once it wakes (DE01 `normal` shows the host's moving that way). The `carried` log line now ends
+  `culled 0/1`; the check takes only the host's awake lines and every guest line, so a guest child
+  left behind still fails.
+
+Left as they are: after a respawn the guest's song comes back at full volume even where a level's
+script had set it lower (rare; an owner question), and a host's talk or movie start that reaches a
+guest still loading another level is dropped (the guest's own copy then runs at its own pace after
+1.5 s; nothing gets stuck).
+
+Open from the full run of 2026-12-07: the `maintoken-death` variant defeats the host at its frame
+1640, meant to land inside the guest's 5.8 s token reward, but when the guest's copy runs ahead
+the token is taken earlier (take to defeat: 4.8 s in the one passing run, 6.4 to 7.6 s in four
+failing ones, the same on a build from before 21.5's carrier changes), so the defeat comes after
+the reward. Two of those runs show a lead worth a look: a host defeated after the reward's level
+signal but before the level's end (its talk 8 had started) never left DE01; the reset undid the
+end and nothing sent it again. Not fixed here (it is outside the review's findings, and it is
+not yet known whether the single-player game behaves the same if its player is defeated then).
+
+That lead, since: in single player a player defeated in that fade loses the level's end the same
+way (the portal at the fade's end takes the player only with health left, and the reset after
+the defeat does not start the end again), but it all but never happens there: while a reward
+holds the player, the game keeps `ControlOffTimer` at one second, and when it lets go that second
+runs out while the main token's one-second end fade plays, and the game ignores damage until it
+has. Only a hit on the fade's last frame lands. The host was never in the guest's reward, so its
+timer was 0 and any hit in the whole fade cost both players the level. When the host sends the
+end of the guest's reward (`HostTokensDone`) it now gives its player that same second (never less
+than it already had; a fall still defeats it, as in single player). Test: `coop_test.py --variant maintoken-fade` (the host's kill 6.25 s after
+it counted the token, inside the fade).
+
+## 22. Each player sees the other's SpongeBowl balls (protocol version 18)
+
+The owner asked "Should co-op show the partner's balls?" and answered "Yes". Before this, each
+game bowled its own balls and drew only its own: the partner is a puppet (2.3), so the partner's
+SpongeBowl, the first ball included, was not on the other screen at all. Now each player sees the
+other's balls, the first one and, with "Multiple bowling balls" on, every older one: where they
+roll, when they pop (a hit, a wall, their time, set off), an upgraded ball's explosion, and the
+newest upgraded ball's lightning and zaps, each with the thrower's look (the plain ball or the
+upgraded one).
+
+### 22.1 One source of truth: what a game draws of the other's balls hits nothing
+
+Nothing about who hurts what changes. The host's own balls hurt the host's enemies on the host's
+game; a guest's own balls run on the guest's game and each of their hits on a host's enemy is a
+claim the host checks (6.2, 19), as before. What either game draws of the partner's balls is only
+drawn: a copy of this game's own scene ball (`BUBBLEBOWL`, or `BUBBLEBOWL2` for an upgraded one)
+with a frame and model of its own, drawn by the game's own `xEntBoulder_Render` (its shadow too)
+and never updated, in no grid, colliding with nothing and sending no event, so a host's enemy is
+never hit twice (once by the guest's claim and once by what the host draws). The `bowl-many`
+fight checks it: the host bowls none, draws the guest's balls, and its own balls' counters
+(`TSSM_TEST_BOWLLOG`'s rolling, released and hits) stay at 0.
+
+### 22.2 On the wire: BOWLS (type 18, either side)
+
+`BOWLS` goes in the datagram of the sender's `PLAYER_STATE` (30 a second) and is taken only with a
+newer one (newest wins, as the state); a `PLAYER_STATE` without a `BOWLS` says the sender has no
+ball out, so the receiver's balls end with the sender's (whatever ended them there) within one
+state. It is sent only while the sender has a ball rolling or a pop to tell.
+
+| Offset | Field | Type | Rule (otherwise the datagram is refused) |
+|---|---|---|---|
+| 0 | scene | u32 | `scene_valid`: the sender's level (the receiver draws only its own level's) |
+| 4 | count | u8 | 1 to 32 (`kMaxBowlBalls`); none is said by leaving `BOWLS` out |
+| 5 | zaps | u8 | 0 to 16 (`kMaxBowlZaps`, the game's own most); more than 0 only with a lightning ball |
+| 6 | balls | 23 bytes each | `serial` u16 (the sender's number for that bowl, one a release, the same while it rolls; strictly ascending, so no repeats), `flags` u8 (`BB_UPGRADED` 1, `BB_LIGHTNING` 2, `BB_POPPED` 4; bits 3 to 7 zero; lightning only on an upgraded ball that has not popped, and on one ball at most; at most 16 balls popped, `kMaxBowlPops`), place f32 x 3 (finite, within 100,000), turn i16 x 4 (a quaternion scaled to 32767 as `SE_ROT`: not all zero, no -32768) |
+| 6 + 23 x count | zaps | 6 bytes each | where each of the lightning ball's zap bolts ends, i16 x 3 in hundredths of a unit from that ball (no -32768) |
+
+The message's length must be exactly what its counts say. `bowls_valid` holds the rules for the
+encoder, `get_bowls` checks them while parsing (the counts against their limits and against the
+length before a ball is read), and `tests/netfuzzcore.cpp`'s `validate_payload` checks every
+accepted one again with seeds from both sides (a plain ball, a popped one, the lightning ball and
+its zaps, with and without a `PLAYER_STATE`, and the largest: 32 balls and 16 zaps, 841 bytes;
+and 16 popped beside 16 rolling, the most pops).
+
+At most 16 balls in a message may have `BB_POPPED` (`kMaxBowlPops`): the sender keeps only its
+newest 16 pops (`sPops`) and sends each number once a message, so an honest one never has more; a
+message with more is refused, so a partner cannot bring more new pops a message than an honest one
+could (22.3's bounds handle the rest). This is a rule on what is accepted, not a change of the
+layout, so the protocol number stays 18.
+
+Room: the sender takes at most 400 bytes (`kBowlsBudget`): its pops first (newest first), then the
+balls rolling, newest first, while they fit (about 17 balls, 12 with 16 zaps). The host's snapshot
+leaves that much room in its datagram (`iCoopWorldOutgoing` adds `iCoopBowlOutBytes` to its
+reserve), so it carries fewer things while many balls are out; what it leaves out comes in the
+next ones (5.3). A datagram that still does not fit (it does not happen) goes without its snapshot
+and its balls.
+
+A pop goes along for half a second (`kPopKeep`) with `BB_POPPED`, so one lost datagram does not
+lose it; the receiver plays each number's pop once. The game numbers each bowl as it leaves his
+hand (`BbowlTossEndCB`, the release count); the scene's ball keeps it while it rolls and a copy of
+"Multiple bowling balls" takes it with the ball (`zEntPlayer.cpp`: `zEntPlayerPcBowlBalls`,
+`zEntPlayerPcBowlZaps`, `zEntPlayerPcBowlTakePop`, read only). A ball's pop is the game's own kill
+of it (`xEntBoulderEventCB`'s `eEventKill`, whose only call of `zEntPlayerExplodeBowl` notes it):
+its time, a hit, a wall, set off with the button, a newer bowl popping it. A ball ended without
+its pop (a level reset, the level's end) just goes.
+
+Protocol 17 to 18: `BOWLS` is a new message, so a protocol 17 build would refuse a datagram with
+one (an unknown type is a protocol error); the two refuse each other at the handshake by version.
+
+### 22.3 What the receiver draws (`iCoopBowl.cpp`)
+
+- **Where.** 100 ms in the past, as the partner itself (`iCoopPuppet.cpp`): each ball between the
+  two states around that moment (place in a line, turn by slerp), not slid across a gap of 400 ms
+  or a jump of 10 units, the newest held while the partner's game stalls (5.11). A ball appears
+  when its first state is reached and goes when a state no longer has it.
+- **The look.** The upgraded ball is this game's `BUBBLEBOWL2`, the plain one `BUBBLEBOWL` (both
+  levels' players load them; a level with neither draws none). The lightning ball goes red while
+  it has zaps, as the game's `UpdateFlashing` does.
+- **Pops.** Each where it popped, once: the game's pop (`zFX_SpawnBubbleHit` at the ball's middle);
+  an upgraded ball's also its explosion (`zEntPlayerFX`'s `PcPartnerExplode`: the game's rings,
+  sparks, shock wave and its sound on a handle of its own) and the see-through sphere for the
+  explosion's second (a copy of the game's `ExplosionSphere`, drawn as his own). A pop that comes
+  more than 1.5 s late is not played. No rumble: the partner's ball does not shake this player's
+  controller.
+- **Pops are bounded.** A state's pops are looked at until each is played or let go, then that
+  state is not looked at again (`sHistPopsDone`, one flag a kept state); the numbers played are
+  remembered 512 deep (16 kept states of 32 balls); at most 8 are played a frame (the rest wait for
+  the next frames, oldest first) and at most 16 logged a second (a `pops:` line counts those played,
+  let go and not logged). An honest sender has at most 16 pops in a message and resends the same
+  ones for half a second, so this never holds one back; a modified partner that fills every
+  `BOWLS` with new popped numbers costs at most 8 pops a frame. Before the review of v099-bowlcoop
+  the receiver walked every kept state's pops each frame against the newest 64 numbers, so with
+  more than 64 new ones every pop played again on every frame (hundreds a frame).
+- **Lightning.** The lightning ball (the newest upgraded one, as on the thrower's screen; 21's
+  answer: only the newest upgraded ball shows it) gets the game's 16 bolts about it, a new random
+  spread every half second, and one bolt to each zap, with the game's own looks
+  (`SuperMachoBowlLightning::LightningInfo`; a zap's thicker, as `sBowlLightningAddInfo`). After
+  its pop they spread to 4 units for the explosion's second, as his own do. The bolts come from the
+  game's 80, which bosses, hazards, enemies and this player's own ball share, so the partner's take
+  one only while more than 40 (`kBoltReserve`: one ball's 32 and more) stay free; a ball that gets
+  none says so in the log. A level's reset or load frees every bolt at once (`zLightningReset`,
+  `zLightningInit`): `gPcLightningResets` tells `iCoopBowl.cpp` its bolts are no longer its own.
+- **No sound but the explosion's.** The partner's rolling loop is not played (the partner's puppet
+  plays none of its sounds either, 2.3).
+
+### 22.4 The balls end as the thrower's do
+
+On the thrower's game they end as before (19, "Multiple bowling balls"): control taken (a
+cutscene), defeat, goo, a level reset, the level's end. The other screen then has a state without
+them and draws none. On the receiver: a cutscene on either side (`PS_CUTSCENE`, or its own
+`globals.cmgr`), the partner in another level or not heard for 3 s, and no partner hide them and
+let their pops go unplayed; a new session (Rejoin, a join, a kick, the session's end) forgets them
+(`iCoopBowlReset` from the puppet's new-session check); leaving the level frees the copies and the
+bolts (`iCoopBowlSceneExit`, from `iCoopWorldSceneExit`, first thing in `zSceneExit`).
+
+### 22.5 "Multiple bowling balls": the button follows the upgrade
+
+The owner's answer to "Should setting off the upgraded ball move to another button?" was "It
+should follow your current upgrade status. No button." Read as: no extra button; with the upgraded
+SpongeBowl (bought, and not turned off in Player options) a press while his ball rolls sets it off,
+as in the original, and without the upgrade the press throws another ball. So "Multiple bowling
+balls" leaves older balls rolling only from the plain SpongeBowl. The choice is one line,
+`kMultiBowlUpgradedPressThrows` in `src/SB/Core/pc/iPlayerMoves.h` (`false`); `true` is the other
+reading (the press always throws, and upgraded balls go off only by themselves), which is how
+v099-bowl first had it. With the option off everything is the original's. In co-op the host's
+option decides, and the upgrade is the host's save's (13), so both players' buttons do the same.
+The SpongeBowl suite's `bowlup_multi` and `bowlup_both` rows now check one ball at a time and that
+presses set balls off (`TSSM_TEST_BOWLLOG`'s new `setoff`), and the plain rows that none is.
+
+### 22.6 Tests
+
+- `tssm_nettest` [2h4]: `BOWLS` is type 18 from either side; a `PLAYER_STATE` with three balls
+  and two zaps round trips from each side, byte layout included; the largest (32 balls, 16 zaps)
+  fits a datagram with a `PLAYER_STATE`; each rule refused by the encoder and by the parser
+  (patched bytes): no balls, 33 balls, 17 zaps, counts that do not match the length, a bad level, a
+  number twice or out of order, reserved flags, lightning on a plain or popped ball, two lightning
+  balls, zaps without one, a place past the limit or not a number, a turn of zeros or -32768, a
+  zap of -32768, 17 popped balls (16 accepted). [2e]: the build ID's known answers at protocol 18
+  (19 since the merge, 25).
+- `tools/coop_test.py`: `--fight bowl-see` (TT01, both SpongeBob, both options on, both bowl from
+  one place down one lane, put back there every 400 frames) and `--fight bowl-see-up` (the same upgraded): each copy's balls reach the other as
+  sent (every `bowls partner` line equal to the sender's `bowls self` line of that frame), the
+  other draws as many as rolled 100 ms before (90% of its drawn frames, the rest at the edges of a
+  ball's life) and each within 0.25 units of the sender's own way, several at once with the plain
+  ball, and plays each pop once where it popped; upgraded: one ball at a time and set-offs on both
+  (the button rule in co-op), each pop an explosion on the other screen, the lightning drawn
+  there, and its zaps when the thrower had some. The `bowl` and `bowl-many` fights check the
+  host's view of the guest's balls the same way, and `bowl-many` the one source of truth (22.1);
+  the `zap` fight (BB02, the guest's upgraded ball at enemies) that the host draws the guest's
+  lightning and a bolt to each of its zaps.
+- `tools/coop_test.py --fight bowl-flood` (TT01): from its frame 1300 to 2300 the guest fills every
+  `BOWLS` it sends with 16 made-up popped balls, each a new number (`TSSM_TEST_COOP_BOWL_FLOOD`;
+  over a thousand in all). The host plays each at most once (none replayed), logs at most 16 a
+  second, and its `pops:` count line shows at most 8 played a frame and no more played and let go
+  than were sent. It failed before 22.3's bounds (every pop replayed each frame).
+
+## 23. The partner's Patty Wagon leaned fully over (protocol version 19)
+
+Owner's test 2026-12-07 (phone as guest, Switch as host, Xbox files on both): "there's a bug where
+the other player in the driving levels, the model is leaned all the way over." Both screens showed
+it: the drawing of the partner is the same code on either side.
+
+**Why.** The partner's model is posed from its animation state and time only (2.3).
+`xAnimPlaySetState` sets the state's two blend weights (`xAnimSingle::BilinearLerp`) to 0, and
+nothing set them again. The Patty Wagon's drive animations are a three-way blend on the first
+weight (`zCar::UpdateAnimState`: `animLean`, 1.0 upright, 0 and 2 the two full leans into a turn;
+`animJumpOpeness` in a jump), so the partner's car was always drawn at the fully leaned end: its
+bones about 21 degrees off the owner's own car at rest and up to about 50 in a turn (measured on
+BB01 and PT02; TT02 and GG02, the other driving levels, draw it with the same code). Its root was
+also built from the yaw alone, so on a slope or in the air it stood upright (7 degrees off on
+BB01's road west of the start, 10 on TT02's ramps). The slide sled
+(`1 + SlideTrackLean`) and a character's run lean (`LeanLerp`) use the same weight and were drawn
+at 0 the same way.
+
+**What changed.** `PLAYER_STATE` carries two more fields (4.4): `rot`, the model's whole
+orientation as a quaternion (as a snapshot's `SE_ROT`; all zero for none, drawn upright as
+before), and `lean`, the root animation's two blend weights in 64ths. The sender reads them from
+its own model (`ReadLocal`: the root matrix, its rows made unit length; the root animation's
+`BilinearLerp`). The receiver slerps the orientation and lerps the weights between the two states
+around the drawn moment (the weights only between two states of one animation, else the nearer
+state's), turns the puppet's root by the orientation and gives its animation the weights after
+the state and time are set (`DrawBody`). Nothing else of the puppet changed: it still takes a new
+animation at once, without the transition's blend. Single player and co-op off are untouched
+(`iCoopPuppet.cpp` and the wire only); no decomp file changed.
+
+On the wire: protocol 18 to 19, `PLAYER_STATE` 43 to 53 bytes; `kSnapBodyMax` 1,094 to 1,084 so
+the largest snapshot still fits a datagram with the state, a `PING`, a `PONG`, a `STALL` and a
+`REL_ACK`. The parser refuses a `rot` part of -32,768 (the fuzz invariant: accepted input
+re-encodes byte for byte); any `lean` byte is a weight of 0 to 3.98, which the animation clamps
+to its own blends (`xAnimFileEval`). `tests/netfuzzcore.cpp` checks the rule and has a seed with
+both fields.
+
+**The pose log and check.** With `TSSM_COOP_LOG`, each game logs its own model's pose on its
+logged frames (`pose self`) and the partner's pose drawn from the state of such a frame, the first
+time it is drawn from it (`pose drawn`): the root's up vector, the bones' up vectors summed in the
+model's space (the body's lean, the wheels), the two weights, the animation and whether it is in a
+transition's blend. `coop_test.py --variant drive` now goes on after the crates: both cars drive
+and turn (the guest with a boost), then both are put on BB01's 7-degree slope west of the start
+(1620) and stand there until 2000. `pose_checks` matches each screen's drawn partner car with its
+owner's own at the same frame: the root's up within 3 degrees always; the body within 10 degrees
+and the weights within 0.1 where the owner's car plays the drawn animation and is not in a blend
+(the puppet's own way since M1); at least 20 frames compared, 5 on flat ground, 5 tilted 4 degrees
+or more and one leaning into a turn (a weight 0.25 or more off upright), on each screen. The 20
+frames after a test's `TSSM_TEST_PLACE` move are not compared: the move makes the car's lean jump
+(the game's bun lags behind it), and the drawn car is between the states before and after. Fixed,
+the worst seen were 1.0 degree up, 7.2 degrees of body (a car settling on its springs on the
+slope) and 0.05 of weight; before, 21 degrees of body at rest (48 in a turn), a weight 1.0 off
+at rest (2.0 at most), and the slope's 7 degrees up. The owner's own bones are the pose its
+screen shows, evaluated before the car sets that frame's lean (`zCar::UpdateAnimState`; at a
+full swing the logged bones match the weight of the frame before), so they run one frame behind
+the weight sent; where the lean swings fully in one frame (a car put back after a wreck, 32 degrees in
+`car-wreck`) the two differ for that frame. That is why the check is on the drive variant only.
+
+Tests (2026-12-07, Xbox files): `tssm_nettest` 1,437 of 1,437 on x64 and x86 (ctest 25 of 25 on
+both); the co-op-off build builds; `coop_id_test.py` passes; `coop_test.py` `drive` 29 of 29
+(the pose rows: 182 and 105 frames compared, 48 and 29 tilted, worst 0.8 degrees up, 5.7 of
+body, 0.031 of weight), the same with a 32-bit guest 29 of 29, and 27 of 29 on a build without
+the drawing change (only the two pose rows fail: 7.3 degrees up, 48 of body, a weight 2.0 off);
+`car-wreck` 28 of 28, `car-health` 27 of 27, `DE01 normal` 27 of 27, `levels` 47 of 47. Studies
+with both cars driving, turning and boosting (the host's infinite nitros) on BB01, TT02, GG02 and
+PT02 pass the same pose rows wherever the car moved (PT02: boosting, and a car tilted 28 degrees on
+a ramp drawn within 1.5). Characters are unchanged in practice: in `DE01 normal` both stay upright
+and their weights are 0, as before.
+
+Not covered: the puppet still takes a new animation at once, without the transition's blend
+(2.3); the partner's car is drawn whole, without its damage models and smoke, and its propeller
+turns only with its animation (the owner's turns by code, `zCar::UpdatePropellor`). The slides'
+sled gets the same weights and orientation but was not tested here.
+
+## 24. The guest's slide through crates (protocol version 19)
+
+Owner's test 2026-12-06, corrected: "The crates and Rub-a-Dub-Dub kill the momentum of the guest not
+the host", and, asked which crates, "Rub a dub dub, all boxes." DE02's crates are `WOOD_CRATE_100`
+to `109` (Tiki enemies): a line of three on a slide (102, 101, 100 in the order the sled meets
+them) and a stack of seven.
+
+**What single player does.** The sled's slide is an attack: every frame a sphere a little ahead of
+the player (`zEntPlayer.cpp`, the `PLYR_ATAK_SLIDE` look-ahead after the move) hits what it touches,
+and a crate's `zNMETiki::Damage` sends it to its dying goal at once; it is hidden and stops being
+solid one or two frames later, about 1.7 units before the sled reaches it. The sled goes through
+all three crates of the line without losing speed (a run placed 7 units before crate 102 at 12
+units a second: 11.4, then 12.9 at crate 100, the slide's own pull).
+
+**The guest, before this change.** The crate is the host's (5.5): the guest's `Damage` hook sends
+the hit to the host (`EV_HIT`, attack 8, the slide) and leaves its copy alone. The host applies it
+on the next frame and the crate breaks there, but the guest's copy stays solid until the host's
+world shown on the guest has it hidden: half a round trip, the next snapshot, and the 100 ms the
+guest draws the host's world back (`kInterpDelayMs`). Meanwhile the sled runs into a solid box. On
+one PC (`coop_test.py --variant slide`) the guest's crate log has crate 102 solid for 9 frames
+after the hit: the sled's speed falls from 12.1 to 2.1 units a second, then it slides along the
+box's side at 8.7 with its way pinned, and goes on only when the box vanishes; with
+`TSSM_COOP_NETSIM=80,20,5` the box stays solid 19 frames (320 ms). A head-on hit is a full stop
+for that long. The slide's own speed (`SlideTrackVel`) is not lost on this track (the sled stays on
+it, so `zEntPlayerTSlideUpdate` does not take the speed from the blocked movement); what the
+player sees is the stop and the push aside at every crate. The host's own slide is not affected
+(its crates are its own).
+
+**Now.** When the guest's slide hits a crate the host owns and the claim goes out
+(`iCoopGuestHit`), the guest's copy stops being solid for this player at once
+(`iCoopWorldPassStart`: the players' bit of its `chkby`, as 13.1's `MatchPlayers` takes it), so the
+slide goes on as in single player. The host still decides:
+
+- **`EV_HIT_ANSWER`** (new, host to guest): after every guest hit on a crate, the host says whether
+  the crate is whole (`HA_WHOLE`: there, open to hits and solid for players, so the claim was
+  refused or did nothing) or not (`HA_BROKEN`: broken by this hit or before it). At most 30 answers
+  a second (`kAnswersPerSec`), so a flood of claims cannot fill the host's event queue.
+- **Broken:** the slide goes on; the copy stays passable until the host's world shown here has it
+  broken (its splinters play then, as before), and is then the host's again, as any copy (solid
+  again if the host's comes back, as after a level reset).
+- **Whole:** the copy is solid again and this player is put back where its slide hit the crate,
+  with the slide's speed at 0, as a crate that stays stops the sled; for a second its later hits
+  on that crate do not let it through again (they are still sent, so the crate breaks once the
+  host takes one). Not put back from more than 40 units away (it was moved since). The crates its
+  slide went into after this one and still waiting for their answers end there too (solid again,
+  no new pass for a second): they are behind it now, and their own "whole" answers would otherwise
+  move it on to where it met them, past this crate or inside it (`passSeq`, the order passes began
+  in). Their answers, when they come, find no pass and are only logged.
+- **No answer** in 1.5 s (a broken link): the copy is solid again; this player is left where it is.
+  When the host's world stops being shown, every such crate is solid again at once, this player
+  left where it is: the host's states gone stale, the link dropped (Rejoin's retries included) or
+  the session over (`GiveBackPlayers`, which all three call; `GuestPasses` does not run while the
+  link is down or after the session).
+
+Only the slide does this (the attack that carries the player on through what it breaks); the
+other attacks stop where they hit, as before. The Patty Wagon's crashes (`ATK_CAR`) and Patrick's
+Cartwheel may meet the same short block on a guest's crate; not changed here (owner question).
+
+On the wire (protocol version 19): `EV_HIT_ANSWER` (type 22, 12 bytes): `scene u32`, `table u32`
+(the level's shared table), `net ID u16` (below 1,024), `answer u8` (1 broken, 2 whole). From the
+guest it is a protocol violation; the guest acts only on an answer for its current level's table
+and a crate it is waiting for, and logs the others. `tssm_nettest` [2h5] (round trip, layout,
+refused from the guest, cut short, the ID's and the answer's ranges), and `tests/netfuzzcore.cpp`'s
+`validate_payload` and fuzz seeds (two answers beside a state).
+
+Tests:
+
+- `coop_test.py --variant slide` (DE02): both players held at the level's start
+  (`TSSM_TEST_HOLD`); the guest's sled is put 7 units before crate 102 and sent into the line at 12
+  units a second (`TSSM_TEST_SLIDE`, the sled's own speed for its first frames); while the host's
+  game is paused (start) it slides into the stack; then the host's level reset (a lost chance,
+  `TSSM_TEST_RESET`) makes the line whole and the host's sled does the same slide. Rows: the host
+  answered broken for the line; for each crate of the line the guest's speed in the 10 frames
+  after it within 10% of the host's on the same crate, the time from 3 units before to 3 units past
+  it within 15%, and its slowest frame there at least 75% of the host's; and while the host was
+  paused, the host answered whole, the guest was put back and did not get past the stack's row.
+  The host's pause (its frames 1250 to 1500) comes well after the guest's line (its 900 to 1000)
+  and covers the guest's stack (its 1250), the guest's frames running behind the host's. Before
+  this change the line's rows fail (slowest frame 2.3 against the host's 11.4 at crate 102, 8.9 and
+  9.0 against 12.0 and 12.5 at 101 and 100; 0.10 s lost at crate 102) and the stack's row fails (no
+  answer, no put back); after it all pass (slowest frames 11.9, 12.5, 13.0; the host's equal single
+  player's on the same path: 11.4, 12.0, 12.5). The same under `--variant netsim --fight slide`
+  (answers after 200 to 233 ms; the stack's put-backs 0.25 to 1.65 units) and with a 32-bit guest
+  (`--guest-exe`).
+- `coop_test.py --variant slide-late` (DE02, review fixes): the host's answers come 600 ms late
+  (`TSSM_COOP_NETSIM=600,0,0` on the host only, so the claims still arrive at once; 800 ms made the
+  join's 10 s handshake fail now and then) and its game is paused while the guest is at the line,
+  so every answer is "whole". The guest's sled is placed before crate 102, held 1.7 s and sent into
+  the line: it goes into 102 and 101 before 102's answer. Rows: two or more passes before the first
+  put-back; the first put-back is at the first crate met, and no later crate's answer puts the guest
+  back again before its next pass; no jump over 1.5 units between frames in that time. (The sled's
+  own speed is then held at 0 so it only creeps back into 102: a placing and a put-back of several
+  units within 2 s look like a teleport to the host, which then ignores the guest's place for 2 s.)
+  Then the same slide again, and the guest presses Stop (`TSSM_TEST_COOP_TAB`) about 16 frames
+  after going into 102, with no answer yet: the crate log's next state of 102 must be solid, within
+  3 frames, with the player still by it (not the sled's own hit a frame later, which breaks it as
+  this game's own crate now, nor the level's reset to the checkpoint that follows a session's end
+  when the level is not as the guest's game had it: both would hide a crate left passable). Before
+  these fixes the last three rows fail (a later crate's answer moved the guest 4.8 units in a frame;
+  after the Stop crate 102 stayed passable until the reset); after them all pass, also with a 32-bit
+  guest.
+- `TSSM_TEST_PLAYERLOG`'s line ends with the slide's speed, its sliding bits and the frame's time;
+  `TSSM_TEST_CRATELOG=first-last` logs the crates near the player when they change (shown, solid,
+  open to hits); `TSSM_TEST_HOLD` and `TSSM_TEST_SLIDE` take up to four windows.
+
+## 25. Four pieces in one build: protocol version 19
+
+v099-int puts four co-op pieces built apart into one build: v099-bowlcoop (22, protocol 18) with
+v099-combo's newer commits, v099-mtd (the host's second of protection after a guest's token, the
+end of 21.5), v099-c3-car (23) and v099-c3-slide (24). Each of car and slide changed the wire and
+called its format 17, and 17 (v099-combo's SpongeBowl port bits, 19 and 26) and 18 (22's `BOWLS`) already
+named two others. The number is how two games refuse a partner whose messages differ (4.4), so no
+two formats may share one: the merged format is 19, which is 18's with `PLAYER_STATE`'s `rot` and
+`lean` (53 bytes, 23) and `EV_HIT_ANSWER` (event type 22, 24). The two did not overlap: car added
+no message or event and slide no message, `MSG_BOWLS` is still 18 and `EV_HIT_ANSWER` the only 22.
+v099-combo's later commits came in last; one of them is 26.1 (a guest's ball on the host's movers),
+with no wire change. Its section 26 was written as 22 on v099-combo and is numbered after 25 here.
+`kSnapBodyMax` stays 1,084: the snapshot's room is counted with the 56-byte `PLAYER_STATE` and its
+message header, and `BOWLS` (at most 400 bytes, `kBowlsBudget`) is taken out of it as the host's
+snapshot reserve (22.2), as before; the largest `BOWLS` (841 bytes) still fits a datagram beside
+a 53-byte state (`tssm_nettest` [2h4]).
+
+The co-op version the Co-op tab shows is not a constant: it is the first 8 hex digits of
+SHA-256("tssm-coop build/2 <fingerprint> proto <kProtoVersion>") (`iNet::build_id`,
+`version_code`), where the fingerprint is `tools/coop_id.cmake`'s SHA-256 of the git object IDs of
+the game code's trees and the covered co-op and protocol files (14.1). The merged tree's covered
+files differ from every branch's and its protocol is 19, so its code is new on both counts; the
+known answers of `tssm_nettest` [2e] were at protocol 19 there; since 31 the tree is protocol 20 and
+[2e]'s answers are at 20.
+
+## 26. The combined 0.9.9 tree (protocol version 17)
+
+This section describes `v099-combo`'s tree before the merge into this tree; its 17 is `v099-combo`'s
+number; the merged tree was protocol 19 (25) and is 20 since the talks came in (31).
+
+`v099-combo` puts 21's co-op fixes (`v099-coop2`, protocol 16), the SpongeBowl's two options
+(`v099-bowl`) and the mod text, movie test and start-up work (`v099-sbmr`) together on `v099-dev`.
+`v099-bowl` had put the SpongeBowl's port word bits 13 and 14 (19, 17.1) into protocol 14 in place,
+while 21 moved the protocol to 15 and 16, and a protocol 16 build refuses those bits. So the
+combined tree is protocol 17 (`kProtoVersion` in `iNetProto.h`); nothing else on the wire changed
+for it. A build of 21's branch alone and a build of this tree refuse each other at the handshake (a
+different version), and the co-op version code is new, so the PC, the phone and the Switch are
+built from this tree together.
+
+### 26.1 A guest's SpongeBowl ball on the host's movers (no wire change)
+
+A review of the combined tree found that 15.12's hook took only hits with no sender. A rolling
+SpongeBowl ball sends its two hits (BubbleBowl, then the plain hit) with itself as the sender
+(`xEntBoulder_Update`), so a guest's ball never asked the host: only the upgraded ball's blast,
+sent with no sender, did. The movers and plain objects whose only link starts on the SpongeBowl's
+hit (by the level data: PT01's `SECRET_PADDLE_MECH_01`, PT03's paddle wheels, TR02's bridge paddle,
+sea-monster heads, `WALLSURF_CANNON_SIMP_0` and `MONSTER_2_SIMP`, TR03's eyestalk boss and
+sea-monster heads) moved only in the guest's own game, and the host's snapshots put them back.
+Every ball was like this, the first one included; it did not come from "Multiple bowling balls".
+
+Now `zEntEvent` passes the sender to `iCoopGuestThingHit`, which also takes a hit whose sender is
+this player's ball (`zEntPlayerGetBBowl()`, which is the older ball whose update runs, with
+"Multiple bowling balls"); any other sender is still left alone, so a level's own boulder never
+makes a claim. Nothing changed on the wire or on the host: the claim is 15.12's `EV_THING_HIT`,
+checked with 15.12's bowl reach (60 from the guest, as its enemy claims have, and 3 of slack; the
+game ends a ball 60 from SpongeBob) and its limits. The guest's log line ends "(by the SpongeBowl
+ball)". Single player and co-op off are unchanged: the hook is one flag test, never set then.
+
+Test: `coop_test.py --variant thing-hit-bowl` (PT01; the guest is SpongeBob by its own `[coop]
+character` and is put on the paddle; `TSSM_TEST_EVENT`'s new `bowl` sends the ball's two hits as
+`xEntBoulder_Update` does): the guest asks the host and the host's paddle runs its link. Before
+the fix it failed there ("asked: no; applied: no").
+
+## 27. The owner's answers of 2026-12-07: DE02's tower and DE01's opening talk
+
+Written as 21.6 on `v099-coop3` (protocol 16, no wire change) and numbered after 26 here.
+
+The owner said where the stuck camera was: "after hitting the second target in rub a dub dubb after
+the spiral mountain by the first extras chest. The guest hit the target and it played the tower
+destruction animation. The guest remained stuck and the camera remained stuck too" (the owner's
+build: co-op version bd7f4a84, protocol 14, `v099-dev` `d7d31f4c`); and that in DE01's opening the
+guest's camera stayed stuck after the host's talk with Mindy, with the talk's exit-button prompt
+left on screen, until the host started the spitter's cutscene.
+
+**DE02's towers.** Plankton's five horn towers each fall by a script. Taken as "the second target":
+tower 1, the sign at -72.6 34.5 -111.2 that the slide runs through (`TOWER_1_START_FALL_TRIG`, a
+trigger walked into; tower 0, near the start, is the first, and the chest `TCHEST_PWRUP_03` stands by
+tower 1's top). The five:
+
+| Tower | Started by | The player's control and camera | Given back by |
+|---|---|---|---|
+| 0 (7.5 15.5 -15) | `TOWER_0_START_FALL_TRIG` | not taken | - |
+| 1 (-72.6 34.5 -111.2) | `TOWER_1_START_FALL_TRIG` | `TOWER_1_FALL_SCRIPT_01`: FreezePlayer, Invisible, StartConversation, camera Switch | `TOWER_1_FALL_SCRIPT_02` at 4.25 s, which only the tower's boulder reaching `TOWER_1_BLDR_TRIG_03` runs |
+| 2 (-132.5 26.3 161.3) | its sign's Hit | `TOWER_2_DOMINO_SCRIPT` | the same script at 10.4 s |
+| 3 (82.2 34.5 -118.0) | its sign's Hit or `TOWER_3_START_FALL_TRIG` | `TOWER_3_FALL_SCRIPT` | the same script at 7.6 s |
+| 4 (92.8 42.0 51.9) | its sign's Hit | not taken | - |
+
+Tower 1 is the one whose end waits on something the game simulates rather than on its own clock
+(as DE01's camera-show targets and towers 2 and 3 do): `TOWER_1_FALL_SCRIPT_01` launches
+`TOWER_1_BLDR` from `TOWER_1_BLDRGEN` at `TOWER_1_BLDR_MP_01` (1.25 s); `TOWER_1_BLDR_TRIG_02` throws it
+on to `MP_02`, and `TOWER_1_BLDR_TRIG_03` runs `TOWER_1_FALL_SCRIPT_02` (the tower's fall, then the
+player and camera back). The generator's object is `TOWER_1_FAKEBLDR_SIMP`, a plain object of each
+game's own that rides the shared `TOWER_1_TRACK_PLAT_11` (5.5's carriers).
+
+**Cause, in the owner's build.** The guest posed that carrier at unit scale (5.5, fixed since by
+"poses frames at their own scale", `GuestPose` in `iCoopWorld.cpp`), which pulled its rider in by
+the change of scale: the fake boulder sat at -93.9 41.3 -141.3 instead of -93.1 43.7 -144.5. The
+boulder is born at its generator's object and takes that object's matrix (`xBoulderGenerator_Launch`);
+launched from there, the guest's boulder flew a high arc of about 5 s instead of 1.25 s (which of the
+two, the place or the matrix, bent the arc was not traced), stopped at -108.2 38.5 -75.2, short of
+`TRIG_02`, and `TOWER_1_FALL_SCRIPT_02` never ran there: the guest stayed frozen and hidden
+with the show's camera (two cameras, the shown one priority 192) for the rest of the run, the host
+near or far. The host's own slide through the sign plays out on both builds. Shown three ways: the
+owner's build (`old-x64`), stuck; this branch, the show ends in about 550 frames; this branch with
+only that scale set back to 1 (an experiment build, not kept), stuck again, with the `carried`
+check 9.3 off. So there is no new change for it here.
+
+**Left as it is** (by 15.5's decision that a trigger walked into is each game's own): the guest's
+slide through tower 1's sign runs only the guest's copy of the show. The host's tower stays up and
+its trigger stays on, and the tower's moving parts, being shared movers, keep the host's poses on
+the guest's screen. The guest's boulder still meets the carrier's collision as the host has it
+(on), which did not stop it in any run.
+
+**DE01's opening (a).** Since 21.3 the guest's copy of the host's talk follows the host's steps and
+stops with it; the owner's case (the guest walking during the talk, then pressing through boxes the
+host had closed) cannot happen. The `talk` variant now also checks, on the guest, after the host's
+talk ends and the guest's B presses that follow: no text box of the talk shown (its text, prompt or
+quit box; `TSSM_TEST_CAMLOG` now lists the text boxes shown), its control back, its camera group
+down to the follow camera, and that it walks. Nothing waits for the spitter's cutscene.
+
+**Test fixes found on the way.** `coop_test.py`'s music check (item 10 of 21) had been put in front
+of the `talk`, `talk-full`, `movie` and `own-show` checks as an `if` that the rest hung on as `elif`,
+so those variants ran only the music check; they run all their checks again. `TSSM_TEST_HOLD` takes
+up to four ranges.
+
+**Seen, not changed:** in DE02 a teeter's dressing (`TEETER_DRESS_SIMP_61_1` on
+`TEETER_TOP_PLAT_61`) creeps on its carrier on both games, the host's one way and the guest's the
+other (about 0.002 units per 300 frames each), until a level reset puts it back. In a DE02 run
+whose host lives past about frame 2500 the `carried` check (0.1) fails on it; the host's own game
+drifts too, so it is float drift of a carried child, not a lost movement. And `--scene DE02 --variant
+follow` can end with the guest's sled just off the track, its song at the defeat's tenth before its
+respawn, which the music check of 21.1 counts as a failure.
+
+Tests: `coop_test.py --variant tower-fall` (DE02: the guest slides through tower 1's sign, then the
+host from a few steps behind; each one's show gives its control and camera back within 650 frames,
+the follow camera alone, the sled moving on; the guest's fails on the owner's build). An earlier layout of the same run
+(the host's own slide 700 frames after the guest's, the guest held behind it) showed the host's show
+leaves the guest's camera alone. `--variant talk`: the checks above.
+
+## 28. An on-screen keyboard for every field on the phone and the Switch
+
+Written as 21.6 on `v099-c3-pad` (the GUI only, protocol 16 unchanged) and numbered after 27 here.
+
+Owner's test 2026-12-06: "Phone and switch need to have an on screen keyboard for everything, with a
+small button for opening the system keyboard." Until now only the name and the join code had the
+port's QWERTY pads (21, 14.3); on Android and the Switch a controller's A on "Your name" opened the
+system keyboard (`NamePadForController` returned FALSE there, `gui/iGuiCoop.cpp`), and every other
+field (the join form's address and password, the internet host's password and port, the Codes tab's
+code box, name and filter, the Mods log's filter, a typed binding, the number boxes) had only the
+system keyboard, which covers the lower half of a phone's screen and so the field it types into.
+
+- **One pad for every field** (`gui/iGuiPad.cpp`, `docs/GUI.md` "Typing"): the name and code pads
+  became one shared pad. Every text field goes through `iGui::TextField` (numbers through `IntField`
+  and `FloatField`). On Windows, Linux and macOS that is ImGui's own field, unchanged, and the
+  Co-op tab keeps its **Name pad** and **Code pad** buttons and the controller's A on the name.
+  With `iGui::PadFirst()` (Android, the Switch, or `TSSM_GUI_TOUCH=1` on a computer for tests) the
+  field is drawn read-only, so ImGui never asks for the system keyboard; a tap or A on it opens the
+  pad right under its row (`iGui::PadHere`), and the small **Keyboard** button beside it makes the
+  field editable and opens the system keyboard in it (the pad closes; the field goes to the top
+  third of the screen). The pad lights the keys the field's own character filter takes: the name
+  (letters with Shift, on by itself for the first; digits; `. - _`; Space), the address (`0-9`,
+  `a-f`, `.`, and `: [ ]` on the symbols' page), the passwords and the Codes tab (every printable
+  character: a symbols' page, `#+=`), a number (digits, `-`, `.` for seconds). The code pad keeps
+  its keys and its Join. It types at the end of the text and Delete takes the last character; the
+  code box's pad has Enter. A controller: the d-pad moves, A types, B deletes (on an empty field
+  closes the pad), Y is Shift (the system keyboard on the code pad), X the symbols' page, Start is
+  Done (Join). The pad never covers its field: it is drawn under the field's row and, for five
+  frames after it opens, the window scrolls so the field and the whole pad are on screen; on a
+  short screen the keys get shorter (and keep their width), as tall as fit with the field in what
+  the window shows (the code box shows fewer lines below the shortest; see the end of this
+  section). Sliders take no typed value with
+  `PadFirst()` (a held A would open the system keyboard over them).
+- **The code pad and the system keyboard together** (the risk v099-coop2 noted): with `PadFirst()`
+  the code entry always opens with its pad, and its field never takes the keyboard focus by
+  itself, so the system keyboard opens only from **Keyboard**, and the pad closes then.
+- **After the review:** a number typed on the pad is applied key by key (as ImGui's `InputInt`
+  applies typed digits), so tapping another field, **Use** or **Start hosting** without Done keeps
+  it; - and + mark their edit (as `InputScalar`'s own do), so a Spinner's seconds changed by them
+  are saved when the button is let go, and with the pad open they refresh the pad's copy of the
+  number, which Done used to put back. A field left with the system keyboard goes back to the pad
+  when the overlay closes or the field is not drawn for three frames, and the Keyboard button puts
+  the cursor at the end of the text with nothing selected (ImGui's focus selects all).
+- Nothing on the wire changed (still protocol 16). No decomp source changed.
+
+Tests (`tools/pad_test.py`, one copy of the game; `tools/coop_test.py`): `TSSM_GUI_PAD_TEST`
+drives the overlay with real SDL events (taps as SDL's touch mouse sends them, a virtual
+controller). `coop_touch` (phone layout): the name, the address (the colon from the symbols' page),
+the join password and the host's password (both matched without logging them) and the port (its
+number pad) typed by taps, each pad and its field all in view, the system keyboard off throughout,
+then the Keyboard button turns it on; `coop_pad`: A on the name opens the pad with the cursor on 1,
+the d-pad and A type, Y is Shift, B deletes, Start is done; `codes_touch` and `codes_pad`: the
+code box's two lines with Enter, Delete and Done, its name and the list's filter, by taps and by
+the controller; `desktop`: on a computer's layout a tap puts the real keyboard in the field and no
+pad or Keyboard button appears. `coop_test.py --variant lan-typed` (both layouts): the host's code
+`1QAZ2WSX`; the controller's A on the Ready row opens the entry and its pad, the d-pad and A type
+`1QAZ`, taps type `2WSX` and press the pad's Join: the guest joins; a `check` after the typing
+reads SDL's own text-input state, which must be off. `lan-pads` and `lan-retry`
+also check that the code's field stays in view above the pad. `numbers` (Spinners' seconds: + saved
+with the pad closed, + with it open and Done, 25 typed and the pad closed without Done) and
+`coop_numbers` (the port typed then another field tapped; the Keyboard button's text going on at
+the end; the close path letting go of the system keyboard) cover the review's fixes.
+
+**The two rows left open** (`v099-i2-pad`, on the merged tree): `codes_touch` (the code box's pad 1
+pixel past the window) and `coop_touch` (a typed character lost now and then).
+
+- **`codes_touch`.** The keys' height was worked out from the whole window's height (its title, tabs
+  and the buttons under them counted as room) and then corrected frame by frame by how far the pad
+  overshot; the correction could not go below the shortest key (a line and a half of text), and at
+  1200x540 and scale 1.5 a three-line box (86 px), its spacing and a pad of the shortest keys (225
+  px) need 321 px of the 320 the tab shows. Now `KeySize` takes the tallest whole-pixel key whose
+  pad (`PadHeight`, the same arithmetic `DrawPad` lays out) fits under the field in what the window
+  shows (`InnerClipRect`; a popup keeps its screen estimate), and the code box shows three lines,
+  fewer when three would not fit over a pad of the shortest keys: 2 lines and 40 px keys there
+  (36 the shortest). The shortest stays a line and a half of text: the key's letter still fits it
+  with a margin, the keys keep their width, and it is reached only in windows under about 450 units
+  tall, which no device's automatic scale gives (the Switch is 720 or 1080 units tall, phones about
+  600).
+- **`coop_touch`.** A real dropped tap, and one test weakness. The Co-op tab's "No games found yet"
+  checklist appears 5 s (wall time) after the tab opens, 204 px at scale 1.5, above the join form;
+  the pad scrolled it back only on the next frame, so on that one frame every key was 204 px lower.
+  A tap whose release (or press) reached ImGui on that frame missed its key (2 of 10 runs of the
+  merged build with a frame log: the release came where the key had been). On that frame the pad is
+  now drawn where it was (the flow under it goes on where it would be), and its field and Keyboard
+  button are hit-tested where they were, so the field does not take a press aimed at the top row.
+  The test weakness: `type` aimed each tap at the previous frame's spots, which could be that one
+  frame's (1 run of 10 tapped where the key had been for 16 ms); it now waits a frame after one in
+  which what is above the pad moved. A third flake in the same run: the Keyboard button's row read
+  SDL's text-input state, which ImGui's backend starts only in the window with the keyboard focus,
+  and a test window can open behind another one (9 of those 10 runs; every time with the window
+  shown without the focus, `SDL_WINDOW_ACTIVATE_WHEN_SHOWN=0`, on the merged build: SDL's text
+  input off, the field typed in); `check` now also says whether the overlay asks for the system
+  keyboard and whether the window has the focus, and "on" is SDL's text input on, or the overlay
+  asking for it in a window without the focus ("off" is now stricter: neither).
+- **Tests.** Every key `type` taps is checked to have typed its character; `view` reads the keys'
+  height against the shortest and a box's lines. `taps_moved` grows the space above the address
+  field by 204 px on a key's release frame, shrinks it on the next press, grows it by 40 (the
+  field then lies over the top row's old place) on a press and shrinks it on a release: all four
+  keys type (with the fix turned off in a control build, all four were lost). `size_switch`,
+  `size_docked`, `size_phone` (a 3120x1440 phone at its automatic 2.375, as 1560x720 at 1.1875)
+  and `size_short` (1200x500 at 1.5) open the Codes tab's three pads at the devices' sizes.
+
+## 29. Which talks the guest sees, and Skip all movies (protocol version 20)
+
+Written as 21.6 on `v099-c3-talks`, whose wire format was called 17 there, and numbered after 28 here;
+in this tree its two wire changes are part of protocol 20 (31).
+
+The owner was asked whether the guest should also see talks the host starts alone (21.3 shared
+only a talk both games ran). The answer (2026-12-07): "No, just the mandatory ones at the
+beginning. In I'm ready depression though, the Mindy talk there should be synced. Any talks that
+actually do anything should be synced even at far distances." And for a guest with Skip all
+movies on: "Follow host always."
+
+Since protocol 21 (35, the owner's answer of 2026-12-08) a task's talk at its reminder or end
+stage is shared as well, whoever starts it; the rule below still decides every other talk.
+
+**The rule** (`TalkDoesSomething` in `iCoopFlow.cpp`, decided by the game that starts the talk, at
+its start, from the talk's own data; `tools/coop_talks.py` has a copy and lists every level):
+
+- A task box's talk whose end moves the task on does something: its **description** (the task
+  starts), **success** or **failure** stage. Its begin, reminder and end stages are judged by
+  their links, below.
+- Else it does something when one of the links its text can send leads to something that is not
+  the talk's own look, sound or framing. The links taken: the talk box's own on its start and
+  stop, on a yes-or-no's answers (only when its text asks one), and on the signals its text has
+  (`{signal:N}`; a talk with no text of its own: every signal). A pad's press on a prompt is not
+  taken: the one who presses decides what follows (a level's challenge pad leads away, 7.2; a
+  ring challenge's pad starts its own task talk, judged when it starts).
+- Followed through a few steps (four, 32 things at most, as `LeadsAway`): a script or timer it
+  runs, a condition it evaluates, a group's members, and what a trigger, timer, script, counter,
+  condition or group does when the talk switches it on or off, resets or stops it (its own links
+  and events); a dispatcher switched on or off likewise.
+- The talk's **look and sound** (what a guest's copy of it sends, `TalkLooks`): cameras, sounds,
+  text boxes and HUD texts, an NPC's talk moves (MindyStart, MindyEnd, its StartConversation and
+  EndConversation, shown or hidden), the world's geometry hidden around it (JSPVisibility) and
+  the dispatcher's music. Its **framing** (chat too, but not sent by a guest's copy,
+  `TalkFrames`): the player's control, a teleport within the level, a screen fade, another talk
+  box (it is judged when it starts) and a task box's talk, the pause and task screen, the HUD
+  shown or hidden, a camera shake, particles, and a thing shown or hidden.
+- Anything else does something: a move given (GivePowerUp), a gate run, a movie, a cutscene
+  preloaded, a race or ring challenge started, a trigger or dispatcher switched that does
+  something, a level reset, the Patty Wagon's engine, an arena's enemies let go.
+
+So the level-start talks the owner called mandatory (a level's opening Mindy talk, an arena's
+start) are all task descriptions or let something go, and are synced; a level's tutorial hints,
+the challenge pads' prompts, the fly-throughs' captions, the boss's taunts and a task's reminder
+that only repeats it are chat. No per-level list was needed: the rule decides every talk of every
+level. In BB03 (I'm Ready... Depression), Mindy's talk, which her trigger forces on whoever
+walks up, does something the first time (its description gives the Cartwheel task) and when the
+tokens are there (its success opens the gate, gives the move and plays the movie); her reminder
+and her end talk only repeat it.
+
+**The host** (`iCoopTalkStarted`, hooked at the end of `start_talk` with the start's text and
+callback): a talk that does something is sent (`TALK_START` with its text's asset ID, found by
+the text's place among the loaded text assets) while the guest is in its level or arriving, then
+its steps and its stop as in 21.3; one that only chats is not sent at all (logged: "only chats;
+it stays this game's own"). Each frame (`HostTalkFrame`): a talk that ended without its stop (a
+level reset after the host's defeat ends a talk past the stop's hook) sends its stop now; a talk
+that runs when the guest comes into the level (or back into it, after a reconnect or a Rejoin) is
+told again, its start and its steps so far. The host's `PLAYER_STATE` carries **PS_TALK** while
+the talk the guest sees runs.
+
+**The guest:**
+
+- Its own copy of the same talk with the same text runs (a level's opening starts it on both):
+  it follows the host's pace as in 21.3, and its links run as they always did there.
+- Else, after 0.5 s (its own copy may still start), the host's talk is **shown**: the guest's
+  game starts the same talk box with the host's text. A talk of its own that runs closes first
+  (`stop_talk`, its own stop links run): the host's wins. The shown copy waits for the host's
+  steps and answers (21.3), so its pages, voice lines and camera shots come in step; it takes the
+  guest's control as a trap talk does (unless the host's talk_control cheat is on), and does not
+  move the guest's player (`{teleport}` does nothing on it). Its links send only the talk's look
+  and sound (`iCoopTalkShownEvent`, called by `zTalkBox`'s `trigger`): what the talk does comes
+  from the host (the world through the state table, 15.4; moves, tokens and chests through the
+  one progress, 13.3; its movies, 21.4; cutscenes, 7.3; a level change, 7.2). Each link held back
+  is logged ("the host's talk shown here does not send event N to ID here").
+- A talk of the guest's own that does something waits 1.5 s for the host's word (21.3); one that
+  only chats is the guest's own at once.
+- The level's automatic character switch waits for a talk (21.3, `iCoopFlowTalkBusy`), and a
+  host's talk shown here may outlast the switch's own 30 s (seen in BB03, whose opening
+  fly-through and Mindy's talk together took longer). The talks' branch made it in the 5 s after
+  the talk; since 32 the 30 s count play only, so it is made whenever the talk ends.
+- A movie of the guest's own (its own script's) ends when the host's talk that does something, or
+  another movie of the host's, starts after it (`iCoopMovieCut`, from the I/O thread's count of
+  the host's talk starts); a talk of the guest's own closes when the host's movie plays on it.
+
+**A guest is never left frozen.** The shown copy ends, and what it opened is closed (the cameras'
+talk, Mindy's, the hidden geometry: `CloseOpened`), when the host's stop comes and its steps are
+taken (or 3 s after the stop came, if they are not); when the host leaves the level or is not
+heard for 3 s; when the session goes (`iCoopFlowOffline`, also for a guest joining again: a copy
+of its own that followed goes on at its own pace) or co-op stops; at a level change (the talks
+are the level's); after a Rejoin (the reload). A stop that never came (a lost one, or one the host
+could not send) ends it too: once the host's own state, fresh and in this level, has said for
+1.5 s that it runs no talk the guest sees (no PS_TALK); the host's talk then counts as over there
+too (30). The host's defeat ends its talk with the level reset, and its stop is sent then
+(above).
+
+**Skip all movies.** A guest with `[game] skip_all_movies` on still plays the host's story movies,
+which the host's start and skip lead (21.4): `iFMVPlay` skips a movie by the setting only when it
+is not the host's (`iCoopMovieFollowsHost`). The setting still skips the movies the guest plays
+alone (its own script's start of a movie the host does not play, the upgrade film, the title's),
+and a host with it on skips its own movie at once, which ends the guest's copy at once (21.4).
+
+**On the wire (protocol 20).** `EV_TALK`'s `TALK_START` carries the text's asset ID in `bits`
+(0: the box's own text; any value is taken, the guest shows the talk only when it names one of
+its own loaded TEXT assets, 30); `level` stays 0. `PLAYER_STATE`'s flags bit 6 is `PS_TALK`, refused
+from the guest by the parser and never written by the guest's encoder; bit 7 stays reserved.
+`tests/netfuzzcore.cpp`'s `validate_payload` checks both, and its talk seed has a start with a
+text and a host's state with PS_TALK.
+
+**Tests.** `tssm_nettest` ([2] reserved bit 7, [2e] protocol 20's IDs, [2h3] a start with its text,
+PS_TALK from the host only). `coop_test.py`:
+
+- `--variant talk-depression` (BB03): the host's game runs Mindy's trigger script
+  (MINDY_FORCE_SCRIPT, `TSSM_TEST_EVENT`): her description talk teleports the host to her, about
+  110 units from the guest at the level's start. The guest shows it (no copy of its own), stays
+  frozen and in place while it presses A and walks, its copy holds back the talk's teleport and
+  scripts, ends with the host's (the same steps, within a second), and the guest walks after it.
+- `--variant talk-far` (TT01): the host, put at the ring challenge's pad 120 units away, starts its
+  task talk (`TSSM_TEST_EVENT`'s new `talk`: StartConversation) and answers yes; the guest shows
+  it as above, takes the yes but holds back the challenge's start (RingChallengeStart on OnYes);
+  then the host opens the combat arena pad's prompt, which only chats: not sent, and the guest
+  walks meanwhile.
+- `--variant movie-skipall` (DE01): as `movie`'s first part with the guest's Skip all movies on:
+  the host's movie 20 plays on the guest and ends with the host's skip; the guest's own start of
+  the same script later is skipped by its setting.
+
+**The list** (`tools/coop_talks.py <game files> --summary`, the same for the Xbox and GameCube
+files; `--all` gives one row per text with the link that decides). "The guest sees it" names each
+text that does something with the stage that moves its task on, or the first link that does
+something; the rest stay the game's own that starts them.
+
+| Level | Talk box (what starts it) | The guest sees it with the host | Stays the starter's own |
+| --- | --- | --- | --- |
+| AM01 | ENDING_TALKBOX_01: no starter in the data | - | its current text |
+| AM01 | START_TALKBOX_01 (level start): task START_TASKBOX_01 (script WAVE1_START_SCRIPT_01) | challenge_start_text (description) | - |
+| AM02 | ENDING_TALKBOX_01: no starter in the data | - | its current text |
+| AM02 | START_TALKBOX_01 (level start): task START_TASKBOX_01 (script WAVE1_START_SCRIPT_01) | challenge_start_text (description) | - |
+| AM03 | ENDING_TALKBOX_01: no starter in the data | - | its current text |
+| AM03 | START_TALKBOX_01 (level start): task START_TASKBOX_01 (script WAVE1_START_SCRIPT_01) | challenge_start_text (description) | - |
+| AM04 | ENDING_TALKBOX_01: no starter in the data | - | its current text |
+| AM04 | START_TALKBOX_01 (level start): task START_TASKBOX_01 (script WAVE1_START_SCRIPT_01) | challenge_start_text (description) | - |
+| B401 | HINT_TALKBOX: script BOSS_TAUNT_01_SCRIPT; script BOSS_NEP_TAUNT_03_SCRIPT; script BOSS_NEP_TAUNT_01_SCRIPT; script BOSS_HIT_03_SCRIPT; script PAT_HINT_02_SCRIPT; script SB_HIT_02_SCRIPT; script BOSS_HIT_01_SCRIPT; script BOSS_TAUNT_02_SCRIPT; script BOSS_NEP_TAUNT_04_SCRIPT; script BOSS_NEP_TAUNT_02_SCRIPT; script PAT_HINT_03_SCRIPT; script SB_HIT_03_SCRIPT; script BOSS_HIT_02_SCRIPT; script PAT_HINT_01_SCRIPT; script SB_HIT_01_SCRIPT; script BOSS_TAUNT_03_SCRIPT | - | boss_taunt_01_text; boss_nep_taunt_03_text; boss_nep_taunt_01_text; boss_hit_03_text; pat_hint_02_text; sb_hit_02_text; boss_hit_01_text; boss_taunt_02_text; boss_nep_taunt_04_text; boss_nep_taunt_02_text; pat_hint_03_text; sb_hit_03_text; boss_hit_02_text; pat_hint_01_text; sb_hit_01_text; boss_taunt_03_text |
+| BB01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| BB01 | LAPCOUNTER_TALKBOX: no starter in the data | - | its current text |
+| BB01 | MINDY_1_MAINCHAL_TALKBOX (level start): task MINDY_1_MAINCHAL_TASKBOX (CameraFly FLYTHROUGH_WIDGET, Dispatcher MINDY_CONVER_DISP, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; mainchallenge_success_text (success) | - |
+| BB01 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT) | time_description_text (description); time_reminder_text (reminder): RaceTimerReset to RaceTimer TIMERACE_TIMER; time_success_text (success) | - |
+| BB01 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): RingChallengeStart to RingControl RING_CONTROL; ring_success_text (success) | - |
+| BB01 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT) | manlytime_description_text (description); manlytime_reminder_text (reminder): RaceTimerReset to RaceTimer MANTIME_TIMER; manlytime_success_text (success) | - |
+| BB01 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT) | beattime_description_text (description); beattime_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; beattime_success_text (success) | - |
+| BB02 | PLAT_CAM_TALKBOX_01: no starter in the data | - | its current text |
+| BB02 | TUTORIAL_TALKBOX_LARGE: Timer TUTORIAL_WOODCRATES_TIMER_01 on Expired; Timer TUTORIAL_CHECKPOINT_TIMER_01 on Expired; Timer TUTORIAL_SBWALLJUMP_TIMER_01 on Expired; Timer TUTORIAL_EXTRAREWARD_TIMER_01 on Expired | - | tutorial_woodcrates_text; tutorial_checkpoint_text; tutorial_sbwalljump_text; tutorial_extrareward_text |
+| BB02 | TUTORIAL_TALKBOX_SMALL: Timer TUTORIAL_JUMP_TIMER_01 on Expired; Timer TUTORIAL_GOO_TIMER_01 on Expired; Timer TUTORIAL_DESTRUCTIBLEWALL_TIMER on Expired; Timer TUTORIAL_TELEPORT_TIMER_01 on Expired; Timer TUTORIAL_KRABBYPATTY_TIMER_01 on Expired; Timer TUTORIAL_SPRINGBOARD_TIMER_01 on Expired; Timer TUTORIAL_TREASURECHEST_TIMER_01 on Expired; Timer TUTORIAL_DOUBLEJUMP_TIMER_01 on Expired; Timer TUTORIAL_KARATESPIN_TIMER_01 on Expired; Timer TUTORIAL_MANLINESSPOINTS_TIMER_ on Expired | - | tutorial_jump_text; tutorial_goo_text; tutorial_destructiblewall_text; tutorial_teleportbox_text; tutorial_krabbypatty_text; tutorial_springboard_text; tutorial_treasurechest_text; tutorial_doublejump_text; tutorial_karatespin_text; tutorial_manlinesspoints_text |
+| BB03 | ABILITY_TALKBOX: task ABILITY_TASKBOX (script MINDY_FORCE_SCRIPT, talking to MINDY_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder); ability_end_text (end) |
+| BB03 | AMBUSH_WARP_TALKBOX_01: Trigger AMBUSH_WARP_TRIG_01 on EnterPlayer | - | AmbushText |
+| BB03 | MAINCHALLENGE_TALKBOX: no starter in the data | - | its current text |
+| BB03 | RING_PROMPT_TALKBOX: RingControl RING_CONTROL_01 on RingChallengeFailed; RingControl RING_CONTROL_01 on RingChallengeSuccess; TalkBox RING_TALKBOX on TalkBox_OnStop; Cond RING_CHALLENGE_COND on True | - | its current text; ChallengePadText |
+| BB03 | RING_TALKBOX: task RING_TASKBOX (TalkBox RING_PROMPT_TALKBOX) | RingDescriptionText (description); RingReminderText (reminder): RingChallengeStart to RingControl RING_CONTROL_01; RingSuccessText (success); RingFailureText (failure) | RingEndText (end) |
+| BB03 | SECONDARY_TALKBOX: no starter in the data | - | its current text |
+| BB03 | WRONGCHAR_TALKBOX: task WRONGCHAR_TASKBOX (talking to MINDY_NPC) | - | mindy_wrongchar_text (begin) |
+| DE01 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script FLYTHROUGH_END_SCRIPT, talking to MINDY_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder) |
+| DE01 | FLOATINGBLOCK_WARP_TALKBOX_01: Trigger WARP_FLOATINGBLOCK_TRIG_01 on EnterPlayer | - | FloatingBlockText |
+| DE01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| DE01 | MAINTASK_TALKBOX: task MAINTASK_TASKBOX (after task ABILITY_TASKBOX, script MINDY_TRANSITION_SCRIPT) | mainchallenge_description_text (description); mainchallenge_success_text (success) | mainchallenge_reminder_text (reminder); mainchallenge_success_text (end) |
+| DE01 | SECONDARY_TALKBOX: task SECONDARY_TASKBOX (no starter in the data) | secondary_description_text (description); secondary_success_text (success) | secondary_reminder_text (reminder); secondary_end_text (end) |
+| DE01 | SPONGEBALL_WARP_TALKBOX_01: Trigger WARP_SPONGEBALL_TRIG_01 on EnterPlayer | - | SpongeBallText |
+| DE01 | TUTORIAL_TALKBOX: Timer TUTORIAL_BASHBUTTON_TIMER_01 on Expired; Timer TUTORIAL_BASHMOVE_TIMER_01 on Expired; Timer TUTORIAL_DJUMP_TIMER_01 on Expired; Timer TUTORIAL_FLINGER_TIMER_01 on Expired; Timer TUTORIAL_BUNGEE_TIMER_01 on Expired; Timer TUTORIAL_BUNGEE_TIMER_02 on Expired; Timer TUTORIAL_HAZARD_TIMER_01 on Run; Timer TUTORIAL_BASHPLAT_TIMER_01 on Expired; Timer TUTORIAL_FLOATCRATE_TIMER_01 on Expired | - | bashbuttontutorial_description_; helmetbashtutorial_description_; doublejumptutorial_description_; hazardtutorial_description_text; bungeetutorial_description_text; bungeechallengetutorial_descrip; flipplatformtutorial_descriptio; hovercrate_description_text |
+| DE01 | WRONGCHAR_TALKBOX: task WRONGCHAR_TASKBOX (talking to MINDY_NPC) | - | mindy_wrongchar_text (begin) |
+| DE02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| DE02 | MINDY_1_MAINCHAL_TALKBOX: task MINDY_1_MAINCHAL_TASKBOX (Dispatcher MINDY_CONVER_DISP, ScreenFade FLYTHOUGH_SCREEN_FADE, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; mainchallenge_success_text (success); mainFailureText (failure) | - |
+| DE02 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT_L, script RACE_2_END_SCRIPT_W) | time_description_text (description); time_reminder_text (reminder): ForceSceneReset to Dispatcher DE02_DISP; time_success_text (success) | - |
+| DE02 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; ring_success_text (success) | - |
+| DE02 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT_L, script RACE_4_END_SCRIPT_W) | manlytime_description_text (description); manlytime_reminder_text (reminder): ForceSceneReset to Dispatcher DE02_DISP; manlytime_success_text (success) | - |
+| DE02 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT_L, script RACE_5_END_SCRIPT_W) | beattime_description_text (description); beattime_reminder_text (reminder): ForceSceneReset to Dispatcher DE02_DISP; beattime_success_text (success) | - |
+| GG02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| GG02 | LAPCOUNTER_TALKBOX: no starter in the data | - | its current text |
+| GG02 | MINDY_1_MAINCHAL_TALKBOX: task MINDY_1_MAINCHAL_TASKBOX (Dispatcher MINDY_CONVER_DISP, ScreenFade FLYTHOUGH_SCREEN_FADE, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): Collision_Visible_On to Platform GOOFY_PLAT_01; mainchallenge_success_text (success) | - |
+| GG02 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT_01) | time_description_text (description); time_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; time_success_text (success) | - |
+| GG02 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): RingChallengeStart to RingControl RING_CONTROL; ring_success_text (success) | - |
+| GG02 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT) | manlytime_description_text (description); manlytime_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; manlytime_success_text (success) | - |
+| GG02 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT) | beattime_description_text (description); beattime_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; beattime_success_text (success) | - |
+| JK01 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script FLYTHROUGH_END_SCRIPT, talking to MINDY_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder) |
+| JK01 | BL03_TALKBOX: Trigger BL03_SPONGEBALL_TRIG on EnterPlayer | - | SpongeBallChallengeText |
+| JK01 | FB03_TALKBOX: no starter in the data | - | its current text |
+| JK01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| JK01 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| JK01 | MAINTASK_TALKBOX: task MAINTASK_TASKBOX (after task ABILITY_TASKBOX, script ABILITY_END_SCRIPT, script MAINCHALLENGE_START_SCRIPT, script MINDY_TRANSITION_SCRIPT) | mainchallenge_description_text (description); mainchallenge_success_text (success) | mainchallenge_reminder_text (reminder) |
+| JK01 | RING_PROMPT_TALKBOX: RingControl RING_CONTROL_01 on RingChallengeFailed; RingControl RING_CONTROL_01 on RingChallengeSuccess; TalkBox RING_TALKBOX on TalkBox_OnStop; Cond RING_CHALLENGE_COND on True | - | its current text; ChallengePadText |
+| JK01 | RING_TALKBOX: task RING_TASKBOX (TalkBox RING_PROMPT_TALKBOX) | RingDescriptionText (description); RingDescriptionText (reminder): RingChallengeStart to RingControl RING_CONTROL_01; RingSuccessText (success); RingFailureText (failure) | - |
+| JK01 | SECONDARY_TALKBOX: task SECONDARY_TASKBOX (after task MAINTASK_TASKBOX) | secondary_description_text (description); secondary_success_text (success) | secondary_reminder_text (reminder); secondary_end_text (end) |
+| JK01 | TUTORIAL_TALKBOX: Timer TUTORIAL_STEELCRATE_TIMER on Expired; Timer TUTORIAL_THROWBUTTON_TIMER on Expired; Timer TUTORIAL_THROWFRUIT_TIMER on Expired; Timer TUTORIAL_MINIMERV_TIMER on Expired | - | TutorialMetalCrateText; TutorialThrowButtonText; TutorialThrowText; TutorialMiniMervText |
+| JK01 | WRONGCHAR_TALKBOX: task WRONGCHAR_TASKBOX (talking to MINDY_NPC) | - | mindy_wrongchar_text (begin) |
+| JK02 | BL03_TALKBOX: no starter in the data | - | its current text |
+| JK02 | FB03_TALKBOX: Trigger FB03_FLOATINGBLOCK_TRIG on EnterPlayer | - | FloatingBlockChallengeText |
+| JK02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| JK02 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| PT01 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script FLYTHROUGH_END_SCRIPT, talking to MINDY_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder) |
+| PT01 | AMBUSH_WARP_TALKBOX_01: Trigger AMBUSH_WARP_TRIG_01 on EnterPlayer | - | AmbushText |
+| PT01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| PT01 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| PT01 | MAINTASK_TALKBOX: task MAINTASK_TASKBOX (after task ABILITY_TASKBOX, script MAINCHALLENGE_START_SCRIPT, script MINDY_TRANSITION_SCRIPT) | mainchallenge_description_text (description); mainchallenge_success_text (success) | mainchallenge_reminder_text (reminder) |
+| PT01 | MINDY_NPC_TALKBOX_01: no starter in the data | - | its current text |
+| PT01 | SECONDARY_TALKBOX: task SECONDARY_TASKBOX (after task MAINTASK_TASKBOX) | secondary_description_text (description); secondary_success_text (success) | secondary_reminder_text (reminder); secondary_end_text (end) |
+| PT01 | TUTORIAL_TALKBOX: Cond HIBEST_TEXT_COND_01 on True; Timer TUTORIAL_SONICWAVE_TIMER_01 on Expired; Timer TUTORIAL_SONICWAVEBUTTON_TIMER_ on Expired | - | pt01_hibesttimes_text; tutorial_sonicwave_text; tutorial_sonicwavebutton_text |
+| PT02 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script ABILITY_FAIL_SCRIPT, script ABILITY_START_SCRIPT) | newability_description_text (description); newability_success_text (success) | newability_reminder_text (reminder) |
+| PT02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| PT02 | LAPCOUNTER_TALKBOX: no starter in the data | - | its current text |
+| PT02 | MINDY_1_MAINCHAL_TALKBOX: task MINDY_1_MAINCHAL_TASKBOX (Dispatcher MINDY_CONVER_DISP, after task ABILITY_TASKBOX, script MAINCHALLENGE_START_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC, talking to SPONGEBOB_NPC0) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET | - |
+| PT02 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script MINDY_1_END_SCRIPT(NOT USED), script RACE_2_END_SCRIPT) | time_description_text (description); time_reminder_text (reminder): RaceTimerReset to RaceTimer TIMERACE_TIMER; time_success_text (success) | - |
+| PT02 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): RingChallengeStart to RingControl RING_CONTROL; ring_success_text (success) | - |
+| PT02 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT) | manlytime_description_text (description); manlytime_reminder_text (reminder): RaceTimerReset to RaceTimer MANTIME_TIMER; manlytime_success_text (success) | - |
+| PT02 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT) | beattime_description_text (description); beattime_reminder_text (reminder): RaceTimerReset to RaceTimer BESTTIME_TIMER; beattime_success_text (success) | - |
+| PT03 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| PT03 | SPONGEBALL_WARP_TALKBOX_01: Trigger SPONGEBALL_WARP_TRIG_01 on EnterPlayer | - | SpongeBallText |
+| SC02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| SC02 | MINDY_1_MAINCHAL_TALKBOX: task MINDY_1_MAINCHAL_TASKBOX (Dispatcher MINDY_CONVER_DISP, ScreenFade FLYTHOUGH_SCREEN_FADE, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; mainchallenge_success_text (success) | - |
+| SC02 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT_L, script RACE_2_END_SCRIPT_W) | time_description_text (description); time_reminder_text (reminder): ForceSceneReset to Dispatcher SC02_DISP; time_success_text (success) | - |
+| SC02 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; ring_success_text (success) | - |
+| SC02 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT_L, script RACE_4_END_SCRIPT_W) | manlytime_description_text (description); manlytime_reminder_text (reminder): ForceSceneReset to Dispatcher SC02_DISP; manlytime_success_text (success) | - |
+| SC02 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT_L, script RACE_5_END_SCRIPT_W) | beattime_description_text (description); beattime_reminder_text (reminder): ForceSceneReset to Dispatcher SC02_DISP; beattime_success_text (success) | - |
+| TR01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| TR01 | MINDY_1_MAINCHAL_TALKBOX: task MINDY_1_MAINCHAL_TASKBOX (Dispatcher MINDY_CONVER_DISP, ScreenFade FLYTHOUGH_SCREEN_FADE, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; mainchallenge_success_text (success); mainFailureText (failure) | - |
+| TR01 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT_L, script RACE_2_END_SCRIPT_W) | time_description_text (description); time_reminder_text (reminder): ForceSceneReset to Dispatcher TR01_DISP; time_success_text (success) | - |
+| TR01 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): UnfreezePlayer to Player PLAYER_WIDGET; ring_success_text (success) | - |
+| TR01 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT_L, script RACE_4_END_SCRIPT_W) | manlytime_description_text (description); manlytime_reminder_text (reminder): ForceSceneReset to Dispatcher TR01_DISP; manlytime_success_text (success) | - |
+| TR01 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT_L, script RACE_5_END_SCRIPT_W) | beattime_description_text (description); beattime_reminder_text (reminder): ForceSceneReset to Dispatcher TR01_DISP; beattime_success_text (success) | - |
+| TR02 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script ABILITY_START_SCRIPT, script FLYTHROUGH_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder) |
+| TR02 | AM03_TALKBOX: Trigger AM03_COMBATARENA_TRIG on EnterPlayer | - | CombatArenaChallegeText |
+| TR02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| TR02 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| TR02 | MAINCHALLENGE_TALKBOX: task MAINCHALLENGE_TASKBOX (after task ABILITY_TASKBOX, script MAINCHALLENGE_START_SCRIPT, script MINDY_TRANSITION_SCRIPT) | mainchallenge_description_text (description); mainchallenge_success_text (success) | mainchallenge_reminder_text (reminder) |
+| TR02 | SECONDARY_TALKBOX: task SECONDARY_TASKBOX (after task MAINCHALLENGE_TASKBOX) | secondary_description_text (description); secondary_success_text (success) | secondary_reminder_text (reminder); secondary_success_text (end) |
+| TR02 | TUTORIAL_TALKBOX: Timer TUTORIAL_SHRINKCRATE_TIMER on Expired; Timer TUTORIAL_POPPER_TIMER on Expired; Timer TUTORIAL_PADDLEWHEEL_TIMER on Expired; Timer TUTORIAL_VERTWALLJUMP_TIMER on Expired; Timer TUTORIAL_HORIZWALLJUMP_TIMER on Expired; Timer TUTORIAL_BOWL_TIMER on Expired; Timer TUTORIAL_MONSTER_BOWL_TIMER on Expired | - | TutorialShrinkCratesText; TutorialPopperText; TutorialPaddleText; TutorialVertWallJumpText; TutorialHorizWallJumpText; TutorialBowlText; GenericBowlText |
+| TR02 | WRONGCHAR_TALKBOX: task WRONGCHAR_TASKBOX (talking to MINDY_NPC) | - | mindy_wrongchar_text (begin) |
+| TR03 | FB02_TALKBOX: Trigger FB02_FLOATINGBLOCK_TRIG on EnterPlayer | - | FloatingBlockChallengeText |
+| TR03 | GATE_TALKBOX_01: Trigger GATE_TRIG_01 on EnterPlayer | - | GateText |
+| TR03 | TUTORIAL_TALKBOX: Timer TUTORIAL_FREEZYFRUIT_TIMER on Expired; Timer TUTORIAL_MONSTER_BOWL_TIMER on Expired | - | TutorialFreezeFruitText; GenericBowlText |
+| TT01 | ABILITY_TALKBOX (level start): task ABILITY_TASKBOX (script FLYTHROUGH_END_SCRIPT, talking to MINDY_NPC) | ability_description_text (description); ability_success_text (success) | ability_reminder_text (reminder) |
+| TT01 | AM02_TALKBOX: Trigger AM02_COMBATARENA_TRIG on EnterPlayer | - | CombatArenaChallegeText |
+| TT01 | BL02_TALKBOX: Trigger BL02_SPONGEBALL_TRIG on EnterPlayer | - | SpongeBallChallengeText |
+| TT01 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| TT01 | MAINCHALLENGE_TALKBOX: task MAINCHALLENGE_TASKBOX (after task ABILITY_TASKBOX, script MINDY_TRANSITION_SCRIPT) | mainchallenge_description_text (description); mainchallenge_success_text (success) | mainchallenge_reminder_text (reminder) |
+| TT01 | RING_PROMPT_TALKBOX: RingControl RING_CONTROL_01 on RingChallengeFailed; RingControl RING_CONTROL_01 on RingChallengeSuccess; TalkBox RING_TALKBOX on TalkBox_OnStop; Cond RING_CHALLENGE_COND on True | - | its current text; ChallengePadText |
+| TT01 | RING_TALKBOX: task RING_TASKBOX (TalkBox RING_PROMPT_TALKBOX) | RingDescriptionText (description); RingDescriptionText (reminder): RingChallengeStart to RingControl RING_CONTROL_01; RingSuccessText (success); RingFailureText (failure) | - |
+| TT01 | SECONDARY_TALKBOX: task SECONDARY_TASKBOX (after task MAINCHALLENGE_TASKBOX) | secondary_description_text (description); secondary_success_text (success) | secondary_reminder_text (reminder); secondary_success_text (end) |
+| TT01 | TUTORIAL_TALKBOX: Timer TUTORIAL_BOOMCRATE_TIMER on Expired; Timer TUTORIAL_SPINNER_TIMER on Expired; Timer TUTORIAL_BELLYFLOP_TIMER on Expired; Timer TUTORIAL_DESTRUCTFLOOR_TIMER on Expired; Timer TUTORIAL_SWING_TIMER on Expired | - | TutorialExplodingCrateText; TutorialSpinnerText; TutorialBellyFlopText; TutorialDestructFloorText; TutorialSwingText |
+| TT01 | WRONGCHAR_TALKBOX: task WRONGCHAR_TASKBOX (talking to MINDY_NPC) | - | mindy_wrongchar_text (begin) |
+| TT02 | FLYTHROUGH_TALKBOX_01: no starter in the data | - | its current text |
+| TT02 | LAPCOUNTER_TALKBOX: no starter in the data | - | its current text |
+| TT02 | MINDY_1_MAINCHAL_TALKBOX (level start): task MINDY_1_MAINCHAL_TASKBOX (CameraFly FLYTHOUGH_WIDGET, Dispatcher MINDY_CONVER_DISP, script RACE_1_END_SCRIPT, talking to MINDY_NPC, talking to PATRICK_NPC, talking to SPONGEBOB_NPC) | mainchallenge_description_text (description); mainchallenge_reminder_text (reminder): PattyWagonStartEngine to Player PLAYER_WIDGET; mainchallenge_success_text (success) | - |
+| TT02 | MINDY_2_TIMERACE_TALKBOX: task MINDY_2_TIMERACE_TASKBOX (after task MINDY_1_MAINCHAL_TASKBOX, script RACE_2_END_SCRIPT) | time_description_text (description); time_reminder_text (reminder): RaceTimerReset to RaceTimer TIMERACE_TIMER; time_success_text (success) | - |
+| TT02 | MINDY_3_RINGRACE_TALKBOX: task MINDY_3_RINGRACE_TASKBOX (after task MINDY_2_TIMERACE_TASKBOX, script MINDY_2_END_SCRIPT, script RACE_3_END_SCRIPT) | ring_description_text (description); ring_reminder_text (reminder): RingChallengeStart to RingControl RING_CONTROL; ring_success_text (success) | - |
+| TT02 | MINDY_4_MANTIME_TALKBOX: task MINDY_4_MANTIME_TASKBOX (after task MINDY_3_RINGRACE_TASKBOX, script MINDY_3_END_SCRIPT, script RACE_4_END_SCRIPT) | manlytime_description_text (description); manlytime_reminder_text (reminder): RaceTimerReset to RaceTimer MANTIME_TIMER; manlytime_success_text (success) | - |
+| TT02 | MINDY_5_BESTTIME_TALKBOX: task MINDY_5_BESTTIME_TASKBOX (after task MINDY_4_MANTIME_TASKBOX, script MINDY_4_END_SCRIPT, script MINDY_5_END_SCRIPT, script RACE_5_END_SCRIPT) | beattime_description_text (description); beattime_reminder_text (reminder): RaceTimerReset to RaceTimer BESTTIME_TIMER; beattime_success_text (success) | - |
+
+**Left as they are:**
+
+- Task boxes stay each game's own (15.4's state table has none): after the host's Mindy
+  description, the guest's own talk with Mindy still starts at the description, which does
+  something, so it waits 1.5 s for the host's word and then runs at the guest's own pace with its
+  own links (as any talk of the guest's own did before).
+- A talk the guest's own game starts that does something runs its own links on the guest, as
+  before 29 (a move it teaches is asked of the host, 13.3; a gate it opens stays open there
+  until the host's state table changes it).
+- A host's talk that starts while the guest is paused, in a cutscene or fly-through of its own, or
+  still loading waits to be shown (or is told again when the guest comes into the level); one
+  that ends meanwhile is never shown there.
+- A host's text the guest's files lack (another region's or a mod's) is not shown.
+- Found by `talk-depression`, not changed (the same on the build before 29): with the host 110
+  units away by Mindy, the host's capture of BB03's six supply crates by the level's start
+  (things 12 to 17) reads position 0, so its `world sent` log gives them at the origin while the
+  guest draws them where they stand; the generic check "everything the guest drew is where the
+  host had it" fails on them (19.96 units). The guest's picture looks right; whether the host's
+  capture of a far crate should read its position is left for a co-op world job.
+
+## 30. Review fixes for the talks the guest sees (2026-12-08)
+
+Written as 21.7 on `v099-c3-talks` and numbered after 29 here.
+
+A review of 29 found seven ways the host's talk shown on the guest could go wrong; each is fixed
+in its own commit, and four new `coop_test.py` variants show the ones a test can stage (each fails
+on the build before the fixes).
+
+- **Co-op stopping during a shown talk.** `iCoopStop` drops co-op's running flag at once, and the
+  next frame's reset ends the shown copy (`EndShown`, "co-op stopped"). Its stop fired OnStop, and
+  OnYes or OnNo when a yes-or-no was open, but the filter (`iCoopTalkShownEvent`) had already
+  stopped filtering once co-op was not running, so links 29 keeps on the host (a challenge's
+  start, the next talk) ran in the guest's own game. The filter, the control hold and the teleport
+  guard now go by the shown copy alone (`sShownTalk`, only ever set on a guest), `EndShown` clears
+  it only after the copy's stop and `CloseOpened`, and `iCoopTalkHold` keeps the copy waiting while
+  co-op is not running or not connected, until the reset ends it.
+- **A stop that never reaches the guest.** Two new ways lost it on the host: another box's
+  `start_talk` drops the synced talk without `stop()` (`activate`), and the host forgot it had told
+  the guest whenever the guest's state was 3 s old. The host now keeps a mark that the start went
+  out in this session (`sStartSent`): the steps and the stop then always go (the queue is
+  reliable), only telling it again waits for the guest's presence, and a start that takes the
+  synced talk's place sends its stop first ("another talk took its place"). PS_TALK follows the
+  same mark. On the guest, once the host's fresh state in this level has said for 1.5 s that it
+  runs no talk the guest sees, the host's talk counts as over here ("is over there"), also when no
+  copy runs: before, it stayed open, so `iCoopFlowTalkBusy` held for up to 120 s (no plain play, no
+  placing beside the host, the level's character switch late, in the middle of play), and a later
+  talk of the guest's own on that box with that text was taken for the host's.
+- **The guest's level reset during a shown talk.** `zSceneReset` drops the running talk past
+  `stop()` (`ztalkbox::reset_all`). The copy is now shown again (the usual 0.5 s wait and plain
+  play) while the host's talk still runs, and catches up to the host's steps. In connected, synced
+  co-op the guest's own defeat does not reset its level (it comes back beside the host, 6.4), so
+  this is its own ForceSceneReset or a lost chance with no host to come back beside.
+- **A new host talk on the box the guest follows.** A `TALK_START` is taken as a re-tell only when
+  the last one on that box did not stop and has the same text; else the copy here ends and the new
+  talk starts as any start does. (A STOP and the next START on one box can come in one batch.)
+- **What the shown copy opened.** `CloseOpened` now sends a JSP's increment with its param widget
+  (without it `zEnvEventCB` changes nothing, so geometry the copy hid stayed hidden), and a close
+  matches an Env's record by its widget. The records a copy leaves when it goes without its stop
+  are closed before it is shown again (`StartShown`) or when a start of the guest's own ends it
+  (`iCoopTalkStarting`), so a JSP's count is never left one too low.
+- **The host's text.** The guest shows a host's talk only when its `TALK_START` text is one of its
+  loaded TEXT assets (`IsTextAsset`); `xTextFindString` takes an asset of any type. The wire is
+  unchanged (protocol 20).
+
+**Tests** (`coop_test.py`, TT01's ring talk as `talk-far`, the host 120 units away):
+
+- `--variant talk-leave`: the guest's Co-op tab Stop during the shown talk; its stop still holds
+  back RING_TALKBOX's OnStop (RING_PROMPT_TALKBOX's start).
+- `--variant talk-replace`: the host's combat arena pad prompt (chat) takes the ring talk's place;
+  the host sends the stop, and the guest's copy ends with it (the same steps, within a second).
+- `--variant talk-lost`: the host's stops are dropped (`TSSM_TEST_COOP_TALK_DROPSTOP=2`: the
+  level's opening talk's and the ring talk's); the guest's copy ends without it (with the host's
+  last step), the host's talk counts as over through its state, and the guest's own start of the
+  same task's talk later is its own.
+- `--variant talk-reset`: the guest's level reset (`TSSM_TEST_RESET`) during the shown talk; it is
+  shown again and ends with the host's.
+
+These run only their own rows (the session ends on purpose in `talk-leave`, the guest's level
+resets in `talk-reset`); the shared world's rows are the other variants'. Not staged by a test: the
+re-tell rule (no level restarts a synced talk on one box that fast, and the hooks cannot make it),
+the widget and the leftover records (a shown talk whose JSP link is left for `CloseOpened`), and a
+modified host's text.
+
+## 31. The 0.9.9 release format: protocol version 20
+
+Protocol 20 is the format 0.9.9 is released with. `v099-int` holds the seven co-op pieces of the
+owner's test list: the SpongeBowl balls (22, with `v099-combo`'s 26), the host's second after a
+guest's token (the end of 21.5), the leaning car (23), the slide through crates (24), the tower and
+the opening talk (27), the on-screen keyboard (28) and the talks the guest sees (29, 30). The talks
+were built from protocol 16 and called their format 17, which `v099-combo` (26) and then 19 (25)
+already name; the number is how two games refuse a partner whose messages differ (4.4), so the
+merged format takes the next free one. 27 and 28 changed nothing on the wire.
+
+What 20 adds over 19, both from 29: `PLAYER_STATE`'s flags bit 6 is `PS_TALK`, the host's talk
+that the guest sees runs (from the host only: the guest's encoder never writes it and the parser
+refuses it from the guest; never with bit 5, the title); and `EV_TALK`'s `TALK_START` carries its
+text's asset ID in `bits` (0: the box's own text; `level` still 0). No message or event was added
+and no size changed: `PLAYER_STATE` stays 53 bytes and `EV_TALK` 17. `kSnapBodyMax` stays 1,084:
+with the snapshot's 3-byte header, a `PLAYER_STATE` with its header (56), a `PING` and a `PONG`
+(7 each), a `STALL` (5) and a `REL_ACK` (5) it is 1,167 bytes, `kMaxPayload` exactly
+(1,200 - 17 - 16).
+
+Messages (type, who sends it):
+
+| Type | Message | From |
+|---|---|---|
+| 1 | `INPUT` | reserved: refused |
+| 2 | `PLAYER_STATE` (53 bytes) | both (`PS_TALK` the host only) |
+| 3 | `SNAPSHOT` | host |
+| 4 | `EVENT` | both |
+| 5 | `REL_ACK` | both |
+| 6 | `SNAP_ACK` | guest |
+| 7, 8 | `PING`, `PONG` | both |
+| 9 | `DISCONNECT` | both |
+| 10 | `STALL` | both |
+| 11 | `PICKUPS` | host |
+| 12 | `PROGRESS` | host |
+| 13 | `COUNTERS` | host |
+| 14 | `LEVEL_BLOCK` | host |
+| 15 | `LEVEL_STATE` | host |
+| 16 | `SAVE_PART` | host |
+| 17 | `GHOST` | both |
+| 18 | `BOWLS` | both |
+
+Events (type, bytes with the type and scene, who sends it):
+
+| Type | Event | Bytes | From |
+|---|---|---|---|
+| 1 | `EV_HIT` | 31 | guest |
+| 2 | `EV_DAMAGE` | 22 | host |
+| 3 | `EV_PICKUP` | 12 | guest |
+| 4 | `EV_GRANT` | 12 | host |
+| 5, 6, 7 | `EV_LEVEL`, `EV_READY`, `EV_GO` | 5 | host, guest, host |
+| 8 | `EV_SHOW` | 13 | host |
+| 9 | `EV_LOOK` | 8 | either |
+| 10, 11 | `EV_UPGRADE`, `EV_UPGRADE_ACK` | 7, 8 | guest, host |
+| 12, 13 | `EV_LEVEL_STATE_REQ`, `EV_LEVEL_STATE_ACK` | 7, 8 | guest |
+| 14, 15 | `EV_PRESS`, `EV_PRESS_ACK` | 27, 12 | guest, host |
+| 16, 17 | `EV_JOIN_REQ`, `EV_JOIN_ACK` | 7, 8 | guest |
+| 18 | `EV_EXTRAS` | 11 and the cheats record | host |
+| 19 | `EV_THING_HIT` | 25 | guest |
+| 20 | `EV_TALK` | 17 (a start's `bits`: its text, protocol 20) | host (guest: only `TALK_ASK`, protocol 21: 35) |
+| 21 | `EV_MOVIE` | 8 | host |
+| 22 | `EV_HIT_ANSWER` | 12 | host |
+
+`tssm_nettest` [2e]'s known answers are at protocol 20 (the ID of an unknown build
+`a7b6130da4377aa88bfdde78eff6237e`, a fingerprint's version code `d69f9509`). A protocol 19 build
+and this one refuse each other at the handshake, and the co-op version code is new, so the PC, the
+phone and the Switch are built from this tree together.
+
+## 32. The level's character switch counts play only (no wire change)
+
+The review of 2026-12-08 (the combined tree's open items). A guest on auto takes the other
+character than the host's at the start of each level (7.4); the switch waits for the host's
+look from that level and for a talk (21.3), and was given up, with no log line, 30 s after the
+level started. `v099-c3-talks` (29) let it be made in the 5 s after a talk, but only talk time was
+kept: a fly-through or cutscene after the talk, a pause, the level holding the player's control or
+a movie (`iCoopLookFrame` does not run while one plays) longer than those 5 s still lost it, and
+the guest stayed the host's character for the whole level.
+
+- **The 30 s count play only** (`iCoopLook.cpp`, `LevelHeld`). Each frame the switch's wait is
+  held, not counted, while a talk runs here (the guest's own or the host's shown,
+  `iCoopFlowTalkBusy`), a cutscene or fly-through runs here or (`PS_CUTSCENE`) on the host in this
+  level, the game is paused or out of play, the level holds this player's control, or the frame
+  took over 250 ms (a movie or a stall). The switch is made as before once none of them is on, so
+  a switch never comes in the middle of play, and is always made after a talk, however long.
+  4fdeb9db's 5 s (`kAfterTalk`) is gone.
+- **Not in the frame after a stall.** In the first frame after the guest's game stopped for over
+  3 s, the host's state is too old for `iCoopFlowTalkBusy` to count the host's talk, and the switch
+  was made there, in the middle of the talk. The switch is now made only in a frame nothing holds.
+- **Log lines.** "the level's character switch made N s into the level, after M s of play (last
+  held by ...)" after the switch, and "was not made: no chance in its 30 s of play (why; N s in the
+  level)" when it is given up.
+
+Test: `coop_test.py --variant talk-switch` (DE01): the guest's game stops for 2 s
+(`TSSM_TEST_STALL`, a hitch) just before the opening fly-through ends, so the host's talk with
+Mindy is already running there when the guest could first switch (until then the host's
+fly-through holds it); the host ends the talk late (its B at frame 2150, the talk past the old
+30 s); then the guest pauses for 12 s. The guest must switch to Patrick once the pause ends, more
+than 30 s into the level and within 30 s of play, and never give up. On the tree before this
+change the guest never switched.
+
+## 33. The guest's own level scripts no longer move the host's things (no wire change)
+
+`coop_test.py --scene BB01 --variant follow` failed one row on every build since `v099-coop2`,
+mostly with the same numbers: "thing 0 (014afea4) is 9.547 from where it was posed". Thing 0 is
+BB01's `STATUE_01_MECH_01`, a mechanism platform. The level's opening `FLYTHOUGH_SCRIPT` runs it
+at 5 s (it slides down 9.547) and sends it `Reset` at 15 s (back up, to its place in the level
+file). Both games run the level's scripts (7.9), each on its own clock. The guest's statue is the
+host's, posed from the host's snapshots, whose place is drawn about 100 ms late; the guest's own
+`Reset` came in that gap, and `zPlatform_Reset` puts the platform back at its start at once: for
+one frame the guest drew it 9.5 units up, then the host's place again, then the host's own reset.
+The same happens at BB01's start with `WRECKINGBALL_SCRIPT_01`, which resets the wrecking ball's
+collision platform (`WRECKINGBALL_PLAT_02C`) on every swing: those were the 7 to 14 lines per run
+that the check left out in BB01 ("its scripted platforms, not counted"), and which BB01 follow
+showed in some runs instead of the statue. A player could see it: a one-frame jump. The statue's
+comes as the fly-through ends, about 600 units from the players, so hardly ever on screen; the
+wrecking balls are at the level's start and swing all level, and for that frame their collision
+was at the reset place too.
+
+- **The host decides.** Every event the guest's game sends passes `iCoopGuestThingHit`
+  (`zEntEvent`'s co-op hook, since protocol 15); it now also notes an event to a thing the host's
+  game runs (`iCoopWorldGuestEventTo`). Before the frame is drawn, `KeepPoses` (`iCoopWorld.cpp`)
+  puts each such thing that the event moved back at the place and turn the host's pose gave it
+  (its model and frame matrices, then its collision and bound, as `Pose` does), and logs "pose
+  kept: thing N (ID) was moved D by this game's own event E from SENDER". The guest's own copy
+  still takes the event (its motion's state is reset as on the host); only its place is the
+  host's. No decomp file changed.
+- **What stays.** The guest's own player is updated after the level's scripts and before co-op's
+  frame, so in that one frame it still meets the thing where the event put it (as before). Only a
+  hook in `zEntEvent` right after the event could keep that too; the decomp file is left as it is.
+- **The check means something in BB01 again.** `coop_test.py` no longer leaves BB01's pose-check
+  lines out (the `levels` journey and the BB01 fights `drive`, `given`, `car-wreck`,
+  `car-health`): any move of a posed thing that is not put back fails there as everywhere; the
+  row's detail counts the moves put back.
+
+Tests: `--scene BB01 --variant follow` on the tree before this change failed the row (thing 364,
+the wrecking ball's collision, 0.051 from its pose, in one run; thing 364 and the statue's 9.547 in
+another), and `--variant drive` now fails there too (thing 364, 7.737). With the change: BB01 follow
+31 of 31 twice (29 moves put back in each, the statue's 9.547 among them; the wrecking balls' own
+turns too, which the check, by place only, did not see), `drive` 29 of 29, `given` 26 of 26,
+`car-wreck` 28 of 28, `car-health` 27 of 27 and `levels` 47 of 47.
+
+## 34. Review fixes for the combined tree (2026-12-08, no wire change)
+
+The review of the combined 0.9.9 tree (v099-int) found these in co-op; each has its test. No
+message changed: protocol version 20 stood on its own (35, merged after it, makes it 21). The new `coop_test.py` variants are `talk-retell`,
+`talk-host-stall`, `talk-defeat` and `movie-cut`; each failed on the tree before its fix.
+
+- **A step jump of a whole ring of talk answers.** The guest keeps the host's answers to a talk's
+  steps in a ring of 64 by step number (`iCoopTalkAnswers.h`). Steps the host folded into a later
+  one (21.3, `PushTalk`) are cleared, but a jump of 64 or more left one slot, the old step's own,
+  with its answer, which a later step then read. A jump that wide clears the whole ring now.
+  Only possible with 65 or more waits in one talk while the queue to the guest is stuck; never
+  seen in play. `tssm_nettest` [2h3b], 7 checks (3 failed with the old bound).
+- **A re-told talk keeps the host's answers.** The host tells its talk again when the guest comes
+  back into the level (after a stall of 3 s or more, a join or a reconnect: `HostTalkFrame`). The
+  guest's `TALK_START` cleared the host's steps and answers before it saw that the talk was the
+  one it already followed, so a yes that came just before the re-tell, not yet taken by the copy,
+  was lost and the copy ran no. A re-tell of the followed talk now keeps them (only a new talk
+  starts over). And the host keeps the steps of its talk that carried an answer and sends them
+  with every telling (`TellSynced`), so a guest that starts its copy over (it joined, or came
+  back) gets them too. Test: `coop_test.py --variant talk-retell` (TT01's ring talk; the host
+  tells it again at once after its yes, `TSSM_TEST_COOP_TALK_RETELL`): on the tree before the
+  fix 11 of 12, the guest's copy took no yes. With the host's half alone (the guest still
+  starting over) 13 of 13: the answered step sent again gave the copy its yes; with both, 13 of 13.
+- **A host's stall does not end the talk shown on the guest.** The guest ended the host's talk
+  shown here ("the host is gone") once the host's state was 3 s old, also when the host's game
+  had only stalled (a hitch: its I/O thread kept saying so); the host, still hearing the guest,
+  never told the talk again, so the guest stood in plain play while `iCoopFlowTalkBusy` held its
+  placement and character switch until the host's stop. The guest's talk frame now counts the
+  host as present while it is stalled with its last state in this level (`PartnerPresent`:
+  `iCoopPartnerStalled`, as the shared world does through stalls, 5.11); a host that is really
+  gone still ends it. `PartnerHereNow` stays the test for the guest coming in. Test:
+  `coop_test.py --variant talk-host-stall` (the host stops 4 s during its talk): on the tree
+  before the fix 8 of 11, the copy ended as gone and was not shown again.
+- **The guest's own movie ends for the host's at any point in it.** A movie of the guest's own
+  ends when the host's talk that does something, or another movie of the host's, starts (29,
+  `iCoopMovieCut`). But the host sends those only while it counts the guest as in the level
+  (`HostTells`), and a guest playing a movie sends no state, only its stall reports: after 3 s the
+  host sent nothing and the movie played to its end. `HostTells` now also counts a guest that is
+  stalled with its last state in this level (`PartnerPresent`). Its "came in" when the movie ends
+  still tells a talk again, which the re-tell fix above makes harmless. Test: `coop_test.py
+  --variant movie-cut` (DE01: the guest's own movie 50, 25 s, sent by the test to the level's
+  dispatcher as its scripts send it, `TSSM_TEST_EVENT`'s `movieN`; about 8 s into it, the
+  host's movie 20): on the tree before the fix, the host never sent its movie and the guest's
+  played on.
+- **A guest's defeat does not cut into the host's talk shown on it.** While a talk holds the
+  player's control the game takes no damage (`ControlOffTimer` stays at 1), so the defeat that
+  matters comes a moment before the show: the host's talk was shown during the guest's defeat,
+  and its respawn (`GuestRespawnNow`) then set `ControlOff` to 0, which dropped the talk box's
+  hold, and reset the player and camera mid-talk; the guest walked free with the talk open. The
+  host's talk now waits to be shown until the guest is back (health above 0, no respawn
+  pending), and a respawn while a talk box is open keeps that box's hold
+  (`CONTROL_OWNER_TALK_BOX`). The player's own reset stays: it ends the defeat's animation and
+  state. Test: `coop_test.py --variant talk-defeat` (TT01's ring talk; the guest is defeated as
+  the host's start of it arrives, `TSSM_TEST_COOP_DEFEAT_ON_TALK`): on the tree before the fix 10
+  of 12, the talk was shown while the guest was down, and after its respawn it walked 25 units
+  with the talk open.
+- **No pose gap when both games come out of one movie.** Found by `movie-cut` once the host's
+  movie reached the guest: the guest's own movie was cut 7.7 s in and the host's movie 20 then
+  played on both, so the guest applied no snapshot for 10.7 s. The host's movie ended first; its
+  first state cleared its stall report before its first snapshot reached the guest, whose last
+  snapshot was then older than `kSyncStale` (3 s): the host's things went back to the guest's
+  own AI for 3 frames ("posing the host's things off at frame 1288, on at 1291"). The same race
+  waits at the end of any host's movie longer than 3 s that the host ends first. For 250 ms after
+  this game's own stall (`iCoopWorldLocalStall`) the host's things now stay posed while the host
+  is here (`hostHere`: a fresh state); a host that is gone still ends the sync. Test: `movie-cut`
+  28 of 28 twice; `stall-guest` 30 of 30 and `movie` 30 of 30 with it.
+
+## 35. Reminder talks are shared too (protocol version 21)
+
+**The owner's two decisions (2026-12-08).** Claude asked two questions about the talks of 29.
+
+- (a) Mindy's reminder talks were not shared: under 29's rule only a talk that does something
+  goes to the other player, and her talk when she is spoken to again only repeats the task. The
+  owner: "Share reminder talks." Now they are shared, whoever starts them: both players see the
+  same boxes, text and voice lines in step, as with a shared task talk.
+- (b) A race's reminder talk (Mindy's talk again before a race) starts the race again, so it
+  already does something: it goes to the guest wherever the guest is and holds the guest in it.
+  The owner: "Yes let it restart the race for both." The guest is still held in the host's talk
+  wherever it is, as before. New: the race now starts again in both games. When the guest's game
+  runs that race too (its copy of the race's task is at its reminder: it heard the race's opening
+  talk itself), its game talks to Mindy itself, at the host's pace, so the talk's own links run
+  there and its race starts again with the host's (below, "What (b) does").
+
+**The rule** (`TalkSharing` in `iCoopFlow.cpp`; `tools/coop_talks.py` has a copy):
+
+- A talk that does something (29's `TalkDoesSomething`) is shared, as before.
+- New: a task's talk at its **reminder** or **end** stage is shared too. These are the talks you
+  get when you speak to Mindy again (before and after her task is done), and the ring challenge's
+  talk after the challenge is done. They only repeat the task.
+- A task's **begin** stage is not shared. In the game's data it is only Mindy's line for the
+  wrong character, which is about the player who walked up to her.
+- One text can be two stages of one task: DE01's `mainchallenge_success_text` is its main task's
+  success text and its end text, and TR02's and TT01's `secondary_success_text` likewise. The game
+  that starts the talk knows its task's stage. The host, when it checks a guest's ask, takes the
+  text if any of its stages is the reminder or the end. The guest, when it decides whether a talk
+  of the host's only repeats (below), looks at its own copy of that task (both games share one
+  progress): at the reminder or end, the talk only repeats; else it is taken as one that does
+  something (29).
+- Anything else only chats and stays the game's own, as before.
+
+**Which talks are new** (the same for the Xbox and GameCube files, 25 texts in 7 levels; the
+race and ring reminders were shared already, because they do something):
+
+| Level | Talk box | Texts now shared |
+| --- | --- | --- |
+| BB03 | ABILITY_TALKBOX (Mindy) | ability_reminder_text, ability_end_text |
+| BB03 | RING_TALKBOX (ring challenge pad) | RingEndText |
+| DE01 | ABILITY_TALKBOX, MAINTASK_TALKBOX, SECONDARY_TALKBOX (Mindy) | ability_reminder_text; mainchallenge_reminder_text, mainchallenge_success_text (end); secondary_reminder_text, secondary_end_text |
+| JK01 | ABILITY_TALKBOX, MAINTASK_TALKBOX, SECONDARY_TALKBOX | ability_reminder_text; mainchallenge_reminder_text; secondary_reminder_text, secondary_end_text |
+| PT01 | ABILITY_TALKBOX, MAINTASK_TALKBOX, SECONDARY_TALKBOX | ability_reminder_text; mainchallenge_reminder_text; secondary_reminder_text, secondary_end_text |
+| PT02 | ABILITY_TALKBOX | newability_reminder_text |
+| TR02 | ABILITY_TALKBOX, MAINCHALLENGE_TALKBOX, SECONDARY_TALKBOX | ability_reminder_text; mainchallenge_reminder_text; secondary_reminder_text, secondary_success_text (end) |
+| TT01 | ABILITY_TALKBOX, MAINCHALLENGE_TALKBOX, SECONDARY_TALKBOX | ability_reminder_text; mainchallenge_reminder_text; secondary_reminder_text, secondary_success_text (end) |
+
+29's list (`coop_talks.py --summary`) now shows these in its "the guest sees it" column.
+
+**The host's reminder talk** goes to the guest as a talk that does something (29): the guest
+shows it with the host's text, held in place, and its copy ends with the host's. One thing is
+different: it does not cut into what the guest is doing. While the guest is in a talk of its own
+(a sign, another NPC, its own task talk), not on foot (the car, a slide, the ball, a bungee, a
+cruise bubble, out of bounds), defeated, or something holds its control (a knock-back, a bowl, a
+countdown, a script), the host's reminder waits; it is shown, in step with the host's pages so
+far, as soon as the guest is free, and not at all if it ends first (logged on the guest: "only
+repeats its task; it waits to be shown here"). A talk of the host's that does something still
+wins over the guest's own talk, as in 29.
+
+**A story movie of the guest's own** (the review of 2026-12-08, after the merge). 34 lets the
+host's talk reach a guest that is in a movie of its own, and a talk of the host's ends that
+movie (29, `iCoopMovieCut`). But a reminder must not cut into what the guest does, and before
+this fix every host talk start counted: a host's reminder, started at any point in the guest's
+movie, ended it and showed Mindy's reminder instead. Now the guest's game checks each host talk
+start that comes during its movie as `GuestTalkEvent` would (`HostTalkOnlyRepeats`, with its own
+copy of the task): one that only repeats a task is passed over (logged on the guest: "only
+repeats its task: this player's own movie N plays on"), and the movie plays to its end; the talk
+then waits as above, and is shown after the movie if the host still runs it. A host's talk that
+does something, or another movie of the host's, still ends it. The I/O thread keeps the host's
+16 newest talk starts for this (`iCoopHostTalkStart`); a start older than those counts as one
+that does something. The guest also logs the end of a movie of its own ("this player's own movie
+N is over"). Test: `coop_test.py --variant movie-reminder` (DE01, as `movie-cut`: the guest's
+own movie 50 with its main task at the end; about 8 s into it the host's end talk with Mindy,
+which the host pages after the movie): on the tree before the fix 25 of 29, the guest's movie
+ended for the talk 7.4 s in ("the host's talk wins"); after it, all rows pass.
+
+**The guest's reminder talk.** Before, a guest's own talk never reached the host. Now the guest's
+game, when it starts a reminder talk of its own, sends the host a word (`TALK_ASK`, below) and
+holds its talk for up to 1.5 s, as it already did for a talk that does something. If the host is
+free, its game starts a copy of the same talk box with the guest's text and leads it: the host's
+button presses page it, and its start, steps and stop go to the guest as for any talk of the
+host's. The guest's own copy follows that pace (its own presses do nothing), so both show the
+same boxes, text and voice in step. The host's copy is held like the guest's shown copy of 29:
+it only sends the talk's look and sound (camera, sounds, Mindy's talk moves), takes the host's
+control, does not move the host (`{teleport}` does nothing on it), and what it opened is closed
+when it ends. The guest's own copy runs its own links in the guest's game, as before.
+
+**What the earlier rule guarded against, and how it stays sound:**
+
+- The other player frozen far away: this is what the owner chose. A talk that holds a player
+  takes its control, and the game's own enemies stand back from a player whose control is off
+  (`zNMECommon.cpp`'s `SomethingWonderfulUpdate`), as in single player.
+- A talk started while the other is busy. The host's reminder waits on the guest during a
+  pause, a cutscene, a fly-through or a level change (29, unchanged), and also while the guest is
+  in a talk of its own, not on foot, defeated or held (above); it never closes the guest's own
+  talk. The guest's ask is led only when the host is free: no talk of its own, in play, no
+  cutscene or fly-through, not defeated, on foot (not in the car, on a slide, as the ball, in a
+  bungee, a cruise bubble or out of bounds; the ball counts with the SpongeBall swap cheat on too)
+  and nothing else holding its control. Else, within 0.5 s of the ask coming, the ask lapses
+  (logged on the host) and the guest's talk is its own, as before.
+- A lead that comes too late. The guest holds its own talk for 1.5 s from its start; the ask's
+  way to the host, the host's 0.5 s and the start's way back fit in that on any usable
+  connection. If the host's start still comes after the guest's copy went its own way, the guest
+  neither follows it (its copy would be pages ahead of the host's) nor shows it again after its
+  own copy ended (within 3 s); it logs "came ... after it was asked". The host then pages its copy
+  alone, as a talk of its own.
+- A guest's ask the host does not take: it is checked against the host's own level (the level,
+  the talk table's hash, the talk box), the text must be one of the reminder or end texts of a
+  task of that box (also when the same text is another stage too), and the talk must do nothing.
+  At most 4 asks a second are read.
+- A guest's own talk that does something (its first talk with Mindy, a race's reminder) is not
+  asked: it stays the guest's own, as in 29. Only reminder talks are led by the host.
+- Co-op stopping, the session going or a level change during the host's copy end it (its stop
+  still sends only its look). A talk of the host's own that starts ends it too.
+
+**On the wire (protocol 21).** `EV_TALK` gets a fourth kind, `TALK_ASK` (4), the only `EV_TALK`
+the guest may send and one the host never sends: `id` the talk box's place in the talk table,
+`table` its hash, `bits` the text's asset ID (never 0), `level` 0. No size changed (`EV_TALK` is
+still 17 bytes). The parser and encoder refuse a `TALK_ASK` from the host and any other kind
+from the guest; `tests/netfuzzcore.cpp`'s `validate_payload` checks the same, and its talk seed
+has a guest's ask. `kProtoVersion` is 21; 20 was never released. 21 is the 0.9.9 release format
+now (31's tables, with `EV_TALK` from the guest for `TALK_ASK`). `tssm_nettest` [2e]'s known
+answers at 21: the ID of an unknown build `11783767905c58d0b8821de539e1cf86`, the test salt's
+`bdf272a52c8565e30b3382b4b96cf754`, a fingerprint's version code `bdb71f1d`.
+
+**After the merge into the combined tree (2026-12-08).** This section was 34 on its own branch; it
+is 35 here, after the combined tree's own review fixes (34, which changed no message). The merged
+tree is protocol 21. The known answers above were worked out again for it the same way as before,
+SHA-256 of "tssm-coop build/2 <id> proto 21[ test-salt]" (the same sum gives 20's known answers of
+31 back, which checks the method): they are the ones above, unchanged. `tools/coop_id.cmake` gives
+the merged tree the co-op version code `4a1c73df` (protocol 21). A protocol 20 build (any earlier
+0.9.9 test build) and this one refuse each other at the handshake, so every system is rebuilt
+from this tree together.
+
+No decomp file changed (only `iCoopFlow.cpp`, `iCoopPuppet.cpp`, `iCoopInternal.h`,
+`iNetProto.*` and the tests), so the GameCube program is untouched.
+
+**What (b) does (seen in `talk-race`).** In BB01 the host talks to Mindy again; her main
+challenge's reminder runs a script that starts the Patty Wagon's engine (the race's start). On the
+host the race starts again: its control is held for the countdown, about 4 s, then it drives.
+
+On the guest, before the review fix, the talk was only shown: its race-start links (the two
+scripts that start the race and a fade) were held back, and the guest's own race, which its game
+had started with the level's opening talk (a countdown at frames 1020 to 1270 in one run on
+dce3316f), was not started again. The guest drove on from where it was.
+
+Now (`OwnTaskRestarts` and `StartShown` in `iCoopFlow.cpp`): when the host's talk is a task's
+reminder that does something, and the guest's own copy of that task is at its reminder too (the
+guest's game runs that race itself), the guest's game starts its own task talk, as if its player
+had spoken to Mindy. The host's word makes it follow the host's pace ("started here too"), so both
+show the same pages in step, and its own links run: the guest's
+race starts again too, with its own countdown. The guest is held in the talk as before, wherever
+it is, and its player is not moved by the talk unless the talk's own text moves it (BB01's does
+not). A guest whose copy of the task is not at its reminder (its game showed the host's opening
+instead of running its own, or it has not reached that race) still gets the shown copy, as in 29,
+and drives on with the host's race. It applies only while the guest races (drives the Patty Wagon
+or slides: `iCoopLocalRaces`). In the game's data that is Mindy's race reminders that do something
+in BB01, GG02, PT02 and TT02 (the Patty Wagon: the engine's start, a race timer's reset, a ring
+race's start, a platform shown) and in DE02, SC02 and TR01 (the slides: the player let go, or the
+level reset, which is how those levels start a race again). Only BB01 is tested in the game
+(`talk-race`); the others take the same path. The ring challenges on foot (BB03, JK01, TT01) keep
+the shown copy of 29: the guest is not started on a ring course of its own. A guest's own race
+reminder is still its own (29): it restarts the guest's race only.
+
+**Tests** (2026-12-08, x64 Release, two copies on one PC; the first pass's logs in
+`D:/TSSM/work/i3talks/runs2` and `runs3`, after the review fixes in `runs6`, `runs7`, `runs10b` and
+`runs12`). "Before" is dce3316f, or for `talk-end` the branch with its test hook and without the
+review fixes:
+
+| Variant | What it shows | Before | After |
+| --- | --- | --- | --- |
+| `talk-reminder` (new) | BB03: Mindy's reminder talk started by the host, then by the guest: the same text on both, in step (the same 6 steps, within 40 ms), the other held in place, the box closed, control back and the follow camera alone on both, both walk after; the host leads the guest's within 25 ms of its ask | 7 of 23 (fails) | 23 of 23; also with a 32-bit guest (first pass) |
+| `talk-end` (new, review) | DE01: the guest's end talk, whose text is also the task's success text, is led by the host (5 steps, together within 100 ms); then the host's end talk waits on the guest while a script holds its control and its own tutorial hint runs, closes nothing of the guest's, and is shown in step once the guest is free | 13 of 22 (fails: the ask refused, the guest's hint closed, the talk shown while its control was held) | 22 of 22; also with a 32-bit guest |
+| `talk-race` (new; review: the owner's (b)) | BB01: the host's race reminder; the guest's game, whose race task is at its reminder, runs the talk as its own in the host's pace (no link held back), frozen in it, ended together; then the race counts down again on both (host 1460-1700, guest 1400-1650 in one run, as long as the first start's), control back and both drive | 10 of 17 (fails: the guest's race is not started again) | 17 of 17; also with a 32-bit guest |
+| `talk`, `talk-far`, `talk-leave`, `talk-replace`, `talk-lost`, `talk-reset`, `talk-switch` | 29, 30, 32 | - | 31/31, 33/33, 9/9, 11/11, 11/11, 10/10, 28/28 |
+| `talk-depression` | 29 | 29 of 30 (known) | 29 of 30: the same known row (BB03's crates read at 0,0,0 while the host is far, about 20 units) |
+| DE01 `normal` | the shared world | - | 27 of 27 |
+
+`tssm_nettest` 1486 of 1486 on x64 and x86 (1480 before: five checks for the ask, one that every
+fuzz seed is encoded); ctest 32 of 32 on x64 and x86; the co-op-off x64 build compiles.

@@ -27,6 +27,8 @@ xEnt* iCoopWorldEnemy(S32 id);
 // Net ID `id` as a breakable (a static or a platform with a destructible), or NULL.
 struct zDestructible;
 xEnt* iCoopWorldBreakable(S32 id, zDestructible** dest);
+// Net ID `id` as a mover with no destructible (protocol 15's hits), or NULL.
+xEnt* iCoopWorldMover(S32 id);
 
 // This level's table: its scene, hash and length. FALSE when this level has
 // none (or the game is between levels).
@@ -34,6 +36,19 @@ bool iCoopWorldTable(U32* scene, U32* hash, S32* count);
 
 // Guest: the host's things are posed from its snapshots this frame.
 bool iCoopWorldGuestSynced();
+
+// Guest, zEntEvent (through iCoopGuestThingHit), for every event this game
+// sends: one to a thing the host's game runs is noted, so a move it makes at
+// once is undone before the frame is drawn (docs/MULTIPLAYER.md 33).
+void iCoopWorldGuestEventTo(xBase* from, xBase* to, U32 event);
+
+// Guest (protocol 19, docs/MULTIPLAYER.md 24): this player's slide hit
+// crate `id` and the claim went to the host: the copy lets this player
+// through until the host's answer.
+void iCoopWorldPassStart(S32 id);
+// Guest (protocol 19): the host's answer for crate `id`: broken (the slide
+// goes on), or whole (this player goes back where its slide hit it).
+void iCoopWorldPassAnswer(S32 id, bool broken);
 
 // Host: the guest is in this level and its newest position is believable (the
 // speed check of 5.4); `pos` gets it.
@@ -116,6 +131,10 @@ bool iCoopStateGuestButton(const xBase* b, U16* index, U32* hash);
 // whose presses the table takes; 0 for an index past the table; -1 for
 // another level or table.
 S32 iCoopStateHostThing(U32 scene, U32 hash, U32 index, xBase** out, bool* button);
+// Guest: `b`'s place in the state table and the table's hash, when it is a
+// plain object or a platform of it (protocol 15's hits) and the host's state
+// for the table has come.
+bool iCoopStateGuestThing(const xBase* b, U16* index, U32* hash);
 // Join level (15.6). The menu's task counters (zMenuSB's TASK COUNTER GROUP)
 // as both games list them: how many, and layout_hash of their IDs in order.
 // FALSE when the scene has no such group.
@@ -158,6 +177,8 @@ void iCoopJoinGameFrame();
 // and, when it passes, its button pressed here in the partner's scope;
 // answered with EV_PRESS_ACK. Guest: the host's answer, logged.
 void iCoopPressHostEvent(const iNet::GameEvent& e, const iNet::PlayerState* partner, U64 now);
+// Host: the guest's EV_THING_HIT (protocol 15, 15.12).
+void iCoopPressHostThingHit(const iNet::GameEvent& e, const iNet::PlayerState* partner, U64 now);
 void iCoopPressGuestAnswer(const iNet::GameEvent& e);
 // Leaving a level; the level reset (zSceneReset): the scripts and timers
 // the partner's presses started are forgotten. A new session or the end of
@@ -279,6 +300,23 @@ void iCoopExtrasReset();
 // force. Every frame without a session, and before this game saves.
 void iCoopExtrasSessionOver();
 
+// --- iCoopBowl.cpp (protocol 18: the SpongeBowl balls on the other screen, MULTIPLAYER.md 22) --
+
+// When this player's state is about to go out (iCoopFrame, connected): this
+// player's balls to go with it, NULL for none. `frame` is the state's, logged
+// with them when `log` (TSSM_COOP_LOG on: every one sent).
+const iNet::Bowls* iCoopBowlOutgoing(U64 now, U32 frame, bool log);
+// The bytes the BOWLS of the last iCoopBowlOutgoing takes in its datagram (0
+// for none): the host's snapshot leaves that much room (iCoopWorldOutgoing).
+size_t iCoopBowlOutBytes();
+// Once a frame from iCoopFrame in a level: this player's pops taken, and the
+// partner's balls placed (`show`: the partner is drawn in this level, no
+// cutscene on either side; `stalled`: its game is stalled, its newest shown).
+void iCoopBowlFrame(U64 now, F32 dt, bool show, bool stalled, bool logFrame);
+// Leaving a level (the copies are of its balls), and a new session or the end of one.
+void iCoopBowlSceneExit();
+void iCoopBowlReset();
+
 // --- iCoopPuppet.cpp -------------------------------------------------------------------------
 
 // Leaving a level: the partner's model (built from the level's memory) is
@@ -298,6 +336,12 @@ void iCoopFlowSceneExit();
 
 // A new session or the end of one.
 void iCoopFlowReset();
+// Once a frame from iCoopWorldFrame while there is no session (it may come
+// back): protocol 20 (29), the host's talk shown here ends.
+void iCoopFlowOffline();
+// Protocol 20 (29): the host, TRUE while its talk that the guest sees runs
+// (its state's PS_TALK).
+bool iCoopFlowHostTalkShown();
 
 // Guest: the level the host is going to (its EV_LEVEL) while that is fresh, or
 // 0. iCoopWorld.cpp's following goes there at once.
@@ -310,6 +354,11 @@ U32 iCoopFlowHostReloads(U64 now);
 // Guest: this game is going to `scene` to follow the host; `lead`: because
 // the host just went there (EV_LEVEL), so the level's start waits for it.
 void iCoopFlowFollowIssued(U32 scene, bool lead);
+
+// Protocol 16 (docs/MULTIPLAYER.md 21.3): TRUE while a talk box runs here, or
+// (a guest) while the host's talk runs there: placing a guest beside the host,
+// a reload to match its level and the automatic character switch wait.
+bool iCoopFlowTalkBusy(U64 now);
 
 // --- iCoopPuppet.cpp: co-op's own cost (M5) --------------------------------------------------
 
