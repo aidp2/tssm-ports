@@ -63,6 +63,17 @@ stutter later. `gl-pipelines.txt` in the same folder lists what it prepares.
 F1 (or Back + Start on a controller) opens the settings. The Controls tab
 lists the keyboard and controller bindings. Cmd+Q quits.
 
+## Co-op
+
+Online and home-network co-op for two players is part of this app: open the settings (F1), go to the
+Co-op tab, and one player hosts while the other joins with a short code. Windows, Linux, Android and
+the Switch play with the Mac. The guides are in the project's `docs/` folder (`HOSTING.txt` over the
+internet, `JOINING.txt`, `LAN.txt` on the same home network). Nothing opens a network port until you
+press a host button. If the Mac's firewall is on, macOS asks the first time you host whether
+"TSSM Dehydrated" may accept incoming network connections: choose Allow (without it, other players
+cannot find or join your game). Both players need the same version (this one) and their own copy of
+the game's files. Two copies on one computer ("Local co-op") is for Windows only.
+
 ## Updates
 
 There is no updater. Download the newer version and replace the app in
@@ -88,14 +99,14 @@ for arch in arm64 x86_64; do
   cmake -S . -B ../build-mac-$arch -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_ARCHITECTURES=$arch -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
     -DTSSM_SDL=vendored -DTSSM_RENDER_BACKENDS=GL3 -DTSSM_BUILD_TESTS=OFF \
-    -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.8 -DTSSM_VERSION_LINE=0.9.8 \
+    -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.9 -DTSSM_VERSION_LINE=0.9.9 \
     -DCMAKE_PREFIX_PATH="$(cd ../ffmpeg-$arch/usr && pwd)" \
     -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=@executable_path/../Frameworks'
   cmake --build ../build-mac-$arch --target tssm
 done
 tools/macos/make_universal.sh ../build-mac-arm64 ../build-mac-x86_64 ../ffmpeg-arm64/usr/lib \
   ../ffmpeg-x86_64/usr/lib ../build-mac-universal
-tools/macos/package.sh ../build-mac-universal ../build-mac-universal/lib TSSM-Dehydrated-0.9.8-macOS [icon.png]
+tools/macos/package.sh ../build-mac-universal ../build-mac-universal/lib TSSM-Dehydrated-0.9.9-macOS [icon.png]
 ```
 
 `tools/macos/gl-pipelines.txt` is the list of GPU pipelines the app builds
