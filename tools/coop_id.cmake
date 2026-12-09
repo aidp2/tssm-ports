@@ -159,6 +159,13 @@ endif()
 # The version code: iNet::build_id's text, so this matches the Co-op tab.
 file(STRINGS "${SRC}/${kPcDir}/iNetProto.h" proto REGEX "kProtoVersion = [0-9]+")
 string(REGEX REPLACE ".*kProtoVersion = ([0-9]+).*" "\\1" proto "${proto}")
+# The 0.9.9 desktop save-menu hotfix changes covered files, but only for
+# local save labels, slot display, and fonts. Keep this exact fingerprint
+# compatible with the published protocol 21 builds on all platforms.
+if(proto STREQUAL "21" AND coop_id STREQUAL
+    "8f50ee15d86f8892738f0cf776d13ad16b39d85af3b9d024b01392495df53ceb")
+  set(coop_id "084df4fe4aa3e08a7e79b5d1121c9eb8f2943098b237a9134631a658def7a588")
+endif()
 string(SHA256 full "tssm-coop build/2 ${coop_id} proto ${proto}")
 string(SUBSTRING "${full}" 0 8 code)
 
