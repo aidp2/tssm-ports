@@ -19,6 +19,7 @@
 
 #ifdef PLATFORM_PC
 #include "iCoop.h"
+#include "xstransvc.h"
 #endif
 
 U32 saveSuccess;
@@ -1115,6 +1116,19 @@ inline bool IsValidName(char* name)
     {
         return false;
     }
+
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: the German and French/Dutch programs take any name that is
+    // not empty, since their level names hold accented letters, an inverted
+    // question mark and {...} markup; this check listed their saves as damaged.
+    // A name with the game's two-byte letters (0x81 xx) is one made in such a
+    // language, so it passes on English files too. English names are unchanged.
+    if ((xSTGetLocalizationEnum() != eRegionUS && xSTGetLocalizationEnum() != eRegionUK) ||
+        strchr(name, (char)0x81) != NULL)
+    {
+        return true;
+    }
+#endif
 
     for (char* p = name; *p != '\0'; p++)
     {
