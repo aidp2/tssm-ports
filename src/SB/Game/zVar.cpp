@@ -135,11 +135,24 @@ namespace
         time[sizeof(time) - 1] = '\0';
         date[sizeof(date) - 1] = '\0';
 
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: an empty slot's label is SV EMPTY TXT, "Empty" in English
+        // and Leer, Vide... in the other languages, which the "Empty" below
+        // misses: the slot was built as a save ("0% LE/R/ (0 BLOECKE) LEER"). The
+        // German and French/Dutch programs compare with that text and print it.
+        const char* emptyText = xTextFindString(xStrHash("SV EMPTY TXT"), NULL);
+#endif
         if (xStricmp(zSaveLoadGameTable[i].label, "Empty") == 0)
         {
             S32 size = sprintf(buffer, "Empty");
             xASSERT((unsigned int)size <= max_len);
         }
+#ifdef PLATFORM_PC
+        else if (emptyText != NULL && xStricmp(zSaveLoadGameTable[i].label, emptyText) == 0)
+        {
+            snprintf(buffer, max_len + 1, "%s", emptyText);
+        }
+#endif
         else
         {
             zSaveLoad_BuildName(buffer, max_len, i);
