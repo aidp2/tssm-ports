@@ -184,6 +184,9 @@ Credits
 - **blu** ([@bluisblu](https://github.com/bluisblu)), who guided the decompilation and tested
   the ports.
 - **seil** ([@seilc](https://github.com/seilc)), for the references used in the decompilation.
+- **Proboscis-2** (Discord: proboscis2; GitHub: [hermit814](https://github.com/hermit814)),
+  feature consultant: many of the gameplay options, player options and cheats, and the
+  Better Movie Engine mod kit whose codes are in the Codes tab.
 - The authors of librw, SDL, Dear ImGui, FFmpeg and the other libraries below.
 
 *The SpongeBob SquarePants Movie* and its characters belong to their owners. This project
