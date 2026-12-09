@@ -178,7 +178,7 @@ void iPadTestDescribeBits(U32 bits, char* out, S32 size)
         { XPAD_BUTTON_X, "A" },         { XPAD_BUTTON_TRIANGLE, "B" },
         { XPAD_BUTTON_O, "X" },         { XPAD_BUTTON_SQUARE, "Y" },
         { XPAD_BUTTON_L1, "LT" },       { XPAD_BUTTON_R1, "RT" },
-        { XPAD_BUTTON_L2, "White" },    { XPAD_BUTTON_R2, "Black" },
+        { XPAD_BUTTON_L2, "LB" },       { XPAD_BUTTON_R2, "RB" },
         { XPAD_BUTTON_SELECT, "Back" }, { XPAD_BUTTON_Z, "Z" },
         { XPAD_BUTTON_START, "Start" }, { XPAD_BUTTON_UP, "Up" },
         { XPAD_BUTTON_DOWN, "Down" },   { XPAD_BUTTON_LEFT, "Left" },

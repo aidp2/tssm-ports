@@ -358,6 +358,19 @@ inline void ztextbox::render()
     tb.render(true);
 }
 
+#ifdef PLATFORM_PC
+// The text boxes shown now (for TSSM_TEST_CAMLOG's check that a talk leaves no prompt behind).
+const ztextbox* ztextbox_shown_pc()
+{
+    return head_active;
+}
+
+void ztextbox_layout_pc(ztextbox& e)
+{
+    init_textbox(e);
+}
+#endif
+
 void ztextbox::render_backdrop()
 {
     if (asset->backdrop.type < sizeof(render_bk_table) / sizeof(render_bk_table[0]))

@@ -94,6 +94,7 @@
 // switched away from at that instant) is not that: with librw's counts whole,
 // everything it releases next exists, so the device is held like any lost one
 // and reset again once it can be. TSSM_TEST_DEVICE_LOST=reset walks that path.
+// TSSM_TEST_DEVICE_LOST=start exercises the failed device initialization path.
 //
 // Direct3D 11, OpenGL and Vulkan have no such reset in librw; this does
 // nothing on them.

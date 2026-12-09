@@ -553,6 +553,14 @@ void rwSetColorWriteMask(RwUInt32 mask)
     rw::SetRenderState(rw::COLORWRITEMASK, (rw::uint32)mask);
 }
 
+// The mask in force, as the backend keeps it. A backend without the state
+// answers something other than what was set, which is how the time trial
+// ghost (iGhost.cpp) tells whether its depth pass can hide its colour.
+RwUInt32 rwGetColorWriteMask()
+{
+    return (RwUInt32)rw::GetRenderState(rw::COLORWRITEMASK);
+}
+
 // ---------------------------------------------------------------------------
 // The decals' filter (iDecalFilter.h)
 //

@@ -45,7 +45,8 @@
 // --save-dir) wins, then TSSM_SAVE_DIR, then config.ini's
 // game.save_folder, then the host's per-user data folder: tssm/saves, or
 // tssm/mods/<name>/saves while a mod is in use (a mod's levels differ, so its
-// saves are kept apart).
+// saves are kept apart). Under RecompLauncher (RECOMPLAUNCHER set, not local
+// co-op's Player 2) a mod's saves are <TSSM_SAVE_DIR>/mods/<name>/saves.
 const char* iSaveStoreRoot();
 void iSaveStoreSetRoot(const char* dir);
 void iSaveStoreSetConfigRoot(const char* dir);
@@ -483,6 +484,15 @@ bool iSaveStoreRestore(S32 target, S32 game, S32 which, char* err, size_t errsiz
 
 // Empties a slot. The save becomes backup .1, so this can be undone.
 bool iSaveStoreDelete(S32 target, S32 game, char* err, size_t errsize);
+
+// The slot's challenge records (iChallengeConfig.h): "<slot>.challenges". They
+// belong to the game in the slot, so a delete, a restore and an import into the
+// slot remove them; the game's own saves keep them.
+void iSaveStoreRecordsPath(S32 target, S32 game, char* out, size_t outsize);
+
+// How many times records were removed that way, so a copy held in memory can
+// tell it is out of date.
+U32 iSaveStoreRecordsDropped();
 
 // --- after a crash ---------------------------------------------------------------------
 

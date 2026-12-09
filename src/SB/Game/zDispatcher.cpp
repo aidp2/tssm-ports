@@ -33,8 +33,16 @@
 #include "xMath.h"
 #include "xDynAsset.h"
 
+#ifdef PLATFORM_PC
+#include "iCoop.h"
+#include "iReplay.h"
+#endif
+
 #include <stdio.h>
 #include <string.h>
+#ifdef PLATFORM_PC
+#include "iChallenges.h"
+#endif
 
 static S32 g_zdsp_init;
 static st_ZDISPATCH_DEPOT g_zdsp_depot = { 0 };
@@ -630,6 +638,14 @@ void ZDSP_elcb_event(xBase* from, xBase* xb, U32 toEvent, const F32* toParam, xB
         }
         else
         {
+#ifdef PLATFORM_PC
+            // rings.checkpoints: the ring challenge's checkpoint is kept over its restart.
+            if (iRingsSkipStoreCheckPoint(from, pointerAsset->loc,
+                                          (PI / 180.0f) * pointerAsset->yaw))
+            {
+                break;
+            }
+#endif
             zSceneStoreCheckPoint(pointerAsset->loc, (PI / 180.0f) * pointerAsset->yaw, 0);
             zSceneDiskSpin(1.0f);
         }
@@ -647,10 +663,21 @@ void ZDSP_elcb_event(xBase* from, xBase* xb, U32 toEvent, const F32* toParam, xB
     case eEventPlayMovie:
     {
         zFMVFile* file = zFMVFileGetFile((eFMVFile)(U32)*toParam);
+#ifdef PLATFORM_PC
+        // PLATFORM_PC: online co-op (docs/MULTIPLAYER.md 21.4): the host's story movie plays on
+        // the guest too, and only the host skips it; a guest's own start of the one it just
+        // played with the host's is not played again. Nothing when co-op is off.
+        if (file != NULL && !iCoopMovieSkipStart((U32)*toParam))
+        {
+            zFMVPlay(file->fileName, 0x90001, 0.1f, 0, true, true);
+            iCoopMovieStopped((U32)*toParam);
+        }
+#else
         if (file != NULL)
         {
             zFMVPlay(file->fileName, 0x90001, 0.1f, 0, true, true);
         }
+#endif
         break;
     }
     case eEventDispatcherScreenAdjustON:
@@ -717,6 +744,10 @@ void ZDSP_elcb_event(xBase* from, xBase* xb, U32 toEvent, const F32* toParam, xB
                                   (worlds[currentWorld].tasks[currentTask].id[2] << 8) |
                                   worlds[currentWorld].tasks[currentTask].id[3];
         }
+#ifdef PLATFORM_PC
+        iReplayOnWarpGo(currentWorld, currentTask, portalAsset.sceneID,
+                        worlds[currentWorld].tasks[0].id);
+#endif
         zMusicKill();
         zPortalInit(&portal, &portalAsset);
         zSceneSwitch(&portal, 1);

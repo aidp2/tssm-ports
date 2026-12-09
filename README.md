@@ -1,13 +1,20 @@
-# The SpongeBob SquarePants Movie: PC port
+# TSSM Dehydrated
 
-A native Windows version of *The SpongeBob SquarePants Movie* game, built from the
+TSSM Dehydrated is the best way to play *The SpongeBob SquarePants Movie* game on a PC: a native
+Windows version, built from the
 matching decompilation of the GameCube game ([tssm-decomp-fork](https://github.com/aidp2/tssm-decomp-fork), whose history
 this repository starts from). The
 game's own decompiled code runs unchanged in behaviour; a new platform layer
 (`src/SB/Core/pc`) replaces the GameCube one, draws through librw (Direct3D 9, Direct3D
-11 or OpenGL 3), and uses SDL 3 for the window, controllers and sound.
+11, OpenGL 3 or, on Windows, Vulkan), and uses SDL 3 for the window, controllers and sound.
 
 - Windows, 64-bit (x64) and 32-bit (x86). For Linux x86-64 and the Steam Deck, see the [Linux guide](docs/LINUX.md).
+- Online and home-network co-op for two players, in the same program: one player hosts,
+  the other joins (the Co-op tab in the settings window). It is off until you use it, and
+  the host decides the game's options for both. How to host and join:
+  [`docs/HOSTING.txt`](docs/HOSTING.txt), [`docs/JOINING.txt`](docs/JOINING.txt) and
+  [`docs/LAN.txt`](docs/LAN.txt) (home network); the design and protocol are in
+  [`docs/MULTIPLAYER.md`](docs/MULTIPLAYER.md).
 - Widescreen, any resolution, high frame rates, MSAA, a settings window (F1, or Back +
   Start on a controller), controller and keyboard bindings, mods (Xbox or GameCube
   packages), and save import and export with Dolphin and the GameCube.
@@ -20,14 +27,18 @@ game's own decompiled code runs unchanged in behaviour; a new platform layer
 Two ways to play
 ----------------
 
-- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.6
-  for Windows: `TSSM-Dehydrated-0.9.6-Windows.zip` (64-bit) and
-  `TSSM-Dehydrated-0.9.6-Windows-32bit.zip` (32-bit). It is this branch, built under that
-  neutral name with the port's own simple icon, and has no game data. It has no updater: a
-  new version is a new zip.
-- **Build it yourself** from this source, as below. A build of your own is called *The
-  SpongeBob SquarePants Movie Video Game*, and can carry an icon made from a picture of your
-  choice (`docs/ICON.md`).
+- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.9
+  for Windows: `TSSM-Dehydrated-0.9.9-Windows-x64.zip` (64-bit) and
+  `TSSM-Dehydrated-0.9.9-Windows-x86.zip` (32-bit; up to 0.9.8 the two were `-Windows.zip`
+  and `-Windows-32bit.zip`). It is this branch, built under that neutral name with the port's
+  own simple icon, and has no game data. It has no updater: a new version is a new zip, or
+  RecompLauncher installs and updates it for you (`docs/RECOMPLAUNCHER.md`).
+- **Build it yourself** from this source, as below. A build of your own is called *TSSM
+  Dehydrated* too, unless you give it a name of your own (`TSSM_PC_TITLE`), and can carry an
+  icon made from a picture of your choice (`docs/ICON.md`).
+
+Once it has found your game files, the program's windows call it *The SpongeBob SquarePants
+Movie: Dehydrated*; before that, and in what it ships with, it is *TSSM Dehydrated*.
 
 Either way you bring your own copy of the game's files, from an Xbox, GameCube or PlayStation 2 disc
 (below).
@@ -40,7 +51,7 @@ the game's files: *Browse...* to the folder that holds `boot.HIP`, `font.HIP` an
 with `SYSTEM.CNF` and `BOOT.HIP` from a PlayStation 2 disc, then *Play*.
 `config.ini` is written beside `tssm.exe`, saves go to `%APPDATA%\tssm\saves`, and the log
 of the last run to `%APPDATA%\tssm\last_run.log`. The renderer is Direct3D 9 unless you pick
-Direct3D 11 or OpenGL 3 (launcher or settings window, Display, Renderer). The Xbox extras
+Direct3D 11, OpenGL 3 or Vulkan (launcher or settings window, Display, Renderer). The Xbox extras
 are on by default; the launcher's and the settings window's *Xbox extras* rows in Enhancements choose the effect versions, including PlayStation 2 water. `src/SB/Core/pc/README.md` ("Building the TSSM Dehydrated
 release") has the exact commands the zips were made with.
 
@@ -54,13 +65,13 @@ GitHub's branch menu, or clone it with `git clone --branch <name>`.
 
 | Branch | What it is for |
 |---|---|
-| `pc` (this one) | Windows (64-bit and 32-bit; Direct3D 9, Direct3D 11, OpenGL). The main port: every other branch is built on it. |
+| `pc` (this one) | Windows (64-bit and 32-bit; Direct3D 9, Direct3D 11, OpenGL, Vulkan). The main port: every other branch is built on it. |
 | `android` | Android phones and tablets: the PC port as an app, with touch controls and an import screen for the game files. |
 | `switch` | Nintendo Switch homebrew (custom firmware): `tssm.nro`. |
 | `3ds` | New 3DS homebrew (custom firmware): `tssm.3dsx` and `tssm.cia`. **Still in progress**: it runs, but has been played on a console only a little. |
-| `coop` | Windows with two-player co-op: online, on the home network, or two copies on one PC. Built on `pc`. |
-| `coop-android` | The co-op app for Android, a second app beside the normal one. Built on `android`. |
-| `coop-switch` | The co-op Switch program, `tssm-coop.nro`. Built on `switch`. |
+| `linux` | Linux x86-64 and the Steam Deck: [`docs/LINUX.md`](docs/LINUX.md). |
+| `mac` | macOS. |
+| `coop`, `coop-android`, `coop-switch` | The older, separate co-op builds (a second app on Android, `tssm-coop.nro` on the Switch). Since 0.9.9 co-op is part of the normal Windows, Linux, macOS, Android and Switch builds; these branches are kept as they were. The New 3DS has no co-op. |
 
 Every branch builds from source; you bring your own game files.
 

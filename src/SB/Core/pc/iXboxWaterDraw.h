@@ -10,11 +10,11 @@
 // (0x1C2CF0), iWaterSetCameraConstants (0x1C3140), iWaterSetTextures
 // (0x1C34F0), then per tile iWaterPatchLOD (0x1C3B60) and iWaterDrawPatch
 // (0x1C3A10), then iWaterEndRender (0x1C30D0). rw/xboxwater.cpp has one arm for
-// Direct3D 9's shader path and Direct3D 11 (rw::d3d) and one for OpenGL 3 and
+// Direct3D 9's shader path, Direct3D 11 and Vulkan (rw::d3d) and one for OpenGL 3 and
 // OpenGL ES 3 (rw::gl3). The shaders are shaders/water_VS.hlsl and
 // water_PS.hlsl, and shadersgl/water.vert and water.frag.
 //
-// Vulkan has no water shaders, nor does Direct3D 9's fixed path, the 3DS or a
+// Direct3D 9's fixed path has no water shaders, nor does the 3DS or a
 // build with no renderer: there iXboxWaterDrawOpen says why, and the scene
 // keeps the GameCube water.
 //
@@ -63,7 +63,7 @@ void iXboxWaterDrawTile(const F32 tile[4], const F32 refract[4], const F32 refle
 void iXboxWaterDrawEnd();
 
 // What the current level's water bodies got, for the overlay's Settings tab
-// and the [extras] line ("Now: GameCube water in SC02 -- the Vulkan renderer
+// and the [extras] line ("Now: GameCube water in SC02 -- the renderer
 // has no water shaders."), or NULL when the level's files have no water body
 // (and before the first level). The game half (iXboxWater.cpp) sets it; kept
 // here so that the platform layer reads it without the game's headers.

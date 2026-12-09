@@ -143,7 +143,7 @@ endif()
 # --- render backends -----------------------------------------------------------
 # A list; one executable carries all of it and config.ini's video.backend picks.
 if(WIN32)
-  set(TSSM_RENDER_BACKENDS_DEFAULT "D3D9;D3D11;GL3")
+  set(TSSM_RENDER_BACKENDS_DEFAULT "D3D9;D3D11;GL3;VULKAN")
 else()
   set(TSSM_RENDER_BACKENDS_DEFAULT "GL3")
 endif()
@@ -297,6 +297,80 @@ if(WIN32)
   set(HOST_SOURCES ${PC_DIR}/iHostWin32.cpp)
 else()
   set(HOST_SOURCES ${PC_DIR}/iHostPosix.cpp)
+endif()
+# The name on screen, before and after the game files are accepted (iHost.h).
+list(APPEND HOST_SOURCES ${PC_DIR}/iHostTitle.cpp)
+# Starting a second copy of the game (local co-op) is Windows only.
+if(NOT WIN32)
+  list(APPEND HOST_SOURCES ${PC_DIR}/iHostChildNull.cpp)
+endif()
+
+# --- online co-op (docs/MULTIPLAYER.md) -------------------------------------------------
+# The network core: the operating system's own UDP sockets behind iNetSock.h,
+# the hashing the handshake needs, the wire format and the session. No game
+# code, so tssm_nettest links it on its own. The only libraries it adds are the
+# system's: ws2_32 (Winsock), bcrypt (the random source) and iphlpapi (the
+# interface list, for finding games on the home network) on Windows.
+set(NET_SOURCES
+  ${PC_DIR}/iNetCrypto.cpp
+  ${PC_DIR}/iNetDisc.cpp
+  ${PC_DIR}/iNetProto.cpp
+  # GHOST's body (protocol 14): the time trial ghost's own message check.
+  ${PC_DIR}/iNetGhost.cpp
+  ${PC_DIR}/iNetSession.cpp
+  ${PC_DIR}/iNetSockCommon.cpp
+  ${PC_DIR}/iCoopLocalCore.cpp)
+# What iNetGhost.cpp needs where NET_SOURCES are built alone (tssm_nettest,
+# tssm_netfuzz): the ghost's pure message code and the PC types.h. The game
+# already has both in tssm_platform.
+set(NET_GHOST_SOURCES ${PC_DIR}/iGhostNet.cpp ${PC_DIR}/iGhostData.cpp)
+set(NET_GHOST_INCLUDES ${PC_DIR}/compat ${CMAKE_CURRENT_SOURCE_DIR}/include)
+if(WIN32)
+  list(APPEND NET_SOURCES ${PC_DIR}/iNetSockWin32.cpp)
+  set(NET_LIBS ws2_32 bcrypt iphlpapi)
+else()
+  list(APPEND NET_SOURCES ${PC_DIR}/iNetSockPosix.cpp)
+  set(NET_LIBS)
+endif()
+# SHA-256 is optimised even in a debug build: the game-files hash reads the
+# whole asset folder once, and the handshake's PBKDF2 runs 100,000 rounds.
+set_source_files_properties(${PC_DIR}/iNetCrypto.cpp PROPERTIES COMPILE_OPTIONS "-O2")
+# TSSM_COOP=OFF, always on the 3DS: a build without co-op, online or local.
+# iCoopNull.cpp then stands in for every co-op file the shared code calls
+# into, each call answering "no session", so the game plays as single-player.
+option(TSSM_COOP "Online and local co-op (docs/MULTIPLAYER.md)" ON)
+if(TSSM_3DS)
+  set(TSSM_COOP OFF)
+endif()
+if(NOT TSSM_COOP)
+  # No Co-op tab (gui/iGuiTabs.cpp).
+  add_compile_definitions(TSSM_NO_COOP=1)
+endif()
+# The co-op version both players must share (iCoop.cpp, docs/MULTIPLAYER.md
+# 14.1): tools/coop_id.cmake fingerprints the shared game and co-op code from
+# git at every build, the same on every platform's branch, and rewrites
+# coop_id.h only when that code changed.
+find_package(Git QUIET)
+set(TSSM_COOP_ID_DIR ${CMAKE_CURRENT_BINARY_DIR}/coop_id)
+add_custom_target(tssm_coop_id ALL
+  COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_CURRENT_SOURCE_DIR} -DOUT=${TSSM_COOP_ID_DIR}/coop_id.h
+          -DGIT=${GIT_EXECUTABLE} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/coop_id.cmake
+  BYPRODUCTS ${TSSM_COOP_ID_DIR}/coop_id.h
+  COMMENT "The co-op version"
+  VERBATIM)
+
+if(TSSM_COOP)
+  # Online co-op (docs/MULTIPLAYER.md): the service and its I/O thread, the
+  # asset hash, and the network core under them. The game-side half (the
+  # puppet) is iCoopPuppet.cpp in tssm_game. Local co-op (docs/MULTIPLAYER.md
+  # 12): a second copy of the game on this PC.
+  set(TSSM_COOP_PLATFORM_SOURCES
+    ${PC_DIR}/iCoop.cpp
+    ${PC_DIR}/iCoopAssets.cpp
+    ${PC_DIR}/iCoopLocal.cpp
+    ${NET_SOURCES})
+else()
+  set(TSSM_COOP_PLATFORM_SOURCES ${PC_DIR}/iCoopNull.cpp)
 endif()
 
 # --- window ----------------------------------------------------------------------
@@ -541,6 +615,10 @@ endif()
 
 add_subdirectory(third_party/librw)
 target_compile_options(librw PRIVATE ${TSSM_NO_WARNINGS} -Werror=switch)
+if(TSSM_BACKEND_VULKAN)
+  # The skinned MatFX patch uses the port's generated Vulkan shader headers.
+  target_include_directories(librw PRIVATE ${PC_DIR}/rw/shadersvk)
+endif()
 
 # librw's Debug configuration defines DEBUG, and under DEBUG its Direct3D 11
 # device asks for the D3D11 debug layer (D3D11_CREATE_DEVICE_DEBUG in
@@ -610,18 +688,30 @@ target_sources(tssm_rw PRIVATE ${PC_DIR}/iLoadFrame.cpp)
 target_sources(tssm_rw PRIVATE ${PC_DIR}/iXboxWaterGrid.cpp)
 
 # --- the program's name and version ------------------------------------------------
-# TSSM_PC_TITLE is what the program calls itself: the launcher's and the
-# game's window titles, the launcher's heading, the overlay's title, the About
-# tab's heading, every message box's caption, the first line of config.ini and
-# of the save tools' help, and the name in tssm.exe's version information
-# (Explorer's Properties, Task Manager, the volume mixer; with TSSM_PC_VERSION).
-# The game's own screens come from the player's game files and are not
-# touched. TSSM_VERSION_LINE is the About tab's version line. The TSSM
-# Dehydrated release sets all three (src/SB/Core/pc/README.md, "Building the
-# TSSM Dehydrated release").
-set(TSSM_PC_TITLE "The SpongeBob SquarePants Movie Video Game" CACHE STRING
+# TSSM_PC_TITLE is what the program calls itself: every message box's caption,
+# the first line of config.ini and of the save tools' help, the notices, and
+# the name in tssm.exe's version information (Explorer's Properties, Task
+# Manager, the volume mixer; with TSSM_PC_VERSION). The launcher's and the
+# game's window titles, the launcher's heading, the overlay's title and the
+# About tab's heading show it too, until the player's game files are accepted;
+# with the default name they then show the long name, "The SpongeBob
+# SquarePants Movie: Dehydrated" (iHost.h, iHostDisplayTitle). A name of a
+# builder's own is shown as given throughout. The game's own screens come from
+# the player's game files and are not touched. TSSM_VERSION_LINE is the About
+# tab's version line. The TSSM Dehydrated release sets all three
+# (src/SB/Core/pc/README.md, "Building the TSSM Dehydrated release").
+set(TSSM_PC_TITLE "TSSM Dehydrated" CACHE STRING
   "The program's name: window titles, the launcher, the overlay, message boxes, tssm.exe's version information")
-set(TSSM_PC_VERSION "0.9.6" CACHE STRING
+# The default before 0.9.9. A CACHE set never replaces a value already in a
+# build folder's cache, so a reused folder would keep it; the owner ruled that
+# name out (the official name shows only once the game files are accepted).
+if(TSSM_PC_TITLE STREQUAL "The SpongeBob SquarePants Movie Video Game")
+  message(STATUS "TSSM_PC_TITLE: the old default name is replaced by \"TSSM Dehydrated\"")
+  set(TSSM_PC_TITLE "TSSM Dehydrated" CACHE STRING
+    "The program's name: window titles, the launcher, the overlay, message boxes, tssm.exe's version information"
+    FORCE)
+endif()
+set(TSSM_PC_VERSION "0.9.9" CACHE STRING
   "The version in tssm.exe's version information: up to four numbers, such as 0.9.1")
 set(TSSM_VERSION_LINE "" CACHE STRING
   "The About tab's version line; empty: the branch and the build's commit")
@@ -656,8 +746,7 @@ target_include_directories(tssm_buildinfo PRIVATE ${PC_DIR})
 # third_party/imgui is Dear ImGui (MIT), pinned to a release tag. One library
 # carries it and the backends this build can use: SDL3 for the platform side,
 # SDL_Renderer for the launcher, and the renderer that matches each librw device
-# in TSSM_RENDER_BACKENDS (DX9, DX11, OpenGL 3 / OpenGL ES 3 on Android).
-# Vulkan has no ImGui renderer here yet; the overlay reports that and stays off.
+# in TSSM_RENDER_BACKENDS (DX9, DX11, OpenGL 3 / OpenGL ES 3 on Android, Vulkan).
 if(TSSM_GUI)
   set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui)
   if(NOT EXISTS ${IMGUI_DIR}/imgui.h)
@@ -685,6 +774,11 @@ if(TSSM_GUI)
     target_sources(tssm_imgui PRIVATE ${IMGUI_DIR}/backends/imgui_impl_dx11.cpp)
     target_link_libraries(tssm_imgui PUBLIC d3d11 dxgi d3dcompiler)
   endif()
+  if(TSSM_BACKEND_VULKAN)
+    target_sources(tssm_imgui PRIVATE ${IMGUI_DIR}/backends/imgui_impl_vulkan.cpp)
+    target_compile_definitions(tssm_imgui PUBLIC IMGUI_IMPL_VULKAN_USE_VOLK)
+    target_link_libraries(tssm_imgui PUBLIC volk::volk)
+  endif()
   if(TSSM_BACKEND_GL3)
     target_sources(tssm_imgui PRIVATE ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
     if(ANDROID)
@@ -697,9 +791,11 @@ if(TSSM_GUI)
   set(GUI_SOURCES
     ${PC_DIR}/gui/iGui.cpp
     ${PC_DIR}/gui/iGuiCheats.cpp
+    ${PC_DIR}/gui/iGuiCodes.cpp
     ${PC_DIR}/gui/iGuiControls.cpp
     ${PC_DIR}/gui/iGuiLauncher.cpp
     ${PC_DIR}/gui/iGuiMods.cpp
+    ${PC_DIR}/gui/iGuiPad.cpp
     ${PC_DIR}/gui/iGuiRender.cpp
     ${PC_DIR}/gui/iGuiSaves.cpp
     ${PC_DIR}/gui/iGuiSelfTest.cpp
@@ -707,6 +803,11 @@ if(TSSM_GUI)
     ${PC_DIR}/gui/iGuiTabs.cpp
     ${PC_DIR}/gui/iGuiUtil.cpp
   )
+  if(TSSM_COOP)
+    list(APPEND GUI_SOURCES ${PC_DIR}/gui/iGuiCoop.cpp)
+  else()
+    list(APPEND GUI_SOURCES ${PC_DIR}/gui/iGuiCoopNull.cpp)
+  endif()
 
   # The About tab's version line: TSSM_VERSION_LINE when given (a release
   # build's version), else the branch at configure time and the build stamp's
@@ -815,6 +916,26 @@ else()
   set(GUI_SOURCES ${PC_DIR}/gui/iGuiNull.cpp)
 endif()
 
+# --- the code engine's stand-in ------------------------------------------------------
+# TSSM_GECKO_STUB: iCodesEngineStub.cpp answers iGecko.h's calls (every code "does not
+# run yet", nothing runs) while the Gecko engine is not in the build. On by default only
+# while the engine's own files (iGecko*.cpp) are not there, and never beside them
+# (docs/CODES.md).
+file(GLOB TSSM_GECKO_ENGINE_FILES ${PC_DIR}/iGecko*.cpp)
+if(TSSM_GECKO_ENGINE_FILES)
+  set(TSSM_GECKO_STUB_DEFAULT OFF)
+else()
+  set(TSSM_GECKO_STUB_DEFAULT ON)
+endif()
+option(TSSM_GECKO_STUB "Build the Gecko engine's stand-in (iCodesEngineStub.cpp)"
+       ${TSSM_GECKO_STUB_DEFAULT})
+set(TSSM_GECKO_STUB_SOURCES "")
+if(TSSM_GECKO_STUB AND TSSM_GECKO_ENGINE_FILES)
+  message(STATUS "TSSM_GECKO_STUB: the Gecko engine is in the build; its stand-in is left out")
+elseif(TSSM_GECKO_STUB)
+  set(TSSM_GECKO_STUB_SOURCES ${PC_DIR}/iCodesEngineStub.cpp)
+endif()
+
 # --- the platform layer ------------------------------------------------------------
 # src/SB/Core/pc/PORTING.md lists every file here with its origin.
 #
@@ -883,21 +1004,52 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iExtras.cpp
   # The Cheats tab's tables and the port's own cheats ([cheats], iCheats.h).
   ${PC_DIR}/iCheats.cpp
+  # The Codes tab's list, codes.ini and request files, and its running state
+  # ([codes], iCodes.h, iCodesState.h, docs/CODES.md).
+  ${PC_DIR}/iCodes.cpp
+  ${PC_DIR}/iCodesState.cpp
+  ${TSSM_GECKO_STUB_SOURCES}
   # Small optional changes: the race timer's 60ths, the D-pad, the bosses'
   # cameras (iTweaks.h).
   ${PC_DIR}/iTweaks.cpp
+  # The Developer tab: the developers' own switches ([developer],
+  # iDevExtras.h).
+  ${PC_DIR}/iDevExtras.cpp
+  # Enhancements > Draw distance ([video] draw_distance, iDrawDist.h).
+  ${PC_DIR}/iDrawDist.cpp
 
   # The host layer under them (treedome).
   ${PC_DIR}/iBoot.cpp
   ${PC_DIR}/iEnemyHealth.cpp
   # The Enhancements tab's "Gameplay changes" ([gameplay], iGameplay.h).
   ${PC_DIR}/iGameplay.cpp
+  # Replaying finished tasks ([replay], iReplay.h): the settings and rules.
+  ${PC_DIR}/iReplayRules.cpp
+  # Enhancements > Gameplay changes: the Popper and Spinner options (iEnemyTweaks.h).
+  ${PC_DIR}/iEnemyTweaks.cpp
+  # The Enhancements tab's "Challenges" ([rings], [time]; iChallenges.h).
+  ${PC_DIR}/iChallenges.cpp
+  ${PC_DIR}/iChallengeConfig.cpp
+  # Its settings as the game reads them, a co-op host's for a joiner (iGameplayShared.h).
+  ${PC_DIR}/iGameplayShared.cpp
+  # Enhancements > Player options: the dash button and the overlay's Upgrades button
+  # (iPlayerOpts.h).
+  ${PC_DIR}/iPlayerOpts.cpp
+  # Enhancements > Time trials: the time trial ghost's data, co-op exchange,
+  # settings and files ([ghost], iGhostData.h, iGhostNet.h, iGhostSettings.h).
+  ${PC_DIR}/iGhostData.cpp
+  ${PC_DIR}/iGhostNet.cpp
+  ${PC_DIR}/iGhostSettings.cpp
+  ${PC_DIR}/iGhostFiles.cpp
   ${PC_DIR}/iCameraLook.cpp
   ${PC_DIR}/iConfig.cpp
   ${PC_DIR}/iConfigEdit.cpp
   ${PC_DIR}/iConfigTable.cpp
   # The game's own log (last_run.log) and where crash.log goes (iLog.h).
   ${PC_DIR}/iLog.cpp
+  # RecompLauncher: the one-time copy of a launcher player's old saves, settings
+  # and mods (iRecompLauncher.h; temporary).
+  ${PC_DIR}/iRecompLauncher.cpp
   ${PC_DIR}/iPadBind.cpp
   ${PC_DIR}/iPadBindTable.cpp
   ${PC_DIR}/iPadLayout.cpp
@@ -922,6 +1074,8 @@ add_library(tssm_platform STATIC
   ${PC_DIR}/iModPackage.cpp
   ${PC_DIR}/iModTexture.cpp
 
+  # Online and local co-op (TSSM_COOP_PLATFORM_SOURCES, above).
+  ${TSSM_COOP_PLATFORM_SOURCES}
   # GameCube packages: which console wrote a package (iGCPackage.h), and the
   # per-type byte swaps into the Xbox layout (iGCSwap.h, tools/gcswap).
   ${PC_DIR}/iGCPackage.cpp
@@ -938,12 +1092,17 @@ add_library(tssm_platform STATIC
   ${GUI_SOURCES}
 )
 target_include_directories(tssm_platform PUBLIC ${TSSM_INCLUDES})
-target_link_libraries(tssm_platform PUBLIC tssm_rw ${INPUT_LIBS} ${AUDIO_LIBS})
+target_include_directories(tssm_platform PRIVATE ${TSSM_COOP_ID_DIR})
+add_dependencies(tssm_platform tssm_coop_id)
+target_link_libraries(tssm_platform PUBLIC tssm_rw ${INPUT_LIBS} ${AUDIO_LIBS} ${NET_LIBS})
 target_link_libraries(tssm_platform PRIVATE ${FMV_LIBRARIES})
 # The About tab's build stamp (iBuildInfo.h).
 target_link_libraries(tssm_platform PRIVATE tssm_buildinfo)
 if(TSSM_GUI)
   target_link_libraries(tssm_platform PRIVATE tssm_imgui)
+  if(TSSM_BACKEND_VULKAN)
+    target_link_libraries(tssm_platform PRIVATE GPUOpen::VulkanMemoryAllocator)
+  endif()
   target_include_directories(tssm_platform PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/gui)
 endif()
 target_compile_options(tssm_platform PRIVATE ${TSSM_NO_WARNINGS})
@@ -1024,11 +1183,46 @@ list(LENGTH TSSM_GAME_SOURCES _n_game)
 list(LENGTH TSSM_GC_UNITS _n_gc)
 message(STATUS "tssm: ${_n_game} game units from configure.py (+ ${_n_gc} gc units, replaced by src/SB/Core/pc)")
 
+# Port-only, game-side half of co-op: reads the local player, drives and
+# draws the partner's puppet (iCoop.h), and shares the level's enemies,
+# platforms and destructibles (iCoopWorld.cpp, docs/MULTIPLAYER.md 5), and
+# the fights, the damage, the guest's respawn and the pickups (iCoopCombat.cpp,
+# docs/MULTIPLAYER.md 6), and playing through together: level changes,
+# cutscenes, saving (iCoopFlow.cpp), characters, costumes and the partner's
+# models (iCoopLook.cpp, docs/MULTIPLAYER.md 7), the counters a level's
+# texts show with the texts their logic writes (iCoopHud.cpp, 13), and one
+# world for both: the host's level block at every load and the level's state
+# table (iCoopState.cpp, 15), the guest's button presses with the
+# partner's scope on the host (iCoopPress.cpp, 15.5), and Join level from
+# the title (iCoopJoin.cpp, 15.6), and one set of Xbox extras for both games
+# (iCoopExtras.cpp, 16). With TSSM_COOP=OFF, none (iCoopNull.cpp).
+set(TSSM_COOP_GAME_SOURCES)
+if(TSSM_COOP)
+  set(TSSM_COOP_GAME_SOURCES
+    ${PC_DIR}/iCoopPuppet.cpp
+    ${PC_DIR}/iCoopBowl.cpp
+    ${PC_DIR}/iCoopWorld.cpp
+    ${PC_DIR}/iCoopCombat.cpp
+    ${PC_DIR}/iCoopFlow.cpp
+    ${PC_DIR}/iCoopLook.cpp
+    ${PC_DIR}/iCoopHud.cpp
+    ${PC_DIR}/iCoopState.cpp
+    ${PC_DIR}/iCoopPress.cpp
+    ${PC_DIR}/iCoopJoin.cpp
+    ${PC_DIR}/iCoopExtras.cpp)
+endif()
 add_library(tssm_game STATIC ${TSSM_GAME_SOURCES}
   # Port-only, but they call game code, so they are compiled as game units: the
   # debug events of unattended runs (iTestEvents.h), the mouse's camera orbit
   # (iCameraOrbit.h) and its pointer in the game's menus (iMenuMouse.h).
-  ${PC_DIR}/iTestEvents.cpp ${PC_DIR}/iCameraOrbit.cpp ${PC_DIR}/iMenuMouse.cpp)
+  ${PC_DIR}/iTestEvents.cpp ${PC_DIR}/iCameraOrbit.cpp ${PC_DIR}/iMenuMouse.cpp
+  # The Popper and Spinner log for the enemy options (iEnemyTest.h).
+  ${PC_DIR}/iEnemyTest.cpp
+  # The time trial ghost's game side: the challenges, the recording, the drawing (iGhost.h).
+  ${PC_DIR}/iGhost.cpp
+  ${TSSM_COOP_GAME_SOURCES})
+target_sources(tssm_game PRIVATE
+  ${PC_DIR}/iGecko.cpp ${PC_DIR}/iGeckoMemory.cpp ${PC_DIR}/iGeckoTest.cpp ${PC_DIR}/iGeckoGame.cpp)
 target_link_libraries(tssm_game PUBLIC tssm_platform tssm_rw)
 # The platform layer calls back into this library too: iCapture.cpp calls
 # iTestEventsFrame and iTestSendFrame, which are game units. lld and link.exe
@@ -1039,6 +1233,8 @@ target_compile_definitions(tssm_game PRIVATE NON_MATCHING)
 # TSSM_TEST_SEND, an event to a scene object at a frame (iTestSend.h): a game
 # unit too, for the same reason.
 target_sources(tssm_game PRIVATE ${PC_DIR}/iTestSend.cpp)
+# Replaying finished tasks (iReplay.h): its hooks, a game unit too.
+target_sources(tssm_game PRIVATE ${PC_DIR}/iReplay.cpp)
 # The HUD at the screen's real edges (iHudAnchor.h): a game unit too.
 target_sources(tssm_game PRIVATE ${PC_DIR}/iHudAnchor.cpp)
 # The Xbox release's water (iXboxWater.h): a game unit too. Its arithmetic
@@ -1054,6 +1250,8 @@ target_sources(tssm_game PRIVATE ${PC_DIR}/iPs2Water.cpp ${PC_DIR}/iPs2WaterGrid
 target_sources(tssm_game PRIVATE ${PC_DIR}/iExtrasGC.cpp)
 # The Cheats tab's game side (iCheats.h): a game unit too.
 target_sources(tssm_game PRIVATE ${PC_DIR}/iCheatsGame.cpp)
+# The developer extras' game side (iDevExtras.h): a game unit too.
+target_sources(tssm_game PRIVATE ${PC_DIR}/iDevExtrasGame.cpp)
 # The Sonic Wave Guitar's screen distortion (iXboxDistort.h): the amount and the
 # swirl map's lookup, a game unit; the pass is rw/xboxdistort.cpp in tssm_rw.
 target_sources(tssm_game PRIVATE ${PC_DIR}/iXboxDistort.cpp)
@@ -1182,6 +1380,23 @@ if(WIN32)
   endif()
 endif()
 
+# The players' co-op guides (docs/MULTIPLAYER.md 8.1) and the local co-op
+# starter (12) beside the executable, so the folder handed to the other player
+# (bin\ from tools\pcbuild.bat) has them. A target of its own, so an edited
+# guide is copied again without a relink.
+if(NOT ANDROID)
+  add_custom_target(tssm_guides ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_CURRENT_SOURCE_DIR}/docs/HOSTING.txt ${CMAKE_CURRENT_SOURCE_DIR}/docs/JOINING.txt
+            ${CMAKE_CURRENT_SOURCE_DIR}/docs/LAN.txt "${CMAKE_CURRENT_SOURCE_DIR}/docs/Local co-op.bat"
+            $<TARGET_FILE_DIR:${TSSM_GAME_TARGET}>
+    DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/docs/HOSTING.txt ${CMAKE_CURRENT_SOURCE_DIR}/docs/JOINING.txt
+            ${CMAKE_CURRENT_SOURCE_DIR}/docs/LAN.txt "${CMAKE_CURRENT_SOURCE_DIR}/docs/Local co-op.bat"
+    COMMENT "Staging the co-op guides (HOSTING.txt, JOINING.txt, LAN.txt) and Local co-op.bat"
+    VERBATIM)
+  add_dependencies(tssm_guides ${TSSM_GAME_TARGET})
+endif()
+
 # --- tssm.exe's version information ----------------------------------------------
 # The name and version Windows shows for tssm.exe (Explorer's Properties,
 # Task Manager, the volume mixer): TSSM_PC_TITLE and TSSM_PC_VERSION, above.
@@ -1279,8 +1494,46 @@ static const unsigned char kWindowIconPng[] = { ${_tssm_icon_bytes} 0 };\n\
 static const unsigned kWindowIconPngSize = (unsigned)sizeof(kWindowIconPng) - 1;\n")
 target_include_directories(tssm_rw PRIVATE "${TSSM_ICON_BUILD}")
 
+# --- tssm.exe's manifest ---------------------------------------------------------
+# dist/pc/tssm.manifest makes UTF-8 the program's code page (Windows 10 1903 and
+# later), so every narrow Windows and C runtime call takes and gives UTF-8: file
+# names, getenv, the command line. SDL's folder picker, the launcher's text
+# boxes and FFmpeg all hand over UTF-8, and before this a game folder, a save
+# folder or a user name with a letter outside the system's code page (ç, ã, any
+# Cyrillic one on a Western PC) named a file that was not there. It also asks
+# for asInvoker, as the linker's own manifest does.
+# MSVC's and clang's linkers take it as a source and merge it into the
+# manifest they embed; MinGW's takes no manifest source, so there it goes in
+# as the exe's manifest resource.
+if(WIN32 AND NOT ANDROID)
+  set(TSSM_MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/dist/pc/tssm.manifest")
+  if(TSSM_MSVC_ABI)
+    target_sources(tssm PRIVATE "${TSSM_MANIFEST}")
+  else()
+    set(TSSM_MANIFEST_BUILD "${CMAKE_CURRENT_BINARY_DIR}/tssm_manifest")
+    # 24 is RT_MANIFEST; 1 is an exe's own. Language neutral, as MSYS2's
+    # default-manifest.o is: GNU ld then drops that default (it has no
+    # activeCodePage) for ours, where with another language the exe would
+    # carry both and Windows could pick the default one.
+    file(GENERATE OUTPUT "${TSSM_MANIFEST_BUILD}/tssm_manifest.rc"
+      CONTENT "LANGUAGE 0, 0\n1 24 \"${TSSM_MANIFEST}\"\n")
+    target_sources(tssm PRIVATE "${TSSM_MANIFEST_BUILD}/tssm_manifest.rc")
+    set_source_files_properties("${TSSM_MANIFEST_BUILD}/tssm_manifest.rc" PROPERTIES
+      GENERATED ON OBJECT_DEPENDS "${TSSM_MANIFEST}")
+  endif()
+endif()
+
 # --- tests ----------------------------------------------------------------------
 option(TSSM_BUILD_TESTS "Build the platform layer's unit tests" ON)
+
+# tssm.exe's manifest is there (above): the test programs have none, so
+# nothing else would notice it gone (src/SB/Core/pc/tests/manifest_check.cmake).
+if(TSSM_BUILD_TESTS AND WIN32 AND NOT ANDROID)
+  enable_testing()
+  add_test(NAME tssm_manifest_check
+    COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:tssm>
+            -P ${PC_DIR}/tests/manifest_check.cmake)
+endif()
 
 # --- the headless input test -------------------------------------------------------
 # tssm_input_test drives SDL's virtual controllers and a stand-in keyboard
@@ -1304,6 +1557,57 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND TSSM_INPUT_BACKEND STREQUAL "sdl")
   enable_testing()
   add_test(NAME tssm_input_test
            COMMAND tssm_input_test ${CMAKE_CURRENT_BINARY_DIR}/tssm_input_test_run)
+endif()
+
+# --- tssm_configtest --------------------------------------------------------------
+# config.ini read only, as local co-op's Player 2 reads it (iConfig.h): never
+# written, appended to or created; player2.ini takes only Player 2's keys.
+#   build-*/tssm_configtest [scratch folder]
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_configtest ${PC_DIR}/tests/configtest.cpp ${PC_DIR}/gui/iGuiNull.cpp)
+  target_link_libraries(tssm_configtest PRIVATE tssm_platform tssm_rw)
+  target_compile_options(tssm_configtest PRIVATE ${TSSM_NO_WARNINGS})
+  if(WIN32)
+    target_link_libraries(tssm_configtest PRIVATE user32 gdi32 ole32 dbghelp)
+  endif()
+endif()
+
+# --- tssm_launchercopytest --------------------------------------------------------
+# The one-time copy of a RecompLauncher player's old saves, settings and mods
+# into the launcher's data folder (iRecompLauncher.h; temporary, removed with it).
+#   build-*/tssm_launchercopytest <scratch folder>
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_launchercopytest ${PC_DIR}/tests/launchercopytest.cpp ${PC_DIR}/gui/iGuiNull.cpp)
+  target_link_libraries(tssm_launchercopytest PRIVATE tssm_platform tssm_rw)
+  target_compile_options(tssm_launchercopytest PRIVATE ${TSSM_NO_WARNINGS})
+  if(WIN32)
+    target_link_libraries(tssm_launchercopytest PRIVATE user32 gdi32 ole32 dbghelp)
+  endif()
+  enable_testing()
+  add_test(NAME tssm_launchercopytest
+           COMMAND tssm_launchercopytest ${CMAKE_CURRENT_BINARY_DIR}/launchercopytest-scratch)
+endif()
+
+# --- tssm_recomplauncher_check ----------------------------------------------------
+# recomplauncher.json (the repository root, shipped in each desktop download)
+# against the settings table and the launcher guide's rules, plus a broken copy
+# that must fail (tools/recomplauncher/validate.py). The launcher's own schema is
+# not in this repository: point TSSM_RECOMPLAUNCHER_SCHEMA at a saved copy to add
+# that check; without it, or without Python's jsonschema, it is skipped.
+set(TSSM_RECOMPLAUNCHER_SCHEMA "" CACHE FILEPATH "RecompLauncher's recomplauncher.schema.json (optional)")
+if(TSSM_BUILD_TESTS)
+  find_package(Python3 3.7 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    enable_testing()
+    set(_tssm_rl_schema)
+    if(TSSM_RECOMPLAUNCHER_SCHEMA)
+      set(_tssm_rl_schema --schema ${TSSM_RECOMPLAUNCHER_SCHEMA})
+    endif()
+    add_test(NAME tssm_recomplauncher_check
+      COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/recomplauncher/validate.py
+              ${CMAKE_CURRENT_SOURCE_DIR}/recomplauncher.json
+              --table ${PC_DIR}/iConfigTable.cpp ${_tssm_rl_schema} --self-test)
+  endif()
 endif()
 
 # --- save_selftest ---------------------------------------------------------------
@@ -1439,6 +1743,34 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   endif()
 endif()
 
+# --- tssm_nettest ----------------------------------------------------------------
+# tssm_nettest: the co-op network code on its own -- crypto known-answer tests,
+# the wire format, a host and a guest over UDP on 127.0.0.1 with loss, hostile
+# cases and a fixed-seed fuzz loop (src/SB/Core/pc/tests/nettest.cpp). No game
+# code, no window, nothing reachable from the network.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  # GHOST's bodies (iNetGhost.cpp) are checked by the time trial ghost's own decoders.
+  add_executable(tssm_nettest ${PC_DIR}/tests/nettest.cpp ${PC_DIR}/tests/netfuzzcore.cpp ${NET_SOURCES}
+    ${NET_GHOST_SOURCES})
+  target_include_directories(tssm_nettest PRIVATE ${PC_DIR} ${PC_DIR}/tests ${TSSM_COOP_ID_DIR}
+    ${NET_GHOST_INCLUDES})
+  add_dependencies(tssm_nettest tssm_coop_id)
+  target_link_libraries(tssm_nettest PRIVATE ${NET_LIBS})
+  add_test(NAME tssm_nettest COMMAND tssm_nettest)
+
+  # tssm_netfuzz: the same targets under libFuzzer with ASan, by hand once per
+  # milestone (docs/MULTIPLAYER.md, 4.7). Needs a clang that ships libFuzzer.
+  option(TSSM_NETFUZZ "Build tssm_netfuzz (libFuzzer + ASan) for the co-op network code" OFF)
+  if(TSSM_NETFUZZ)
+    add_executable(tssm_netfuzz ${PC_DIR}/tests/netfuzz.cpp ${PC_DIR}/tests/netfuzzcore.cpp ${NET_SOURCES}
+      ${NET_GHOST_SOURCES})
+    target_include_directories(tssm_netfuzz PRIVATE ${PC_DIR} ${PC_DIR}/tests ${NET_GHOST_INCLUDES})
+    target_compile_options(tssm_netfuzz PRIVATE -fsanitize=fuzzer,address -g -O1)
+    target_link_options(tssm_netfuzz PRIVATE -fsanitize=fuzzer,address)
+    target_link_libraries(tssm_netfuzz PRIVATE ${NET_LIBS})
+  endif()
+endif()
+
 # --- tssm_watertest ---------------------------------------------------------------
 # The Xbox water's tiles, strips and bump clock (iXboxWaterGrid.h) on made-up
 # meshes: no game, no data. Run it as `tssm_watertest`.
@@ -1470,6 +1802,28 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   target_include_directories(tssm_steadyframetest PRIVATE ${PC_DIR}/compat ${PC_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
   add_test(NAME tssm_steadyframetest COMMAND tssm_steadyframetest)
+endif()
+
+# --- tssm_poserowstest ----------------------------------------------------------
+# The guest's pose of a host-owned thing, its rows (iCoopPoseRows.h): a thing
+# held still for a long time keeps its scale; no game, no data.
+# Run it as `tssm_poserowstest`.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_poserowstest ${PC_DIR}/tests/poserowstest.cpp)
+  target_include_directories(tssm_poserowstest PRIVATE ${PC_DIR})
+  add_test(NAME tssm_poserowstest COMMAND tssm_poserowstest)
+endif()
+
+# --- tssm_titletest ---------------------------------------------------------------
+# The program's name on screen (iHost.h, iHostDisplayTitle): "TSSM Dehydrated"
+# until the game files are accepted, the long name after, a builder's own name
+# (TSSM_PC_TITLE) as given; no game, no window. Run it as `tssm_titletest`.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_titletest ${PC_DIR}/tests/titletest.cpp ${PC_DIR}/iHostTitle.cpp)
+  target_include_directories(tssm_titletest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_definitions(tssm_titletest PRIVATE "TSSM_GAME_TITLE=\"${TSSM_PC_TITLE}\"")
+  add_test(NAME tssm_titletest COMMAND tssm_titletest)
 endif()
 
 # --- tssm_hudtest -----------------------------------------------------------------
@@ -1518,6 +1872,30 @@ if(TSSM_BUILD_TESTS AND NOT ANDROID)
     enable_testing()
     add_test(NAME tssm_gcswaptest COMMAND tssm_gcswaptest ${TSSM_TEST_GC_ASSETS} ${TSSM_TEST_ASSETS})
   endif()
+endif()
+
+# --- tssm_cutscenelayouttest -------------------------------------------------------
+# The two layouts of a cutscene header (iCutsceneLayout.h): 64-byte audio tracks
+# on the US and English European discs, 128 on the dubbed European ones, told
+# apart by HeaderSize; damaged and cut-short headers refused without a read past
+# their end; the GameCube converter on both. With TSSM_TEST_ASSETS and
+# TSSM_TEST_GC_ASSETS every cutscene header of the US Xbox and GameCube files
+# must have the US layout.
+#   build-*/tssm_cutscenelayouttest [--expect 64|128] [<files> | gc:<files>]...
+if(TSSM_BUILD_TESTS AND NOT ANDROID)
+  add_executable(tssm_cutscenelayouttest ${PC_DIR}/tests/cutscenelayouttest.cpp ${PC_DIR}/iGCSwap.cpp)
+  target_include_directories(tssm_cutscenelayouttest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_compile_options(tssm_cutscenelayouttest PRIVATE ${TSSM_NO_WARNINGS})
+  enable_testing()
+  set(_csn_args)
+  if(TSSM_TEST_ASSETS)
+    list(APPEND _csn_args "${TSSM_TEST_ASSETS}")
+  endif()
+  if(TSSM_TEST_GC_ASSETS)
+    list(APPEND _csn_args "gc:${TSSM_TEST_GC_ASSETS}")
+  endif()
+  add_test(NAME tssm_cutscenelayouttest COMMAND tssm_cutscenelayouttest ${_csn_args})
 endif()
 
 # --- tssm_ordertest --------------------------------------------------------------
@@ -1645,13 +2023,44 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
                    ${CMAKE_CURRENT_SOURCE_DIR}/src/SB/Game/zGameExtras.cpp)
 endif()
 
+# --- tssm_codestest -----------------------------------------------------------------
+# tssm_codestest: the Codes tab's data and state (src/SB/Core/pc/iCodes.h,
+# iCodesState.h) without the game: the list's routes, the known-code recogniser,
+# codes.ini round trips and limits, the request file's content, and the [codes]
+# settings through the real config layer. Mods, the build stamp and the engine are
+# stand-ins in the test itself (the engine's stand-in, iCodesEngineStub.cpp, is checked there
+# too while it is in the tree).
+#   build-*/tssm_codestest <scratch folder>
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_codestest ${PC_DIR}/tests/codestest.cpp ${PC_DIR}/iCodes.cpp
+    ${PC_DIR}/iCodesState.cpp ${PC_DIR}/iCheats.cpp ${PC_DIR}/iModIni.cpp
+    ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
+  target_include_directories(tssm_codestest PRIVATE ${TSSM_INCLUDES})
+  target_compile_options(tssm_codestest PRIVATE ${TSSM_NO_WARNINGS})
+  if(WIN32)
+    target_link_libraries(tssm_codestest PRIVATE dbghelp)
+  endif()
+  enable_testing()
+  add_test(NAME tssm_codestest
+           COMMAND tssm_codestest ${CMAKE_CURRENT_BINARY_DIR}/tssm_codestest_run)
+  # The generated list is up to date with its sources (tools/gecko/list.py --check).
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME tssm_codelist
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/gecko/list.py --check)
+  endif()
+endif()
+
 # --- tssm_tweaktest -----------------------------------------------------------------
 # tssm_tweaktest: the small optional changes' settings and the race timer's 60ths
 # text (src/SB/Core/pc/iTweaks.h) through the real config layer, without the game.
 #   build-*/tssm_tweaktest <scratch folder>
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_executable(tssm_tweaktest ${PC_DIR}/tests/tweaktest.cpp ${PC_DIR}/iTweaks.cpp
-    ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
+    ${PC_DIR}/iEnemyTweaks.cpp ${PC_DIR}/iGhostSettings.cpp ${PC_DIR}/iGhostData.cpp
+    ${PC_DIR}/iDevExtras.cpp ${PC_DIR}/iGameplayShared.cpp ${PC_DIR}/iCheats.cpp ${PC_DIR}/iChallengeConfig.cpp
+    ${PC_DIR}/iDrawDist.cpp ${PC_DIR}/iReplayRules.cpp ${PC_DIR}/iConfig.cpp ${PC_DIR}/iConfigEdit.cpp
+    ${PC_DIR}/iConfigTable.cpp ${HOST_SOURCES})
   target_include_directories(tssm_tweaktest PRIVATE ${TSSM_INCLUDES})
   target_compile_options(tssm_tweaktest PRIVATE ${TSSM_NO_WARNINGS})
   if(WIN32)
@@ -1660,6 +2069,21 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   enable_testing()
   add_test(NAME tssm_tweaktest
            COMMAND tssm_tweaktest ${CMAKE_CURRENT_BINARY_DIR}/tssm_tweaktest_run)
+endif()
+
+# --- tssm_ghosttest --------------------------------------------------------------
+# tssm_ghosttest: the time trial ghost's data and co-op exchange (src/SB/Core/pc/
+# iGhostData.h, iGhostNet.h) without the game: the fixed-clock recorder at several
+# frame rates, the blob's round trip, malformed and mutated blobs and messages
+# (fuzz-style), and a host and a guest exchanging a ghost through a loopback.
+#   build-*/tssm_ghosttest [seed]
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_ghosttest ${PC_DIR}/tests/ghosttest.cpp ${PC_DIR}/iGhostData.cpp
+    ${PC_DIR}/iGhostNet.cpp)
+  target_include_directories(tssm_ghosttest PRIVATE ${TSSM_INCLUDES})
+  target_compile_options(tssm_ghosttest PRIVATE ${TSSM_NO_WARNINGS})
+  enable_testing()
+  add_test(NAME tssm_ghosttest COMMAND tssm_ghosttest)
 endif()
 
 # --- tssm_modtest ----------------------------------------------------------------
@@ -1692,6 +2116,46 @@ if(TSSM_BUILD_TESTS AND NOT ANDROID)
     add_test(NAME tssm_modtest COMMAND tssm_modtest ${TSSM_TEST_ASSETS}
       ${CMAKE_CURRENT_BINARY_DIR}/modtest-scratch ${TSSM_TEST_GC_ASSETS})
   endif()
+  # tools/modkit.py extract writes a TEXT asset's two-byte characters as the
+  # letters they are (src/SB/Core/pc/tests/modkit_text_check.py).
+  find_package(Python3 3.7 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    enable_testing()
+    add_test(NAME modkit_text_check
+      COMMAND ${Python3_EXECUTABLE} -I ${PC_DIR}/tests/modkit_text_check.py
+              ${CMAKE_CURRENT_SOURCE_DIR}/tools/modkit.py
+              ${CMAKE_CURRENT_BINARY_DIR}/modkit_text_check_run "${TSSM_TEST_ASSETS}")
+    # tssm_modtest reads back the .txt files it wrote with modkit's own text_of.
+    if(TSSM_TEST_ASSETS)
+      set_tests_properties(tssm_modtest PROPERTIES DEPENDS modkit_text_check
+        ENVIRONMENT "TSSM_TEST_MODKIT_TEXT=${CMAKE_CURRENT_BINARY_DIR}/modkit_text_check_run/all")
+    endif()
+  endif()
+endif()
+
+# --- tssm_fmvtest -------------------------------------------------------------------
+# tssm_fmvtest: the movie decoder (iFMVDecoder.h, FFmpeg) on every movie of the
+# discs, played to the end the way iFMV.cpp pulls it; missing, empty, garbage
+# and cut-short files; a skip and the next movie. No game, window or audio
+# device. `tssm_fmvtest <scratch folder> <FMV folder>...`
+# (src/SB/Core/pc/tests/fmvtest.cpp). Registered with the Xbox and GameCube FMV/
+# folders that are set.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND FMV_INCLUDES)
+  add_executable(tssm_fmvtest ${PC_DIR}/tests/fmvtest.cpp ${PC_DIR}/iFMVDecoderFFmpeg.cpp)
+  target_include_directories(tssm_fmvtest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include ${FMV_INCLUDES})
+  target_compile_definitions(tssm_fmvtest PRIVATE ${FMV_DEFINES})
+  target_link_libraries(tssm_fmvtest PRIVATE ${FMV_LIBRARIES})
+  set(_fmv_folders)
+  if(TSSM_TEST_ASSETS)
+    list(APPEND _fmv_folders "${TSSM_TEST_ASSETS}/FMV")
+  endif()
+  if(TSSM_TEST_GC_ASSETS)
+    list(APPEND _fmv_folders "${TSSM_TEST_GC_ASSETS}/FMV")
+  endif()
+  enable_testing()
+  add_test(NAME tssm_fmvtest
+    COMMAND tssm_fmvtest ${CMAKE_CURRENT_BINARY_DIR}/fmvtest-scratch ${_fmv_folders})
 endif()
 
 # Every target of this file, and librw, compiles only after tssm_source_check
@@ -1705,4 +2169,20 @@ if(TARGET tssm_source_check)
       add_dependencies(${_t} tssm_source_check)
     endif()
   endforeach()
+endif()
+
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  # Supply the game globals without linking the retail entry point into the test.
+  add_library(tssm_geckotest_main OBJECT ${SB_DIR}/Game/zMain.cpp)
+  target_link_libraries(tssm_geckotest_main PRIVATE tssm_game)
+  target_compile_definitions(tssm_geckotest_main PRIVATE NON_MATCHING main=tssmGeckoUnusedMain)
+  target_compile_options(tssm_geckotest_main PRIVATE ${TSSM_NO_WARNINGS} ${TSSM_GAME_OPTIONS}
+    "SHELL:-include \"${SB_DIR}/SBPrefix.h\"")
+  add_executable(tssm_geckotest ${PC_DIR}/tests/geckotest.cpp $<TARGET_OBJECTS:tssm_geckotest_main>)
+  target_compile_options(tssm_geckotest PRIVATE ${TSSM_NO_WARNINGS} ${TSSM_GAME_OPTIONS})
+  target_link_libraries(tssm_geckotest PRIVATE tssm_game)
+  if(WIN32)
+    target_link_libraries(tssm_geckotest PRIVATE dbghelp)
+  endif()
+  add_test(NAME tssm_geckotest COMMAND tssm_geckotest)
 endif()

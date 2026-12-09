@@ -1,19 +1,23 @@
 #include "zNMETypeStdSpinner.h"
 #include "iCollide.h"
 
+#ifdef PLATFORM_PC
+#include "iEnemyTweaks.h"
+#endif
+
 namespace Spinner
 {
     namespace Config
     {
-        static const NMECfgSpinner cfg_spinner_v1 = {
+        static GECKO_TABLE NMECfgSpinner cfg_spinner_v1 = {
             { 4 },
             { 2.0f },
         };
-        static const NMECfgSpinner cfg_spinner_v2 = {
+        static GECKO_TABLE NMECfgSpinner cfg_spinner_v2 = {
             { 5 },
             { 2.0f },
         };
-        static const NMECfgSpinner cfg_spinner_v3 = {
+        static GECKO_TABLE NMECfgSpinner cfg_spinner_v3 = {
             { 7 },
             { 2.0f },
         };
@@ -941,6 +945,9 @@ S32 zNMEGoalSpinBattle::Enter(F32 dt, void* updCtxt)
     npc->flg_vuln &= ~0x82010000;
 
     tmr_minAttack = 0.75f;
+#ifdef PLATFORM_PC
+    tmr_spunPC = 0.0f;
+#endif
 
     npc->SndPlayFromTable(2); // eNMESound_Attack
 
@@ -1008,6 +1015,9 @@ S32 zNMEGoalSpinBattle::Resume(F32 dt, void* updCtxt)
     NMEHelpRib::RibData* ribhelp;
 
     tmr_minAttack = 0.75f;
+#ifdef PLATFORM_PC
+    tmr_spunPC = 0.0f;
+#endif
 
     npc->flg_vuln &= ~0x100000;
     npc->flg_vuln &= ~0x40000000;
@@ -1060,6 +1070,40 @@ static inline void SpinBattle_DustLoop(zNMEGoalSpinBattle* goal, zNMESpinner* np
     }
 }
 
+#ifdef PLATFORM_PC
+// gameplay.spinner_dizzy: after iEnemySpinnerDizzySeconds of spinning without a break, the
+// Spinner gets dizzy the way Patrick's stun makes it (zNMEGoalEvilPat, then zNMEGoalStunned with
+// the dazed stars) and recovers as it does from that. The seconds run from the wind-up, where
+// the player sees the spin start. A break is the wind-down (the finish animation) or leaving
+// this goal (Enter and Resume zero the time). Off, nothing is counted, so turning it on
+// mid-spin starts from zero.
+static bool SpinDizzyNow(zNMEGoalSpinBattle* goal, zNMESpinner* npc, F32 dt)
+{
+    if (!iEnemySpinnerDizzy())
+    {
+        goal->tmr_spunPC = 0.0f;
+        return false;
+    }
+
+    if (npc->AnimCurStateID() == npc->AnimPick(goal->GetID(), NME_GSPOT_FINISH, goal))
+    {
+        goal->tmr_spunPC = 0.0f;
+        return false;
+    }
+    goal->tmr_spunPC += dt;
+
+    if (goal->tmr_spunPC < iEnemySpinnerDizzySeconds())
+    {
+        return false;
+    }
+
+    goal->tmr_spunPC = 0.0f;
+    // Above zero, or zNMEGoalEvilPat recovers at once; zNMEGoalStunned sets the real time.
+    npc->tmr_stunned = 5.0f;
+    return true;
+}
+#endif
+
 S32 zNMEGoalSpinBattle::Process(en_trantype* trantype, F32 dt, void* ctxt)
 {
     S32 nextgoal = 0;
@@ -1074,6 +1118,14 @@ S32 zNMEGoalSpinBattle::Process(en_trantype* trantype, F32 dt, void* ctxt)
         npc->GoalPick(this, nextgoal, *trantype);
         return nextgoal;
     }
+
+#ifdef PLATFORM_PC
+    if (SpinDizzyNow(this, npc, dt))
+    {
+        *trantype = GOAL_TRAN_SET;
+        return NME_GOAL_EVILPAT;
+    }
+#endif
 
     vis = npc->VisionTarget(xglobals->___player_ent_dont_use_directly, NME_DEFCON_BATTLE, 0);
 
@@ -1371,7 +1423,28 @@ S32 zNMEGoalSpinBattle::ColChk_BBall(zNMESpinner* npc)
 
     cnt_skipBallChecks = 3;
 
+#ifdef PLATFORM_PC
+    // PLATFORM_PC: Enhancements > Gameplay changes > "Multiple bowling balls" (zEntPlayer.cpp):
+    // he smacks aside each older ball still rolling too, as the newest; none with the option off.
+    S32 rc = PcColChkBBall(npc, zEntPlayerGetBBowl());
+    gPcBowlDeflectsAny += rc != 0; // TSSM_TEST_BOWLLOG
+    for (xEntBoulder* b = zEntPlayerPcBowlOlder(NULL); b != NULL; b = zEntPlayerPcBowlOlder(b))
+    {
+        if (PcColChkBBall(npc, b))
+        {
+            gPcBowlDeflects++; // TSSM_TEST_BOWLLOG
+            gPcBowlDeflectsAny++;
+            rc = 1;
+        }
+    }
+    return rc;
+}
+
+S32 zNMEGoalSpinBattle::PcColChkBBall(zNMESpinner* npc, xEntBoulder* bowl)
+{
+#else
     xEntBoulder* bowl = zEntPlayerGetBBowl();
+#endif
     if (bowl == NULL)
     {
         return 0;

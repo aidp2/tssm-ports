@@ -135,7 +135,12 @@ codesign --verify --strict --deep "$app"
 # --- the zip and the disk image ---------------------------------------------------
 install -m 644 "$root/docs/MAC.md" "$out/README.txt"
 install -m 644 "$root/tools/linux/LEGAL-NOTICE.md" "$here/THIRD-PARTY-NOTICES.txt" "$out/"
+# RecompLauncher installs the zip and reads this beside the app, never inside it
+# (that would break the signature). The disk image, dragged to Applications by
+# hand, goes without it.
+install -m 644 "$root/recomplauncher.json" "$out/recomplauncher.json"
 (cd "$build" && ditto -c -k --norsrc --noextattr --keepParent "$name" "$name.zip")
+rm -f "$out/recomplauncher.json"
 ln -s /Applications "$out/Applications"
 hdiutil create -quiet -volname "$title $version" -srcfolder "$out" -fs HFS+ -format UDZO -ov \
     "$build/$name.dmg"

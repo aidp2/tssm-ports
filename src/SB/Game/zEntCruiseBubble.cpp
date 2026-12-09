@@ -50,6 +50,7 @@
 #include "xRand.h"
 
 #ifdef PLATFORM_PC
+#include "iCheats.h"
 #include "iHudAnchor.h"
 #include "iXboxDistort.h"
 #endif
@@ -2539,7 +2540,13 @@ namespace cruise_bubble
                     }
                 }
 
+#ifdef PLATFORM_PC
+                // cheats.infinite_guitar (iCheats.h): the wave's life stands still (RT, a hit
+                // and the boost's end still set it to 0).
+                if (!this->boost && !iCheatsInForce(iCHEAT_INFINITE_GUITAR))
+#else
                 if (!this->boost)
+#endif
                 {
                     this->life -= dt;
                 }
@@ -4929,11 +4936,21 @@ namespace cruise_bubble
         // No symbols in TSSM (always inlined into update); bodies from BfBB.
         static inline bool check_launch()
         {
+#ifdef PLATFORM_PC
+            // cheats.cruise_boost (iCheats.h): the guitar fires while bowling too.
+            bool can_cruise_bubble =
+                (!(globals.player.ControlOff || globals.player.cheat_mode) &&
+                 globals.player.g.PowerUp[3] && globals.player.s != NULL &&
+                 gCurrentPlayer == eCurrentPlayerSpongeBob &&
+                 (!globals.player.IsBubbleBowling || iCheatsInForce(iCHEAT_CRUISE_BOOST)) &&
+                 (globals.pad0->pressed & 0x1000));
+#else
             bool can_cruise_bubble =
                 (!(globals.player.ControlOff || globals.player.cheat_mode) &&
                  globals.player.g.PowerUp[3] && globals.player.s != NULL &&
                  gCurrentPlayer == eCurrentPlayerSpongeBob && !globals.player.IsBubbleBowling &&
                  (globals.pad0->pressed & 0x1000));
+#endif
 
             if (!can_cruise_bubble)
             {

@@ -9,6 +9,7 @@
 // swaps what that count describes, so a malformed asset ends in MALFORMED and
 // never in a read or a write outside the asset.
 #include "iGCSwap.h"
+#include "iCutsceneLayout.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -389,17 +390,40 @@ static S32 iGCSwapPlayer(U8* p, U32 end, U32 c)
 // A cutscene header, as xCutscene_Create lays it out from an xCutsceneInfo:
 // the info, NumData xCutsceneDatas, NumTime + 1 time chunk offsets, VisSize
 // visibility words and BreakCount xCutsceneBreaks, all inside HeaderSize. The
-// CTOC holds one per cutscene; each CSN asset starts with its own.
-static bool gcsSwapCutsceneHeader(U8* p, U32 size, U32* headerSize)
+// CTOC holds one per cutscene; each CSN asset starts with its own. The info's
+// 32 audio tracks are 64 bytes on the US and English European discs and 128 on
+// the dubbed ones (German, French/Dutch); HeaderSize tells which
+// (iCutsceneLayout.h), and a header that fits neither is refused untouched.
+// *infoSize is where the xCutsceneDatas start.
+static bool gcsSwapCutsceneHeader(U8* p, U32 size, U32* headerSize, U32* infoSize)
 {
-    const U32 kInfo = 0x830; // TSSM's xCutsceneInfo: 32 audio tracks
     const U32 kData = 0x10;
 
-    if (size < kInfo)
+    if (size < ICS_INFO_COUNTS)
     {
         return false;
     }
-    gcs_xCutsceneInfo(p);
+    U32 track = iCSTrackSize(gcsReadBE32(p + 0x1C), gcsReadBE32(p + 0x8), gcsReadBE32(p + 0xC),
+                             gcsReadBE32(p + 0x24), gcsReadBE32(p + 0x28));
+    const U32 kInfo = iCSInfoSize(track);
+    if (track == 0 || size < kInfo)
+    {
+        return false;
+    }
+    if (track == ICS_TRACK_US)
+    {
+        gcs_xCutsceneInfo(p);
+    }
+    else
+    {
+        // The counts, then each track's two sound ids; the names are bytes.
+        gcsSwapWords(p, 0, ICS_INFO_COUNTS);
+        for (U32 t = 0; t < ICS_TRACKS; t++)
+        {
+            gcsSwap32(p + ICS_INFO_COUNTS + t * track);
+            gcsSwap32(p + ICS_INFO_COUNTS + t * track + 4);
+        }
+    }
 
     U32 header = gcsRead32(p + 0x1C);
     U32 numData = gcsRead32(p + 0x8);
@@ -426,6 +450,7 @@ static bool gcsSwapCutsceneHeader(U8* p, U32 size, U32* headerSize)
     }
     gcsSwapWords(p, c, header);
     *headerSize = header;
+    *infoSize = kInfo;
     return true;
 }
 
@@ -443,8 +468,8 @@ static S32 iGCSwapCutsceneToc(U8* p, U32 end, U32 c)
     c = 4;
     for (U32 i = 0; i < n; i++)
     {
-        U32 header;
-        if (!gcsSwapCutsceneHeader(p + c, end - c, &header))
+        U32 header, info;
+        if (!gcsSwapCutsceneHeader(p + c, end - c, &header, &info))
         {
             return 0;
         }
@@ -655,11 +680,10 @@ static bool gcsSwapCutsceneTime(U8* p, U32 size)
 static S32 iGCSwapCutscene(U8* p, U32 end, U32 c)
 {
     const U32 kSector = 2048;
-    const U32 kInfo = 0x830;
     (void)c;
 
-    U32 header;
-    if (!gcsSwapCutsceneHeader(p, end, &header))
+    U32 header, kInfo;
+    if (!gcsSwapCutsceneHeader(p, end, &header, &kInfo))
     {
         return 0;
     }

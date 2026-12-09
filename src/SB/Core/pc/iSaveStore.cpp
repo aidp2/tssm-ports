@@ -96,6 +96,19 @@ static void iSS_slashes(char* s)
     }
 }
 
+// Under RecompLauncher, whose recomplauncher.json sets TSSM_SAVE_DIR for every
+// start: one folder cannot keep the disc's saves and a mod's apart, so a mod's
+// go to <TSSM_SAVE_DIR>/mods/<name>/saves, as they would without it
+// (<user>/mods/<name>/saves) and inside the folder the launcher backs up.
+// Local co-op's Player 2 has a folder of its own.
+static bool iSS_underLauncher()
+{
+    const char* launcher = getenv("RECOMPLAUNCHER");
+    const char* player2 = getenv("TSSM_LOCAL_COOP");
+    return launcher != NULL && launcher[0] != '\0' && strcmp(launcher, "0") != 0 &&
+           (player2 == NULL || player2[0] == '\0');
+}
+
 const char* iSaveStoreRoot()
 {
     if (sResolved)
@@ -110,7 +123,20 @@ const char* iSaveStoreRoot()
     }
     else if (env != NULL && env[0] != '\0')
     {
-        snprintf(sRoot, sizeof(sRoot), "%s", env);
+        char mod[256];
+        mod[0] = '\0';
+        if (iSS_underLauncher())
+        {
+            iSS_modName(mod, sizeof(mod));
+        }
+        if (mod[0] != '\0')
+        {
+            snprintf(sRoot, sizeof(sRoot), "%s/mods/%s/saves", env, mod);
+        }
+        else
+        {
+            snprintf(sRoot, sizeof(sRoot), "%s", env);
+        }
     }
     else if (sConfigRoot[0] != '\0')
     {
@@ -460,6 +486,32 @@ static void iSS_removeStill(S32 target, S32 game)
     iSaveStoreSlotPath(target, game, path, sizeof(path));
     snprintf(still, sizeof(still), "%s.tga", path);
     iHostRemoveFile(still);
+}
+
+static U32 sRecordsDropped;
+
+void iSaveStoreRecordsPath(S32 target, S32 game, char* out, size_t outsize)
+{
+    char path[512];
+    iSaveStoreSlotPath(target, game, path, sizeof(path));
+    snprintf(out, outsize, "%s.challenges", path);
+}
+
+U32 iSaveStoreRecordsDropped()
+{
+    return sRecordsDropped;
+}
+
+// The slot now holds another game (or none): its challenge records go.
+static void iSS_removeRecords(S32 target, S32 game)
+{
+    char records[540];
+    iSaveStoreRecordsPath(target, game, records, sizeof(records));
+    if (iHostPathExists(records))
+    {
+        iHostRemoveFile(records);
+    }
+    sRecordsDropped++;
 }
 
 // --- what is there -----------------------------------------------------------------------
@@ -1077,6 +1129,7 @@ bool iSaveStoreImportData(const U8* data, size_t n, const char* name, const iSav
                 }
                 else
                 {
+                    iSS_removeRecords(item.target, item.game);
                     if (f.haveCard)
                     {
                         iSS_writeHead(item.target, item.game, &f.payload[0], f.dentry, &f.head[0]);
@@ -1495,6 +1548,8 @@ bool iSaveStoreRestore(S32 target, S32 game, S32 which, char* err, size_t errsiz
     {
         return false;
     }
+    // A backup may be another game than the one whose records are there.
+    iSS_removeRecords(target, game);
 
     char slot[512];
     iSaveStoreSlotPath(target, game, slot, sizeof(slot));
@@ -1524,6 +1579,7 @@ bool iSaveStoreDelete(S32 target, S32 game, char* err, size_t errsize)
     }
 
     iSS_removeStill(target, game);
+    iSS_removeRecords(target, game);
     return true;
 }
 

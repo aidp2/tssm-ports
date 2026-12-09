@@ -19,8 +19,12 @@ namespace
     // truncated with a message rather than silently losing its tail.
     // 64 was enough when every setting was a feature switch. The two binding
     // sections are one line per game button each, so a file that spells out
-    // every binding is already 45 lines before anyone adds a comment.
-    const S32 kMaxEntries = 128;
+    // every binding is already 45 lines before anyone adds a comment. 128 was
+    // outgrown by 0.9.9 (157 settings and 24 key bindings): the settings past
+    // it could not be read or changed, so the Cheats tab's new switches sprang
+    // back off. A file with every setting and both binding sections uncommented
+    // is about 205; this leaves room for the versions to come.
+    const S32 kMaxEntries = 384;
     const S32 kMaxKey = 64;
     const S32 kMaxValue = 512;
     const S32 kMaxLine = 512;
@@ -34,9 +38,47 @@ namespace
 
     Entry sEntries[kMaxEntries];
     S32 sCount;
+    // The file being read had more settings than kMaxEntries, or a setting
+    // more than once; see readFile.
+    bool sTruncated;
+    S32 sRepeated;
     S32 sLoaded;
     char sPath[kMaxPath];
     S32 sHavePath;
+
+    // Local co-op's Player 2 (TSSM_CONFIG_READONLY names its overlay): the
+    // main file is read and never written or created; Player 2's own keys
+    // come from the overlay alone, and only they are saved, there.
+    bool sReadOnly;
+    bool sParsingOverlay;
+    char sOverlay[kMaxPath];
+
+    const char* const kPlayer2Keys[] = {
+        "coop.name",
+        "coop.character",
+        "coop.costume_spongebob",
+        "coop.costume_patrick",
+        "coop.nametag",
+        "cheats.spongeball_swap_button",
+        "input.camera_invert_x",
+        "input.camera_invert_y",
+        "input.camera_sensitivity",
+        "input.stick_curve",
+        "input.deadzone",
+        "input.rumble",
+    };
+
+    bool isPlayer2Key(const char* key)
+    {
+        for (size_t i = 0; i < sizeof(kPlayer2Keys) / sizeof(kPlayer2Keys[0]); i++)
+        {
+            if (iHostStrCaseCmp(kPlayer2Keys[i], key) == 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     void lowerInPlace(char* s)
     {
@@ -341,6 +383,7 @@ namespace
         {
             printf("tssm: %s:%d: more than %d settings, the rest are ignored\n", path, (int)lineNo,
                    (int)kMaxEntries);
+            sTruncated = true;
             return;
         }
 
@@ -369,11 +412,388 @@ namespace
                    to);
         }
 
+        // Read-only: Player 2's own keys from its overlay only (the main
+        // file's are Player 1's), and nothing else from the overlay.
+        if (sReadOnly && isPlayer2Key(e->key) != sParsingOverlay)
+        {
+            if (sParsingOverlay)
+            {
+                printf("tssm: %s:%d: '%s' is not one of Player 2's own settings, ignored\n", path,
+                       (int)lineNo, e->key);
+            }
+            return;
+        }
+
+        // A setting the file has already given: the first line is the one read,
+        // and the one a save rewrites (iConfigEditSet), so a repeat takes no room.
+        // Builds before this one appended the settings they could not hold again
+        // at every start.
+        if (findEntry(e->key) != NULL)
+        {
+            sRepeated++;
+            return;
+        }
+
+        // Typed in the system's code page (a folder with an accent, saved as
+        // ANSI by hand) while the program's own is UTF-8 (iHost.h): read as
+        // what it was typed in, so it still names the same folder.
+        if (iHostFromSystemCodePage(e->value, sizeof(e->value)))
+        {
+            printf("tssm: %s:%d: '%s' is not UTF-8; read in the system's code page as \"%s\"\n",
+                   path, (int)lineNo, e->key, e->value);
+        }
+
         sCount++;
     }
 
     // Defined below, next to the writer it shares its layout with.
     void appendMissingSettings(const char* path);
+
+    // The banner appendMissingSettings opens its block with, line by line.
+    const char* const kAddedBanner[] = {
+        "; ------------------------------------------------------------------",
+        "; Settings added by a newer build of the port. Every value below is",
+        "; its default (or what this file had for the setting it came from),",
+        "; so this block changes nothing.",
+    };
+    const S32 kAddedBannerLines = 4;
+
+    enum RepeatLineKind
+    {
+        kRepeatBlank,
+        kRepeatComment,
+        kRepeatHeader,
+        kRepeatKey,
+        kRepeatOther // kept whatever happens: a broken line, part of an overlong one
+    };
+
+    struct RepeatLine
+    {
+        unsigned char kind;
+        unsigned char banner; // 1 to 4: that line of kAddedBanner; 0: none
+        bool bannerStart; // the first of the four, all there and in order
+        bool drop;
+    };
+
+    // Whether `text` (a line as fgets gave it) is `want` and its line ending.
+    bool lineIs(const char* text, const char* want)
+    {
+        size_t n = strlen(want);
+        if (strncmp(text, want, n) != 0)
+        {
+            return false;
+        }
+        return strcmp(text + n, "\n") == 0 || strcmp(text + n, "\r\n") == 0;
+    }
+
+    // Drops the blank lines and lines of `kind` in [from, to) when every other line
+    // there is dropped and at least one is, so a section header or a banner with
+    // nothing left under it goes too. True if it did.
+    bool dropIfEmptied(RepeatLine* lines, S32 from, S32 to)
+    {
+        bool any = false;
+        for (S32 i = from; i < to; i++)
+        {
+            if (lines[i].drop)
+            {
+                any = true;
+            }
+            else if (lines[i].kind != kRepeatBlank)
+            {
+                return false;
+            }
+        }
+        if (!any)
+        {
+            return false;
+        }
+        for (S32 i = from; i < to; i++)
+        {
+            lines[i].drop = true;
+        }
+        return true;
+    }
+
+    // Drops `at` if it is a blank line: the one a block, a header or a setting's
+    // comment was written after.
+    void dropBlankBefore(RepeatLine* lines, S32 at)
+    {
+        if (at >= 0 && lines[at].kind == kRepeatBlank)
+        {
+            lines[at].drop = true;
+        }
+    }
+
+    // Builds before this one could not hold the whole file and appended the settings past
+    // their limit again at every start, until the file was longer than iConfigEditOpen
+    // reads and no setting could be saved at all. The first line of each setting is the
+    // one read and the one a save rewrites, so the later ones change nothing: they are
+    // taken out, each with the comment above it, and so are the section headers and the
+    // "added by a newer build" banners left with nothing under them. Every other line is
+    // copied as it was. Line by line rather than through iConfigEdit, which cannot open
+    // the files this is for.
+    void dropRepeats(const char* path)
+    {
+        FILE* f = fopen(path, "rb");
+        if (f == NULL)
+        {
+            return;
+        }
+
+        RepeatLine* lines = NULL;
+        S32 count = 0;
+        S32 room = 0;
+        char (*seen)[kMaxKey] = NULL;
+        S32 seenCount = 0;
+        S32 seenRoom = 0;
+        bool failed = false;
+
+        char section[kMaxKey];
+        section[0] = '\0';
+        char line[kMaxLine];
+        bool continued = false; // the line before had no line ending: this is its rest
+        while (fgets(line, sizeof(line), f) != NULL)
+        {
+            if (count == room)
+            {
+                room = room == 0 ? 1024 : room * 2;
+                RepeatLine* more = (RepeatLine*)realloc(lines, (size_t)room * sizeof(*lines));
+                if (more == NULL)
+                {
+                    failed = true;
+                    break;
+                }
+                lines = more;
+            }
+            RepeatLine* l = &lines[count++];
+            l->drop = false;
+            l->bannerStart = false;
+            l->banner = 0;
+            l->kind = kRepeatOther;
+
+            const bool whole = strchr(line, '\n') != NULL;
+            const bool part = continued || !whole;
+            continued = !whole;
+            if (part)
+            {
+                continue;
+            }
+
+            for (S32 k = 0; k < kAddedBannerLines; k++)
+            {
+                if (lineIs(line, kAddedBanner[k]))
+                {
+                    l->banner = (unsigned char)(k + 1);
+                }
+            }
+
+            // As parseLine reads it.
+            char* s = trim(line);
+            if (*s == ';' || *s == '#')
+            {
+                l->kind = kRepeatComment;
+                continue;
+            }
+            char* comment = strchr(s, ';');
+            if (comment != NULL)
+            {
+                *comment = '\0';
+            }
+            comment = strchr(s, '#');
+            if (comment != NULL)
+            {
+                *comment = '\0';
+            }
+            s = trim(s);
+            if (*s == '\0')
+            {
+                l->kind = kRepeatBlank;
+                continue;
+            }
+            if (*s == '[')
+            {
+                char* close = strchr(s, ']');
+                if (close != NULL)
+                {
+                    *close = '\0';
+                    snprintf(section, sizeof(section), "%s", trim(s + 1));
+                    lowerInPlace(section);
+                    l->kind = kRepeatHeader;
+                }
+                continue;
+            }
+            char* eq = strchr(s, '=');
+            if (eq == NULL)
+            {
+                continue;
+            }
+            *eq = '\0';
+            char* name = trim(s);
+            if (*name == '\0')
+            {
+                continue;
+            }
+            char key[kMaxKey];
+            if (section[0] != '\0')
+            {
+                snprintf(key, sizeof(key), "%s.%s", section, name);
+            }
+            else
+            {
+                snprintf(key, sizeof(key), "%s", name);
+            }
+            lowerInPlace(key);
+
+            l->kind = kRepeatKey;
+            for (S32 i = 0; i < seenCount; i++)
+            {
+                if (strcmp(seen[i], key) == 0)
+                {
+                    l->drop = true;
+                    break;
+                }
+            }
+            if (l->drop)
+            {
+                continue;
+            }
+            if (seenCount == seenRoom)
+            {
+                seenRoom = seenRoom == 0 ? 256 : seenRoom * 2;
+                char (*more)[kMaxKey] =
+                    (char (*)[kMaxKey])realloc(seen, (size_t)seenRoom * sizeof(*seen));
+                if (more == NULL)
+                {
+                    failed = true;
+                    break;
+                }
+                seen = more;
+            }
+            snprintf(seen[seenCount++], kMaxKey, "%s", key);
+        }
+        free(seen);
+
+        for (S32 i = 0; !failed && i + kAddedBannerLines <= count; i++)
+        {
+            bool all = true;
+            for (S32 k = 0; k < kAddedBannerLines; k++)
+            {
+                all = all && lines[i + k].banner == k + 1;
+            }
+            lines[i].bannerStart = all;
+        }
+
+        // A dropped setting's comment, and the blank line it was written after.
+        S32 dropped = 0;
+        for (S32 i = 0; !failed && i < count; i++)
+        {
+            if (lines[i].kind != kRepeatKey || !lines[i].drop)
+            {
+                continue;
+            }
+            dropped++;
+            S32 j = i - 1;
+            while (j >= 0 && lines[j].kind == kRepeatComment && !lines[j].drop)
+            {
+                lines[j--].drop = true;
+            }
+            if (j < i - 1)
+            {
+                dropBlankBefore(lines, j);
+            }
+        }
+
+        // Section headers, then the banners, left with nothing under them. A section ends
+        // at the next header or banner; a banner's block at the next banner.
+        for (S32 i = 0; !failed && dropped > 0 && i < count; i++)
+        {
+            if (lines[i].kind != kRepeatHeader)
+            {
+                continue;
+            }
+            S32 end = i + 1;
+            while (end < count && lines[end].kind != kRepeatHeader && !lines[end].bannerStart)
+            {
+                end++;
+            }
+            if (dropIfEmptied(lines, i + 1, end))
+            {
+                lines[i].drop = true;
+                dropBlankBefore(lines, i - 1);
+            }
+        }
+        for (S32 i = 0; !failed && dropped > 0 && i < count; i++)
+        {
+            if (!lines[i].bannerStart)
+            {
+                continue;
+            }
+            S32 end = i + kAddedBannerLines;
+            while (end < count && !lines[end].bannerStart)
+            {
+                end++;
+            }
+            if (dropIfEmptied(lines, i + kAddedBannerLines, end))
+            {
+                for (S32 k = i; k < i + kAddedBannerLines; k++)
+                {
+                    lines[k].drop = true;
+                }
+                dropBlankBefore(lines, i - 1);
+            }
+        }
+
+        if (failed || dropped == 0)
+        {
+            fclose(f);
+            free(lines);
+            return;
+        }
+
+        char temp[kMaxPath + 8];
+        snprintf(temp, sizeof(temp), "%s.new", path);
+        FILE* out = fopen(temp, "wb");
+        bool ok = out != NULL && fseek(f, 0, SEEK_SET) == 0;
+        S32 at = 0;
+        S32 removed = 0;
+        while (ok && fgets(line, sizeof(line), f) != NULL)
+        {
+            if (at >= count)
+            {
+                ok = false; // the file changed under us
+                break;
+            }
+            if (lines[at].drop)
+            {
+                removed++;
+            }
+            else if (fputs(line, out) == EOF)
+            {
+                ok = false;
+            }
+            at++;
+        }
+        ok = ok && at == count;
+        fclose(f);
+        free(lines);
+        if (out != NULL)
+        {
+            ok = iHostFlushFile(out) && ok;
+            ok = fclose(out) == 0 && ok;
+        }
+        if (!ok || !iHostRenameReplace(temp, path))
+        {
+            remove(temp);
+            printf("tssm: %s: the %d repeated settings could not be taken out\n", path,
+                   (int)dropped);
+            fflush(stdout);
+            return;
+        }
+        printf("tssm: %s: took out %d repeated setting%s that older builds added at each "
+               "start (%d lines)\n",
+               path, (int)dropped, dropped == 1 ? "" : "s", (int)removed);
+        fflush(stdout);
+    }
 
     bool readFile(const char* path)
     {
@@ -391,6 +811,8 @@ namespace
 
         char line[kMaxLine];
         S32 lineNo = 0;
+        sTruncated = false;
+        sRepeated = 0;
         while (fgets(line, sizeof(line), f) != NULL)
         {
             lineNo++;
@@ -399,10 +821,48 @@ namespace
 
         fclose(f);
 
+        if (sRepeated > 0)
+        {
+            printf("tssm: %s: %d line%s a setting given above; the first of each is read\n", path,
+                   (int)sRepeated, sRepeated == 1 ? " repeats" : "s repeat");
+            if (!sReadOnly)
+            {
+                dropRepeats(path);
+            }
+        }
+
         // Only now, with the whole file parsed: whether a key is missing is a
-        // question about the file as a whole, not about any one line.
-        appendMissingSettings(path);
+        // question about the file as a whole, not about any one line. Not when
+        // its tail went unread: what is there would be added again at every
+        // start.
+        if (!sReadOnly && !sTruncated)
+        {
+            appendMissingSettings(path);
+        }
         return true;
+    }
+
+    // Player 2's overlay, after the main file. Missing is fine: no own
+    // settings yet.
+    void readOverlay()
+    {
+        FILE* f = fopen(sOverlay, "rb");
+        if (f == NULL)
+        {
+            return;
+        }
+        sParsingOverlay = true;
+        char section[kMaxKey];
+        section[0] = '\0';
+        char line[kMaxLine];
+        S32 lineNo = 0;
+        while (fgets(line, sizeof(line), f) != NULL)
+        {
+            lineNo++;
+            parseLine(line, section, sizeof(section), sOverlay, lineNo);
+        }
+        sParsingOverlay = false;
+        fclose(f);
     }
 
     // Whether the file that was just read mentions a key at all. Distinct from
@@ -677,6 +1137,33 @@ void iConfigLoad()
     // otherwise recurse.
     sLoaded = 1;
 
+    const char* overlay = getenv("TSSM_CONFIG_READONLY");
+    if (overlay != NULL && overlay[0] != '\0')
+    {
+        sReadOnly = true;
+        snprintf(sOverlay, sizeof(sOverlay), "%s", overlay);
+        const char* main = getenv("TSSM_CONFIG");
+        char beside[kMaxPath];
+        char path[kMaxPath];
+        if (main != NULL && main[0] != '\0')
+        {
+            readFile(main);
+        }
+        else if (!readFile("config.ini") && iHostExeDir(beside, sizeof(beside)))
+        {
+            snprintf(path, sizeof(path), "%s/config.ini", beside);
+            readFile(path);
+        }
+        readOverlay();
+        printf("tssm: config: %s%s; this game's own settings are in %s\n",
+               sHavePath ? sPath : "no config.ini",
+               sHavePath ? " is read and never written by this game" :
+                           " found, the defaults are used",
+               sOverlay);
+        fflush(stdout);
+        return;
+    }
+
     const char* explicitPath = getenv("TSSM_CONFIG");
     if (explicitPath != NULL && explicitPath[0] != '\0')
     {
@@ -854,9 +1341,96 @@ void iConfigSet(const char* key, const char* value)
     sCount++;
 }
 
+namespace
+{
+    // Read-only: Player 2's own keys go to its overlay; any other change
+    // lasts until the game closes.
+    bool saveOverlay()
+    {
+        bool own = false;
+        for (S32 i = 0; i < sCount; i++)
+        {
+            own = own || (sChanged[i] && isPlayer2Key(sEntries[i].key));
+        }
+        for (S32 i = 0; i < sRemovedCount; i++)
+        {
+            own = own || isPlayer2Key(sRemoved[i]);
+        }
+        bool ok = true;
+        if (own)
+        {
+            iConfigEditFile* file = iConfigEditOpen(sOverlay);
+            if (file == NULL)
+            {
+                file = iConfigEditNew();
+            }
+            ok = file != NULL;
+            for (S32 i = 0; i < sCount && ok; i++)
+            {
+                char section[kMaxKey];
+                char* name;
+                if (sChanged[i] && isPlayer2Key(sEntries[i].key) &&
+                    splitKey(sEntries[i].key, section, &name))
+                {
+                    ok = iConfigEditSet(file, section, name, sEntries[i].value);
+                }
+            }
+            for (S32 i = 0; i < sRemovedCount && ok; i++)
+            {
+                char section[kMaxKey];
+                char* name;
+                if (isPlayer2Key(sRemoved[i]) && splitKey(sRemoved[i], section, &name))
+                {
+                    iConfigEditUnset(file, section, name);
+                }
+            }
+            ok = ok && iConfigEditSave(file, sOverlay);
+            if (file != NULL)
+            {
+                iConfigEditClose(file);
+            }
+            if (!ok)
+            {
+                printf("tssm: config: Player 2's settings could not be saved to %s\n", sOverlay);
+            }
+        }
+        if (ok)
+        {
+            memset(sChanged, 0, sizeof(sChanged));
+            sRemovedCount = 0;
+        }
+        return ok;
+    }
+} // namespace
+
+bool iConfigReadOnly()
+{
+    iConfigLoad();
+    return sReadOnly;
+}
+
+void iConfigTestReset()
+{
+    sLoaded = 0;
+    sCount = 0;
+    sTruncated = false;
+    sRepeated = 0;
+    sHavePath = 0;
+    sPath[0] = '\0';
+    sReadOnly = false;
+    sOverlay[0] = '\0';
+    memset(sChanged, 0, sizeof(sChanged));
+    sRemovedCount = 0;
+}
+
 bool iConfigSave()
 {
     iConfigLoad();
+
+    if (sReadOnly)
+    {
+        return saveOverlay();
+    }
 
     bool any = sRemovedCount > 0;
     for (S32 i = 0; i < sCount; i++)

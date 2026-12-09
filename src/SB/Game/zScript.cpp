@@ -6,6 +6,10 @@
 
 #include <types.h>
 
+#ifdef PLATFORM_PC
+#include "iGhost.h"
+#endif
+
 namespace
 {
     U8 gSceneReset;
@@ -57,6 +61,10 @@ void zScriptEventCB(xBase*, xBase* to, U32 toEvent, const F32* toParam, xBase*, 
     switch (toEvent)
     {
     case eEventRun:
+#ifdef PLATFORM_PC
+        // The time trial ghost (iGhost.h) knows a challenge's start and finish by its scripts.
+        iGhostScriptRun(t->id, t->time == 0.0f);
+#endif
         t->state = ZSCRIPT_STATE_RUNNING;
         if (t->time == 0.0f)
         {

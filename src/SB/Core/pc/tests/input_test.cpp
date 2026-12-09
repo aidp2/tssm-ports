@@ -14,6 +14,8 @@
 // Exit status 0 when every check passes.
 
 #include "iCameraLook.h"
+#include "iCheats.h"
+#include "iConfig.h"
 #include "iMouseLook.h"
 #include "iPad.h"
 #include "iPadBind.h"
@@ -87,6 +89,13 @@ U32 iMenuMouseUpdate(S32, U32 on)
 {
     iMouseLookSetPointer(sMenuUp);
     return iMouseLookSpentOut(on);
+}
+
+// The player options' button filter is a game unit too (it reads the game's state), and
+// with its options off it hands the buttons on unchanged.
+U32 iPlayerOptsPad(U32 on)
+{
+    return on;
 }
 
 // No packages are loaded, so no prompt asset exists; the prompt code is tested
@@ -447,7 +456,17 @@ static void TestXboxPad()
     CheckBits(Tap(pad, SDL_GAMEPAD_BUTTON_DPAD_LEFT), XPAD_BUTTON_LEFT, "d-pad left");
     CheckBits(Tap(pad, SDL_GAMEPAD_BUTTON_DPAD_RIGHT), XPAD_BUTTON_RIGHT, "d-pad right");
     CheckBits(Tap(pad, SDL_GAMEPAD_BUTTON_LEFT_STICK), 0, "LS click is unbound (no TSSM use)");
-    CheckBits(Tap(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK), 0, "RS click is unbound");
+    Button(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK, true);
+    CheckBits(Frame().on, 0, "RS click is ignored with the swap off");
+    CheckBits(iPadHostGet(0)->buttons, 0, "RS click with the swap off does not count as pad activity");
+    Button(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK, false);
+    Frame();
+    iConfigSet("cheats.spongeball_swap", "on");
+    iCheatsApply();
+    CheckBits(Tap(pad, SDL_GAMEPAD_BUTTON_RIGHT_STICK), IPAD_BUTTON_RIGHT_STICK,
+              "RS click maps to the port's SpongeBall button");
+    iConfigSet("cheats.spongeball_swap", "off");
+    iCheatsApply();
 
     // Edges, as xPadUpdate makes them.
     Button(pad, SDL_GAMEPAD_BUTTON_SOUTH, true);
@@ -571,8 +590,28 @@ static void TestXboxPad()
     // The prompts' glyph choices.
     CheckStr(iPadPromptsLabelFor("xbox", "a"), "xbox:A", "xbox icons keep the disc's A");
     CheckStr(iPadPromptsLabelFor("playstation", "b"), "Circle", "PlayStation icons: B is circle");
-    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "SPC", "keyboard icons: A is Space");
-    CheckStr(iPadPromptsLabelFor("keyboard", "x"), "LMB", "keyboard icons: X is the left button");
+    // The space bar and the mouse are pictures; the label names which.
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "space", "keyboard icons: A is the space bar");
+    CheckStr(iPadPromptsLabelFor("keyboard", "x"), "mouseL",
+             "keyboard icons: X is the mouse's left button");
+    CheckStr(iPadPromptsLabelFor("keyboard", "b"), "mouseR",
+             "keyboard icons: B is the mouse's right button (its first key)");
+    CheckStr(iPadPromptsLabelFor("keyboard", "lt"), "mouseM",
+             "keyboard icons: LT is the mouse's middle button");
+    // They follow a remapped key, both ways.
+    Check(iPadControlsSet(IPAD_BIND_KEYBOARD, rowA, "k", err, sizeof(err)), "A on K");
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "k", "remapped: A's key is a K cap");
+    Check(iPadControlsSet(IPAD_BIND_KEYBOARD, rowA, "wheeldown", err, sizeof(err)),
+          "A on the wheel");
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "mouseWD", "remapped: A is the wheel, down");
+    Check(iPadControlsSet(IPAD_BIND_KEYBOARD, rowA, "wheelup", err, sizeof(err)), "A on the wheel up");
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "mouseWU", "remapped: A is the wheel, up");
+    iPadControlsReset(IPAD_BIND_KEYBOARD, rowA);
+    const S32 rowX = iPadControlsFindRow("x");
+    Check(iPadControlsSet(IPAD_BIND_KEYBOARD, rowX, "space", err, sizeof(err)), "X on Space");
+    CheckStr(iPadPromptsLabelFor("keyboard", "x"), "space", "remapped: X is the space bar");
+    iPadControlsReset(IPAD_BIND_KEYBOARD, rowX);
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "space", "reset: A is the space bar again");
 
     // The PS2 release's font.HIP has PS2 pictures: the playstation set picks
     // them by where each button is, and the others are drawn.
@@ -590,7 +629,7 @@ static void TestXboxPad()
     CheckStr(iPadPromptsLabelFor("playstation", "black"), "playstation:R1",
              "PS2 font: black (RB) is the disc's R1");
     CheckStr(iPadPromptsLabelFor("xbox", "b"), "B", "PS2 font: xbox icons are drawn");
-    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "SPC", "PS2 font: keyboard icons as ever");
+    CheckStr(iPadPromptsLabelFor("keyboard", "a"), "space", "PS2 font: keyboard icons as ever");
     iPadPromptsSetPS2Font(false);
     CheckStr(iPadPromptsLabelFor("xbox", "a"), "xbox:A", "Xbox font again: the disc's A");
 
@@ -1036,6 +1075,8 @@ static void TestEveryDefaultKey()
     const iPadBindToken* tokens = iPadKeyTokens(&count);
     KeysUp();
     Frame();
+    iConfigSet("cheats.spongeball_swap", "on");
+    iCheatsApply();
 
     for (S32 row = 0; row < kPadBindButtonCount; row++)
     {
@@ -1065,6 +1106,8 @@ static void TestEveryDefaultKey()
             Frame();
         }
     }
+    iConfigSet("cheats.spongeball_swap", "off");
+    iCheatsApply();
 }
 
 // Back opens the upgrade window, which the Xbox's menus hear as PadPressSelect

@@ -1,3 +1,9 @@
+#ifdef PLATFORM_PC
+#define GECKO_TABLE
+#else
+#define GECKO_TABLE const
+#endif
+
 #include "zEnt.cpp"
 #include "zEntButton.cpp"
 #include "zEntCruiseBubble.cpp"
@@ -12,3 +18,9 @@
 #include "zEntPlayerSlideFX.cpp"
 #include "zEntTeleportBox.cpp"
 #include "zEntTrigger.cpp"
+
+#undef GECKO_TABLE
+
+#ifdef PLATFORM_PC
+#include "gecko/roots_zWadEnt.inc"
+#endif

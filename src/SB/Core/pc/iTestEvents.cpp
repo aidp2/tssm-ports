@@ -3,7 +3,12 @@
 
 #include "iTestEvents.h"
 
+#include "iCoop.h"
+#include "gui/iGui.h"
+
+#include "xBound.h"
 #include "iCheats.h"
+#include "iEnemyTest.h"
 #include "iExtras.h"
 #include "iHost.h"
 #include "iLightVolume.h"
@@ -12,24 +17,47 @@
 #include "iMouseLook.h"
 #include "iPadKeyboard.h"
 #include "iPadTokens.h"
+#include "iReplay.h"
 #include "xAnim.h"
 #include "xEnt.h"
 #include "xMath3.h"
 #include "xScreenWarp.h"
+#include "zCam.h"
 #include "zCamera.h"
 #include "zCam.h"
 #include "zCar.h"
 #include "zEntSimpleObj.h"
+#include "zEntPlayer.h"
+#include "xEntBoulder.h"
 #include "zGlobals.h"
+#include "zGame.h"
+#include "zNMECommon.h"
 #include "zPlayer.h"
+#include "zPortal.h"
+#include "zTaskBox.h"
+#include "zSaveLoad.h"
+#include "zGameState.h"
+#include "zScene.h"
+#include "zEntButton.h"
+#include "xsavegame.h"
 #include "zScene.h"
 #include "zSpotlight.h"
+#include "zMusic.h"
+#include "xSnd.h"
+#include "zCutsceneMgr.h"
+#include "zTalkBox.h"
+#include "zTextBox.h"
+#include "zWad2.h"
 
 extern F32 gRealTimeElapsed;
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include <chrono>
+#include <thread>
 
 namespace
 {
@@ -62,20 +90,338 @@ namespace
     PlaceEvent sPlaces[kMaxPlaces];
     S32 sPlaceCount;
 
+    // TSSM_TEST_PLACE_CAMERA=reset: reset the camera behind the placed player.
+    bool sPlaceCamReset;
+
+    // TSSM_TEST_SCENE=frame:SCEN: go to another level at that frame, as the
+    // game's soak test does (a portal of our own, whatever the save has
+    // unlocked). For tools/coop_test.py's following test.
+    S32 sSceneFrame;
+    U32 sSceneId;
+
+    // TSSM_TEST_KILL=frame:radius: at that frame, defeat the nearest living
+    // enemy within radius of the player, through the game's own damage
+    // (an instant kill), so its own death plays out.
+    S32 sKillFrame;
+    F32 sKillRadius;
+
+    // TSSM_TEST_PLACE_ON=frame:id[:dy[:yaw]]: at that frame, the player is put
+    // on top of the entity with that asset ID (hex), wherever it is then:
+    // above the middle of its bound, dy units over its top (1 by default).
+    // For tools/coop_test.py's riding test (a moving platform).
+    S32 sPlaceOnFrame;
+    U32 sPlaceOnId;
+    F32 sPlaceOnDy = 1.0f;
+    F32 sPlaceOnYaw;
+
+    // TSSM_TEST_COOP_GO=frame: at that frame, what the Co-op tab's "Go to the
+    // host's level" button does (tools/coop_test.py, with following off).
+    S32 sCoopGoFrame;
+
+    // M5: TSSM_TEST_BLACKOUT=frame:seconds: at that frame, co-op's I/O thread
+    // drops everything for that long, as a pulled cable would (the reconnect
+    // tests). TSSM_TEST_COOP_KICK=frame: the Co-op tab's Kick.
+    S32 sBlackoutFrame;
+    F32 sBlackoutSeconds;
+    S32 sKickFrame;
+    // TSSM_TEST_COOP_REJOIN=frame: the Co-op tab's Rejoin (a joined guest).
+    S32 sRejoinFrame;
+
+    // TSSM_TEST_AUTOSAVE=frame[,frame...]: at each, the game's own autosave
+    // as a token pickup asks for it (tools/coop_test.py: a co-op guest's
+    // game must not save).
+    const S32 kMaxAutoSaves = 4;
+    S32 sAutoSaveFrames[kMaxAutoSaves];
+    S32 sAutoSaveCount;
+
+    // TSSM_TEST_SAVE=frame: at that frame, the save screen as the pause menu
+    // opens it, saving straight into the first slot (tools/coop_test.py: a
+    // co-op guest's save by hand is refused); then, once the game is back in
+    // play, a log line says so.
+    S32 sSaveFrame;
+    bool sSaveWaiting;
+
+    // TSSM_TEST_QUIT=frame: at that frame, the game is left for the title
+    // menu, as the pause menu's quit leaves it (the game's own exit event).
+    // For tools/coop_test.py's title variant: the title draws its scene
+    // without co-op's frame, so nothing of the last level may be drawn there.
+    S32 sQuitFrame;
+
+    // TSSM_TEST_EVENT=frame:id:what[,...]: at that frame, the game's own event
+    // to the level's object with that asset ID (hex): "teleport" (a portal's
+    // eEventTeleportPlayer, as walking into it), "cutscene" (a cutscene
+    // manager's start, as a trigger sends it), "run" (a fly-through's),
+    // "bash" (SpongeBob's Bash from below, as zEntPlayer sends it: its hit
+    // event with { 1, 9 }), "bowl" (a SpongeBowl ball's hit, as
+    // xEntBoulder_Update sends it: its BubbleBowl and then its plain hit, with
+    // the player's ball as the sender), "controloff" (ControlOff, as a script
+    // sends it to the player), "controlon" (ControlOn, likewise), "scare" (an
+    // enemy waiting to pop out does, as its trigger tells it), "talk"
+    // (StartConversation, as a level's link sends it to a talk or task box),
+    // "movieN" (PlayMovie with movie N, as a level's script sends it to its
+    // dispatcher), "taskend" (a task box put at its end stage, enabled, as its
+    // success talk's stop leaves it: no event of the game's) or "taskreminder"
+    // (put at its reminder stage, as its description talk's stop leaves it).
+    // For tools/coop_test.py's level change, cutscene, hit, rejoin and talk
+    // tests (M4, protocol 15, 21.2, 29, 34, 35).
+    const U32 kTestTaskEnd = 0xf0000001u;
+    const U32 kTestTaskReminder = 0xf0000002u;
+    const S32 kMaxGameEvents = 8;
+    S32 sEventFrames[kMaxGameEvents];
+    U32 sEventIds[kMaxGameEvents];
+    U32 sEventWhat[kMaxGameEvents];
+    // "movieN": PlayMovie with movie N, as a level's script sends it to its
+    // dispatcher (a story movie of the player's own; co-op's movie-cut test).
+    U32 sEventParam[kMaxGameEvents];
+    S32 sEventCount;
+    S32 sEventWaitLogged;
+
+    // The game is in plain play: no pause, task or save screen, no level
+    // change under way. Only then does the game's own scene update start a
+    // level change (zSceneUpdate), so a test's level change waits for it.
+    bool InPlainPlay()
+    {
+        return gGameMode == eGameMode_Game && gGameState == eGameState_Play && !zGameIsPaused() &&
+               globals.sceneCur != NULL && globals.sceneCur->pendingPortal == NULL;
+    }
+
+    // TSSM_TEST_STALL=frame:seconds[,...]: the game thread sleeps at that
+    // frame, as a held window stops it (co-op's stall tests).
+    const S32 kMaxStalls = 4;
+    S32 sStallFrames[kMaxStalls];
+    F32 sStallSeconds[kMaxStalls];
+    S32 sStallCount;
+
+    // M5 fix round: TSSM_TEST_COOP_TAB=frame:actions[;frame:actions...]: at
+    // each frame, what the Co-op tab's fields, buttons and switches do
+    // (iGuiCoopTest; tools/coop_test.py's tab variant).
+    const S32 kMaxTabSteps = 64;
+    S32 sTabFrames[kMaxTabSteps];
+    char sTabActions[kMaxTabSteps][160];
+    S32 sTabCount;
+
+    long long ClockMs()
+    {
+        // The clock co-op's logs use (iCoop.cpp's NowNs).
+        using namespace std::chrono;
+        return (long long)(duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count() / 1000000);
+    }
+
+    void Stall(S32 frame, F32 seconds)
+    {
+        long long from = ClockMs();
+        printf("tssm: test: frame %d: the game thread stops for %.2f s (TSSM_TEST_STALL) at clock ms %lld\n",
+               (int)frame, seconds, from);
+        fflush(stdout);
+        std::this_thread::sleep_for(std::chrono::milliseconds((long long)(seconds * 1000.0f)));
+        long long to = ClockMs();
+        printf("tssm: test: frame %d: the game thread runs again at clock ms %lld (stopped %lld ms)\n", (int)frame,
+               to, to - from);
+        fflush(stdout);
+    }
+
+    void AutoSave(S32 frame)
+    {
+        XSGAutoData* a = xSGAutoSave_GetCache();
+        if (a == NULL)
+        {
+            return;
+        }
+        // No save slot was picked (the run booted straight into a level):
+        // the first one, as if the game had been saved there.
+        if (!a->IsValid() && !a->SetCache(0, 0, 0))
+        {
+            printf("tssm: test: frame %d: no save slot for the autosave\n", (int)frame);
+            return;
+        }
+        globals.autoSaveFeature = 1;
+        printf("tssm: test: frame %d: autosave asked (TSSM_TEST_AUTOSAVE)\n", (int)frame);
+        fflush(stdout);
+        zSaveLoadPreAutoSave(true);
+        zSaveLoad_TriggerAutoSave();
+        printf("tssm: test: frame %d: autosave done; the slot is %s\n", (int)frame,
+               a->IsValid() ? "kept (saved)" : "not kept (not saved)");
+        fflush(stdout);
+    }
+
+    void Kill(S32 frame)
+    {
+        xEnt* player = (xEnt*)xglobals->___player_ent_dont_use_directly;
+        zScene* sc = globals.sceneCur;
+        if (player == NULL || player->model == NULL || sc == NULL || sc->base == NULL)
+        {
+            return;
+        }
+        const xVec3& me = *(const xVec3*)&player->model->Mat->pos;
+        zNMECommon* best = NULL;
+        F32 bestD = sKillRadius * sKillRadius;
+        for (U32 i = 0; i < sc->num_base; i++)
+        {
+            xBase* b = sc->base[i];
+            if (b == NULL || b->baseType != eBaseTypeNPC || !(b->baseFlags & 0x1))
+            {
+                continue;
+            }
+            zNMECommon* npc = static_cast<zNMECommon*>((xEnt*)b);
+            if (npc->model == NULL || !npc->IsAlive() || !xEntIsVisible(npc))
+            {
+                continue;
+            }
+            const xVec3& p = *(const xVec3*)&npc->model->Mat->pos;
+            F32 d = (p.x - me.x) * (p.x - me.x) + (p.y - me.y) * (p.y - me.y) + (p.z - me.z) * (p.z - me.z);
+            if (d < bestD)
+            {
+                bestD = d;
+                best = npc;
+            }
+        }
+        if (best == NULL)
+        {
+            printf("tssm: test: frame %d: TSSM_TEST_KILL found no enemy within %.1f\n", (int)frame,
+                   (double)sKillRadius);
+            return;
+        }
+        printf("tssm: test: frame %d: TSSM_TEST_KILL defeats enemy %08x (type %d)\n", (int)frame,
+               (unsigned)best->id, (int)best->SelfType());
+        best->Damage(DMGTYP_INSTAKILL, player, NULL, -1, ePowerupLevelNormal);
+    }
+    xPortalAsset sScenePortalAsset;
+    _zPortal sScenePortal;
+
     // TSSM_TEST_CRASH as a frame number (above 1).
     S32 sCrashFrame;
 
-    // TSSM_TEST_HOLD=first-last: from first to last, put the player back at the latest
-    // TSSM_TEST_PLACE spot every frame (camera included), so the view stays still while the
+    // TSSM_TEST_HOLD=first-last[,first-last...]: from first to last, put the player back at the
+    // latest TSSM_TEST_PLACE spot every frame (camera included), so the view stays still while the
     // world goes on: a conveyor cannot carry the player off, and two frames a few apart differ
     // only by what animates.
-    S32 sHoldFirst;
-    S32 sHoldLast;
+    const S32 kMaxWindows = 4;
+    S32 sHoldFirst[kMaxWindows];
+    S32 sHoldLast[kMaxWindows];
+    S32 sHoldCount;
+
+    // TSSM_TEST_SLIDE=first-last:vx:vz[,first-last:vx:vz...]: from first to last, the slide's own
+    // speed (the sled's SlideTrackVel) is set to (vx, 0, vz) every frame: a placed sled goes from
+    // its spot at a known speed and way (tools/coop_test.py's slide fight, into DE02's crates).
+    S32 sSlideFirst[kMaxWindows];
+    S32 sSlideLast[kMaxWindows];
+    F32 sSlideVel[kMaxWindows][2];
+    S32 sSlideCount;
+
+    bool InWindow(S32 frame, const S32* first, const S32* last, S32 count, S32* which)
+    {
+        for (S32 k = 0; k < count; k++)
+        {
+            if (frame >= first[k] && frame <= last[k])
+            {
+                *which = k;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // TSSM_TEST_CRATELOG=first-last: from first to last, each frame, a line for every crate (the
+    // tiki enemies) within 10 units of the player whose state changed since its last line: shown,
+    // solid for players (chkby), open to hits (flg_vuln). tools/coop_test.py's slide fight reads
+    // when a crate broke on each copy.
+    S32 sCrateLogFirst;
+    S32 sCrateLogLast;
+    const S32 kCrateLogMax = 32;
+    U32 sCrateLogId[kCrateLogMax];
+    U32 sCrateLogState[kCrateLogMax];
+    S32 sCrateLogCount;
+
+    void LogCrates(S32 frame)
+    {
+        xEnt* player = (xEnt*)xglobals->___player_ent_dont_use_directly;
+        zScene* sc = globals.sceneCur;
+        if (player == NULL || player->model == NULL || sc == NULL || sc->base == NULL)
+        {
+            return;
+        }
+        const xVec3& me = *(const xVec3*)&player->model->Mat->pos;
+        for (U32 i = 0; i < sc->num_base; i++)
+        {
+            xBase* b = sc->base[i];
+            if (b == NULL || b->baseType != eBaseTypeNPC)
+            {
+                continue;
+            }
+            zNMECommon* npc = static_cast<zNMECommon*>((xEnt*)b);
+            U32 type = (U32)npc->SelfType();
+            if (type < NME_TYPE_TIKI || type > NME_TYPE_TIKI_STONE || npc->model == NULL)
+            {
+                continue;
+            }
+            const xVec3& p = *(const xVec3*)&npc->model->Mat->pos;
+            F32 d2 = (p.x - me.x) * (p.x - me.x) + (p.y - me.y) * (p.y - me.y) + (p.z - me.z) * (p.z - me.z);
+            S32 k = 0;
+            while (k < sCrateLogCount && sCrateLogId[k] != b->id)
+            {
+                k++;
+            }
+            if (k == sCrateLogCount && (d2 > 100.0f || sCrateLogCount == kCrateLogMax))
+            {
+                continue;
+            }
+            U32 state = ((npc->flags & 0x1) ? 1u : 0u) | ((npc->chkby & XENT_COLLTYPE_PLYR) ? 2u : 0u) |
+                        (npc->flg_vuln ? 4u : 0u);
+            if (k == sCrateLogCount)
+            {
+                sCrateLogId[k] = b->id;
+                sCrateLogState[k] = ~0u;
+                sCrateLogCount++;
+            }
+            if (sCrateLogState[k] != state)
+            {
+                sCrateLogState[k] = state;
+                printf("tssm: test: frame %d: crate %08x at (%.2f, %.2f, %.2f) shown %u solid %u vuln %u, "
+                       "%.2f from the player\n",
+                       (int)frame, (unsigned)b->id, p.x, p.y, p.z, state & 1u, (state >> 1) & 1u, (state >> 2) & 1u,
+                       sqrtf(d2));
+            }
+        }
+    }
 
     // TSSM_TEST_POWERUP=frame:level: at that frame, set every move's power-up (PowerUp[0..7])
     // to level (1 normal, 2 upgraded), e.g. for Patrick's upgraded cartwheel and its shield.
     S32 sPowerFrame;
     S32 sPowerLevel;
+
+    // TSSM_TEST_UPGRADE=frame:index[,frame:index]: at that frame, the pause menu's purchase of an
+    // upgrade of move `index` (0-9): eEventUpgradePowerUp to the player, as the menu's dispatcher
+    // sends it.
+    S32 sUpgradeFrame[2];
+    S32 sUpgradeIndex[2];
+
+    // TSSM_TEST_HEALTH=frame:n: at that frame, the player's health becomes n (1 to its
+    // maximum), e.g. one hit from defeat, for tools/coop_test.py's respawn test; 0 defeats it
+    // (the game's own eEventKill).
+    S32 sHealthFrame;
+    S32 sHealthValue;
+    S32 sHealthAfterTokenMs;
+    S32 sPreviousTokens = -1;
+    long long sHealthDueMs;
+    // TSSM_TEST_HEALTH_KEEP=n: the player's health is put back to its maximum whenever it falls
+    // below n (a test's bystander that must not be defeated, so its level is not reset).
+    S32 sHealthKeep;
+    // TSSM_TEST_RESET=frame: at that frame (or the first plain-play frame after), the level reset
+    // a lost chance does, as an out-of-bounds fall ends in (tools/coop_test.py's keep-reset).
+    S32 sResetFrame;
+    // TSSM_TEST_OOB=frame: at that frame (or the first plain-play frame after), the player is
+    // out of bounds (the game's own eEventOutOfBounds: the hand takes it), for
+    // tools/coop_test.py's oob variant.
+    S32 sOobFrame;
+
+    // TSSM_TEST_FACE=first-last/every:id:dist: every `every` frames from first to last, the
+    // player is put dist units from the entity with that asset ID (hex; an enemy too),
+    // on its side of it, facing it, for tools/coop_test.py's fight (so a scripted attack
+    // reaches an enemy that moves).
+    S32 sFaceFirst, sFaceLast, sFaceEvery;
+    U32 sFaceId;
+    F32 sFaceDist;
+    S32 sFaceCount;
 
     // TSSM_TEST_CAMLOG=n: every n frames, log where the game's camera is and whether a level
     // fly-through (zCameraFly) is playing, for tools/regress.py's fly-through check.
@@ -90,6 +436,14 @@ namespace
     // TSSM_TEST_PLAYERLOG=first-last: from first to last, log the player every frame.
     S32 sPlayerLogFirst;
     S32 sPlayerLogLast;
+
+    // TSSM_TEST_BOWLLOG=first-last: from first to last, log the SpongeBowl's balls every frame.
+    S32 sBowlLogFirst;
+    S32 sBowlLogLast;
+
+    // TSSM_TEST_BOWL_GATE=n: TSSM_TEST_SCENE and TSSM_TEST_HEALTH, when due, wait until n of the
+    // SpongeBowl's balls are rolling (10 s at most), for the runs that end balls out.
+    S32 sBowlGate;
 
     // TSSM_TEST_SPOTLOG=n: every n frames, log the scene's spotlights (which are on, which are
     // drawn, whether the camera is inside a beam), for the spotlight checks (docs/EXTRAS.md).
@@ -138,6 +492,15 @@ namespace
     // TSSM_TEST_LOOKLOG=1: with each TSSM_TEST_CAMLOG line, the on-foot camera's angles and
     // whether the mouse is steering it.
     bool sLookLog;
+
+    // TSSM_TEST_MUSICLOG=n: the song's two slots (zMusic.cpp) whenever what they do changes,
+    // and every n frames: whether each plays, its volume and target, the pause, whether a
+    // cutscene or a talk box is up. For tools/coop_test.py's music checks.
+    // TSSM_TEST_CAMLOG also logs the camera group: how many cameras it holds, the
+    // priority of the one it shows, the player's place and its control-off owners; and the
+    // text boxes shown, by asset ID (a talk's prompt left up shows there).
+    S32 sMusicLogEvery;
+    char sMusicLast[160];
 
     void ParseMouse(const char* list)
     {
@@ -514,6 +877,14 @@ namespace
         xMat3x3Euler(&f->mat, yaw, 0.0f, 0.0f);
         *(xMat4x3*)player->model->Mat = f->mat;
         f->oldmat = f->mat;
+        // TSSM_TEST_PLACE_CAMERA=reset: as the game's own same-level teleport
+        // (zSceneSwitch), the camera is put behind the player; without it a
+        // long move can leave the camera where it was. Off by default, so
+        // regress's placed runs keep their reference frames.
+        if (sPlaceCamReset)
+        {
+            zCamReset(f->mat);
+        }
         player->SetCamera();
 
         if (quiet)
@@ -667,8 +1038,133 @@ namespace
     }
 } // namespace
 
+// Tests (co-op's one world, docs/MULTIPLAYER.md 15.9): TSSM_TEST_WATCH=
+// first-last/every:id,id,... logs, every `every` frames from first to last,
+// the player's place, health and control and the camera's place, and each
+// listed object's state (at most 48).
+namespace
+{
+    S32 sWatchFirst, sWatchLast, sWatchEvery;
+    U32 sWatchIds[48];
+    S32 sWatchCount;
+    bool sWatchParsed;
+
+    void WatchFrame(S32 frame)
+    {
+        if (!sWatchParsed)
+        {
+            sWatchParsed = true;
+            const char* w = getenv("TSSM_TEST_WATCH");
+            char list[1024];
+            if (w != NULL && sscanf(w, "%d-%d/%d:%1023s", &sWatchFirst, &sWatchLast, &sWatchEvery, list) == 4 &&
+                sWatchEvery > 0)
+            {
+                for (char* t = strtok(list, ","); t != NULL && sWatchCount < 48; t = strtok(NULL, ","))
+                {
+                    sWatchIds[sWatchCount++] = (U32)strtoul(t, NULL, 16);
+                }
+                printf("tssm: watch: %d objects, frames %d-%d every %d\n", (int)sWatchCount, (int)sWatchFirst,
+                       (int)sWatchLast, (int)sWatchEvery);
+            }
+        }
+        if (sWatchCount == 0 || frame < sWatchFirst || frame > sWatchLast || (frame - sWatchFirst) % sWatchEvery)
+        {
+            return;
+        }
+        if (globals.sceneCur == NULL || globals.sceneCur->base == NULL)
+        {
+            return;
+        }
+        zPlayer* player = xglobals->___player_ent_dont_use_directly;
+        if (player != NULL && player->model != NULL && globals.player.s != NULL)
+        {
+            const xVec3& pp = *(const xVec3*)&player->model->Mat->pos;
+            const xVec3& cp = globals.oldSkoolCamera.mat.pos;
+            // `view`: the camera the frame is drawn from (a camera marker's in a
+            // talk or a scripted show); `camera`: the game's own follow camera.
+            xVec3 vp = globals.cam != NULL ? globals.cam->mat.pos : cp;
+            printf("tssm: watch: frame %d player %.2f %.2f %.2f health %u control off %x camera %.2f %.2f %.2f "
+                   "view %.2f %.2f %.2f\n",
+                   (int)frame, pp.x, pp.y, pp.z, (unsigned)globals.player.s->Health, (unsigned)globals.player.ControlOff,
+                   cp.x, cp.y, cp.z, vp.x, vp.y, vp.z);
+        }
+        for (S32 i = 0; i < sWatchCount; i++)
+        {
+            xBase* b = zSceneFindObject(sWatchIds[i]);
+            if (b == NULL)
+            {
+                printf("tssm: watch: frame %d %08x none\n", (int)frame, (unsigned)sWatchIds[i]);
+                continue;
+            }
+            if (!xEntValidType(b->baseType))
+            {
+                printf("tssm: watch: frame %d %08x type %u enabled %d\n", (int)frame, (unsigned)sWatchIds[i],
+                       (unsigned)b->baseType, (int)(b->baseFlags & 1));
+                continue;
+            }
+            xEnt* e = (xEnt*)b;
+            xVec3 p = { 0, 0, 0 };
+            xVec3 up = { 0, 0, 0 };
+            if (e->model != NULL && e->model->Mat != NULL)
+            {
+                p = *(const xVec3*)&e->model->Mat->pos;
+                const xVec3& u = *(const xVec3*)&e->model->Mat->up;
+                F32 l = sqrtf(u.x * u.x + u.y * u.y + u.z * u.z);
+                if (l > 1e-4f)
+                {
+                    up.assign(u.x / l, u.y / l, u.z / l);
+                }
+            }
+            else
+            {
+                p = e->bound.sph.center;
+            }
+            S32 bstate = -1;
+            if (b->baseType == eBaseTypeButton)
+            {
+                bstate = (S32)((_zEntButton*)e)->state;
+            }
+            printf("tssm: watch: frame %d %08x type %u enabled %d visible %d coll %u chkby %02x penby %02x misc %02x "
+                   "pos %.2f %.2f %.2f driver %08x button %d up %.2f %.2f %.2f\n",
+                   (int)frame, (unsigned)sWatchIds[i], (unsigned)b->baseType, (int)(b->baseFlags & 1),
+                   (int)(e->flags & 1), (unsigned)e->collType, (unsigned)e->chkby, (unsigned)e->penby,
+                   (unsigned)e->miscflags, p.x, p.y, p.z, e->driver != NULL ? (unsigned)e->driver->id : 0u,
+                   (int)bstate, up.x, up.y, up.z);
+        }
+        fflush(stdout);
+    }
+} // namespace
+
+// TSSM_TEST_BOWL_GATE: an event due on this frame (*due) moves to the next while fewer of the
+// SpongeBowl's balls than the gate are rolling, up to 10 s past the frame it was asked for.
+static void BowlGateHold(S32 frame, S32* due, S32* asked)
+{
+    if (sBowlGate <= 0 || *due == 0 || frame != *due)
+    {
+        return;
+    }
+    if (*asked == 0)
+    {
+        *asked = *due;
+    }
+    S32 rolling, older;
+    U32 released, hits;
+    F32 farthest;
+    zEntPlayerPcBowlCounts(&rolling, &older, &released, &hits, &farthest);
+    if (rolling < sBowlGate && frame < *asked + 600)
+    {
+        *due = frame + 1;
+    }
+    else
+    {
+        printf("tssm: test: frame %d: %d SpongeBowl balls rolling (TSSM_TEST_BOWL_GATE)\n",
+               (int)frame, (int)rolling);
+    }
+}
+
 void iTestEventsFrame(S32 frame)
 {
+    WatchFrame(frame);
     if (!sParsed)
     {
         sParsed = true;
@@ -682,26 +1178,307 @@ void iTestEventsFrame(S32 frame)
         {
             ParsePlaces(places);
         }
+        const char* scene = getenv("TSSM_TEST_SCENE");
+        char sceneName[8] = "";
+        if (scene != NULL && sscanf(scene, "%d:%4[A-Z0-9]", &sSceneFrame, sceneName) == 2 &&
+            strlen(sceneName) == 4 && sSceneFrame > 1)
+        {
+            sSceneId = ((U32)sceneName[0] << 24) | ((U32)sceneName[1] << 16) | ((U32)sceneName[2] << 8) |
+                       (U32)sceneName[3];
+        }
+        else
+        {
+            sSceneFrame = 0;
+        }
+        const char* kill = getenv("TSSM_TEST_KILL");
+        if (kill == NULL || sscanf(kill, "%d:%f", &sKillFrame, &sKillRadius) != 2 || sKillFrame < 2 ||
+            !(sKillRadius > 0.0f))
+        {
+            sKillFrame = 0;
+        }
+        const char* placeOn = getenv("TSSM_TEST_PLACE_ON");
+        unsigned placeId = 0;
+        if (placeOn != NULL &&
+            sscanf(placeOn, "%d:%x:%f:%f", &sPlaceOnFrame, &placeId, &sPlaceOnDy, &sPlaceOnYaw) >= 2 &&
+            sPlaceOnFrame > 1)
+        {
+            sPlaceOnId = placeId;
+        }
+        else
+        {
+            sPlaceOnFrame = 0;
+        }
+        const char* face = getenv("TSSM_TEST_FACE");
+        unsigned faceId = 0;
+        if (face != NULL && sscanf(face, "%d-%d/%d:%x:%f", &sFaceFirst, &sFaceLast, &sFaceEvery, &faceId,
+                                   &sFaceDist) == 5 &&
+            sFaceFirst > 1 && sFaceLast >= sFaceFirst && sFaceEvery > 0 && sFaceDist > 0.0f)
+        {
+            sFaceId = faceId;
+        }
+        else
+        {
+            sFaceFirst = 0;
+        }
+        const char* coopGo = getenv("TSSM_TEST_COOP_GO");
+        if (coopGo != NULL && atoi(coopGo) > 1)
+        {
+            sCoopGoFrame = atoi(coopGo);
+        }
+        const char* blackout = getenv("TSSM_TEST_BLACKOUT");
+        if (blackout != NULL && (sscanf(blackout, "%d:%f", &sBlackoutFrame, &sBlackoutSeconds) != 2 ||
+                                 sBlackoutFrame < 2 || !(sBlackoutSeconds > 0.0f) || sBlackoutSeconds > 300.0f))
+        {
+            printf("tssm: test: TSSM_TEST_BLACKOUT is not frame:seconds (up to 300); ignored\n");
+            sBlackoutFrame = 0;
+        }
+        const char* kick = getenv("TSSM_TEST_COOP_KICK");
+        if (kick != NULL && atoi(kick) > 1)
+        {
+            sKickFrame = atoi(kick);
+        }
+        const char* rejoin = getenv("TSSM_TEST_COOP_REJOIN");
+        if (rejoin != NULL && atoi(rejoin) > 1)
+        {
+            sRejoinFrame = atoi(rejoin);
+        }
+        const char* autoSave = getenv("TSSM_TEST_AUTOSAVE");
+        if (autoSave != NULL)
+        {
+            char buf[128];
+            strncpy(buf, autoSave, sizeof(buf) - 1);
+            buf[sizeof(buf) - 1] = '\0';
+            for (char* entry = strtok(buf, ","); entry != NULL && sAutoSaveCount < kMaxAutoSaves;
+                 entry = strtok(NULL, ","))
+            {
+                S32 f = atoi(entry);
+                if (f > 1)
+                {
+                    sAutoSaveFrames[sAutoSaveCount++] = f;
+                }
+            }
+        }
+        const char* save = getenv("TSSM_TEST_SAVE");
+        if (save != NULL && atoi(save) > 1)
+        {
+            sSaveFrame = atoi(save);
+        }
+        const char* quit = getenv("TSSM_TEST_QUIT");
+        if (quit != NULL && atoi(quit) > 1)
+        {
+            sQuitFrame = atoi(quit);
+        }
+        const char* gameEvents = getenv("TSSM_TEST_EVENT");
+        if (gameEvents != NULL)
+        {
+            char buf[256];
+            strncpy(buf, gameEvents, sizeof(buf) - 1);
+            buf[sizeof(buf) - 1] = '\0';
+            for (char* entry = strtok(buf, ","); entry != NULL && sEventCount < kMaxGameEvents;
+                 entry = strtok(NULL, ","))
+            {
+                int f = 0;
+                unsigned id = 0;
+                char what[16] = "";
+                U32 ev = 0;
+                unsigned param = 0;
+                if (sscanf(entry, "%d:%x:%15[a-z]%u", &f, &id, what, &param) >= 3 && f > 1)
+                {
+                    ev = strcmp(what, "teleport") == 0 ? (U32)eEventTeleportPlayer
+                                                       : (strcmp(what, "cutscene") == 0
+                                                              ? 0xbeu
+                                                              : (strcmp(what, "run") == 0
+                                                                     ? (U32)eEventRun
+                                                                     : (strcmp(what, "scare") == 0
+                                                                            ? (U32)eEventNMEScareBegin
+                                                                            : 0u)));
+                    if (strcmp(what, "bash") == 0)
+                    {
+                        ev = eEventHit_BubbleBash;
+                    }
+                    if (strcmp(what, "bowl") == 0)
+                    {
+                        ev = eEventHit_BubbleBowl;
+                    }
+                    if (strcmp(what, "controloff") == 0)
+                    {
+                        ev = eEventControlOff;
+                    }
+                    if (strcmp(what, "talk") == 0)
+                    {
+                        ev = eEventStartConversation;
+                    }
+                    if (strcmp(what, "movie") == 0 && param > 0)
+                    {
+                        ev = eEventPlayMovie;
+                    }
+                    if (strcmp(what, "controlon") == 0)
+                    {
+                        ev = eEventControlOn;
+                    }
+                    if (strcmp(what, "taskend") == 0)
+                    {
+                        ev = kTestTaskEnd;
+                    }
+                    if (strcmp(what, "taskreminder") == 0)
+                    {
+                        ev = kTestTaskReminder;
+                    }
+                }
+                if (ev != 0)
+                {
+                    sEventFrames[sEventCount] = f;
+                    sEventIds[sEventCount] = id;
+                    sEventWhat[sEventCount] = ev;
+                    sEventParam[sEventCount] = param;
+                    sEventCount++;
+                }
+                else
+                {
+                    printf("tssm: test: TSSM_TEST_EVENT entry '%s' is not "
+                           "frame:id:teleport|cutscene|run|bash|bowl|controloff|controlon|scare|talk|movieN|taskend|"
+                           "taskreminder; ignored\n",
+                           entry);
+                }
+            }
+        }
+        const char* stall = getenv("TSSM_TEST_STALL");
+        if (stall != NULL)
+        {
+            char buf[128];
+            strncpy(buf, stall, sizeof(buf) - 1);
+            buf[sizeof(buf) - 1] = '\0';
+            for (char* entry = strtok(buf, ","); entry != NULL && sStallCount < kMaxStalls; entry = strtok(NULL, ","))
+            {
+                int f = 0;
+                float sec = 0.0f;
+                if (sscanf(entry, "%d:%f", &f, &sec) == 2 && f > 1 && sec >= 0.05f && sec <= 120.0f)
+                {
+                    sStallFrames[sStallCount] = f;
+                    sStallSeconds[sStallCount] = sec;
+                    sStallCount++;
+                }
+                else
+                {
+                    printf("tssm: test: TSSM_TEST_STALL entry '%s' is not frame:seconds (0.05-120); ignored\n", entry);
+                }
+            }
+        }
+        const char* tab = getenv("TSSM_TEST_COOP_TAB");
+        if (tab != NULL)
+        {
+            char buf[4096];
+            strncpy(buf, tab, sizeof(buf) - 1);
+            buf[sizeof(buf) - 1] = '\0';
+            for (char* entry = strtok(buf, ";"); entry != NULL; entry = strtok(NULL, ";"))
+            {
+                if (sTabCount == kMaxTabSteps)
+                {
+                    printf("tssm: test: TSSM_TEST_COOP_TAB has more than %d entries; the rest are ignored\n",
+                           (int)kMaxTabSteps);
+                    break;
+                }
+                char* colon = strchr(entry, ':');
+                int f = atoi(entry);
+                if (colon != NULL && f > 1 && strlen(colon + 1) < sizeof(sTabActions[0]))
+                {
+                    sTabFrames[sTabCount] = f;
+                    snprintf(sTabActions[sTabCount], sizeof(sTabActions[0]), "%s", colon + 1);
+                    sTabCount++;
+                }
+                else
+                {
+                    printf("tssm: test: a TSSM_TEST_COOP_TAB entry is not frame:actions; ignored\n");
+                }
+            }
+        }
+        const char* placeCam = getenv("TSSM_TEST_PLACE_CAMERA");
+        sPlaceCamReset = placeCam != NULL && strcmp(placeCam, "reset") == 0;
         const char* crash = getenv("TSSM_TEST_CRASH");
         if (crash != NULL && atoi(crash) > 1)
         {
             sCrashFrame = atoi(crash);
+        }
+        const char* health = getenv("TSSM_TEST_HEALTH");
+        if (health != NULL && strncmp(health, "token+", 6) == 0)
+        {
+            if (sscanf(health + 6, "%d:%d", &sHealthAfterTokenMs, &sHealthValue) != 2 ||
+                sHealthAfterTokenMs < 1 || sHealthValue < 0)
+            {
+                sHealthAfterTokenMs = 0;
+            }
+        }
+        else if (health != NULL && (sscanf(health, "%d:%d", &sHealthFrame, &sHealthValue) != 2 ||
+                                    sHealthFrame < 2 || sHealthValue < 0))
+        {
+            sHealthFrame = 0;
         }
         const char* power = getenv("TSSM_TEST_POWERUP");
         if (power != NULL && sscanf(power, "%d:%d", &sPowerFrame, &sPowerLevel) != 2)
         {
             sPowerFrame = 0;
         }
+        const char* reset = getenv("TSSM_TEST_RESET");
+        sResetFrame = reset != NULL && atoi(reset) > 1 ? atoi(reset) : 0;
+        const char* oob = getenv("TSSM_TEST_OOB");
+        sOobFrame = oob != NULL && atoi(oob) > 1 ? atoi(oob) : 0;
+        const char* keep = getenv("TSSM_TEST_HEALTH_KEEP");
+        sHealthKeep = keep != NULL ? atoi(keep) : 0;
+        const char* upgrade = getenv("TSSM_TEST_UPGRADE");
+        S32 got = upgrade != NULL ?
+                      sscanf(upgrade, "%d:%d,%d:%d", &sUpgradeFrame[0], &sUpgradeIndex[0],
+                             &sUpgradeFrame[1], &sUpgradeIndex[1]) :
+                      0;
+        for (S32 i = 0; i < 2; i++)
+        {
+            if (got < 2 * (i + 1) || sUpgradeIndex[i] < 0 || sUpgradeIndex[i] > 9)
+            {
+                sUpgradeFrame[i] = 0;
+            }
+        }
         const char* camLog = getenv("TSSM_TEST_CAMLOG");
         if (camLog != NULL && atoi(camLog) > 0)
         {
             sCamLogEvery = atoi(camLog);
         }
-        const char* hold = getenv("TSSM_TEST_HOLD");
-        if (hold != NULL && sscanf(hold, "%d-%d", &sHoldFirst, &sHoldLast) == 2)
+        const char* musicLog = getenv("TSSM_TEST_MUSICLOG");
+        if (musicLog != NULL && atoi(musicLog) > 0)
         {
-            printf("tssm: test: holding the player still from frame %d to %d\n", (int)sHoldFirst,
-                   (int)sHoldLast);
+            sMusicLogEvery = atoi(musicLog);
+        }
+        const char* crateLog = getenv("TSSM_TEST_CRATELOG");
+        if (crateLog == NULL || sscanf(crateLog, "%d-%d", &sCrateLogFirst, &sCrateLogLast) != 2)
+        {
+            sCrateLogFirst = sCrateLogLast = 0;
+        }
+        sSlideCount = 0;
+        for (const char* slide = getenv("TSSM_TEST_SLIDE"); slide != NULL && sSlideCount < kMaxWindows;)
+        {
+            S32 k = sSlideCount;
+            if (sscanf(slide, "%d-%d:%f:%f", &sSlideFirst[k], &sSlideLast[k], &sSlideVel[k][0],
+                       &sSlideVel[k][1]) != 4)
+            {
+                break;
+            }
+            printf("tssm: test: the slide's speed set to (%.2f, %.2f) from frame %d to %d\n",
+                   sSlideVel[k][0], sSlideVel[k][1], (int)sSlideFirst[k], (int)sSlideLast[k]);
+            sSlideCount++;
+            slide = strchr(slide, ',');
+            slide = slide != NULL ? slide + 1 : NULL;
+        }
+        sHoldCount = 0;
+        for (const char* hold = getenv("TSSM_TEST_HOLD"); hold != NULL && sHoldCount < kMaxWindows;)
+        {
+            S32 k = sHoldCount;
+            if (sscanf(hold, "%d-%d", &sHoldFirst[k], &sHoldLast[k]) != 2)
+            {
+                break;
+            }
+            printf("tssm: test: holding the player still from frame %d to %d\n", (int)sHoldFirst[k],
+                   (int)sHoldLast[k]);
+            sHoldCount++;
+            hold = strchr(hold, ',');
+            hold = hold != NULL ? hold + 1 : NULL;
         }
         const char* carLog = getenv("TSSM_TEST_CARLOG");
         if (carLog != NULL && sscanf(carLog, "%d-%d", &sCarLogFirst, &sCarLogLast) != 2)
@@ -713,6 +1490,13 @@ void iTestEventsFrame(S32 frame)
             sscanf(playerLog, "%d-%d", &sPlayerLogFirst, &sPlayerLogLast) != 2)
         {
             sPlayerLogFirst = sPlayerLogLast = 0;
+        }
+        const char* bowlGate = getenv("TSSM_TEST_BOWL_GATE");
+        sBowlGate = bowlGate != NULL ? atoi(bowlGate) : 0;
+        const char* bowlLog = getenv("TSSM_TEST_BOWLLOG");
+        if (bowlLog != NULL && sscanf(bowlLog, "%d-%d", &sBowlLogFirst, &sBowlLogLast) != 2)
+        {
+            sBowlLogFirst = sBowlLogLast = 0;
         }
         const char* spotLog = getenv("TSSM_TEST_SPOTLOG");
         if (spotLog != NULL && atoi(spotLog) > 0)
@@ -756,6 +1540,11 @@ void iTestEventsFrame(S32 frame)
 
     // TSSM_TEST_CHEAT, TSSM_TEST_CHEATLOG (iCheats.h).
     iCheatsTestFrame(frame);
+    // TSSM_TEST_REPLAY, TSSM_TEST_REPLAYLOG (iReplay.h).
+    iReplayTestFrame(frame);
+
+    // TSSM_TEST_NMELOG (iEnemyTest.h).
+    iEnemyTestFrame(frame);
 
     if (sUILogEvery > 0 && frame % sUILogEvery == 0)
     {
@@ -784,10 +1573,38 @@ void iTestEventsFrame(S32 frame)
             player->model->Anim != NULL && player->model->Anim->Single->State != NULL)
         {
             const xVec3& pos = player->frame->mat.pos;
+            // The slide's own speed and state after the anim name, and the frame's time
+            // (tools/coop_test.py's slide fight).
             printf("tssm: test: frame %d: player at (%.3f, %.3f, %.3f) vel y %.3f jump %d anim "
-                   "%s\n",
+                   "%s slide %.3f %.3f sliding %u dt %.4f\n",
                    (int)frame, pos.x, pos.y, pos.z, player->frame->vel.y,
-                   (int)globals.player.JumpState, player->model->Anim->Single->State->Name);
+                   (int)globals.player.JumpState, player->model->Anim->Single->State->Name,
+                   globals.player.SlideTrackVel.x, globals.player.SlideTrackVel.z,
+                   (unsigned)globals.player.SlideTrackSliding, gRealTimeElapsed);
+        }
+    }
+
+    if (sBowlLogLast > 0 && frame >= sBowlLogFirst && frame <= sBowlLogLast &&
+        globals.sceneCur != NULL)
+    {
+        S32 rolling, older;
+        U32 released, hits;
+        F32 farthest;
+        zEntPlayerPcBowlCounts(&rolling, &older, &released, &hits, &farthest);
+        printf("tssm: test: frame %d: bowl rolling %d older %d released %u hits %u farthest "
+               "%.2f power %.3f deflects %u any %u setoff %u\n",
+               (int)frame, (int)rolling, (int)older, (unsigned)released, (unsigned)hits,
+               farthest, gPcBowlLastPower, (unsigned)gPcBowlDeflects,
+               (unsigned)gPcBowlDeflectsAny, (unsigned)gPcBowlSetOffs);
+        static bool sBowlFlagsLogged;
+        xEntBoulder* const* balls = globals.player.bubblebowl;
+        if (!sBowlFlagsLogged && balls[0] != NULL && balls[0]->basset != NULL &&
+            balls[1] != NULL && balls[1]->basset != NULL)
+        {
+            // Once: whether a ball can be struck by another (xEntBoulder_Update's flag 0x100).
+            sBowlFlagsLogged = true;
+            printf("tssm: test: bowl ball asset flags 0x%x and 0x%x\n",
+                   (unsigned)balls[0]->basset->flags, (unsigned)balls[1]->basset->flags);
         }
     }
 
@@ -808,6 +1625,348 @@ void iTestEventsFrame(S32 frame)
         *(volatile int*)0 = 1;
     }
 
+    // In plain play only, as TSSM_TEST_EVENT's teleport (below): a level
+    // change asked for while the game is paused never starts. Or at the
+    // title screen itself (none of its menus open), which turns a portal into
+    // play (zMenuLoop): tools/coop_test.py's join-title host goes from its
+    // title into a level so.
+    bool title = gGameMode == eGameMode_Title && globals.sceneCur != NULL && globals.sceneCur->pendingPortal == NULL;
+    static S32 sSceneAsked;
+    BowlGateHold(frame, &sSceneFrame, &sSceneAsked);
+    if (sSceneFrame != 0 && frame >= sSceneFrame && (InPlainPlay() || title))
+    {
+        sSceneFrame = 0;
+        memset(&sScenePortalAsset, 0, sizeof(sScenePortalAsset));
+        sScenePortalAsset.sceneID = sSceneId;
+        memset(&sScenePortal, 0, sizeof(sScenePortal));
+        sScenePortal.passet = &sScenePortalAsset;
+        gLevelChanged = (U8)(globals.sceneCur->sceneID >> 24) != (U8)(sSceneId >> 24);
+        globals.sceneCur->pendingPortal = &sScenePortal;
+        printf("tssm: test: frame %d: going to another level (TSSM_TEST_SCENE)\n", (int)frame);
+        fflush(stdout);
+    }
+
+    if (sPlaceOnFrame != 0 && frame == sPlaceOnFrame)
+    {
+        xBase* b = zSceneFindObject(sPlaceOnId);
+        xEnt* ent = b != NULL && (b->baseType == eBaseTypePlatform || b->baseType == eBaseTypePendulum ||
+                                  b->baseType == eBaseTypeStatic)
+                        ? (xEnt*)b
+                        : NULL;
+        if (ent == NULL || ent->model == NULL)
+        {
+            printf("tssm: test: frame %d: TSSM_TEST_PLACE_ON: no entity %08x\n", (int)frame,
+                   (unsigned)sPlaceOnId);
+        }
+        else
+        {
+            xBox box;
+            xBoundGetBox(box, ent->bound);
+            PlaceEvent e;
+            e.frame = frame;
+            e.pos.x = 0.5f * (box.lower.x + box.upper.x);
+            e.pos.y = box.upper.y + sPlaceOnDy;
+            e.pos.z = 0.5f * (box.lower.z + box.upper.z);
+            e.yaw = sPlaceOnYaw;
+            printf("tssm: test: frame %d: on entity %08x (its bound %.2f %.2f %.2f to %.2f %.2f %.2f)\n",
+                   (int)frame, (unsigned)sPlaceOnId, box.lower.x, box.lower.y, box.lower.z, box.upper.x,
+                   box.upper.y, box.upper.z);
+            Place(frame, e);
+        }
+        fflush(stdout);
+    }
+
+    if (sFaceFirst != 0 && frame >= sFaceFirst && frame <= sFaceLast && (frame - sFaceFirst) % sFaceEvery == 0)
+    {
+        xBase* b = zSceneFindObject(sFaceId);
+        xEnt* ent = b != NULL ? (xEnt*)b : NULL;
+        zPlayer* player = xglobals->___player_ent_dont_use_directly;
+        if (ent != NULL && ent->model != NULL && ent->model->Mat != NULL && player != NULL && player->model != NULL &&
+            xEntIsVisible(ent))
+        {
+            const xVec3& at = *(const xVec3*)&ent->model->Mat->pos;
+            const xVec3& me = *(const xVec3*)&player->model->Mat->pos;
+            F32 dx = me.x - at.x, dz = me.z - at.z;
+            F32 len = xsqrt(dx * dx + dz * dz);
+            if (len < 0.01f)
+            {
+                dx = 0.0f;
+                dz = 1.0f;
+                len = 1.0f;
+            }
+            PlaceEvent e;
+            e.frame = frame;
+            e.pos.x = at.x + dx / len * sFaceDist;
+            e.pos.y = (me.y > at.y ? me.y : at.y) + 0.25f;
+            e.pos.z = at.z + dz / len * sFaceDist;
+            e.yaw = xatan2(-dx, -dz) * (180.0f / 3.14159265f);
+            if (sFaceCount++ < 3)
+            {
+                printf("tssm: test: frame %d: facing entity %08x from %.1f units (TSSM_TEST_FACE)\n", (int)frame,
+                       (unsigned)sFaceId, sFaceDist);
+            }
+            Place(frame, e, true);
+        }
+    }
+
+    if (sCoopGoFrame != 0 && frame == sCoopGoFrame)
+    {
+        printf("tssm: test: frame %d: the Co-op tab's \"Go to the host's level\" (TSSM_TEST_COOP_GO)\n",
+               (int)frame);
+        fflush(stdout);
+        iCoopGoToHost();
+    }
+
+    if (sBlackoutFrame != 0 && frame == sBlackoutFrame)
+    {
+        printf("tssm: test: frame %d: co-op's connection is cut for %.1f s (TSSM_TEST_BLACKOUT) at clock ms %lld\n",
+               (int)frame, sBlackoutSeconds, ClockMs());
+        fflush(stdout);
+        iCoopTestBlackout(sBlackoutSeconds);
+    }
+
+    for (S32 i = 0; i < sTabCount; i++)
+    {
+        if (sTabFrames[i] == frame)
+        {
+            printf("tssm: test: frame %d: the Co-op tab (TSSM_TEST_COOP_TAB)\n", (int)frame);
+            iGuiCoopTest(sTabActions[i]);
+        }
+    }
+
+    if (sKickFrame != 0 && frame == sKickFrame)
+    {
+        printf("tssm: test: frame %d: the Co-op tab's Kick (TSSM_TEST_COOP_KICK)\n", (int)frame);
+        fflush(stdout);
+        iCoopKick();
+    }
+
+    if (sRejoinFrame != 0 && frame == sRejoinFrame)
+    {
+        printf("tssm: test: frame %d: the Co-op tab's Rejoin (TSSM_TEST_COOP_REJOIN)\n", (int)frame);
+        fflush(stdout);
+        iCoopRejoin();
+    }
+
+    for (S32 i = 0; i < sStallCount; i++)
+    {
+        if (sStallFrames[i] == frame)
+        {
+            Stall(frame, sStallSeconds[i]);
+        }
+    }
+
+    for (S32 i = 0; i < sEventCount; i++)
+    {
+        if (sEventFrames[i] == 0 || frame < sEventFrames[i] || globals.sceneCur == NULL)
+        {
+            continue;
+        }
+        // A teleport is sent only in plain play, as walking into a portal
+        // sends it: sent while the game is paused (a pause or task screen),
+        // the level change waits for an unpaused update while no frame is
+        // shown, so the frame-counted script that would close the screen
+        // never runs on, and the game spins without a picture. It waits.
+        if (sEventWhat[i] == (U32)eEventTeleportPlayer && !InPlainPlay())
+        {
+            if (sEventWaitLogged == 0)
+            {
+                sEventWaitLogged = frame;
+                printf("tssm: test: frame %d: event to %08x waits: the game is not in plain play "
+                       "(mode %d, state %d)\n",
+                       (int)frame, (unsigned)sEventIds[i], (int)gGameMode, (int)gGameState);
+                fflush(stdout);
+            }
+            continue;
+        }
+        sEventFrames[i] = 0;
+        sEventWaitLogged = 0;
+        xBase* b = zSceneFindObject(sEventIds[i]);
+        printf("tssm: test: frame %d: event %u to %08x (TSSM_TEST_EVENT)%s\n", (int)frame,
+               (unsigned)sEventWhat[i], (unsigned)sEventIds[i],
+               b != NULL ? "" : ": no such object in this level");
+        fflush(stdout);
+        if (b != NULL && sEventWhat[i] == (U32)eEventHit_BubbleBash)
+        {
+            F32 hitParams[4] = { 1.0f, 9.0f, 0.0f, 0.0f };
+            zEntEvent(b, sEventWhat[i], hitParams);
+        }
+        else if (b != NULL && sEventWhat[i] == (U32)eEventHit_BubbleBowl)
+        {
+            // As xEntBoulder_Update's hit: the ball is the sender.
+            xEnt* ball = (xEnt*)zEntPlayerGetBBowl();
+            printf("tssm: test: frame %d: the SpongeBowl ball %08x hits %08x (TSSM_TEST_EVENT bowl)\n", (int)frame,
+                   ball != NULL ? (unsigned)ball->id : 0u, (unsigned)b->id);
+            fflush(stdout);
+            if (ball != NULL)
+            {
+                F32 hitParams[4] = { 1.0f, 9.0f, 0.0f, 0.0f };
+                zEntEvent(ball, b, eEventHit_BubbleBowl, hitParams, NULL, 0);
+                zEntEvent(ball, b, eEventHit, hitParams, NULL, 0);
+            }
+        }
+        else if (b != NULL && sEventWhat[i] == (U32)eEventPlayMovie)
+        {
+            F32 movieParams[4] = { (F32)sEventParam[i], 0.0f, 0.0f, 0.0f };
+            zEntEvent(b, sEventWhat[i], movieParams);
+        }
+        else if (b != NULL && (sEventWhat[i] == kTestTaskEnd || sEventWhat[i] == kTestTaskReminder))
+        {
+            if (b->baseType == eBaseTypeTaskBox)
+            {
+                ztaskbox* k = (ztaskbox*)b;
+                bool end = sEventWhat[i] == kTestTaskEnd;
+                k->enable();
+                k->set_state(end ? ztaskbox::STATE_END : ztaskbox::STATE_REMINDER);
+                printf("tssm: test: frame %d: task box %08x put at its %s stage (state %d, talk box %08x)\n",
+                       (int)frame, (unsigned)b->id, end ? "end" : "reminder", (int)k->state,
+                       k->asset != NULL ? (unsigned)k->asset->talk_box : 0u);
+            }
+            else
+            {
+                printf("tssm: test: frame %d: %08x is not a task box; ignored\n", (int)frame, (unsigned)b->id);
+            }
+            fflush(stdout);
+        }
+        else if (b != NULL)
+        {
+            zEntEvent(b, sEventWhat[i]);
+        }
+    }
+
+    for (S32 i = 0; i < sAutoSaveCount; i++)
+    {
+        if (sAutoSaveFrames[i] == frame)
+        {
+            AutoSave(frame);
+        }
+    }
+
+    if (sSaveFrame != 0 && frame == sSaveFrame)
+    {
+        if (gGameMode == eGameMode_Game && gGameState == eGameState_Play && globals.sceneCur != NULL)
+        {
+            printf("tssm: test: frame %d: a save by hand into the first slot (TSSM_TEST_SAVE)\n", (int)frame);
+            zSaveLoad_PcTestSaveByHand(0);
+            zGameStateSwitchEvent(eEventDispatcher_SetSaveState_Saving);
+            sSaveWaiting = true;
+        }
+        else
+        {
+            printf("tssm: test: frame %d: no save by hand: the game is not in plain play\n", (int)frame);
+        }
+        fflush(stdout);
+    }
+    else if (sSaveWaiting && gGameMode == eGameMode_Game && gGameState == eGameState_Play)
+    {
+        sSaveWaiting = false;
+        printf("tssm: test: frame %d: back in play after the save screen\n", (int)frame);
+        fflush(stdout);
+    }
+
+    if (sQuitFrame != 0 && frame == sQuitFrame)
+    {
+        if (gGameMode == eGameMode_Game && gGameState == eGameState_Play && globals.sceneCur != NULL)
+        {
+            printf("tssm: test: frame %d: leaving the game for the title (TSSM_TEST_QUIT)\n", (int)frame);
+            zGameStateSwitchEvent(eEventDispatcher_SetGameState_Exit);
+        }
+        else
+        {
+            printf("tssm: test: frame %d: no quit: the game is not in plain play\n", (int)frame);
+        }
+        fflush(stdout);
+    }
+
+    if (sKillFrame != 0 && frame == sKillFrame)
+    {
+        Kill(frame);
+        fflush(stdout);
+    }
+
+    if (sHealthAfterTokenMs > 0 && globals.player.s != NULL && gGameState == eGameState_Play)
+    {
+        S32 tokens = globals.player.InvGoofyGoober;
+        if (sPreviousTokens >= 0 && tokens > sPreviousTokens)
+        {
+            sHealthDueMs = ClockMs() + sHealthAfterTokenMs;
+            printf("tssm: test: frame %d: tokens %d -> %d, health event due at clock ms %lld\n",
+                   (int)frame, (int)sPreviousTokens, (int)tokens, sHealthDueMs);
+            sHealthAfterTokenMs = 0;
+        }
+        sPreviousTokens = tokens;
+    }
+    if (sHealthDueMs != 0 && ClockMs() >= sHealthDueMs)
+    {
+        sHealthFrame = frame;
+        sHealthDueMs = 0;
+    }
+    static S32 sHealthAsked;
+    BowlGateHold(frame, &sHealthFrame, &sHealthAsked);
+    if (sHealthFrame != 0 && frame == sHealthFrame && globals.player.s != NULL &&
+        gCurrentPlayer == eCurrentPlayerCar && xglobals->___player_ent_dont_use_directly != NULL)
+    {
+        // The Patty Wagon: its own hit points (the meter reads them each frame); 0 is one hit
+        // at one hit point, so the game's own wreck plays out (tools/coop_test.py's car-wreck).
+        zCar* car = zEntPlayerCarGetCar();
+        zCarPcTestSetHealth(car, sHealthValue > 0 ? (U32)sHealthValue : 1);
+        printf("tssm: test: frame %d: the Patty Wagon's hit points set to %u (TSSM_TEST_HEALTH)\n", (int)frame,
+               (unsigned)car->GetHealth());
+        if (sHealthValue == 0)
+        {
+            printf("tssm: test: frame %d: the Patty Wagon is hit (TSSM_TEST_HEALTH)\n", (int)frame);
+            zEntEvent(xglobals->___player_ent_dont_use_directly, eEventHit);
+        }
+        fflush(stdout);
+    }
+    else if (sHealthFrame != 0 && frame == sHealthFrame && globals.player.s != NULL &&
+        sHealthValue == 0 && xglobals->___player_ent_dont_use_directly != NULL)
+    {
+        printf("tssm: test: frame %d: the player is defeated (TSSM_TEST_HEALTH)\n", (int)frame);
+        fflush(stdout);
+        zEntEvent(xglobals->___player_ent_dont_use_directly, eEventKill);
+    }
+    else if (sHealthFrame != 0 && frame == sHealthFrame && globals.player.s != NULL)
+    {
+        U32 v = (U32)sHealthValue;
+        if (v > globals.player.s->MaxHealth)
+        {
+            v = globals.player.s->MaxHealth;
+        }
+        printf("tssm: test: frame %d: health %u set to %u\n", (int)frame, (unsigned)globals.player.s->Health,
+               (unsigned)v);
+        globals.player.s->Health = v;
+        fflush(stdout);
+    }
+
+    if (sHealthKeep > 0 && globals.player.s != NULL && globals.player.s->Health > 0 &&
+        globals.player.s->Health < (U32)sHealthKeep)
+    {
+        globals.player.s->Health = globals.player.s->MaxHealth;
+        printf("tssm: test: frame %d: health back to %u (TSSM_TEST_HEALTH_KEEP)\n", (int)frame,
+               (unsigned)globals.player.s->Health);
+        fflush(stdout);
+    }
+
+    if (sOobFrame != 0 && frame >= sOobFrame && InPlainPlay() &&
+        xglobals->___player_ent_dont_use_directly != NULL)
+    {
+        sOobFrame = 0;
+        printf("tssm: test: frame %d: the player is out of bounds (TSSM_TEST_OOB)\n", (int)frame);
+        fflush(stdout);
+        zEntEvent(xglobals->___player_ent_dont_use_directly, eEventOutOfBounds);
+    }
+
+    if (sResetFrame != 0 && frame >= sResetFrame && InPlainPlay())
+    {
+        sResetFrame = 0;
+        printf(
+            "tssm: test: frame %d: the level is reset as after a lost chance (TSSM_TEST_RESET)\n",
+            (int)frame);
+        fflush(stdout);
+        zGameStateSwitch(eGameState_LoseChance);
+    }
+
     if (sPowerFrame != 0 && frame == sPowerFrame)
     {
         for (S32 i = 0; i < 8; i++)
@@ -817,6 +1976,22 @@ void iTestEventsFrame(S32 frame)
         printf("tssm: test: frame %d: every move's power-up set to %d\n", (int)frame,
                (int)sPowerLevel);
         fflush(stdout);
+    }
+
+    for (S32 i = 0; i < 2; i++)
+    {
+        if (sUpgradeFrame[i] != 0 && frame == sUpgradeFrame[i] &&
+            xglobals->___player_ent_dont_use_directly != NULL)
+        {
+            printf(
+                "tssm: test: frame %d: the pause menu's upgrade of move %d (TSSM_TEST_UPGRADE); upgrade points "
+                "%d%s\n",
+                (int)frame, (int)sUpgradeIndex[i], (int)globals.player.CurrentUnusedSkillPoints,
+                zGameIsPaused() ? "" : " (the pause menu is not open)");
+            fflush(stdout);
+            F32 param[4] = { (F32)sUpgradeIndex[i], 0.0f, 0.0f, 0.0f };
+            zEntEvent(xglobals->___player_ent_dont_use_directly, eEventUpgradePowerUp, param);
+        }
     }
 
     S32 latest = -1;
@@ -831,9 +2006,26 @@ void iTestEventsFrame(S32 frame)
             latest = i;
         }
     }
-    if (latest >= 0 && frame >= sHoldFirst && frame <= sHoldLast && sPlaces[latest].frame != frame)
+    S32 window;
+    if (latest >= 0 && InWindow(frame, sHoldFirst, sHoldLast, sHoldCount, &window) &&
+        sPlaces[latest].frame != frame)
     {
         Place(frame, sPlaces[latest], true);
+    }
+
+    if (sCrateLogLast > 0 && frame >= sCrateLogFirst && frame <= sCrateLogLast)
+    {
+        LogCrates(frame);
+    }
+
+    if (InWindow(frame, sSlideFirst, sSlideLast, sSlideCount, &window))
+    {
+        // After any TSSM_TEST_PLACE of the same frame: the sled leaves the spot at this speed (each
+        // frame of the window, so landing on a slide, which takes the speed the player really
+        // moved at, does not undo it).
+        globals.player.SlideTrackVel.x = sSlideVel[window][0];
+        globals.player.SlideTrackVel.y = 0.0f;
+        globals.player.SlideTrackVel.z = sSlideVel[window][1];
     }
 
     if (sCamLogEvery > 0 && frame % sCamLogEvery == 0)
@@ -855,6 +2047,51 @@ void iTestEventsFrame(S32 frame)
                    (double)cam.mat.right.x, (double)cam.mat.right.y, (double)cam.mat.right.z,
                    iMouseLookSteering() ? "steering" : "off");
             fflush(stdout);
+        }
+        const xCamGroup* group = globals.cam;
+        const xEnt* pl = (const xEnt*)xglobals->___player_ent_dont_use_directly;
+        if (group != NULL && pl != NULL && pl->model != NULL && pl->model->Mat != NULL)
+        {
+            const xVec3& at = *(const xVec3*)&pl->model->Mat->pos;
+            printf("tssm: test: frame %d: camera group: %d cameras, showing priority %d; player at (%.2f, %.2f, "
+                   "%.2f), control off %08x\n",
+                   (int)frame, (int)group->size, group->primary != NULL ? (int)group->primary->cfg_common.priority : -1,
+                   (double)at.x, (double)at.y, (double)at.z, (unsigned)globals.player.ControlOff);
+            // And the text boxes shown (a talk's prompt and quit boxes among them), by asset ID.
+            char ids[160];
+            S32 n = 0, len = 0;
+            ids[0] = 0;
+            for (const ztextbox* t = ztextbox_shown_pc(); t != NULL; t = t->next, n++)
+            {
+                if (len < (S32)sizeof(ids) - 12)
+                {
+                    len += snprintf(ids + len, sizeof(ids) - len, " %08x", (unsigned)t->id);
+                }
+            }
+            printf("tssm: test: frame %d: text boxes shown: %d%s\n", (int)frame, (int)n, ids);
+        }
+        fflush(stdout);
+    }
+
+    if (sMusicLogEvery > 0)
+    {
+        extern zMusicTrackInfo sMusicTrack[2];
+        extern zMusicState sMusic;
+        char now[160];
+        snprintf(now, sizeof(now), "slot 0 %s %s vol %.2f target %.2f, slot 1 %s kind %d vol %.2f, paused %d, cutscene %s, talk %s",
+                 sMusicTrack[0].sndHandle == (iSndHandle)-1 ? "none" : "has a song",
+                 sMusicTrack[0].sndHandle != (iSndHandle)-1 && xSndMgrIsPlaying(sMusicTrack[0].sndHandle) ? "playing"
+                                                                                                         : "silent",
+                 (double)sMusicTrack[0].volume, (double)sMusicTrack[0].targetVolume,
+                 sMusicTrack[1].sndHandle == (iSndHandle)-1 ? "none" : "has a song", (int)sMusicTrack[1].trackDesc,
+                 (double)sMusicTrack[1].volume, (int)sMusic.bPaused,
+                 globals.cmgr == NULL ? "none" : (globals.cmgr->csn != NULL ? "plays" : "set"),
+                 ztalkbox::get_active() != NULL ? "open" : "none");
+        if (strcmp(now, sMusicLast) != 0 || frame % sMusicLogEvery == 0)
+        {
+            printf("tssm: test: frame %d: music %s%s\n", (int)frame, now, strcmp(now, sMusicLast) != 0 ? " (changed)" : "");
+            fflush(stdout);
+            snprintf(sMusicLast, sizeof(sMusicLast), "%s", now);
         }
     }
 

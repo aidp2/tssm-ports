@@ -1,10 +1,13 @@
 #include "iPad.h"
+#include "iCheats.h"
 #include "iFile.h"
 #include "iMenuMouse.h"
+#include "iPadBind.h"
 #include "iPadHost.h"
 #include "iPadPrompts.h"
 #include "iPadSettings.h"
 #include "iPadTest.h"
+#include "iPlayerOpts.h"
 #include "gui/iGui.h"
 
 #include <types.h>
@@ -367,6 +370,10 @@ S32 iPadUpdate(_tagxPad* pad, U32* on)
     // the console does it here with the Z-modifier trick, which the gamecube
     // preset's chords reproduce.
     *on = host->buttons;
+    if (!iCheatsInForce(iCHEAT_SPONGEBALL_SWAP))
+    {
+        *on &= ~IPAD_BUTTON_RIGHT_STICK;
+    }
 
     // The mouse in the game's menus (iMenuMouse.h): its click, right click and
     // wheel as the buttons a controller would press, in place of the ones
@@ -374,6 +381,9 @@ S32 iPadUpdate(_tagxPad* pad, U32* on)
     if (pad->port == 0)
     {
         *on = iMenuMouseUpdate((pad->flags & 0x10) != 0, *on);
+        // Enhancements > Player options: the dash button's hold, and the overlay's
+        // Upgrades button (iPlayerOpts.h). Unchanged with both off.
+        *on = iPlayerOptsPad(*on);
     }
 
     *on = SelectForTheMenus(pad->port, *on);

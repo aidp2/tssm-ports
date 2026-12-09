@@ -203,6 +203,64 @@ bool iHostSetChildEnv(const char* name, const char* value);
 // of the check.
 bool iHostRunDetached(const char* exe, const char* workingDir);
 
+// ---------------------------------------------------------------------------
+// A child process with a pipe to it (local co-op's Player 2, iCoopLocal.cpp)
+//
+// Windows only: elsewhere iHostChildCreate returns NULL and the rest do
+// nothing (iHostChildNull.cpp). The pipe runs one way, this process to the
+// child, and is the only handle the child inherits; when this process ends,
+// however it ends, the child reads the end of it. The child is also in a job
+// that ends it with this process, so even a hung child cannot stay behind.
+
+struct iHostChild;
+
+// Makes the pipe. NULL when the host cannot start a child.
+iHostChild* iHostChildCreate();
+
+// The pipe's end the child reads, as decimal text for the child's environment.
+const char* iHostChildPipeValue(const iHostChild* c);
+
+// Writes `n` bytes into the pipe, before or after the start. It waits while
+// the pipe (4 KB) is full: fine for a few short lines, not for a steady
+// stream to a child that may hang. FALSE: the child is gone.
+bool iHostChildSend(iHostChild* c, const char* data, size_t n);
+
+// Starts `exe` with `envBlock` (NAME=VALUE entries, sorted, NUL after each and
+// one more at the end) as its whole environment, in this process's working
+// directory, with no console and no standard handles of this process's.
+bool iHostChildStart(iHostChild* c, const char* exe, const char* envBlock);
+
+U32 iHostChildId(const iHostChild* c);
+
+// 1 running, 0 ended (`exitCode` set), -1 cannot say. Does not wait.
+S32 iHostChildState(iHostChild* c, U32* exitCode);
+
+// Waits up to `waitMs` for the child to end. TRUE: it has.
+bool iHostChildWait(iHostChild* c, U32 waitMs);
+
+// Closes this end of the pipe: the child reads its end.
+void iHostChildClosePipe(iHostChild* c);
+
+// Ends the child now (only ever this process's own child).
+void iHostChildKill(iHostChild* c);
+
+// Lets go of `c` (the pipe and the process handle) without ending the child.
+void iHostChildFree(iHostChild* c);
+
+// The full path of this executable, '/'-separated.
+bool iHostExePath(char* out, size_t outsize);
+
+// This process's environment, NAME=VALUE each. FALSE when it cannot be read.
+bool iHostEnvironment(void (*each)(void* ctx, const char* nameValue), void* ctx);
+
+// In the child: takes the pipe its parent passed (`value`, from the
+// environment). FALSE when `value` does not name a pipe this process holds.
+bool iHostParentPipeOpen(const char* value);
+
+// Reads what has arrived: > 0 bytes, 0 nothing yet, -1 the parent closed its
+// end or is gone. Waits up to `waitMs` for the first byte (0: not at all).
+S32 iHostParentRead(char* buf, size_t cap, U32 waitMs);
+
 // Claims `key` (letters, digits and '-') for this process for as long as it
 // runs. 1: claimed. 0: another running process holds it, and `holder` (if not
 // NULL) gets that process's id, or 0 when it cannot be read. -1: the host cannot
@@ -252,6 +310,13 @@ void iHostPrintCallers(const char* why, S32 maxFrames);
 // process.
 bool iHostCommandLine(S32* argc, char*** argv);
 
+// Text typed into a file in the system's own code page, as UTF-8, in place.
+// Windows only, and only while the program's code page is UTF-8 (tssm.exe's
+// manifest): a config.ini path saved as ANSI by hand, or a mods.ini written
+// from the folder listing, from before the manifest, still names the same folder. False, and `s` as it was, when it is already
+// UTF-8, will not fit in `size`, or there is nothing to do (every other host).
+bool iHostFromSystemCodePage(char* s, size_t size);
+
 // Case-insensitive compare, for the disc filesystem's benefit. POSIX spells it
 // strcasecmp and Windows spells it _stricmp.
 S32 iHostStrCaseCmp(const char* a, const char* b);
@@ -273,11 +338,38 @@ const char* iHostName();
 // this to have reached anyone.
 void iHostErrorBox(const char* title, const char* message);
 
-// The program's name, as its windows and its message boxes are titled. The
-// platform layer gets it from CMake's TSSM_PC_TITLE (CMakeLists.txt, "the
-// program's name and version"), which a build can set to a name of its own.
+// The program's build-time name: message boxes, config.ini's first line, the
+// save tools' help, tssm.exe's version information. The platform layer gets it
+// from CMake's TSSM_PC_TITLE (CMakeLists.txt, "the program's name and
+// version"), which a build can set to a name of its own.
+#define TSSM_DEFAULT_TITLE "TSSM Dehydrated"
 #ifndef TSSM_GAME_TITLE
-#define TSSM_GAME_TITLE "The SpongeBob SquarePants Movie Video Game"
+#define TSSM_GAME_TITLE TSSM_DEFAULT_TITLE
 #endif
+
+// The long name, shown only once the player's own game files are there: what
+// the program ships with never carries the game's title (iHostTitle.cpp).
+#define TSSM_LONG_TITLE "The SpongeBob SquarePants Movie: Dehydrated"
+
+// The name the windows, the overlay's title bar and the About tab's heading
+// show: TSSM_GAME_TITLE until the game files are accepted, then the long name
+// -- for the default name only; a builder's own name is shown as given.
+const char* iHostDisplayTitle();
+
+// iHostDisplayTitle's answer for a build called buildName, with the game files
+// accepted or not.
+const char* iHostTitleFor(const char* buildName, bool accepted);
+
+// Where the port accepts (or, in the launcher, stops accepting) the game files:
+// the launcher's check of the folder Play would use, and the game's start-up
+// check (iSystem.cpp's CheckAssets). True when the display name changed, so a
+// window already open can be retitled.
+bool iHostSetGameFilesAccepted(bool accepted);
+bool iHostGameFilesAccepted();
+
+// The About tab's notice that the game belongs to its owners: it names the
+// game only once the game files are accepted, as the titles do.
+const char* iHostDisclaimerFor(bool accepted);
+const char* iHostDisclaimer();
 
 #endif

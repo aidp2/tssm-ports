@@ -177,8 +177,11 @@ out in the host's order. Two things put it in the console's:
 1. **The bit stream** (shared code, `src/SB/Core/x/xserializer.cpp`,
    `XSER_ELEMENT_BYTE`, PLATFORM_PC only): `xSerial` takes a multi-byte value's
    bytes most significant first on a little-endian host, as the console does,
-   so the stream carries the same bits on both. This is the only shared change;
-   the GameCube build compiles the original lines.
+   so the stream carries the same bits on both. This is the only shared change
+   to the format; the GameCube build compiles the original lines. (The other
+   PLATFORM_PC lines there are for `[replay] tasks`, `docs/REPLAY.md`: while a
+   finished task is replayed, the slot gets the replayed scene's real block, the
+   same 400 bytes in the same layout.)
 2. **The rest, at the platform edge** (`iSavePayloadConvert` in
    `iSaveFormat.cpp`): `iSGSaveFile` converts the game's buffer to the
    console's order before writing it, and `iSGLoadFile`/`iSGReadLeader` convert
@@ -205,12 +208,20 @@ leaves the CRC to the load.
 | `<root>/more/2`..`9/...` | folders C..J, reached by the PC save screen only |
 | `<folder>/SpongeBobMovie01.tga` | the still shown beside a save (PC menus on) |
 | `<folder>/SpongeBobMovie01.gchead` | the directory entry and 0x4000-byte head a save was imported with, plus the size and CRC of the payload they belong to |
+| `<folder>/SpongeBobMovie01.challenges` | Enhancements > Challenges' records for the slot: each level's best ring challenge time and a Macho Time won in the Time Challenge whose token is still to come (`docs/CHALLENGES.md`). Text; not part of the save, never exported. The game's own saves keep it; deleting the slot, restoring a backup into it or importing a save into it removes it (they belong to the game that was there) |
 | `<folder>/backup/SpongeBobMovie01.1`..`.3` | the three versions before the current one, `.1` the newest |
+| `<folder>/SpongeBobMovie01-BB01-2.ghost` | the time trial ghost's best run of one challenge (here BB01's task 2) for that slot, written only while Enhancements > Time trials > Time trial ghost is on; the save itself never changes (`docs/GHOST.md`). Deleting, restoring or importing a save leaves these files as they are. |
 
 `<root>` is `--save-dir` if given; else `TSSM_SAVE_DIR` if set; else config.ini's
 `[game] save_folder`; else the per-user data folder's `tssm/saves`
 (`%APPDATA%\tssm\saves` on Windows, `~/.local/share/tssm/saves` on Linux), or
-`tssm/mods/<name>/saves` while a mod is in use.
+`tssm/mods/<name>/saves` while a mod is in use. Under RecompLauncher (`RECOMPLAUNCHER`
+set, not local co-op's Player 2) a mod's saves are `<TSSM_SAVE_DIR>/mods/<name>/saves`
+(docs/RECOMPLAUNCHER.md). A folder that
+cannot be made (a drive that is not there, a name already taken by a file, no
+permission) is said in the log at start-up: `tssm: saves: cannot make the save
+folder <root>; ...`. When only `<root>/second` cannot be made, the line says that
+saves in folder B will not work; folder A still saves.
 
 Every write goes to a temporary file that is renamed over the old one, so a
 crash leaves the old save or the new one, never half of one. The temporary is

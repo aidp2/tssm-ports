@@ -80,6 +80,22 @@ static bool writeFile(const std::string& path, const std::vector<U8>& data)
                                NULL, 0);
 }
 
+// A slot's challenge records file (iSaveStoreRecordsPath), as the game writes it.
+static void putRecords(S32 target, S32 game)
+{
+    char path[540];
+    iSaveStoreRecordsPath(target, game, path, sizeof(path));
+    const char text[] = "[BB01]\nring_best = 61.5000\nmacho_held = 1\n";
+    writeFile(path, std::vector<U8>(text, text + sizeof(text) - 1));
+}
+
+static bool recordsThere(S32 target, S32 game)
+{
+    char path[540];
+    iSaveStoreRecordsPath(target, game, path, sizeof(path));
+    return iHostPathExists(path);
+}
+
 static void removeTree(const std::string& dir)
 {
     iHostDir* d = iHostDirOpen(dir.c_str());
@@ -648,13 +664,17 @@ static void testGCI(const std::vector<U8>& payload)
     memcpy(&gci3b[8], "SpongeBobMovie02", 16);
     check(gci3b == gci1, "exported from A3 it differs from the original only in its file name");
 
-    // Replacing a save needs --force, and keeps the old one.
+    // Replacing a save needs --force, and keeps the old one. The challenge records
+    // of the save it replaces go with it.
     o.game = 1;
+    putRecords(0, 1);
     ok = iSaveStoreImport(at("out/export1.gci").c_str(), &o, items, err, sizeof(err));
     check(!ok && items.size() == 1 && !items[0].ok, "importing over a save needs force");
+    check(recordsThere(0, 1), "a refused import keeps the slot's challenge records");
     o.force = true;
     ok = iSaveStoreImport(at("out/export1.gci").c_str(), &o, items, err, sizeof(err));
     check(ok, "with force it imports over slot A2");
+    check(!recordsThere(0, 1), "and the records of the save it replaced are gone");
 
     // export -> import -> export: byte-stable, twice round.
     std::vector<U8> gci2;
@@ -870,11 +890,13 @@ static void testBackups()
     std::vector<U8> first;
     iSaveStoreRead(0, 1, first, NULL, 0);
 
+    putRecords(0, 1);
     for (S32 i = 0; i < 4; i++)
     {
         sState.points = 1000 + i;
         gameSave(0, 1, "Bikini Bottom", 60 + i, 3);
     }
+    check(recordsThere(0, 1), "the game's own saves keep the slot's challenge records");
 
     std::vector<iSaveBackupInfo> backups;
     iSaveStoreBackups(0, 1, backups);
@@ -886,15 +908,20 @@ static void testBackups()
     iSaveStoreSlot(0, 1, &info);
     check(info.progress == 63, "the slot holds the newest save");
 
+    const U32 dropped = iSaveStoreRecordsDropped();
     check(iSaveStoreRestore(0, 1, 2, err, sizeof(err)), "backup 2 restores");
     iSaveStoreSlot(0, 1, &info);
     iSaveStoreBackups(0, 1, backups);
     check(info.progress == 61 && backups[0].progress == 63,
           "it is back, and what it replaced is backup 1");
+    check(!recordsThere(0, 1) && iSaveStoreRecordsDropped() != dropped,
+          "the restore takes the slot's challenge records away, and says so");
 
+    putRecords(0, 1);
     check(iSaveStoreDelete(0, 1, err, sizeof(err)), "a slot empties");
     iSaveStoreSlot(0, 1, &info);
     check(!info.exists, "and is empty");
+    check(!recordsThere(0, 1), "with its challenge records");
     check(iSaveStoreRestore(0, 1, 1, err, sizeof(err)), "and the save comes back from backup 1");
     iSaveStoreSlot(0, 1, &info);
     check(info.exists && info.progress == 61, "as it was");
@@ -1280,6 +1307,41 @@ static void testRecovery()
     iSaveStoreSetRoot("");
 }
 
+extern const char* gSaveTestMod; // save_selftest_stubs.cpp's iFileModName
+
+// Under RecompLauncher, TSSM_SAVE_DIR holds the disc's saves and a mod's go to
+// <TSSM_SAVE_DIR>/mods/<name>/saves; without it, or for local co-op's Player 2,
+// TSSM_SAVE_DIR is the folder whatever the mod.
+static void testLauncherModRoot()
+{
+    const std::string saves = at("saves");
+    gSaveTestMod = "hat";
+    iSaveStoreSetRoot("");
+    check(saves == iSaveStoreRoot(), "TSSM_SAVE_DIR without the launcher: the folder, mod or not");
+
+    iHostSetEnv("RECOMPLAUNCHER", "1");
+    iSaveStoreSetRoot("");
+    check(saves + "/mods/hat/saves" == iSaveStoreRoot(), "under the launcher a mod's saves are kept apart");
+
+    iHostSetEnv("TSSM_LOCAL_COOP", "2");
+    iSaveStoreSetRoot("");
+    check(saves == iSaveStoreRoot(), "local co-op's Player 2 under the launcher: its own folder");
+    iHostSetEnv("TSSM_LOCAL_COOP", NULL);
+
+    gSaveTestMod = "";
+    iSaveStoreSetRoot("");
+    check(saves == iSaveStoreRoot(), "under the launcher with no mod: the folder");
+
+    iHostSetEnv("RECOMPLAUNCHER", "0");
+    gSaveTestMod = "hat";
+    iSaveStoreSetRoot("");
+    check(saves == iSaveStoreRoot(), "RECOMPLAUNCHER=0 is not the launcher");
+
+    iHostSetEnv("RECOMPLAUNCHER", NULL);
+    gSaveTestMod = "";
+    iSaveStoreSetRoot("");
+}
+
 int main(int argc, char** argv)
 {
     char tmp[512];
@@ -1327,6 +1389,7 @@ int main(int argc, char** argv)
         testSavesTab();
         testRecovery();
     }
+    testLauncherModRoot();
 
     printf("save_selftest: %d of %d checks passed\n", (int)(sChecks - sFailures), (int)sChecks);
     return sFailures == 0 ? 0 : 1;

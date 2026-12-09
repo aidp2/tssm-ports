@@ -65,6 +65,9 @@ namespace iGui
     void SettingsDisplay();
     void SettingsExtras();
     void SettingsGameplayChanges();
+    void SettingsPlayerOptions();
+    void SettingsChallenges();
+    void SettingsReplay();
     void SettingsAudio();
     void SettingsGame();
     void SettingsInterface();
@@ -73,7 +76,17 @@ namespace iGui
     void DrawControls();
     void DrawSaves();
     void DrawMods();
+    void DrawCoop();
+    // Every frame, overlay open or not: ends the list's search once the Co-op
+    // tab is no longer drawn.
+    void CoopFrame();
+
+    // The co-op HUD layer (name tag, notices): drawn on every frame while co-op
+    // is on, overlay open or not, into the foreground draw list. No input.
+    void DrawCoopHud();
     void DrawCheats();
+    void DrawCodes();
+    void DrawDeveloper();
     void DrawAbout();
 
     // --- the tabs -------------------------------------------------------------------
@@ -115,6 +128,14 @@ namespace iGui
 
     // Pushes the audio settings to the listener, if one is registered.
     void ApplyAudio();
+
+    // --- tests ---------------------------------------------------------------------
+
+    // TSSM_GUI_CLICK=<present>:<label>[,...] (docs/GUI.md): from that present on, a
+    // real left click -- SDL's mouse events, pushed into the queue as a mouse's are -- on
+    // the overlay button with that label, once it is drawn (scrolled to first). Called
+    // right after each button a test may click; nothing happens without the variable.
+    void TestClickTarget(const char* label);
 
     // --- small widgets ----------------------------------------------------------
 
@@ -166,6 +187,86 @@ namespace iGui
 
     // Opens `path` in the system's file browser.
     void OpenFolder(const char* path);
+
+    // --- typing: the on-screen keyboard (gui/iGuiPad.cpp, docs/GUI.md "Typing") ---
+
+    // TRUE on Android and the Switch, and on a computer started with
+    // TSSM_GUI_TOUCH=1 (the phone's layout, for tests): every text field
+    // types with the port's own on-screen keyboard (the pad), and a small
+    // Keyboard button beside each field opens the system's keyboard instead.
+    // FALSE elsewhere: the fields take the real keyboard, as they always have.
+    bool PadFirst();
+
+    // How a field's pad behaves (PadSpec::flags).
+    enum
+    {
+        PAD_CAPITALS = 1u << 0,       // letters are capitals; no Shift (a join code)
+        PAD_SHIFT_FIRST = 1u << 1,    // Shift is on by itself while the field is empty (a name)
+        PAD_MULTILINE = 1u << 2,      // drawn with InputTextMultiline; the pad has Enter
+        PAD_CLEAR = 1u << 3,          // the pad has Clear
+        PAD_KEYBOARD_KEY = 1u << 4,   // the pad has Keyboard (the system keyboard), Y on a controller
+        PAD_KEEP_OPEN = 1u << 5,      // Done does not close the pad (the code pad's Join)
+        PAD_SKIP_DASHES = 1u << 6,    // Delete also takes the dashes and spaces before the last character
+        PAD_APPLY_ON_LEAVE = 1u << 7, // with the system keyboard, leaving the field after an edit is Done too
+        PAD_SECRET = 1u << 8,         // the text never reaches a test's log (a join code)
+    };
+    struct PadSpec
+    {
+        ImGuiInputTextCallback keys; // which keys are lit; NULL: the field's own filter
+        size_t max;                  // the most characters the pad types; 0: what the field holds
+        U32 flags;
+        const char* done;            // the Done key's word; NULL: "Done"
+        void (*keyboardOn)();        // the field took the system keyboard (its type, ...)
+        void (*keyboardOff)();       // and let go of it
+    };
+
+    // A text field. On a computer this is ImGui::InputText (WithHint, or
+    // Multiline with `multiline` as its size when spec has PAD_MULTILINE),
+    // unchanged. With PadFirst() it is shown read-only: a tap or a
+    // controller's A on it opens the pad for it (drawn by PadHere), and the
+    // small Keyboard button after it opens the system keyboard in it. TRUE as
+    // ImGui's would be, and when the pad's Done is pressed for it (an edit
+    // from the pad counts as a change for a field without EnterReturnsTrue).
+    bool TextField(const char* label, const char* hint, char* buf, size_t size,
+                   ImGuiInputTextFlags flags = 0, ImGuiInputTextCallback filter = NULL,
+                   const PadSpec* spec = NULL, const ImVec2& multiline = ImVec2(0.0f, 0.0f));
+
+    // Number fields: ImGui::InputInt and InputFloat on a computer. With
+    // PadFirst(), a read-only field whose pad has the digits (and - and .),
+    // with + and - buttons of their own when `step` is not 0; TRUE when the
+    // pad's Done, a typed value or a button changed the number.
+    bool IntField(const char* label, int* v, int step = 1, int stepFast = 100,
+                  ImGuiInputTextFlags flags = 0);
+    bool FloatField(const char* label, float* v, float step, float stepFast, const char* format);
+
+    // A slider's flags: with PadFirst(), no typing into it (a held A or a
+    // double tap would open the system keyboard over it).
+    ImGuiSliderFlags SliderFlags(ImGuiSliderFlags flags);
+
+    // The pad, for the field whose label this is, once that field is drawn
+    // (`cursor`: the controller's cursor starts on its first key; `how` for
+    // the log). One pad at a time: opening it for one field closes it for
+    // another.
+    void PadOpen(const char* label, bool cursor, const char* how);
+    void PadClose(const char* why);
+    // Whether the pad is open (or asked to open) for the field with this label.
+    bool PadOpenFor(const char* label);
+    // How the pad last opened, in words ("a tap", "a controller's A", ...), for logs.
+    const char* PadHow();
+    // Whether the pad is open (or asked to open) for any field.
+    bool PadAnyOpen();
+    // Draws the open pad here, if its field was drawn in this window in this
+    // frame: right under the row with its field, so the pad never covers it.
+    void PadHere();
+    // Once a present, before the overlay is drawn: TSSM_GUI_PAD_TEST.
+    void PadFrame(S32 present);
+    // Tests: the keys the pad typed since the reset; the pad as last drawn
+    // (screen lines of the pad, of its field and of the part of the window
+    // shown). FALSE when no pad was drawn in the last frame.
+    void PadTypedReset();
+    const char* PadTyped();
+    bool PadShown(float* top, float* bottom, float* fieldTop, float* fieldBottom, float* viewTop,
+                  float* viewBottom);
 
     // --- debug captures -----------------------------------------------------------
 

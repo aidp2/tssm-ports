@@ -11,7 +11,7 @@ namespace Mervyn
 {
     namespace Config
     {
-        static const NMECfgMervyn cfg_mervyn_v3 = {
+        static GECKO_TABLE NMECfgMervyn cfg_mervyn_v3 = {
             { 9 },
             { 0.5f, 9.0f, 10.0f, 35.0f, 40.0f, 45.0f, 50.0f },
             { 7.0f, 3.0f, DEG2RAD(720) },
@@ -803,12 +803,55 @@ F32 zNMEMervyn::HealthRatio()
     return rat;
 }
 
+#ifdef PLATFORM_PC
+// PLATFORM_PC: Enhancements > Gameplay changes > "Multiple bowling balls" (zEntPlayer.cpp): the
+// older balls still rolling come at him too. The ball he watches is the nearest that comes at him
+// (PcBowlToRepel), the newest with none; the original's one ball when no older one is out.
+S32 zNMEMervyn::ChkBowlingBall(xVec3* dir_NtoBall, F32* dst_NtoBall)
+{
+    return PcChkBowlingBall(PcBowlToRepel(), dir_NtoBall, dst_NtoBall);
+}
+
+xEntBoulder* zNMEMervyn::PcBowlToRepel()
+{
+    xEntBoulder* newest = zEntPlayerGetBBowl();
+    xEntBoulder* older = zEntPlayerPcBowlOlder(NULL);
+    if (older == NULL)
+    {
+        return newest;
+    }
+    xEntBoulder* best = NULL;
+    F32 bestDst = 0.0f;
+    for (xEntBoulder* b = newest != NULL ? newest : older; b != NULL;
+         b = b == newest ? older : zEntPlayerPcBowlOlder(b))
+    {
+        if (PcChkBowlingBall(b, NULL, NULL))
+        {
+            xVec3 vec;
+            XYZVecToPos(&vec, (xVec3*)&b->model->Mat->pos);
+            const F32 dst = vec.length();
+            if (best == NULL || dst < bestDst)
+            {
+                best = b;
+                bestDst = dst;
+            }
+        }
+    }
+    return best != NULL ? best : newest;
+}
+
+S32 zNMEMervyn::PcChkBowlingBall(xEntBoulder* bowl, xVec3* dir_NtoBall, F32* dst_NtoBall)
+{
+    xVec3 vec_NtoB;
+
+#else
 S32 zNMEMervyn::ChkBowlingBall(xVec3* dir_NtoBall, F32* dst_NtoBall)
 {
     xEntBoulder* bowl;
     xVec3 vec_NtoB;
 
     bowl = zEntPlayerGetBBowl();
+#endif
     if (bowl == NULL)
     {
         return 0;
@@ -1371,6 +1414,46 @@ S32 zNMEGoalMervBowl::Process(en_trantype* trantype, F32 dt, void* ctxt)
 
 // The vectors are declared at first use: copy-initializing dir_NtoB builds the operator* result
 // straight into it, as in retail. So the ratio comes first, though the DWARF lists it last.
+#ifdef PLATFORM_PC
+// PLATFORM_PC: "Multiple bowling balls" (ChkBowlingBall above): he turns to and pushes the ball he
+// watches, as the original does its one, and pushes each other ball coming at him as well.
+S32 zNMEGoalMervBowl::RepelBowlBall(F32 dt)
+{
+    zNMEMervyn* npc = (zNMEMervyn*)psyche->clt_owner;
+    xEntBoulder* bowl = npc->PcBowlToRepel();
+    S32 rc = PcRepelBowlBall(dt, bowl, TRUE);
+    gPcBowlDeflectsAny++; // TSSM_TEST_BOWLLOG
+    xEntBoulder* other[2] = { zEntPlayerGetBBowl(), zEntPlayerPcBowlOlder(NULL) };
+    for (S32 i = 0; i < 2; i++)
+    {
+        for (xEntBoulder* b = other[i]; b != NULL; b = i == 0 ? NULL : zEntPlayerPcBowlOlder(b))
+        {
+            if (b != bowl && npc->PcChkBowlingBall(b, NULL, NULL))
+            {
+                PcRepelBowlBall(dt, b, FALSE);
+                gPcBowlDeflectsAny++;
+                if (i != 0)
+                {
+                    gPcBowlDeflects++; // TSSM_TEST_BOWLLOG
+                }
+            }
+        }
+    }
+    if (bowl != zEntPlayerGetBBowl())
+    {
+        gPcBowlDeflects++;
+    }
+    return rc;
+}
+
+S32 zNMEGoalMervBowl::PcRepelBowlBall(F32 dt, xEntBoulder* bowl, S32 turn)
+{
+    zNMEMervyn* npc;
+    xVec3 vec_NtoB;
+    F32 rat;
+
+    npc = (zNMEMervyn*)psyche->clt_owner;
+#else
 S32 zNMEGoalMervBowl::RepelBowlBall(F32 dt)
 {
     xEntBoulder* bowl;
@@ -1380,6 +1463,7 @@ S32 zNMEGoalMervBowl::RepelBowlBall(F32 dt)
 
     bowl = zEntPlayerGetBBowl();
     npc = (zNMEMervyn*)psyche->clt_owner;
+#endif
 
     npc->XZVecToPos(&vec_NtoB, xEntGetPos(bowl), NULL);
 
@@ -1390,6 +1474,9 @@ S32 zNMEGoalMervBowl::RepelBowlBall(F32 dt)
     }
 
     xVec3 dir_NtoB = vec_NtoB * (1.0f / rat);
+#ifdef PLATFORM_PC
+    if (turn) // the other balls: pushed only
+#endif
     npc->MatQRotTowards(dt, &dir_NtoB, -1.0f);
 
     xVec3 vec_tmp;

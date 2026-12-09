@@ -25,9 +25,11 @@
 #include "gui/iGuiRender.h"
 
 #include "iConfig.h"
+#include "iCoop.h"
 #include "iHost.h"
 #include "iPadControls.h"
 #include "iPadHost.h"
+#include "iPlayerOpts.h"
 #include "iScreen.h"
 #include "iWindow.h"
 
@@ -71,6 +73,9 @@ namespace
 
     float sScale;
 
+    // The co-op HUD layer's own clock, for the frames it draws alone.
+    U64 sHudLastNs;
+
     // Buttons held when the overlay closed, hidden from the game until let go.
     U32 sLatch[IPAD_MAX_CONTROLLERS];
     bool sLatchArm[IPAD_MAX_CONTROLLERS];
@@ -99,6 +104,31 @@ namespace
     bool sCapturing;
     bool sCapturesFinished;
     bool sExitWhenCaptured;
+    // TSSM_GUI_CLOSE=1: close the overlay once its captures are written, so
+    // the game goes on in view (tools/coop_test.py).
+    bool sCloseWhenCaptured;
+    // TSSM_GUI_HUD_CAPTURE=<n>:<file.png>: the window with the co-op HUD layer
+    // (overlay closed) at present n.
+    S32 sHudCaptureAt;
+    char sHudCapturePath[480];
+    // iGuiTestShot: one picture at a time, a few frames after it is asked
+    // for, so what the test just did is on screen.
+    char sShotPath[480];
+    bool sShotHud;
+    bool sShotArmed;
+    S32 sShotWait;
+    // TSSM_GUI_CLICK (iGui::TestClickTarget): the clicks asked for, and the one under way.
+    struct TestClick
+    {
+        S32 at;
+        char label[48];
+        bool done;
+    };
+    const S32 kMaxTestClicks = 8;
+    TestClick sTestClicks[kMaxTestClicks];
+    S32 sTestClickCount;
+    S32 sTestClickStep;
+    ImVec2 sTestClickAt;
 
     // ---------------------------------------------------------------------------
 
@@ -228,11 +258,122 @@ namespace
 
         const char* exitWhen = getenv("TSSM_GUI_EXIT");
         sExitWhenCaptured = exitWhen != NULL && atoi(exitWhen) != 0;
+        const char* closeWhen = getenv("TSSM_GUI_CLOSE");
+        sCloseWhenCaptured = closeWhen != NULL && atoi(closeWhen) != 0;
+
+        const char* hud = getenv("TSSM_GUI_HUD_CAPTURE");
+        const char* colon = hud != NULL ? strchr(hud, ':') : NULL;
+        if (colon != NULL && atoi(hud) > 0 && colon[1] != '\0')
+        {
+            sHudCaptureAt = atoi(hud);
+            snprintf(sHudCapturePath, sizeof(sHudCapturePath), "%s", colon + 1);
+        }
 
         if (sCaptureTab >= 0)
         {
             sSelectTab = sCaptureTab;
         }
+
+        const char* clicks = getenv("TSSM_GUI_CLICK");
+        while (clicks != NULL && *clicks != '\0' && sTestClickCount < kMaxTestClicks)
+        {
+            TestClick& c = sTestClicks[sTestClickCount];
+            int at = 0;
+            if (sscanf(clicks, "%d:%47[^,]", &at, c.label) == 2 && at > 0)
+            {
+                c.at = at;
+                c.done = false;
+                sTestClickCount++;
+            }
+            clicks = strchr(clicks, ',');
+            clicks = clicks != NULL ? clicks + 1 : NULL;
+        }
+    }
+
+    // TSSM_GUI_CLICK: the click under way, through the same events as a real mouse's
+    // (the press, then the release three presents later).
+    void TestClickStep()
+    {
+        if (sTestClickStep == 0 || sWindow == NULL)
+        {
+            sTestClickStep = 0;
+            return;
+        }
+        SDL_Event e;
+        if (sTestClickStep == 1)
+        {
+            SDL_zero(e);
+            e.motion.type = SDL_EVENT_MOUSE_MOTION;
+            e.motion.timestamp = SDL_GetTicksNS();
+            e.motion.windowID = SDL_GetWindowID(sWindow);
+            e.motion.x = sTestClickAt.x;
+            e.motion.y = sTestClickAt.y;
+            SDL_PushEvent(&e);
+        }
+        if (sTestClickStep == 1 || sTestClickStep == 4)
+        {
+            SDL_zero(e);
+            e.button.type =
+                sTestClickStep == 1 ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+            e.button.timestamp = SDL_GetTicksNS();
+            e.button.windowID = SDL_GetWindowID(sWindow);
+            e.button.button = SDL_BUTTON_LEFT;
+            e.button.down = sTestClickStep == 1;
+            e.button.clicks = 1;
+            e.button.x = sTestClickAt.x;
+            e.button.y = sTestClickAt.y;
+            SDL_PushEvent(&e);
+            printf("tssm: gui: test click: present %d: mouse button %s at %.0f %.0f\n",
+                   (int)sPresents, sTestClickStep == 1 ? "down" : "up", (double)sTestClickAt.x,
+                   (double)sTestClickAt.y);
+            fflush(stdout);
+        }
+        sTestClickStep = sTestClickStep >= 4 ? 0 : sTestClickStep + 1;
+    }
+
+    // TSSM_GUI_CLICK: a click due whose button was not drawn for 120 presents is given up.
+    void TestClickExpire()
+    {
+        for (S32 i = 0; i < sTestClickCount; i++)
+        {
+            TestClick& c = sTestClicks[i];
+            if (!c.done && sPresents == c.at + 120)
+            {
+                c.done = true;
+                printf("tssm: gui: test click: no '%s' button drawn by present %d; no click\n",
+                       c.label, (int)sPresents);
+                fflush(stdout);
+            }
+        }
+    }
+
+    // Before a frame is drawn (`hud`: with the overlay closed): arms the test
+    // shot that is due, and lets it go once written.
+    void ShotStep(bool hud)
+    {
+        if (sShotArmed)
+        {
+            if (iGuiRenderCaptureDone())
+            {
+                sShotArmed = false;
+                sShotPath[0] = '\0';
+                iGuiRenderRequestCapture(NULL);
+            }
+            return;
+        }
+        // Not over another capture: the debug one waits for its frame.
+        if (sShotPath[0] == '\0' || sShotHud != hud || sHudCaptureAt < 0 ||
+            (!hud && sCapturing && !sCapturesFinished))
+        {
+            return;
+        }
+        if (sShotWait > 0)
+        {
+            sShotWait--;
+            return;
+        }
+        iGuiRenderRequestCapture(sShotPath);
+        sShotArmed = true;
     }
 
     // After each frame the overlay drew: take the capture that is due, move to
@@ -263,6 +404,12 @@ namespace
                     printf("tssm: gui: captures written; TSSM_GUI_EXIT set, exiting\n");
                     fflush(stdout);
                     exit(0);
+                }
+                if (sCloseWhenCaptured)
+                {
+                    printf("tssm: gui: captures written; TSSM_GUI_CLOSE set, closing the overlay\n");
+                    fflush(stdout);
+                    sToggle = sOpen;
                 }
             }
             return;
@@ -336,7 +483,18 @@ namespace
                                        ImGuiWindowFlags_NoScrollbar |
                                        ImGuiWindowFlags_NoScrollWithMouse;
 
-        if (ImGui::Begin(TSSM_GAME_TITLE "  |  PC port###tssm_overlay", NULL, flags))
+        // The ### id keeps the window the same one whatever the name says.
+        char title[192];
+        snprintf(title, sizeof(title), "%s  |  PC port###tssm_overlay", iHostDisplayTitle());
+        // For the log, which tools/title_test.py reads: each name it is shown with.
+        static const char* sLoggedTitle = "";
+        if (strcmp(sLoggedTitle, iHostDisplayTitle()) != 0)
+        {
+            sLoggedTitle = iHostDisplayTitle();
+            printf("tssm: gui: overlay titled %s\n", sLoggedTitle);
+            fflush(stdout);
+        }
+        if (ImGui::Begin(title, NULL, flags))
         {
             if (iGui::SaveError() != NULL)
             {
@@ -380,11 +538,29 @@ namespace
             {
                 SetOpen(false);
             }
+            iGui::TestClickTarget("Resume");
+            // Enhancements > Player options' Upgrades button (iPlayerOpts.h): closes this and
+            // opens the game's own upgrade window, as Back does in play.
+            if (iConfigGetBool("upgrades.menu_button", FALSE) && !iGui::InLauncher())
+            {
+                ImGui::SameLine();
+                ImGui::BeginDisabled(!iPlayerOptsUpgradeWindowReady());
+                if (ImGui::Button("Upgrades"))
+                {
+                    printf("tssm: gui: Upgrades button pressed (%s)\n",
+                           iPlayerOptsUpgradeWindowReady() ? "ready" : "not ready");
+                    iPlayerOptsQueueUpgradeWindow();
+                    SetOpen(false);
+                }
+                iGui::TestClickTarget("Upgrades");
+                ImGui::EndDisabled();
+            }
             ImGui::SameLine();
             if (ImGui::Button("Quit game"))
             {
                 ImGui::OpenPopup("Quit the game?");
             }
+            iGui::TestClickTarget("Quit game");
             DrawQuitPopup();
 
             const char* keyName = SDL_GetScancodeName(sKey);
@@ -402,10 +578,69 @@ namespace
         }
     }
 
+    // With the overlay closed: the co-op HUD layer alone, while co-op is on
+    // (iCoop.h). Nothing else, and no input: the SDL backend is left alone (it
+    // would capture the mouse and change the cursor under the game's mouse
+    // camera), so the display size and the time step are set here.
+    bool HudFrame()
+    {
+        if (!iCoopHudActive())
+        {
+            return false;
+        }
+
+        ImGui::SetCurrentContext(sContext);
+        UpdateScale();
+        ImGuiIO& io = ImGui::GetIO();
+        int w = 0, h = 0, pw = 0, ph = 0;
+        SDL_GetWindowSize(sWindow, &w, &h);
+        SDL_GetWindowSizeInPixels(sWindow, &pw, &ph);
+        if (w <= 0 || h <= 0)
+        {
+            return false;
+        }
+        io.DisplaySize = ImVec2((float)w, (float)h);
+        io.DisplayFramebufferScale = ImVec2((float)pw / (float)w, (float)ph / (float)h);
+        const U64 now = SDL_GetTicksNS();
+        io.DeltaTime = sHudLastNs != 0 && now > sHudLastNs ? (float)((now - sHudLastNs) / 1e9) : 1.0f / 60.0f;
+        if (io.DeltaTime <= 0.0f || io.DeltaTime > 1.0f)
+        {
+            io.DeltaTime = 1.0f / 60.0f;
+        }
+        sHudLastNs = now;
+
+        if (sHudCaptureAt > 0 && sPresents >= sHudCaptureAt && !sShotArmed)
+        {
+            sHudCaptureAt = -1;
+            iGuiRenderRequestCapture(sHudCapturePath);
+        }
+        else if (sHudCaptureAt < 0 && iGuiRenderCaptureDone())
+        {
+            // Written: cleared, so TSSM_GUI_CAPTURE's own capture later does
+            // not take this one for its own.
+            sHudCaptureAt = 0;
+            iGuiRenderRequestCapture(NULL);
+        }
+        else
+        {
+            ShotStep(true);
+        }
+
+        iGuiRenderNewFrame();
+        ImGui::NewFrame();
+        iGuiRenderBackground();
+        iGui::DrawCoopHud();
+        ImGui::Render();
+        return true;
+    }
+
     // One frame, at the present. See iGuiRender.h.
     bool Frame()
     {
         sPresents++;
+        iGui::CoopFrame();
+        TestClickStep();
+        TestClickExpire();
         if (sOpenAt > 0 && sPresents == sOpenAt)
         {
             printf("tssm: gui: TSSM_GUI_OPEN_AT=%d reached\n", (int)sOpenAt);
@@ -419,20 +654,26 @@ namespace
         }
         if (!sOpen)
         {
-            return false;
+            return HudFrame();
         }
 
         ImGui::SetCurrentContext(sContext);
         ReadConfig();
         iGui::UseOpenGamepads();
         UpdateScale();
+        ShotStep(false);
 
         iGuiRenderNewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
 
         iGuiRenderBackground();
+        iGui::PadFrame(sPresents);
         DrawOverlay();
+        if (iCoopHudActive())
+        {
+            iGui::DrawCoopHud();
+        }
 
         ImGui::Render();
 
@@ -482,6 +723,7 @@ namespace
             }
 
             SDL_StopTextInput(sWindow);
+            iGui::PadClose("the overlay closed");
             SDL_SetCursor(SDL_GetDefaultCursor());
             iGuiRenderReleaseVolatile();
             printf("tssm: gui: overlay closed\n");
@@ -598,9 +840,19 @@ void iGuiInit()
     iGui::SetInLauncher(false);
     iGui::SetupContext();
 
-    const bool gl = iScreenGetBackend() == iSCREENBACKEND_GL3;
-    bool platform = gl ? ImGui_ImplSDL3_InitForOpenGL(sWindow, SDL_GL_GetCurrentContext()) :
-                         ImGui_ImplSDL3_InitForD3D(sWindow);
+    bool platform;
+    switch (iScreenGetBackend())
+    {
+    case iSCREENBACKEND_GL3:
+        platform = ImGui_ImplSDL3_InitForOpenGL(sWindow, SDL_GL_GetCurrentContext());
+        break;
+    case iSCREENBACKEND_VULKAN:
+        platform = ImGui_ImplSDL3_InitForVulkan(sWindow);
+        break;
+    default:
+        platform = ImGui_ImplSDL3_InitForD3D(sWindow);
+        break;
+    }
 
     const char* renderer = "none";
     if (!platform || !iGuiRenderInit(Frame, &renderer))
@@ -634,6 +886,14 @@ void iGuiInit()
     const char* open = getenv("TSSM_GUI_OPEN");
     if (((open != NULL && atoi(open) != 0) || sCapturing) && sOpenAt <= 0)
     {
+        SetOpen(true);
+    }
+
+    // Started to join with no password ([coop] mode = join, --join): the
+    // overlay opens on the Co-op tab to ask for it.
+    if (iCoopNeedsPassword() && !sOpen)
+    {
+        sSelectTab = iGui::TabFind("coop", 4);
         SetOpen(true);
     }
 
@@ -675,6 +935,49 @@ bool iGuiIsOpen()
 void iGuiSetOpen(bool open)
 {
     SetOpen(open);
+}
+
+void iGui::TestClickTarget(const char* label)
+{
+    if (sTestClickStep != 0)
+    {
+        return;
+    }
+    for (S32 i = 0; i < sTestClickCount; i++)
+    {
+        TestClick& c = sTestClicks[i];
+        if (c.done || sPresents < c.at || strcmp(c.label, label) != 0)
+        {
+            continue;
+        }
+        if (!ImGui::IsItemVisible())
+        {
+            // Scrolled out of the tab's view: brought into it, clicked on a later present.
+            ImGui::SetScrollHereY(0.5f);
+            return;
+        }
+        const ImVec2 lo = ImGui::GetItemRectMin();
+        const ImVec2 hi = ImGui::GetItemRectMax();
+        sTestClickAt = ImVec2((lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f);
+        sTestClickStep = 1;
+        c.done = true;
+        printf("tssm: gui: test click: present %d: '%s' drawn at %.0f,%.0f-%.0f,%.0f (%s)\n",
+               (int)sPresents, label, (double)lo.x, (double)lo.y, (double)hi.x, (double)hi.y,
+               (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) ? "greyed out" : "enabled");
+        fflush(stdout);
+        return;
+    }
+}
+
+void iGuiTestShot(const char* path, bool hud)
+{
+    if (path == NULL || sShotArmed)
+    {
+        return;
+    }
+    snprintf(sShotPath, sizeof(sShotPath), "%s", path);
+    sShotHud = hud;
+    sShotWait = 4;
 }
 
 const iPadHostState* iGuiFilterPad(S32 port, const iPadHostState* host)

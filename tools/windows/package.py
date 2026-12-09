@@ -1,0 +1,90 @@
+"""Makes a TSSM Dehydrated Windows zip from a release build and the release's texts.
+
+    python -I tools/windows/package.py BIN-DIR TEXTS-DIR OUT-ZIP
+
+BIN-DIR    the release recipe's output (src/SB/Core/pc/README.md, "Building the TSSM Dehydrated
+           release"): exactly tssm.exe and the five FFmpeg DLLs.
+TEXTS-DIR  the release's texts for this zip: README.txt, LEGAL-NOTICE.md,
+           THIRD-PARTY-NOTICES.txt and licenses/*.txt.
+OUT-ZIP    TSSM-Dehydrated-<version>-Windows-x64.zip or -Windows-x86.zip (the names from 0.9.9;
+           0.9.8 and earlier were -Windows.zip and -Windows-32bit.zip). Another name is refused,
+           because the launchers and the release page go by it.
+
+The zip has no folder on top: tssm.exe and recomplauncher.json (from the repository root, read
+by RecompLauncher beside the program, docs/RECOMPLAUNCHER.md) at the top, then the texts, then
+the co-op guides the Co-op tab names (docs/HOSTING.txt, JOINING.txt, LAN.txt) and Local co-op.bat
+(docs/), which the build copies beside tssm.exe (CMake target tssm_guides, not built by
+--target tssm), as the earlier zips had them.
+Members are in a fixed order with one fixed date (SOURCE_DATE_EPOCH if set, else the date of
+the code's last commit), so the same input makes the same zip.
+"""
+import os
+import re
+import subprocess
+import sys
+import time
+import zipfile
+
+PROGRAM = ["tssm.exe", "avcodec-63.dll", "avformat-63.dll", "avutil-61.dll",
+           "swresample-7.dll", "swscale-10.dll"]
+TEXTS = ["README.txt", "LEGAL-NOTICE.md", "THIRD-PARTY-NOTICES.txt"]
+GUIDES = ["HOSTING.txt", "JOINING.txt", "LAN.txt", "Local co-op.bat"]
+NAME = re.compile(r"^TSSM-Dehydrated-\d+(\.\d+)+-Windows-(x64|x86)\.zip$")
+
+
+def main():
+    if len(sys.argv) != 4:
+        sys.exit(__doc__)
+    bin_dir, texts_dir, out = sys.argv[1:4]
+    root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+
+    if not NAME.match(os.path.basename(out)):
+        sys.exit("%s: the name must be TSSM-Dehydrated-<version>-Windows-x64.zip or "
+                 "-Windows-x86.zip" % os.path.basename(out))
+    have = sorted(os.listdir(bin_dir))
+    if have != sorted(PROGRAM):
+        sys.exit("%s holds %r, expected exactly %r" % (bin_dir, have, sorted(PROGRAM)))
+    for t in TEXTS:
+        if not os.path.isfile(os.path.join(texts_dir, t)):
+            sys.exit("%s has no %s" % (texts_dir, t))
+    lic_dir = os.path.join(texts_dir, "licenses")
+    licenses = sorted(os.listdir(lic_dir)) if os.path.isdir(lic_dir) else []
+    if not licenses:
+        sys.exit("%s has no licenses/" % texts_dir)
+    manifest = os.path.join(root, "recomplauncher.json")
+    if not os.path.isfile(manifest):
+        sys.exit("no recomplauncher.json at the repository root")
+
+    for g in GUIDES:
+        if not os.path.isfile(os.path.join(root, "docs", g)):
+            sys.exit("no docs/%s in the repository" % g)
+
+    stamp = os.environ.get("SOURCE_DATE_EPOCH")
+    if not stamp:
+        stamp = subprocess.run(["git", "-C", root, "log", "-1", "--format=%ct"],
+                               capture_output=True, text=True).stdout.strip()
+    if not stamp:
+        sys.exit("no git history here; set SOURCE_DATE_EPOCH")
+    date = time.gmtime(int(stamp))[:6]
+
+    members = [(n, os.path.join(bin_dir, n)) for n in PROGRAM]
+    members += [(n, os.path.join(texts_dir, n)) for n in TEXTS]
+    members += [(n, os.path.join(root, "docs", n)) for n in GUIDES]
+    members.append(("recomplauncher.json", manifest))
+    members += [("licenses/" + n, os.path.join(lic_dir, n)) for n in licenses]
+
+    if os.path.exists(out):
+        os.remove(out)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for name, path in members:
+            zi = zipfile.ZipInfo(name, date)
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o100644 << 16
+            zi.create_system = 0
+            with open(path, "rb") as f:
+                z.writestr(zi, f.read(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+    print("%s: %d members" % (out, len(members)))
+
+
+if __name__ == "__main__":
+    main()

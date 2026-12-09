@@ -609,7 +609,7 @@ namespace
 bool iPs2WaterWanted(U32 sceneID)
 {
     // The PS2 game has water bodies in these two levels only.
-    if (!iExtrasWaterPs2() || (sceneID != 'SC02' && sceneID != 'B301'))
+    if (!iExtrasWaterPs2AtLevelLoad() || (sceneID != 'SC02' && sceneID != 'B301'))
     {
         return false;
     }
@@ -628,7 +628,7 @@ void iPs2WaterSceneInit(U32 sceneID, F32 tileWidth)
     sTimeBuild = sTimeDraw = 0.0;
     sTimeVerts = 0;
 
-    if (!iExtrasWaterPs2())
+    if (!iExtrasWaterPs2AtLevelLoad())
     {
         return;
     }

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "iReplay.h"
 #include "iSaveThumb.h"
 
 U32 gActiveHeap;
@@ -32,6 +33,12 @@ U32 xrand_GenRandInt32()
     return (U32)rand();
 }
 
+// No replay of a finished task (iReplay.h): every client is written as it is.
+const char* iReplaySaveData(U32, const char* data, S32)
+{
+    return data;
+}
+
 // No frame to take a still of: saves get none, as with xbox.snapshot off.
 void iSaveThumbCapture()
 {
@@ -56,10 +63,12 @@ void iSaveThumbFree(RwTexture*)
 {
 }
 
-// No mod, and config.ini's defaults.
+// No mod (save_selftest's launcher check names one), and config.ini's defaults.
+const char* gSaveTestMod = "";
+
 const char* iFileModName()
 {
-    return "";
+    return gSaveTestMod;
 }
 
 const char* iFileModRoot()

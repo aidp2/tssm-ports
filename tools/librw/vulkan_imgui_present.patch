@@ -1,0 +1,161 @@
+--- a/src/d3d/rwd3dvk.h
++++ b/src/d3d/rwd3dvk.h
+@@ -73,6 +73,16 @@
+ };
+ extern VkGlobals vkGlobals;
+ 
++// Only inside the present overlay callback, with dynamic rendering open.
++VkFormat presentOverlayFormat(void);
++// Read the overlay and the scaled game together after this frame is submitted.
++// The callback receives tight 32-bit rows, or nil if the swapchain cannot be read.
++typedef void (*PresentCaptureFn)(uint8 *pixels, int32 width, int32 height, VkFormat format);
++void capturePresentOverlay(PresentCaptureFn callback);
++// Swap chain images are readable only after this is turned on. A change
++// rebuilds the swap chain at the next present, before its overlay callback.
++void setPresentCapture(bool32 enable);
++
+ // --- the frame, in vkdevice.cpp ---------------------------------------------
+ //
+ // Everything is recorded into one command buffer a frame, submitted at
+--- a/src/d3d/vkdevice.cpp
++++ b/src/d3d/vkdevice.cpp
+@@ -475,6 +475,7 @@
+ 	VkSemaphore *renderDone;
+ 	bool32 vsync;
+ 	bool32 dirty;
++	bool32 captureSupported;
+ 	// Created without the surface's own transform, which the compositor then
+ 	// applies. Every present says VK_SUBOPTIMAL_KHR while that holds, and it
+ 	// is not a reason to rebuild.
+@@ -484,6 +485,8 @@
+ 	// surface cannot be moved to the new one.
+ 	bool32 surfaceLost;
+ } swap;
++// Set by setPresentCapture. Outside the struct so a device restart keeps it.
++static bool32 captureWanted;
+ 
+ static void
+ releaseSwapchainViews(void)
+@@ -583,6 +586,12 @@
+ 	ci.imageExtent = extent;
+ 	ci.imageArrayLayers = 1;
+ 	ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
++	const bool32 captureSupported = captureWanted &&
++		(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) &&
++		(fmt.format == VK_FORMAT_B8G8R8A8_UNORM || fmt.format == VK_FORMAT_B8G8R8A8_SRGB ||
++		 fmt.format == VK_FORMAT_R8G8B8A8_UNORM || fmt.format == VK_FORMAT_R8G8B8A8_SRGB);
++	if(captureSupported)
++		ci.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+ 	ci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+ 	ci.preTransform = transform;
+ 	ci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+@@ -605,6 +614,7 @@
+ 		vkDestroySwapchainKHR(vkGlobals.device, swap.swapchain, nil);
+ 	swap.swapchain = sc;
+ 	swap.format = fmt.format;
++	swap.captureSupported = captureSupported;
+ 	swap.extent = extent;
+ 	swap.compositorRotates = transform != caps.currentTransform;
+ 
+@@ -937,6 +947,66 @@
+ // Set while the overlay callback runs, which is the only time
+ // drawPresentOverlay has a pass to draw into.
+ static bool32 overlayOpen;
++static PresentCaptureFn captureOverlay;
++
++VkFormat
++presentOverlayFormat(void)
++{
++	return overlayOpen ? swap.format : VK_FORMAT_UNDEFINED;
++}
++
++void
++capturePresentOverlay(PresentCaptureFn callback)
++{
++	if(overlayOpen)
++		captureOverlay = callback;
++}
++
++void
++setPresentCapture(bool32 enable)
++{
++	enable = !!enable;
++	if(enable != captureWanted){
++		captureWanted = enable;
++		swap.dirty = 1;
++	}
++}
++
++// The test capture is the only present that reads back or waits on the GPU.
++static VkBuffer
++copyPresentImage(VkCommandBuffer cmd, VkImageMemoryBarrier *image, VmaAllocation *alloc,
++                 VmaAllocationInfo *info)
++{
++	VkBufferCreateInfo bi = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
++	bi.size = (VkDeviceSize)swap.extent.width*swap.extent.height*4;
++	bi.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++	VmaAllocationCreateInfo ai = {};
++	ai.usage = VMA_MEMORY_USAGE_AUTO;
++	ai.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
++	VkBuffer buffer;
++	if(vmaCreateBuffer(vkGlobals.allocator, &bi, &ai, &buffer, alloc, info) != VK_SUCCESS)
++		return VK_NULL_HANDLE;
++
++	image->oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
++	image->newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++	image->srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++	image->dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
++		VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nil, 0, nil, 1, image);
++
++	VkBufferImageCopy copy = {};
++	copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++	copy.imageSubresource.layerCount = 1;
++	copy.imageExtent = { swap.extent.width, swap.extent.height, 1 };
++	vkCmdCopyImageToBuffer(cmd, image->image, image->newLayout, buffer, 1, &copy);
++
++	VkMemoryBarrier host = { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
++	host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++	host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
++	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
++		VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &host, 0, nil, 0, nil);
++	return buffer;
++}
+ 
+ void
+ setPresentOverlay(PresentOverlayFn fn)
+@@ -1066,14 +1136,31 @@
+ 	presenting = 0;
+ 	vkCmdEndRendering(cmd);
+ 
+-	b.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
++	VmaAllocation alloc;
++	VmaAllocationInfo info;
++	VkBuffer readback = captureOverlay && swap.captureSupported ?
++		copyPresentImage(cmd, &b, &alloc, &info) : VK_NULL_HANDLE;
++	b.oldLayout = readback ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+ 	b.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+-	b.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++	b.srcAccessMask = readback ? VK_ACCESS_TRANSFER_READ_BIT : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+ 	b.dstAccessMask = 0;
+-	vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
++	vkCmdPipelineBarrier(cmd, readback ? VK_PIPELINE_STAGE_TRANSFER_BIT :
++		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+ 		VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nil, 0, nil, 1, &b);
+ 
+ 	submitFrame(1, index);
++	if(captureOverlay){
++		uint8 *pixels = nil;
++		FrameSlot *slot = &frame.slots[frame.slot];
++		if(readback && slot->pending &&
++		   vkWaitForFences(vkGlobals.device, 1, &slot->fence, VK_TRUE, UINT64_MAX) == VK_SUCCESS &&
++		   vmaInvalidateAllocation(vkGlobals.allocator, alloc, 0, VK_WHOLE_SIZE) == VK_SUCCESS)
++			pixels = (uint8*)info.pMappedData;
++		captureOverlay(pixels, (int32)swap.extent.width, (int32)swap.extent.height, swap.format);
++		captureOverlay = nil;
++		if(readback)
++			vmaDestroyBuffer(vkGlobals.allocator, readback, alloc);
++	}
+ }
+ 
+ // --- drawing ----------------------------------------------------------------
