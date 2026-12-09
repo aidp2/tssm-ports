@@ -732,9 +732,139 @@ namespace
 
 #define min(a, b) ((a) >= (b) ? (b) : (a))
 
+#ifdef PLATFORM_PC
+#include "iFontTables.h"
+
+// PLATFORM_PC: the SpongeBob and plain fonts' letter lists follow the pictures
+// font.HIP gave (iFontTables.h): a European disc's picture has cells the US
+// list does not know, and the US list draws its accented letters from the
+// wrong ones. Each picture is looked at once, here; a US or UK picture keeps
+// the lists above as they are.
+namespace
+{
+    // Which cells of the picture have ink, by find_bounds' own rule (white
+    // corner: alpha is ink, else red is).
+    S32 xfont_pc_drawn_cells(RwTexture* tex, const font_asset& a, U8* drawn, U32* sum)
+    {
+        *sum = 2166136261u;
+        if (tex == NULL || tex->raster == NULL)
+        {
+            return 0;
+        }
+
+        const S32 width = RwRasterGetWidth(tex->raster);
+        const S32 height = RwRasterGetHeight(tex->raster);
+        RwImage* image = RwImageCreate(width, height, 32);
+        if (image == NULL)
+        {
+            return 0;
+        }
+        RwImageAllocatePixels(image);
+        RwImageSetFromRaster(image, tex->raster);
+        const xColor_tag* bits = (const xColor_tag*)RwImageGetPixels(image);
+
+        // The picture's own checksum (FNV-1a of the decoded pixels), for the log.
+        const U8* bytes = (const U8*)bits;
+        for (S32 i = 0; i < width * height * 4; i++)
+        {
+            *sum = (*sum ^ bytes[i]) * 16777619u;
+        }
+
+        S32 count = 0;
+        for (S32 i = 0; i < IFONT_CELLS; i++)
+        {
+            const S32 x = a.u + a.du * (i % a.line_size);
+            const S32 y = a.v + a.dv * (i / a.line_size);
+            if (x + a.du > width || y + a.dv > height)
+            {
+                break;
+            }
+
+            const xColor_tag* p = bits + width * y + x;
+            const S32 pmode = (p->r == p->g && p->g == p->b && p->r >= 240);
+            U32 ink = 0;
+            for (S32 row = 0; row < a.dv; row++)
+            {
+                const xColor_tag* q = bits + width * (y + row) + x;
+                for (S32 col = 0; col < a.du; col++, q++)
+                {
+                    ink += (pmode && q->a) || (!pmode && q->r);
+                }
+            }
+            drawn[i] = ink != 0;
+            count++;
+        }
+
+        RwImageDestroy(image);
+        return count;
+    }
+
+    void xfont_pc_choose_lists()
+    {
+        // The decomp's lists, kept to go back to if init runs again on other pictures.
+        static U8 us_lists[2][sizeof(default_font_assets[0].char_set)];
+        static bool saved = false;
+        if (!saved)
+        {
+            memcpy(us_lists[0], default_font_assets[0].char_set, sizeof(us_lists[0]));
+            memcpy(us_lists[1], default_font_assets[1].char_set, sizeof(us_lists[1]));
+            saved = true;
+        }
+
+        for (S32 k = 0; k < 2; k++)
+        {
+            font_asset& a = default_font_assets[k];
+            const bool title = k == 0;
+            const U32 id = a.tex_id < sizeof(default_font_texture) / sizeof(const char*) ?
+                               xStrHash(default_font_texture[a.tex_id]) :
+                               a.tex_id;
+
+            U8 drawn[IFONT_CELLS];
+            U32 sum = 0;
+            memset(drawn, 0, sizeof(drawn));
+            const S32 cells =
+                xfont_pc_drawn_cells((RwTexture*)xSTFindAsset(id, NULL), a, drawn, &sum);
+            if (cells == 0)
+            {
+                // No picture: init_font_data skips the font as on the console.
+                continue;
+            }
+
+            const iFontFamily family = iFontFamilyOf(title, drawn, cells);
+            const char* list = iFontList(title, family);
+
+            memcpy(a.char_set, us_lists[k], sizeof(a.char_set));
+            if (list != NULL)
+            {
+                memset(a.char_set, 0, sizeof(a.char_set));
+                memcpy(a.char_set, list, strlen(list));
+            }
+
+            S32 used = 0;
+            while (a.char_set[used] != '\0')
+            {
+                used++;
+            }
+            char cellsText[64];
+            iFontDescribeCells(title, drawn, cells, cellsText, sizeof(cellsText));
+            printf("tssm: font: %s picture %08x (added cells drawn %s) is the %s one%s; "
+                   "%s letter list (%d characters)\n",
+                   title ? "font1_sb (SpongeBob)" : "font_sb (plain)", (unsigned)sum, cellsText,
+                   iFontFamilyName(family),
+                   family == IFONT_FAMILY_UNKNOWN ? " (it fits no disc's)" : "",
+                   list != NULL ? "its disc's" : "the US", (int)used);
+        }
+        fflush(stdout);
+    }
+} // namespace
+#endif
+
 void xfont::init()
 {
     active_fonts_size = 0;
+#ifdef PLATFORM_PC
+    xfont_pc_choose_lists();
+#endif
 
     for (U32 i = 0; i < sizeof(default_font_assets) / sizeof(font_asset); i++)
     {
