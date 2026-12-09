@@ -1141,6 +1141,15 @@ inline bool IsValidName(char* name)
     return true;
 }
 
+#ifdef PLATFORM_PC
+static bool zSaveLoad_IsDamagedSlot(S32 slot)
+{
+    const char* damagedName = xTextFindString(xStrHash("SV DAMAGED SAVE NAME TXT"), NULL);
+    return zSaveLoadGameTable[slot].size == 0 && damagedName != NULL &&
+           strcmp(zSaveLoadGameTable[slot].label, damagedName) == 0;
+}
+#endif
+
 S32 zSaveLoad_CardCheckFormatted(S32 cardNumber, S32 mode)
 {
     S32 result;
@@ -1279,7 +1288,11 @@ S32 zSaveLoad_CardCheckSlotOverwrite(S32 cardNumber, S32 gameNumber)
             return result;
         }
 
-        if (IsValidName(zSaveLoadGameTable[gameNumber].label))
+        if (
+#ifdef PLATFORM_PC
+            !zSaveLoad_IsDamagedSlot(gameNumber) &&
+#endif
+            IsValidName(zSaveLoadGameTable[gameNumber].label))
         {
             result = zSaveLoad_CardPromptOverwrite();
         }
@@ -1452,7 +1465,11 @@ void BuildIt(char* build_txt, S32 i)
     unit_txt = xTextFindString(xStrHash("DISK STORAGE UNITS SINGLE TXT"), NULL);
     units_txt = xTextFindString(xStrHash("DISK STORAGE UNITS TXT"), NULL);
 
-    if (!IsValidName(zSaveLoadGameTable[i].label))
+    if (
+#ifdef PLATFORM_PC
+        zSaveLoad_IsDamagedSlot(i) ||
+#endif
+        !IsValidName(zSaveLoadGameTable[i].label))
     {
         strcpy(build_txt, damaged_save_name);
     }
