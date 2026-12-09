@@ -989,6 +989,8 @@ add_library(tssm_platform STATIC
   # tssm_savetexttest.
   ${PC_DIR}/iSaveText.cpp
   ${PC_DIR}/iSaveTextTable.cpp
+  # The fonts' letter lists by the pictures loaded (European discs, iFontTables.h).
+  ${PC_DIR}/iFontTables.cpp
   ${PC_DIR}/iSaveZip.cpp
   ${PC_DIR}/iSnd.cpp
   ${PC_DIR}/iSndData.cpp
@@ -1834,6 +1836,17 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   target_include_directories(tssm_hudtest PRIVATE ${PC_DIR}/compat ${PC_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/include)
   add_test(NAME tssm_hudtest COMMAND tssm_hudtest)
+endif()
+
+# --- tssm_fonttablestest -----------------------------------------------------------
+# The fonts' letter lists by the cells their pictures draw (iFontTables.h): US,
+# German and Fr/Es/It/Nl pictures on made-up cell maps; no game, no data. Run it
+# as `tssm_fonttablestest`.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_fonttablestest ${PC_DIR}/tests/fonttablestest.cpp ${PC_DIR}/iFontTables.cpp)
+  target_include_directories(tssm_fonttablestest PRIVATE ${PC_DIR}/compat ${PC_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  add_test(NAME tssm_fonttablestest COMMAND tssm_fonttablestest)
 endif()
 
 # --- tssm_savetexttest ---------------------------------------------------------------
