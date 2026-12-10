@@ -39,6 +39,8 @@ mods and logs are under `${XDG_DATA_HOME:-$HOME/.local/share}/tssm/`.
 F1 (or Back + Start on a controller) opens the settings. The Controls tab
 lists the keyboard and controller bindings.
 
+See [Desktop updates](DESKTOP-UPDATES.md) to update from Settings.
+
 ## Steam Deck
 
 On a Steam Deck the program starts fullscreen and draws at the screen's
@@ -85,9 +87,9 @@ for Windows only.
 
 ## Updates
 
-This build has no updater. Download a newer archive from the releases page
-and extract it to a new folder. Run its `run.sh`: settings and saves are in
-your home folder, so they carry over.
+Open **Settings → Updates** and check for a newer release. For a manual update,
+extract a newer archive to a new folder and run its `run.sh`. Settings and saves
+carry over from your home folder.
 
 RecompLauncher can also install and update it: the archive carries the
 `recomplauncher.json` it reads. Under the launcher, settings, saves, mods and
@@ -107,12 +109,12 @@ parent of the source checkout. From the checkout:
 tools/linux/build_ffmpeg.sh ../FFmpeg-n9.0.2 ../ffmpeg-build ../ffmpeg
 cmake -S . -B ../build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DTSSM_RENDER_BACKENDS=GL3 -DTSSM_BUILD_TESTS=OFF \
-  -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.9 \
+  -DTSSM_UPDATE=ON -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.9 \
   -DTSSM_VERSION_LINE=0.9.9 \
   -DCMAKE_PREFIX_PATH="$(realpath ../ffmpeg/usr)" \
   -DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++ -static-libgcc' \
   -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=$ORIGIN/lib'
-cmake --build ../build-linux --target tssm
+cmake --build ../build-linux --target tssm tssm-update
 tools/linux/package.sh ../build-linux ../ffmpeg/usr/lib TSSM-Dehydrated-0.9.9-Linux-x86_64
 ```
 

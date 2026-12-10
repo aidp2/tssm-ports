@@ -246,7 +246,8 @@ the MSVC ABI (as `build-release.bat`), set up like this:
 - the static C and C++ runtime (`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`;
   FFmpeg's DLLs have it too), so nothing needs the Visual C++ runtime
   installed;
-- only the `tssm` target built (`--target tssm`, and `TSSM_BUILD_TESTS=OFF`):
+- the `tssm` and `tssm-update` release targets built with `TSSM_BUILD_TESTS=OFF`
+  and `TSSM_UPDATE=ON`:
   the output folder holds `tssm.exe` and the FFmpeg DLLs, no test programs.
 
 Build in a folder whose path has no spaces and nothing private in it: CMake
@@ -268,9 +269,9 @@ extracted into the work folder:
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ ^
           -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DTSSM_BUILD_TESTS=OFF ^
           -DCMAKE_PREFIX_PATH=%R%/ffmpeg-x64 ^
-          "-DTSSM_PC_TITLE=TSSM Dehydrated" -DTSSM_PC_VERSION=0.9.9 -DTSSM_VERSION_LINE=0.9.9 ^
+          -DTSSM_UPDATE=ON "-DTSSM_PC_TITLE=TSSM Dehydrated" -DTSSM_PC_VERSION=0.9.9 -DTSSM_VERSION_LINE=0.9.9 ^
           -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=%R%/bin-x64
-    cmake --build %R%\build-x64 --target tssm
+    cmake --build %R%\build-x64 --target tssm tssm-update
 
 `%R%\bin-x64` then holds `tssm.exe` and the DLLs of `avcodec`, `avformat`,
 `avutil`, `swresample` and `swscale`: the zip is those six files with the
