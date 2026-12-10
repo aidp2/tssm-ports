@@ -1,0 +1,631 @@
+#include "iDesktopUpdateFiles.h"
+#include "iDesktopUpdate.h"
+#include "iUpdate.h"
+
+#include <SDL3/SDL.h>
+#include <array>
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <memory>
+#include <set>
+
+#ifdef _WIN32
+#if !defined(_M_X64) && !defined(_M_IX86) && !defined(__x86_64__) && !defined(__i386__)
+#error The desktop release updater supports x86 and x64 Windows.
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
+namespace
+{
+using namespace DesktopUpdate;
+
+std::string SystemTool(const char* name)
+{
+#ifdef _WIN32
+    wchar_t path[32768];
+    const UINT count = GetWindowsDirectoryW(path, static_cast<UINT>(std::size(path)));
+    if (count == 0 || count >= std::size(path))
+    {
+        return {};
+    }
+    const fs::path windows(path);
+    const std::string exe = std::string(name) + ".exe";
+    // A 32-bit game on 64-bit Windows finds the native inbox tools here.
+    const fs::path native = windows / "Sysnative" / exe;
+    std::error_code error;
+    return (fs::is_regular_file(native, error) ? native : windows / "System32" / exe).u8string();
+#else
+    return std::string("/usr/bin/") + name;
+#endif
+}
+
+class Child
+{
+public:
+    explicit Child(const std::vector<std::string>& args, bool background = false)
+    {
+        std::vector<const char*> argv;
+        for (const auto& arg : args)
+        {
+            argv.push_back(arg.c_str());
+        }
+        argv.push_back(nullptr);
+        const auto properties = SDL_CreateProperties();
+        SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
+        SDL_SetBooleanProperty(properties, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, background);
+        SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
+        SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER,
+                              background ? SDL_PROCESS_STDIO_NULL : SDL_PROCESS_STDIO_APP);
+        SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
+        process = SDL_CreateProcessWithProperties(properties);
+        SDL_DestroyProperties(properties);
+        if (process && !background)
+        {
+            out = SDL_GetProcessOutput(process);
+        }
+        detached = background;
+    }
+
+    ~Child()
+    {
+        if (process)
+        {
+            if (!detached && !SDL_WaitProcess(process, false, nullptr))
+            {
+                SDL_KillProcess(process, true);
+                SDL_WaitProcess(process, true, nullptr);
+            }
+            SDL_DestroyProcess(process);
+        }
+    }
+
+    Child(const Child&) = delete;
+    Child& operator=(const Child&) = delete;
+
+    iUpdateNet Read(void* data, size_t size, size_t* got, int timeout, iUpdateSink* sink = nullptr,
+                    const std::atomic<bool>* stop = nullptr)
+    {
+        *got = 0;
+        if (!out)
+        {
+            return IUPDATE_NET_CONNECT;
+        }
+
+        const Uint64 deadline = SDL_GetTicks() + timeout;
+        for (;;)
+        {
+            if ((sink && sink->Cancelled()) || (stop && stop->load()))
+            {
+                return IUPDATE_NET_CANCELLED;
+            }
+            *got = SDL_ReadIO(out, data, size);
+            if (*got != 0)
+            {
+                return IUPDATE_NET_OK;
+            }
+            int code = 0;
+            if (SDL_WaitProcess(process, false, &code))
+            {
+                // The child can close stdout between the read and the wait.
+                *got = SDL_ReadIO(out, data, size);
+                if (*got != 0 || code == 0)
+                {
+                    return IUPDATE_NET_OK;
+                }
+                switch (code)
+                {
+                case 6: return IUPDATE_NET_DNS;
+                case 7: return IUPDATE_NET_CONNECT;
+                case 28: return IUPDATE_NET_TIMEOUT;
+                case 35: return IUPDATE_NET_TLS;
+                case 60: return IUPDATE_NET_CERT;
+                default: return IUPDATE_NET_LOST;
+                }
+            }
+            if (SDL_GetTicks() >= deadline)
+            {
+                return IUPDATE_NET_TIMEOUT;
+            }
+            SDL_Delay(20);
+        }
+    }
+
+    bool Started() const { return process != nullptr; }
+
+private:
+    SDL_Process* process = nullptr;
+    SDL_IOStream* out = nullptr;
+    bool detached = false;
+};
+
+class CurlStream : public iUpdateStream
+{
+public:
+    CurlStream(const iUpdateRequest& req, iUpdateSink* sink)
+        : request(req), sink(sink),
+          curl({SystemTool("curl"), "-q", "--silent", "--http1.1", "--globoff", "--raw",
+                "--include", "--suppress-connect-headers", "--proto", "=https",
+                "--connect-timeout", "20", "--speed-limit", "1", "--speed-time", "20",
+                "--user-agent", kUpdateUserAgent, "--header", std::string("Accept: ") + req.accept,
+                "--header", "Accept-Encoding: identity",
+                "--header", "Connection: close",
+                "--url", std::string("https://") + req.host + req.path})
+    {
+    }
+
+    // curl writes the request itself. The shared HTTP reader handles the
+    // headers and body curl emits in raw mode, including chunked framing.
+    iUpdateNet Write(const void*, size_t) override { return IUPDATE_NET_OK; }
+    iUpdateNet Read(void* data, size_t size, size_t* got) override
+    {
+        return curl.Read(data, size, got, request.timeoutMs, sink);
+    }
+
+private:
+    iUpdateRequest request;
+    iUpdateSink* sink;
+    Child curl;
+};
+
+std::string ArchivePrefix(const iUpdateVersion& version, const char* platform)
+{
+    char text[64];
+    iUpdateFormatVersion(version, text, sizeof(text));
+    return std::string(kUpdateAssetPrefix) + text + platform;
+}
+
+bool ReadIndex(const fs::path& archive, std::string& listing, const std::atomic<bool>& stop)
+{
+    Child tar({SystemTool("tar"), "-tf", archive.u8string()});
+    std::array<char, 4096> buffer;
+    for (;;)
+    {
+        size_t got;
+        if (tar.Read(buffer.data(), buffer.size(), &got, kUpdateTimeoutMs, nullptr, &stop) != IUPDATE_NET_OK ||
+            listing.size() + got > 128 * 1024)
+        {
+            return false;
+        }
+        if (got == 0)
+        {
+            return true;
+        }
+        listing.append(buffer.data(), got);
+    }
+}
+
+std::string Lower(std::string value)
+{
+    for (char& ch : value)
+    {
+        if (ch >= 'A' && ch <= 'Z')
+        {
+            ch += 'a' - 'A';
+        }
+    }
+    return value;
+}
+
+bool StageMember(const fs::path& archive, const std::string& member, const fs::path& target,
+                 uint64_t& total, const std::atomic<bool>& stop)
+{
+    fs::create_directories(target.parent_path());
+    // Stream a single exact member. tar never gets an extraction directory
+    // and never picks the filesystem name, type, times, or permissions.
+    Child tar({SystemTool("tar"), "-xOf", archive.u8string(), "--", member});
+    std::ofstream output(target, std::ios::binary | std::ios::trunc);
+    if (!output)
+    {
+        return false;
+    }
+    std::array<char, 32768> buffer;
+    for (;;)
+    {
+        size_t got;
+        if (tar.Read(buffer.data(), buffer.size(), &got, kUpdateTimeoutMs, nullptr, &stop) != IUPDATE_NET_OK ||
+            total + got > 256ull * 1024 * 1024)
+        {
+            return false;
+        }
+        if (got == 0)
+        {
+            output.close();
+            if (!output || fs::file_size(target) == 0)
+            {
+                return false;
+            }
+#ifndef _WIN32
+            const std::string file = target.filename().string();
+            if (file == Program || file == Helper || file == "run.sh" ||
+                target.extension() == ".dylib" || target.parent_path().filename() == "lib")
+            {
+                fs::permissions(target, fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec,
+                                fs::perm_options::add);
+            }
+#endif
+            return true;
+        }
+        total += got;
+        output.write(buffer.data(), static_cast<std::streamsize>(got));
+        if (!output)
+        {
+            return false;
+        }
+    }
+}
+
+#ifdef __APPLE__
+bool SignedBundle(const fs::path& app)
+{
+    Child codesign({"/usr/bin/codesign", "--verify", "--strict", "--deep", app.u8string()});
+    std::array<char, 4096> buffer;
+    size_t got;
+    do
+    {
+        if (codesign.Read(buffer.data(), buffer.size(), &got, kUpdateTimeoutMs) != IUPDATE_NET_OK)
+        {
+            return false;
+        }
+    } while (got != 0);
+    return true;
+}
+#endif
+
+} // namespace
+
+bool DesktopUpdate::StageArchive(const fs::path& archive, const fs::path& payload, const iUpdateVersion& version,
+                                 const std::atomic<bool>& stop)
+{
+    std::string listing;
+    if (!ReadIndex(archive, listing, stop))
+    {
+        return false;
+    }
+#ifdef _WIN32
+    (void)version;
+    const std::string prefix;
+#elif defined(__APPLE__)
+    const std::string prefix = ArchivePrefix(version, "-macOS/") + MacApp + "/";
+#else
+    const std::string prefix = ArchivePrefix(version, "-Linux-x86_64/");
+#endif
+
+    std::vector<std::string> members;
+    std::set<std::string> names;
+    for (size_t pos = 0; pos < listing.size();)
+    {
+        const auto eol = listing.find('\n', pos);
+        std::string member = listing.substr(pos, eol - pos);
+        pos = eol == std::string::npos ? listing.size() : eol + 1;
+        if (!member.empty() && member.back() == '\r')
+        {
+            member.pop_back();
+        }
+        if (member.compare(0, prefix.size(), prefix) != 0)
+        {
+            continue;
+        }
+        const std::string name = member.substr(prefix.size());
+        if (!ManagedFile(name))
+        {
+            continue;
+        }
+        if (!names.insert(Lower(name)).second || members.size() >= 128)
+        {
+            return false;
+        }
+        members.push_back(std::move(member));
+    }
+
+#ifdef __APPLE__
+    const std::string executable = "Contents/MacOS/tssm";
+    const std::string helper = std::string("Contents/MacOS/") + Helper;
+    const fs::path markerRoot = payload / "Contents/Resources";
+    const std::string marker = Lower(std::string("Contents/Resources/") + Marker);
+    if (names.count("contents/info.plist") != 1 || names.count("contents/_codesignature/coderesources") != 1)
+    {
+        return false;
+    }
+#else
+    const std::string executable = Program;
+    const std::string helper = Helper;
+    const fs::path markerRoot = payload;
+    const std::string marker = Marker;
+#ifdef _WIN32
+    constexpr const char* libraries[] = {"avcodec-", "avformat-", "avutil-", "swresample-", "swscale-"};
+#else
+    constexpr const char* libraries[] = {"lib/libavcodec.so.", "lib/libavformat.so.", "lib/libavutil.so.",
+                                         "lib/libswresample.so.", "lib/libswscale.so."};
+#endif
+    for (const char* library : libraries)
+    {
+        const auto member = names.lower_bound(library);
+        if (member == names.end() || member->compare(0, strlen(library), library) != 0)
+        {
+            return false;
+        }
+    }
+#ifndef _WIN32
+    if (names.count("run.sh") != 1)
+    {
+        return false;
+    }
+#endif
+#endif
+    if (names.count(Lower(executable)) != 1 || names.count(Lower(helper)) != 1 || names.count(marker) != 1)
+    {
+        return false;
+    }
+    uint64_t total = 0;
+    for (const auto& member : members)
+    {
+        if (!StageMember(archive, member, payload / member.substr(prefix.size()), total, stop))
+        {
+            return false;
+        }
+    }
+    return HasMarker(markerRoot) && Regular(payload / executable) && Regular(payload / helper)
+#ifdef __APPLE__
+           && SignedBundle(payload)
+#endif
+        ;
+}
+
+namespace
+{
+fs::path InstallRoot()
+{
+    const char* base = SDL_GetBasePath();
+    if (!base)
+    {
+        return {};
+    }
+    auto path = fs::u8path(base);
+    if (path.filename().empty())
+    {
+        path = path.parent_path();
+    }
+#ifdef __APPLE__
+    if (path.filename() != "Resources" || path.parent_path().filename() != "Contents")
+    {
+        return {};
+    }
+    path = path.parent_path().parent_path();
+#endif
+    return path;
+}
+
+class DesktopPlatform final : public iUpdatePlatform
+{
+public:
+    DesktopPlatform() : install(InstallRoot())
+    {
+        if (install.empty())
+        {
+            return;
+        }
+#ifdef __APPLE__
+        stage = install.parent_path() / Stage;
+        markerRoot = install / "Contents/Resources";
+        installedHelper = install / "Contents/MacOS" / Helper;
+#else
+        stage = install / Stage;
+        markerRoot = install;
+        installedHelper = install / Helper;
+#endif
+        if (Regular(stage / "result.txt"))
+        {
+            std::ifstream result(stage / "result.txt");
+            std::string line;
+            if (std::getline(result, line))
+            {
+                printf("tssm: desktop update: %s\n", line.c_str());
+            }
+        }
+        if (Regular(stage / "complete"))
+        {
+            std::error_code error;
+            // The Windows helper can still be exiting while the new game
+            // starts. Keep the completion marker until its image is unlocked.
+            for (int attempt = 0; attempt < 20; ++attempt)
+            {
+                fs::remove(stage / Helper, error);
+                if (!error)
+                {
+                    fs::remove_all(stage, error);
+                    break;
+                }
+                SDL_Delay(25);
+            }
+        }
+    }
+
+    const char* AssetSuffix() override
+    {
+#ifdef _WIN32
+        return sizeof(void*) == 8 ? "-Windows-x64.zip" : "-Windows-x86.zip";
+#elif defined(__APPLE__)
+        return "-macOS.zip";
+#else
+        return "-Linux-x86_64.tar.gz";
+#endif
+    }
+
+    iUpdateNet Get(const iUpdateRequest& req, iUpdateSink* sink, char* detail, size_t detailSize) override
+    {
+        CurlStream stream(req, sink);
+        return iUpdateHttpGet(&stream, req, sink, detail, detailSize);
+    }
+
+    bool InstallAllowed(char* why, size_t size) override
+    {
+#ifdef TSSM_UPDATE_KEEP_OWN_BUILD
+        snprintf(why, size, "Use your own build recipe to keep this copy's name and icon.");
+        return false;
+#endif
+        if (install.empty() || !HasMarker(markerRoot) || !Regular(installedHelper))
+        {
+            snprintf(why, size, "Install updates from an official desktop package in a writable folder.");
+            return false;
+        }
+        return true;
+    }
+
+    bool DownloadPath(char* out, size_t size, char* why, size_t whySize) override
+    {
+        std::error_code error;
+        if (ownsStage)
+        {
+            fs::remove_all(stage, error);
+            ownsStage = false;
+        }
+        if (!fs::create_directory(stage, error))
+        {
+            snprintf(why, whySize, "Could not open the update folder. Check permissions or .tssm-update for a previous attempt.");
+            return false;
+        }
+#ifndef _WIN32
+        fs::permissions(stage, fs::perms::owner_all, fs::perm_options::replace, error);
+        if (error)
+        {
+            fs::remove(stage, error);
+            snprintf(why, whySize, "Could not make the update folder private.");
+            return false;
+        }
+#endif
+        ownsStage = true;
+        const std::string path = (stage / "download").u8string();
+        if (path.size() >= size)
+        {
+            snprintf(why, whySize, "The installation path is too long.");
+            return false;
+        }
+        memcpy(out, path.c_str(), path.size() + 1);
+        return true;
+    }
+
+    bool Install(const char* path, const iUpdateVersion& version, char* why, size_t size) override
+    {
+        try
+        {
+#ifdef __APPLE__
+            if (!SignedBundle(install))
+            {
+                snprintf(why, size, "This application bundle has been modified. Update your copy manually.");
+                return false;
+            }
+#endif
+            if (StageArchive(fs::u8path(path), stage / "payload", version, stopping))
+            {
+                staged = true;
+                return true;
+            }
+            snprintf(why, size, "Could not stage the verified desktop package.");
+        }
+        catch (const std::exception& error)
+        {
+            snprintf(why, size, "Could not stage the update: %s", error.what());
+        }
+        return false;
+    }
+
+    bool CanRestart() override { return staged && !launched; }
+    bool InstallsOnRestart() override { return true; }
+
+    bool PrepareRestart() override
+    {
+        const fs::path helper = stage / Helper;
+        std::error_code error;
+        fs::copy_file(installedHelper, helper, fs::copy_options::overwrite_existing, error);
+        if (error)
+        {
+            return false;
+        }
+#ifdef _WIN32
+        const auto pid = GetCurrentProcessId();
+#else
+        const auto pid = getpid();
+#endif
+        Child child({helper.u8string(), install.u8string(), std::to_string(pid)}, true);
+        launched = child.Started();
+        return launched;
+    }
+
+    void Stop() override { stopping = true; }
+
+    void Cleanup()
+    {
+        if (ownsStage && !launched)
+        {
+            std::error_code error;
+            fs::remove_all(stage, error);
+            ownsStage = false;
+        }
+    }
+
+private:
+    fs::path install;
+    fs::path stage;
+    fs::path markerRoot;
+    fs::path installedHelper;
+    std::atomic<bool> stopping{false};
+    bool ownsStage = false;
+    bool staged = false;
+    bool launched = false;
+};
+
+std::unique_ptr<DesktopPlatform> platform;
+}
+
+iUpdatePlatform* iUpdateCreatePlatform()
+{
+    const char* launcher = getenv("RECOMPLAUNCHER");
+    const char* localGuest = getenv("TSSM_LOCAL_COOP");
+    if ((launcher && *launcher && strcmp(launcher, "0") != 0) ||
+        (localGuest && *localGuest && strcmp(localGuest, "0") != 0))
+    {
+        return nullptr;
+    }
+    try
+    {
+        platform = std::make_unique<DesktopPlatform>();
+        return platform.get();
+    }
+    catch (const std::exception& error)
+    {
+        printf("tssm: could not initialize desktop updates: %s\n", error.what());
+        return nullptr;
+    }
+}
+
+void iDesktopUpdateShutdown()
+{
+    iUpdateShutdown();
+    if (platform)
+    {
+        platform->Cleanup();
+    }
+}
+
+FILE* iDesktopUpdateOpen(const char* path, const char* mode)
+{
+#ifdef _WIN32
+    return _wfopen(fs::u8path(path).c_str(), *mode == 'r' ? L"rb" : L"wb");
+#else
+    return fopen(path, mode);
+#endif
+}
+
+void iDesktopUpdateRemove(const char* path)
+{
+    std::error_code error;
+    fs::remove(fs::u8path(path), error);
+}

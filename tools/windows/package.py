@@ -3,7 +3,8 @@
     python -I tools/windows/package.py BIN-DIR TEXTS-DIR OUT-ZIP
 
 BIN-DIR    the release recipe's output (src/SB/Core/pc/README.md, "Building the TSSM Dehydrated
-           release"): exactly tssm.exe and the five FFmpeg DLLs.
+           release"): tssm.exe, the five FFmpeg DLLs, and tssm-update.exe
+           for builds with desktop updates enabled.
 TEXTS-DIR  the release's texts for this zip: README.txt, LEGAL-NOTICE.md,
            THIRD-PARTY-NOTICES.txt and licenses/*.txt.
 OUT-ZIP    TSSM-Dehydrated-<version>-Windows-x64.zip or -Windows-x86.zip (the names from 0.9.9;
@@ -42,8 +43,9 @@ def main():
         sys.exit("%s: the name must be TSSM-Dehydrated-<version>-Windows-x64.zip or "
                  "-Windows-x86.zip" % os.path.basename(out))
     have = sorted(os.listdir(bin_dir))
-    if have != sorted(PROGRAM):
-        sys.exit("%s holds %r, expected exactly %r" % (bin_dir, have, sorted(PROGRAM)))
+    program = PROGRAM + (["tssm-update.exe"] if "tssm-update.exe" in have else [])
+    if have != sorted(program):
+        sys.exit("%s holds %r, expected exactly %r" % (bin_dir, have, sorted(program)))
     for t in TEXTS:
         if not os.path.isfile(os.path.join(texts_dir, t)):
             sys.exit("%s has no %s" % (texts_dir, t))
@@ -67,7 +69,10 @@ def main():
         sys.exit("no git history here; set SOURCE_DATE_EPOCH")
     date = time.gmtime(int(stamp))[:6]
 
-    members = [(n, os.path.join(bin_dir, n)) for n in PROGRAM]
+    members = [(n, os.path.join(bin_dir, n)) for n in program]
+    if "tssm-update.exe" in program:
+        marker = "tssm-update-package"
+        members.append((marker, os.path.join(root, "tools", "desktop", marker)))
     members += [(n, os.path.join(texts_dir, n)) for n in TEXTS]
     members += [(n, os.path.join(root, "docs", n)) for n in GUIDES]
     members.append(("recomplauncher.json", manifest))
