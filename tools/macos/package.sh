@@ -31,6 +31,11 @@ mkdir -p -- "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Reso
 # --- the program and FFmpeg ---------------------------------------------------------
 install -m 755 "$build/tssm" "$app/Contents/MacOS/tssm"
 strip -x "$app/Contents/MacOS/tssm"
+if [ -z "$icon" ] && [ -x "$build/tssm-update" ]; then
+    install -m 755 "$build/tssm-update" "$app/Contents/MacOS/tssm-update"
+    strip -x "$app/Contents/MacOS/tssm-update"
+    install -m 644 "$root/tools/desktop/tssm-update-package" "$app/Contents/Resources/"
+fi
 for l in libavcodec.63 libavformat.63 libavutil.61 libswresample.7 libswscale.10; do
     cp -L "$ffl/$l.dylib" "$app/Contents/Frameworks/$l.dylib"
     chmod 755 "$app/Contents/Frameworks/$l.dylib"
@@ -129,6 +134,9 @@ done
 for l in "$app"/Contents/Frameworks/*.dylib; do
     codesign --force --sign - --timestamp=none "$l"
 done
+if [ -x "$app/Contents/MacOS/tssm-update" ]; then
+    codesign --force --sign - --timestamp=none "$app/Contents/MacOS/tssm-update"
+fi
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict --deep "$app"
 

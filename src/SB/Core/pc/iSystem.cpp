@@ -6,6 +6,9 @@
 #include "iCheats.h"
 #include "iCodesState.h"
 #include "iConfig.h"
+#ifdef TSSM_UPDATE
+#include "iDesktopUpdate.h"
+#endif
 #include "iFile.h"
 #include "iFMV.h"
 #include "iHost.h"
@@ -840,6 +843,9 @@ void iSystemInit(U32 options)
     // Local co-op (iCoopLocal.h): which copy this is, before any setting is
     // applied; Player 2 reads Player 1's session line here, at most 10 s.
     iCoopLocalInit();
+#ifdef TSSM_UPDATE
+    iDesktopUpdateStartup();
+#endif
 
     // The launcher, when [gui] launcher asks for it or the game's files are not
     // where the settings say: before anything takes a setting it can change.
@@ -904,6 +910,9 @@ void iSystemInitGraphics()
 
 void iSystemExit()
 {
+#ifdef TSSM_UPDATE
+    iDesktopUpdateShutdown();
+#endif
     iCoopShutdown();
     iGuiShutdown();
     xDebugExit();

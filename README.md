@@ -157,6 +157,9 @@ Playing
    extracted with Dolphin, its `files` folder or the one above it).
 3. F1, or Back + Start on a controller, opens the settings window.
 
+Desktop releases can check for and install newer versions from **Settings → Updates**.
+See [Desktop updates](docs/DESKTOP-UPDATES.md).
+
 Saves go to `%APPDATA%\tssm\saves`, and the log of the last run to
 `%APPDATA%\tssm\last_run.log`.
 
