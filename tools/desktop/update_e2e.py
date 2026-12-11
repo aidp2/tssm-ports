@@ -54,6 +54,7 @@ import subprocess
 import sys
 import tarfile
 import time
+import traceback
 import zipfile
 from pathlib import Path
 
@@ -534,6 +535,7 @@ def main():
         try:
             SCENARIOS[name](args)
         except Exception as error:  # a scenario's crash is its failure, not the run's end
+            traceback.print_exc()
             check("%s: ran to the end" % name, False, repr(error))
     failed = [n for n, ok in results if not ok]
     print("%d checks, %d failed" % (len(results), len(failed)), flush=True)
