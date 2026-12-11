@@ -159,6 +159,14 @@ endif()
 # The version code: iNet::build_id's text, so this matches the Co-op tab.
 file(STRINGS "${SRC}/${kPcDir}/iNetProto.h" proto REGEX "kProtoVersion = [0-9]+")
 string(REGEX REPLACE ".*kProtoVersion = ([0-9]+).*" "\\1" proto "${proto}")
+# The 0.9.10 hotfix (the game files check stops when the game quits and
+# writes only its own cache) changes covered files, but nothing the two games
+# send each other or must agree on. Keep this exact fingerprint compatible
+# with the published protocol 21 builds on all platforms.
+if(proto STREQUAL "21" AND coop_id STREQUAL
+    "7cb843bc78f49c5237103b7f3b9773ba761e4c9288c81f5783fe04ca21296ba9")
+  set(coop_id "084df4fe4aa3e08a7e79b5d1121c9eb8f2943098b237a9134631a658def7a588")
+endif()
 string(SHA256 full "tssm-coop build/2 ${coop_id} proto ${proto}")
 string(SUBSTRING "${full}" 0 8 code)
 
