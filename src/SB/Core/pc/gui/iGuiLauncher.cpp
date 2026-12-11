@@ -145,6 +145,9 @@ namespace
             ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.45f, 1.0f), "%s", iGui::SaveError());
             ImGui::PopTextWrapPos();
         }
+#ifdef TSSM_DESKTOP_UPDATE
+        iGui::UpdatesNotice();
+#endif
         ImGui::Spacing();
 
         // The tabs, the overlay's own list, above the row with Play.
