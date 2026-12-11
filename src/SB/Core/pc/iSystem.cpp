@@ -911,7 +911,7 @@ void iSystemInitGraphics()
 void iSystemExit()
 {
 #ifdef TSSM_DESKTOP_UPDATE
-    iDesktopUpdateShutdown();
+    iDesktopUpdateShutdown(true);
 #endif
     iCoopShutdown();
     iGuiShutdown();

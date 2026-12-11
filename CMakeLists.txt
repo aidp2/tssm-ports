@@ -2238,8 +2238,13 @@ endif()
 if(TSSM_BUILD_TESTS AND TARGET tssm-update AND TARGET tssm_updatetest)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
+    # What the installer starts, in place of the game.
+    add_executable(tssm_update_fakegame ${PC_DIR}/tests/update_fakegame.cpp)
+    if(MINGW)
+      target_link_options(tssm_update_fakegame PRIVATE -municode)
+    endif()
     add_test(NAME tssm_desktop_install_test
       COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/desktop/test_update_install.py
-              $<TARGET_FILE:tssm-update> $<TARGET_FILE:tssm_updatetest>)
+              $<TARGET_FILE:tssm-update> $<TARGET_FILE:tssm_updatetest> $<TARGET_FILE:tssm_update_fakegame>)
   endif()
 endif()

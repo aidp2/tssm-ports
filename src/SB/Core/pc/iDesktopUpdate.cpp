@@ -50,7 +50,8 @@ std::string SystemTool(const char* name)
 class Child
 {
 public:
-    explicit Child(const std::vector<std::string>& args, bool background = false)
+    explicit Child(const std::vector<std::string>& args, bool background = false,
+                   const std::string& folder = {})
     {
         std::vector<const char*> argv;
         for (const auto& arg : args)
@@ -61,6 +62,11 @@ public:
         const auto properties = SDL_CreateProperties();
         SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
         SDL_SetBooleanProperty(properties, SDL_PROP_PROCESS_CREATE_BACKGROUND_BOOLEAN, background);
+        if (!folder.empty())
+        {
+            SDL_SetStringProperty(properties, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING,
+                                  folder.c_str());
+        }
         SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
         SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER,
                               background ? SDL_PROCESS_STDIO_NULL : SDL_PROCESS_STDIO_APP);
@@ -182,9 +188,20 @@ std::string ArchivePrefix(const iUpdateVersion& version, const char* platform)
     return std::string(kUpdateAssetPrefix) + text + platform;
 }
 
+// Windows' own tar reads its arguments in the PC's code page, which cannot
+// spell every folder's name: it runs in the archive's folder and gets the bare
+// name.
+#ifdef _WIN32
+std::string TarFolder(const fs::path& archive) { return archive.parent_path().u8string(); }
+std::string TarName(const fs::path& archive) { return archive.filename().u8string(); }
+#else
+std::string TarFolder(const fs::path&) { return {}; }
+std::string TarName(const fs::path& archive) { return archive.u8string(); }
+#endif
+
 bool ReadIndex(const fs::path& archive, std::string& listing, const std::atomic<bool>& stop)
 {
-    Child tar({SystemTool("tar"), "-tf", archive.u8string()});
+    Child tar({SystemTool("tar"), "-tf", TarName(archive)}, false, TarFolder(archive));
     std::array<char, 4096> buffer;
     for (;;)
     {
@@ -220,7 +237,7 @@ bool StageMember(const fs::path& archive, const std::string& member, const fs::p
     fs::create_directories(target.parent_path());
     // Stream a single exact member. tar never gets an extraction directory
     // and never picks the filesystem name, type, times, or permissions.
-    Child tar({SystemTool("tar"), "-xOf", archive.u8string(), "--", member});
+    Child tar({SystemTool("tar"), "-xOf", TarName(archive), "--", member}, false, TarFolder(archive));
     std::ofstream output(target, std::ios::binary | std::ios::trunc);
     if (!output)
     {
@@ -238,7 +255,7 @@ bool StageMember(const fs::path& archive, const std::string& member, const fs::p
         if (got == 0)
         {
             output.close();
-            if (!output || fs::file_size(target) == 0)
+            if (!output || fs::file_size(target) == 0 || !FlushFile(target))
             {
                 return false;
             }
@@ -421,30 +438,10 @@ public:
         markerRoot = install;
         installedHelper = install / Helper;
 #endif
-        if (Regular(stage / "result.txt"))
+        result = Recover();
+        if (!result.empty())
         {
-            std::ifstream result(stage / "result.txt");
-            std::string line;
-            if (std::getline(result, line))
-            {
-                printf("tssm: desktop update: %s\n", line.c_str());
-            }
-        }
-        if (Regular(stage / "complete"))
-        {
-            std::error_code error;
-            // The Windows helper can still be exiting while the new game
-            // starts. Keep the completion marker until its image is unlocked.
-            for (int attempt = 0; attempt < 20; ++attempt)
-            {
-                fs::remove(stage / Helper, error);
-                if (!error)
-                {
-                    fs::remove_all(stage, error);
-                    break;
-                }
-                SDL_Delay(25);
-            }
+            printf("tssm: desktop update: %s\n", result.c_str());
         }
     }
 
@@ -481,15 +478,19 @@ public:
 
     bool DownloadPath(char* out, size_t size, char* why, size_t whySize) override
     {
-        std::error_code error;
+        if (!ownsStage)
+        {
+            Recover();
+        }
         if (ownsStage)
         {
-            fs::remove_all(stage, error);
-            ownsStage = false;
+            RemoveStage();
         }
+        std::error_code error;
         if (!fs::create_directory(stage, error))
         {
-            snprintf(why, whySize, "Could not open the update folder. Check permissions or .tssm-update for a previous attempt.");
+            snprintf(why, whySize, "Could not open the update folder (.tssm-update). Check the folder's "
+                                   "permissions, and that no other copy of the game is updating.");
             return false;
         }
 #ifndef _WIN32
@@ -501,6 +502,11 @@ public:
             return false;
         }
 #endif
+        if (!lock.Take(stage))
+        {
+            snprintf(why, whySize, "Could not open the update folder.");
+            return false;
+        }
         ownsStage = true;
         const std::string path = (stage / "download").u8string();
         if (path.size() >= size)
@@ -540,7 +546,87 @@ public:
     bool CanRestart() override { return staged && !launched; }
     bool InstallsOnRestart() override { return true; }
 
-    bool PrepareRestart() override
+    bool PrepareRestart() override { return StartHelper(true); }
+
+    void Stop() override { stopping = true; }
+
+    const char* Result() const { return result.c_str(); }
+
+    // The game is ending; `played`: the normal way, after running.
+    void Cleanup(bool played)
+    {
+        if (staged && !launched)
+        {
+            // Quit without Restart now: the update goes in all the same.
+            StartHelper(false);
+        }
+        if (ownsStage && !launched && (played || !updated))
+        {
+            RemoveStage();
+        }
+    }
+
+private:
+    // What an earlier run or the installer left in the update folder: the game
+    // can have been ended at any point of an update. What to tell the player.
+    std::string Recover()
+    {
+        const StageState state = ReadStage(stage);
+        if (state == StageState::None || !lock.Take(stage))
+        {
+            return {};
+        }
+        ownsStage = true;
+        if (state == StageState::Installed)
+        {
+            // The old files stay until the new version has ended a run
+            // normally: tssm-update can put them back (Cleanup).
+            updated = true;
+            printf("tssm: desktop update: the new version is in\n");
+            return {};
+        }
+        std::string line;
+        if (state == StageState::Interrupted)
+        {
+            if (!RestoreBackup(install, stage))
+            {
+                lock.Release();
+                ownsStage = false;
+                return "The last update stopped part way and the old files could not be put back. "
+                       "Close the game and run tssm-update in its folder.";
+            }
+            line = "It stopped part way, and the old files were put back.";
+        }
+        else
+        {
+            std::ifstream input(stage / "result.txt");
+            std::getline(input, line);
+        }
+        RemoveStage();
+        return line.empty() ? line : "The update was not installed. " + line;
+    }
+
+    void RemoveStage()
+    {
+        lock.Release();
+        ownsStage = false;
+        staged = false;
+        updated = false;
+        std::error_code error;
+        // The Windows helper can still be exiting while the new game starts.
+        for (int attempt = 0; attempt < 20; ++attempt)
+        {
+            fs::remove(stage / Helper, error);
+            if (!error)
+            {
+                fs::remove_all(stage, error);
+                break;
+            }
+            SDL_Delay(25);
+        }
+    }
+
+    bool StartHelper(bool relaunch)
     {
         const fs::path helper = stage / Helper;
         std::error_code error;
@@ -554,30 +640,25 @@ public:
 #else
         const auto pid = getpid();
 #endif
-        Child child({helper.u8string(), install.u8string(), std::to_string(pid)}, true);
+        std::vector<std::string> args = {helper.u8string(), install.u8string(), std::to_string(pid)};
+        if (!relaunch)
+        {
+            args.push_back("quit");
+        }
+        Child child(args, true);
         launched = child.Started();
         return launched;
     }
 
-    void Stop() override { stopping = true; }
-
-    void Cleanup()
-    {
-        if (ownsStage && !launched)
-        {
-            std::error_code error;
-            fs::remove_all(stage, error);
-            ownsStage = false;
-        }
-    }
-
-private:
     fs::path install;
     fs::path stage;
     fs::path markerRoot;
     fs::path installedHelper;
     std::atomic<bool> stopping{false};
+    StageLock lock;
+    std::string result;
     bool ownsStage = false;
+    bool updated = false;
     bool staged = false;
     bool launched = false;
 };
@@ -606,13 +687,18 @@ iUpdatePlatform* iUpdateCreatePlatform()
     }
 }
 
-void iDesktopUpdateShutdown()
+void iDesktopUpdateShutdown(bool played)
 {
     iUpdateShutdown();
     if (platform)
     {
-        platform->Cleanup();
+        platform->Cleanup(played);
     }
+}
+
+const char* iDesktopUpdateResult()
+{
+    return platform ? platform->Result() : "";
 }
 
 FILE* iDesktopUpdateOpen(const char* path, const char* mode)

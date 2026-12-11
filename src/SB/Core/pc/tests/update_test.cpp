@@ -28,6 +28,7 @@
 
 #include "iUpdate.h"
 #ifdef TSSM_UPDATE_STAGE_TEST
+#include "iDesktopUpdate.h"
 #include "iDesktopUpdateFiles.h"
 #endif
 
@@ -1425,8 +1426,48 @@ int main(int argc, char** argv)
     {
         const iUpdateVersion version = {{1, 2, 3, 0}, 3};
         const std::atomic<bool> stop{false};
-        return DesktopUpdate::StageArchive(std::filesystem::u8path(argv[2]),
-                                           std::filesystem::u8path(argv[3]), version, stop) ? 0 : 1;
+        const auto archive = std::filesystem::absolute(std::filesystem::u8path(argv[2]));
+        const auto payload = std::filesystem::absolute(std::filesystem::u8path(argv[3]));
+        return DesktopUpdate::StageArchive(archive, payload, version, stop) ? 0 : 1;
+    }
+    // A run of the game, for tools/desktop/test_update_install.py, in the
+    // folder of this program: the start, then a download or not, then the end.
+    //   --run start            start, then end normally
+    //   --run crash            start, then end without the normal way out
+    //   --run download         start, and make room for a download
+    //   --run hold             the same, then wait for a line before the end
+    //   --run update ARCHIVE   start, stage ARCHIVE as version 1.2.3
+    if (argc >= 3 && strcmp(argv[1], "--run") == 0)
+    {
+        iUpdatePlatform* platform = iUpdateCreatePlatform();
+        if (!platform)
+        {
+            return 2;
+        }
+        printf("result: %s\n", iDesktopUpdateResult());
+        int code = 0;
+        char path[1024];
+        char why[512] = "";
+        if (strcmp(argv[2], "start") != 0 && strcmp(argv[2], "crash") != 0)
+        {
+            code = platform->DownloadPath(path, sizeof(path), why, sizeof(why)) ? 0 : 1;
+        }
+        if (code == 0 && strcmp(argv[2], "update") == 0 && argc == 4)
+        {
+            const iUpdateVersion version = {{1, 2, 3, 0}, 3};
+            std::error_code error;
+            std::filesystem::copy_file(std::filesystem::absolute(std::filesystem::u8path(argv[3])),
+                                       std::filesystem::u8path(path), error);
+            code = !error && platform->Install(path, version, why, sizeof(why)) ? 0 : 1;
+        }
+        printf("%s %s\n", code == 0 ? "ok" : "failed:", why);
+        fflush(stdout);
+        if (strcmp(argv[2], "hold") == 0)
+        {
+            getchar();
+        }
+        iDesktopUpdateShutdown(strcmp(argv[2], "crash") != 0);
+        return code;
     }
 #endif
     if (argc < 2)

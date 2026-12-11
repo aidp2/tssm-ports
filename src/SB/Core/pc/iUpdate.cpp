@@ -2382,7 +2382,7 @@ namespace
             sStatus.canRestart = restart;
         }
         Set(IUPDATE_DONE_RESTART, sPlatform->InstallsOnRestart() ?
-            "Version %s is ready. Restart the game to apply the update." :
+            "Version %s is ready. It is installed when you quit the game." :
             "Version %s is installed. Restart the game to use it.", latest);
     }
 
