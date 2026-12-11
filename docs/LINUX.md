@@ -109,12 +109,12 @@ parent of the source checkout. From the checkout:
 tools/linux/build_ffmpeg.sh ../FFmpeg-n9.0.2 ../ffmpeg-build ../ffmpeg
 cmake -S . -B ../build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DTSSM_RENDER_BACKENDS=GL3 -DTSSM_BUILD_TESTS=OFF \
-  -DTSSM_DESKTOP_UPDATE=ON -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.9 \
+  -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.9 \
   -DTSSM_VERSION_LINE=0.9.9 \
   -DCMAKE_PREFIX_PATH="$(realpath ../ffmpeg/usr)" \
   -DCMAKE_EXE_LINKER_FLAGS='-static-libstdc++ -static-libgcc' \
   -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=$ORIGIN/lib'
-cmake --build ../build-linux --target tssm tssm-update
+cmake --build ../build-linux --target tssm
 tools/linux/package.sh ../build-linux ../ffmpeg/usr/lib TSSM-Dehydrated-0.9.9-Linux-x86_64
 ```
 
