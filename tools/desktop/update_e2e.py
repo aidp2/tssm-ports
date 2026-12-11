@@ -156,7 +156,7 @@ def gpu_lock(lock):
             os.mkdir(lock)
             break
         except FileExistsError:
-            time.sleep(1)
+            time.sleep(0.05)
     Path(lock, "owner.txt").write_text("update_e2e.py (desktop updater 0.9.10) pid %d %s\n"
                                        % (os.getpid(), time.ctime()))
     try:
