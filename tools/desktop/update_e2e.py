@@ -45,6 +45,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+import re
 import os
 import shutil
 import signal
@@ -440,9 +441,9 @@ def scenario_locked(args):
         check("locked: staged", staged)
         check("locked: the installer could not replace tssm.exe", done and "tssm.exe" in result, result)
         back = wait_for(lambda: "PC port 0.9.10" in text(s.root / "tssm.log"), 60)
-        log = text(s.root / "tssm.log")
-        check("locked: the old version started again", back, log[:300])
-        check("locked: and says the update was not installed", "The update was not installed" in log, log[:2000])
+        check("locked: the old version started again", back, text(s.root / "tssm.log")[:300])
+        said = wait_for(lambda: "The update was not installed" in text(s.root / "tssm.log"), 30)
+        check("locked: and says the update was not installed", said, text(s.root / "tssm.log")[:2000])
         time.sleep(5)
         close_normally(s.program)
         wait_for(lambda: not pids_of(s.program), 60)
@@ -478,7 +479,8 @@ def scenario_readonly(args):
 def scenario_quiet(args, name, extra, config_off):
     s = Scenario(args, name)
     if config_off:
-        s.config.write_text(text(s.config).replace("[update]\ncheck_at_start = on\n", ""), encoding="utf-8")
+        s.config.write_bytes(re.sub(rb"\[update\]\r?\ncheck_at_start = on\r?\n", b"", s.config.read_bytes()))
+        check("%s: the settings as a new player has them" % name, b"check_at_start" not in s.config.read_bytes())
     with server(args.offered, "normal", s.root / "server.log", s.port), gpu_lock(args.lock):
         code, out = s.run("first", TSSM_EXIT_AFTER="600", **extra)
     served = text(s.root / "server.log")
