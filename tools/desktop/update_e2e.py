@@ -34,6 +34,10 @@ outside any one PC code page, and plays the game there under the GPU lock:
   default    the settings as a new player has them: nothing is asked of the server.
   launcher   started as RecompLauncher starts it: the updater is off, nothing is asked.
 
+On a Mac the package is the macOS zip and the game's folder holds the app; the rollback scenario
+is left out there (the Mac's way back is moving the app from .tssm-update/backup by hand). The Mac
+side has not been run yet.
+
 Prints one line per check and exits 0 when all passed. Only the Python standard library is used.
 """
 
@@ -53,7 +57,9 @@ import zipfile
 from pathlib import Path
 
 WINDOWS = sys.platform == "win32"
-EXE = "tssm.exe" if WINDOWS else "tssm"
+MAC = sys.platform == "darwin"
+APP = "TSSM Dehydrated.app"
+EXE = "tssm.exe" if WINDOWS else (APP + "/Contents/MacOS/tssm" if MAC else "tssm")
 HELPER = "tssm-update.exe" if WINDOWS else "tssm-update"
 FOLDER = "TSSM Dehydrated Jürgen Ж 日本"
 HERE = Path(__file__).resolve().parent
@@ -73,13 +79,15 @@ def sha(path):
 
 
 def package_files(package):
-    """{relative path: sha256} of a package's files, as installed (no top folder)."""
+    """{relative path: sha256} of a package's files, as installed (no top folder; on a Mac the
+    app in the game's folder)."""
     files = {}
     if str(package).endswith(".zip"):
         with zipfile.ZipFile(package) as z:
             for info in z.infolist():
-                if not info.is_dir():
-                    files[info.filename] = hashlib.sha256(z.read(info)).hexdigest()
+                name = info.filename.split("/", 1)[1] if MAC else info.filename
+                if not info.is_dir() and (not MAC or name.startswith(APP + "/")):
+                    files[name] = hashlib.sha256(z.read(info)).hexdigest()
     else:
         with tarfile.open(package) as t:
             for m in t.getmembers():
@@ -90,7 +98,14 @@ def package_files(package):
 
 def unpack(package, dest):
     dest.mkdir(parents=True)
-    if str(package).endswith(".zip"):
+    if MAC:
+        # ditto keeps the app's modes and signature as the Finder does.
+        scratch = dest.parent / (dest.name + ".unzip")
+        subprocess.run(["/usr/bin/ditto", "-x", "-k", str(package), str(scratch)], check=True)
+        top, = scratch.iterdir()
+        shutil.move(str(top / APP), str(dest / APP))
+        shutil.rmtree(scratch)
+    elif str(package).endswith(".zip"):
         with zipfile.ZipFile(package) as z:
             z.extractall(dest)
     else:
@@ -201,6 +216,16 @@ if WINDOWS:
             return True
 
         u32.EnumWindows(proc(each), 0)
+elif MAC:
+    def pids_of(program):
+        out = subprocess.run(["/bin/ps", "-axo", "pid=,comm="], capture_output=True, text=True).stdout
+        return {int(l.split(None, 1)[0]) for l in out.splitlines()
+                if len(l.split(None, 1)) == 2 and l.split(None, 1)[1].strip() == str(program)}
+
+    def close_normally(program):
+        for pid in pids_of(program):
+            with contextlib.suppress(OSError):
+                os.kill(pid, signal.SIGTERM)
 else:
     def pids_of(program):
         found = set()
@@ -275,7 +300,7 @@ class Scenario:
         return env
 
     def start(self, run, **extra):
-        launch = [str(self.program)] if WINDOWS else ["/bin/sh", str(self.install / "run.sh")]
+        launch = [str(self.program)] if WINDOWS or MAC else ["/bin/sh", str(self.install / "run.sh")]
         out = open(self.root / ("%s.stdout.txt" % run), "wb")
         return subprocess.Popen(launch, cwd=self.root, env=self.env(**extra), stdout=out,
                                 stderr=subprocess.STDOUT)
@@ -441,7 +466,7 @@ def scenario_readonly(args):
             subprocess.run(["icacls", str(s.install), "/remove:d", user], check=True, capture_output=True)
         else:
             s.install.chmod(0o755)
-    check("readonly: told before any download", "not offered:" in out and "cannot be changed" in out, out[-1500:])
+    check("readonly: told before any download", "not offered:" in out and "cannot change" in out, out[-1500:])
     served = text(s.root / "server.log")
     check("readonly: nothing downloaded", "release-assets" not in served and "/download/" not in served, served)
     check("readonly: nothing made in the folder", not s.stage.exists() and
@@ -479,6 +504,8 @@ SCENARIOS = {
 }
 if WINDOWS:
     SCENARIOS["locked"] = scenario_locked
+if MAC:
+    del SCENARIOS["rollback"]
 
 
 def main():
