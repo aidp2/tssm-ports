@@ -238,6 +238,11 @@ void iDesktopUpdateStartup()
     }
     sStarted = true;
 
+    // One piece in the program, which the packagers check against the
+    // package's name (tools/windows/package.py, tools/linux/package.sh,
+    // tools/macos/package.sh).
+    static const char kStamp[] = "TSSM desktop update version " TSSM_UPDATE_VERSION;
+    printf("tssm: %s\n", kStamp);
     iUpdateSettings settings;
     settings.repo = TSSM_UPDATE_REPO;
     settings.currentVersion = TSSM_UPDATE_VERSION;

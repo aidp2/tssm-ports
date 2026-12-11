@@ -139,12 +139,16 @@ void iUpdateHex(const uint8_t* bytes, size_t n, char* out, size_t outSize);
 // --- URLs -------------------------------------------------------------------------------
 
 // api.github.com, github.com, objects.githubusercontent.com,
-// release-assets.githubusercontent.com. Lower case only.
-bool iUpdateHostAllowed(const char* host);
+// release-assets.githubusercontent.com. Lower case only. `checked`: for a file
+// whose checksum came from api.github.com (the release's "digest"), so that
+// where its bytes come from does not matter: also any other
+// <name>.githubusercontent.com, should GitHub move its downloads again.
+bool iUpdateHostAllowed(const char* host, bool checked = false);
 
 // "https://<host>[:443]<path>" into its parts. False for anything else: another
 // scheme or port, user information, a host not allowed, control characters.
-bool iUpdateSplitUrl(const char* url, char* host, size_t hostSize, char* path, size_t pathSize);
+bool iUpdateSplitUrl(const char* url, char* host, size_t hostSize, char* path, size_t pathSize,
+                     bool checked = false);
 
 // --- the transport ------------------------------------------------------------------------
 
@@ -162,7 +166,8 @@ enum iUpdateNet
     IUPDATE_NET_PROTOCOL,  // not an HTTP response this client reads
     IUPDATE_NET_CANCELLED, // the sink asked to stop (the player cancelled)
     IUPDATE_NET_STOPPED,   // the sink refused the body (too big, a write failed)
-    IUPDATE_NET_ERROR      // anything else
+    IUPDATE_NET_ERROR,     // anything else
+    IUPDATE_NET_NO_CLIENT  // this system has no program to connect with (the desktop's curl)
 };
 
 const char* iUpdateNetName(iUpdateNet n);

@@ -178,6 +178,18 @@ int PutBack(const fs::path& self)
             return 0;
         }
     }
+    // Said on disk first: stopped part way, the game's next start finishes it.
+    {
+        std::ofstream mark(stage / UndoMark);
+        mark << "Putting the old version back\n";
+        mark.close();
+        if (!mark || !FlushFile(stage / UndoMark))
+        {
+            puts("Could not write in the update folder. Close the game, then run this again.");
+            return 1;
+        }
+        FlushFile(stage);
+    }
     if (!RestoreBackup(install, stage))
     {
         puts("Some files could not be put back. Close the game, then run this again.");
@@ -186,6 +198,7 @@ int PutBack(const fs::path& self)
     std::error_code error;
     fs::remove(stage / "complete", error);
     fs::remove(stage / "result.txt", error);
+    fs::remove(stage / UndoMark, error);
     lock.Release();
     puts("The old version is back.");
     Launch(ProgramIn(install));

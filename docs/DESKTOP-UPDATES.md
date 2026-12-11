@@ -42,10 +42,11 @@ installation goes back to the old version.
 
 If the game does not start at all after an update, run `tssm-update`
 (`tssm-update.exe` on Windows) in the game's folder. It puts the version from
-before the update back. The old files stay in `.tssm-update/backup` until the
-new version has been played and quit normally once. On a Mac, quit the game and
-move the app from the hidden `.tssm-update/backup` folder beside it back into
-place.
+before the update back. If that is stopped part way, the game's next start, or
+running `tssm-update` again, finishes it. The old files stay in
+`.tssm-update/backup` until the new version has been played and quit normally
+once. On a Mac, quit the game and move the app from the hidden
+`.tssm-update/backup` folder beside it back into place.
 
 ## Building a release
 
@@ -62,11 +63,25 @@ with the released one, so a build of your own must not have it.
 Keep the helper, `tssm-update`, beside the game in the input to the Windows and
 Linux packagers. `tools/macos/make_universal.sh` joins the two Mac ones. The
 packagers add the updater marker alongside the helper, or inside the standard
-signed app on macOS.
+signed app on macOS. With the helper, they refuse a program whose version is
+not the one in the package's name (a reused build folder keeps its old
+`TSSM_PC_VERSION`), and the Linux and Mac ones refuse a package that holds a
+link.
 
-Windows uses the inbox `curl.exe` and `tar.exe` (Windows 10 1803 and later). On
-Linux, `curl` and `tar` must be installed in `/usr/bin`. macOS uses the system
-tools.
+**macOS:** the Mac updater has not yet run on a real Mac. Until
+`tssm_desktop_install_test` and `update_e2e.py` (below) have passed on one,
+build the Mac release without `-DTSSM_DESKTOP_UPDATE=ON`: what a Mac copy's
+updater does wrong could never be put right for that copy, while a Mac copy
+without it is only downloaded by hand, as before.
+
+Windows uses the inbox `curl.exe` and `tar.exe` (Windows 10 1803 and later; not
+Wine, where the game says there is no curl). When Windows' curl cannot look up
+whether GitHub's certificate was revoked (an antivirus that scans HTTPS, a
+network that blocks the lookup), the updater asks once more with
+`--ssl-revoke-best-effort`: a certificate known to be revoked is still refused.
+On Linux, `curl` and `tar` must be installed in `/usr/bin`; the game says so
+when curl is missing. They run without the game's `LD_LIBRARY_PATH` and
+`LD_PRELOAD`. macOS uses the system tools.
 
 The CMake switch is `TSSM_DESKTOP_UPDATE`. `TSSM_UPDATE` is the one of the
 Switch, Android and 3DS builds, which have updaters of their own.
@@ -104,8 +119,12 @@ read more, but the copies already installed read only this.)
    256 MiB unpacked.
 6. **Links.** The packages are files uploaded to the release, so their links
    are `https://github.com/aidp2/tssm-ports/releases/download/...`. The updater
-   follows GitHub's redirect only to `objects.githubusercontent.com` or
-   `release-assets.githubusercontent.com`.
+   follows GitHub's redirect to `objects.githubusercontent.com` or
+   `release-assets.githubusercontent.com`, and, for a file GitHub lists with its
+   own checksum (the `digest` it gives every upload), to any other
+   `<name>.githubusercontent.com`: the checksum comes from `api.github.com`, so
+   where the bytes come from does not matter. `SHA256SUMS` must match its own
+   `digest`.
 7. **Layout.**
    - Windows zip: the files at the top, no folder. It must have `tssm.exe` and
      `tssm-update.exe` built for the zip's Windows (x64 or x86), and
@@ -120,6 +139,14 @@ read more, but the copies already installed read only this.)
      `codesign --verify --strict --deep` passes (the ad hoc signature the
      packager makes is enough).
    - `tssm-update-package` holds the line `TSSM desktop update package 1`.
+   - Every file the updater takes (rule 8) is a regular file: no symbolic or
+     hard links, so no `.so` links on Linux and no `.framework` (its
+     `Versions/Current` is a link) on a Mac. A package with one is refused
+     whole. Only the two programs and `tssm-update-package` must have bytes;
+     another file may be empty.
+   - Names may start with `./`, but two entries tar takes as one are refused
+     whole: the same name with and without `./`, in another case, or a file
+     with another entry under its name (`tssm.exe` and `tssm.exe/x`).
 8. **What is installed** (Windows and Linux; on a Mac the whole app is
    swapped). The installer is the *installed* version's `tssm-update`, so
    0.9.10's rules decide what of a later package goes in:
@@ -138,9 +165,11 @@ read more, but the copies already installed read only this.)
    new version no longer has stays where it was.
 9. **The update folder.** A later version must still read the
    `.tssm-update` folder 0.9.10's installer leaves (`backup/`, `payload/`,
-   `complete`, `result.txt`, `lock`; `iDesktopUpdateFiles.h`): at its first
-   start it finds the update in, keeps the old files until its first normal
-   end, and then clears them.
+   `complete`, `result.txt`, `lock`, `undo`; `iDesktopUpdateFiles.h`): at its
+   first start it finds the update in, keeps the old files until its first
+   normal end, and then clears them. `undo` means `tssm-update` was putting the
+   old version back and stopped: put back the rest of `backup/`, the program
+   last.
 
 ## Testing a release
 

@@ -10,6 +10,7 @@
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <set>
 
@@ -47,11 +48,19 @@ std::string SystemTool(const char* name)
 #endif
 }
 
+bool HaveTool(const char* name)
+{
+    const std::string path = SystemTool(name);
+    std::error_code error;
+    return !path.empty() && fs::is_regular_file(fs::u8path(path), error);
+}
+
 class Child
 {
 public:
+    // `systemTool`: curl, tar or codesign, which get the system's libraries.
     explicit Child(const std::vector<std::string>& args, bool background = false,
-                   const std::string& folder = {})
+                   const std::string& folder = {}, bool systemTool = true)
     {
         std::vector<const char*> argv;
         for (const auto& arg : args)
@@ -71,8 +80,31 @@ public:
         SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER,
                               background ? SDL_PROCESS_STDIO_NULL : SDL_PROCESS_STDIO_APP);
         SDL_SetNumberProperty(properties, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_NULL);
+        SDL_Environment* environment = nullptr;
+#ifndef _WIN32
+        // The game's own libraries (run.sh), or a launcher's such as Steam's
+        // runtime, are not for /usr/bin's programs.
+        if (systemTool)
+        {
+            environment = SDL_CreateEnvironment(true);
+            if (environment)
+            {
+                SDL_UnsetEnvironmentVariable(environment, "LD_LIBRARY_PATH");
+                SDL_UnsetEnvironmentVariable(environment, "LD_PRELOAD");
+                SDL_UnsetEnvironmentVariable(environment, "DYLD_LIBRARY_PATH");
+                SDL_UnsetEnvironmentVariable(environment, "DYLD_INSERT_LIBRARIES");
+                SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ENVIRONMENT_POINTER, environment);
+            }
+        }
+#else
+        (void)systemTool;
+#endif
         process = SDL_CreateProcessWithProperties(properties);
         SDL_DestroyProperties(properties);
+        if (environment)
+        {
+            SDL_DestroyEnvironment(environment);
+        }
         if (process && !background)
         {
             out = SDL_GetProcessOutput(process);
@@ -120,6 +152,7 @@ public:
             int code = 0;
             if (SDL_WaitProcess(process, false, &code))
             {
+                exitCode = code;
                 // The child can close stdout between the read and the wait.
                 *got = SDL_ReadIO(out, data, size);
                 if (*got != 0 || code == 0)
@@ -145,11 +178,14 @@ public:
     }
 
     bool Started() const { return process != nullptr; }
+    // How it ended, once Read has seen it end; -1 before.
+    int ExitCode() const { return exitCode; }
 
 private:
     SDL_Process* process = nullptr;
     SDL_IOStream* out = nullptr;
     bool detached = false;
+    int exitCode = -1;
 };
 
 #ifdef TSSM_DESKTOP_UPDATE_TEST
@@ -171,19 +207,30 @@ std::string RequestUrl(const iUpdateRequest& req)
     return (server.empty() ? std::string("https://") : server + "/") + req.host + req.path;
 }
 
+std::vector<std::string> CurlArgs(const iUpdateRequest& req, bool revokeBestEffort)
+{
+    std::vector<std::string> args = {SystemTool("curl"), "-q", "--silent", "--http1.1", "--globoff", "--raw",
+                                     "--include", "--suppress-connect-headers", "--proto",
+                                     TestServer().empty() ? "=https" : "=http",
+                                     "--connect-timeout", "20", "--speed-limit", "1", "--speed-time", "20",
+                                     "--user-agent", kUpdateUserAgent,
+                                     "--header", std::string("Accept: ") + req.accept,
+                                     "--header", "Accept-Encoding: identity",
+                                     "--header", "Connection: close"};
+    if (revokeBestEffort)
+    {
+        args.push_back("--ssl-revoke-best-effort");
+    }
+    args.push_back("--url");
+    args.push_back(RequestUrl(req));
+    return args;
+}
+
 class CurlStream : public iUpdateStream
 {
 public:
-    CurlStream(const iUpdateRequest& req, iUpdateSink* sink)
-        : request(req), sink(sink),
-          curl({SystemTool("curl"), "-q", "--silent", "--http1.1", "--globoff", "--raw",
-                "--include", "--suppress-connect-headers", "--proto",
-                TestServer().empty() ? "=https" : "=http",
-                "--connect-timeout", "20", "--speed-limit", "1", "--speed-time", "20",
-                "--user-agent", kUpdateUserAgent, "--header", std::string("Accept: ") + req.accept,
-                "--header", "Accept-Encoding: identity",
-                "--header", "Connection: close",
-                "--url", RequestUrl(req)})
+    CurlStream(const iUpdateRequest& req, iUpdateSink* sink, bool revokeBestEffort = false)
+        : request(req), sink(sink), curl(CurlArgs(req, revokeBestEffort))
     {
     }
 
@@ -192,13 +239,19 @@ public:
     iUpdateNet Write(const void*, size_t) override { return IUPDATE_NET_OK; }
     iUpdateNet Read(void* data, size_t size, size_t* got) override
     {
-        return curl.Read(data, size, got, request.timeoutMs, sink);
+        const iUpdateNet net = curl.Read(data, size, got, request.timeoutMs, sink);
+        received = received || *got != 0;
+        return net;
     }
+
+    bool Received() const { return received; }
+    int ExitCode() const { return curl.ExitCode(); }
 
 private:
     iUpdateRequest request;
     iUpdateSink* sink;
     Child curl;
+    bool received = false;
 };
 
 std::string ArchivePrefix(const iUpdateVersion& version, const char* platform)
@@ -219,24 +272,41 @@ std::string TarFolder(const fs::path&) { return {}; }
 std::string TarName(const fs::path& archive) { return archive.u8string(); }
 #endif
 
-bool ReadIndex(const fs::path& archive, std::string& listing, const std::atomic<bool>& stop)
+// The archive's entries, one a line: their names, or with `verbose` the long
+// form, whose first letter is the entry's type ('-' a file, 'l' a symbolic
+// link, 'h' a hard link, 'd' a folder).
+bool ReadIndex(const fs::path& archive, std::vector<std::string>& lines, bool verbose,
+               const std::atomic<bool>& stop)
 {
-    Child tar({SystemTool("tar"), "-tf", TarName(archive)}, false, TarFolder(archive));
+    Child tar({SystemTool("tar"), verbose ? "-tvf" : "-tf", TarName(archive)}, false, TarFolder(archive));
+    std::string listing;
     std::array<char, 4096> buffer;
     for (;;)
     {
         size_t got;
         if (tar.Read(buffer.data(), buffer.size(), &got, kUpdateTimeoutMs, nullptr, &stop) != IUPDATE_NET_OK ||
-            listing.size() + got > 128 * 1024)
+            listing.size() + got > (verbose ? 512 : 128) * 1024)
         {
             return false;
         }
         if (got == 0)
         {
-            return true;
+            break;
         }
         listing.append(buffer.data(), got);
     }
+    for (size_t pos = 0; pos < listing.size();)
+    {
+        const auto eol = listing.find('\n', pos);
+        std::string line = listing.substr(pos, eol - pos);
+        pos = eol == std::string::npos ? listing.size() : eol + 1;
+        if (!line.empty() && line.back() == '\r')
+        {
+            line.pop_back();
+        }
+        lines.push_back(std::move(line));
+    }
+    return true;
 }
 
 std::string Lower(std::string value)
@@ -251,7 +321,35 @@ std::string Lower(std::string value)
     return value;
 }
 
-bool StageMember(const fs::path& archive, const std::string& member, const fs::path& target,
+// The name as tar matches it: a "./" part, an empty one and a '/' at the end
+// do not count.
+std::string Clean(const std::string& member)
+{
+    std::string clean;
+    size_t start = 0;
+    while (start <= member.size())
+    {
+        size_t end = member.find('/', start);
+        if (end == std::string::npos)
+        {
+            end = member.size();
+        }
+        const std::string part = member.substr(start, end - start);
+        if (!part.empty() && part != ".")
+        {
+            if (!clean.empty())
+            {
+                clean += '/';
+            }
+            clean += part;
+        }
+        start = end + 1;
+    }
+    return clean;
+}
+
+// `empty`: whether the file may have no bytes (a text may; a program may not).
+bool StageMember(const fs::path& archive, const std::string& member, const fs::path& target, bool empty,
                  uint64_t& total, const std::atomic<bool>& stop)
 {
     fs::create_directories(target.parent_path());
@@ -275,7 +373,7 @@ bool StageMember(const fs::path& archive, const std::string& member, const fs::p
         if (got == 0)
         {
             output.close();
-            if (!output || fs::file_size(target) == 0 || !FlushFile(target))
+            if (!output || (!empty && fs::file_size(target) == 0) || !FlushFile(target))
             {
                 return false;
             }
@@ -355,8 +453,10 @@ bool DesktopUpdate::ForThisSystem(const fs::path& program)
 bool DesktopUpdate::StageArchive(const fs::path& archive, const fs::path& payload, const iUpdateVersion& version,
                                  const std::atomic<bool>& stop, std::string* why)
 {
-    std::string listing;
-    if (!ReadIndex(archive, listing, stop))
+    std::vector<std::string> entries;
+    std::vector<std::string> details;
+    if (!ReadIndex(archive, entries, false, stop) || !ReadIndex(archive, details, true, stop) ||
+        entries.size() != details.size())
     {
         return false;
     }
@@ -369,31 +469,50 @@ bool DesktopUpdate::StageArchive(const fs::path& archive, const fs::path& payloa
     const std::string prefix = ArchivePrefix(version, "-Linux-x86_64/");
 #endif
 
-    std::vector<std::string> members;
-    std::set<std::string> names;
-    for (size_t pos = 0; pos < listing.size();)
+    // tar -x takes every entry whose name is the member's, "./" or not, and
+    // every entry under it: how many each name stands for.
+    std::map<std::string, int> uses;
+    for (const auto& entry : entries)
     {
-        const auto eol = listing.find('\n', pos);
-        std::string member = listing.substr(pos, eol - pos);
-        pos = eol == std::string::npos ? listing.size() : eol + 1;
-        if (!member.empty() && member.back() == '\r')
+        const std::string key = Lower(Clean(entry));
+        ++uses[key];
+        for (size_t slash = key.find('/'); slash != std::string::npos; slash = key.find('/', slash + 1))
         {
-            member.pop_back();
+            ++uses[key.substr(0, slash)];
         }
-        if (member.compare(0, prefix.size(), prefix) != 0)
+    }
+
+    std::vector<std::pair<std::string, std::string>> members; // as in the archive, as installed
+    std::set<std::string> names;
+    for (size_t i = 0; i < entries.size(); ++i)
+    {
+        const std::string& member = entries[i];
+        const std::string clean = Clean(member);
+        // Folders are made as their files need them.
+        if (member.empty() || member.front() == '/' || member.back() == '/' || details[i].compare(0, 1, "d") == 0 ||
+            clean.compare(0, prefix.size(), prefix) != 0)
         {
             continue;
         }
-        const std::string name = member.substr(prefix.size());
+        std::string name = clean.substr(prefix.size());
         if (!ManagedFile(name))
         {
             continue;
+        }
+        // The only entry by its name, and a file: a link's bytes would be
+        // its target's name, or nothing.
+        const std::string& line = details[i];
+        const std::string tail = " " + member;
+        if (uses[Lower(clean)] != 1 || line.empty() || line[0] != '-' || line.size() <= tail.size() ||
+            line.compare(line.size() - tail.size(), tail.size(), tail) != 0)
+        {
+            return false;
         }
         if (!names.insert(Lower(name)).second || members.size() >= 128)
         {
             return false;
         }
-        members.push_back(std::move(member));
+        members.emplace_back(member, std::move(name));
     }
 
 #ifdef __APPLE__
@@ -426,7 +545,9 @@ bool DesktopUpdate::StageArchive(const fs::path& archive, const fs::path& payloa
     uint64_t total = 0;
     for (const auto& member : members)
     {
-        if (!StageMember(archive, member, payload / member.substr(prefix.size()), total, stop))
+        const std::string key = Lower(member.second);
+        const bool empty = key != Lower(executable) && key != Lower(helper) && key != marker;
+        if (!StageMember(archive, member.first, payload / member.second, empty, total, stop))
         {
             return false;
         }
@@ -529,8 +650,33 @@ public:
 
     iUpdateNet Get(const iUpdateRequest& req, iUpdateSink* sink, char* detail, size_t detailSize) override
     {
+        if (!HaveTool("curl"))
+        {
+            snprintf(detail, detailSize, "no %s", SystemTool("curl").c_str());
+            return IUPDATE_NET_NO_CLIENT;
+        }
         CurlStream stream(req, sink);
-        return iUpdateHttpGet(&stream, req, sink, detail, detailSize);
+        const iUpdateNet net = iUpdateHttpGet(&stream, req, sink, detail, detailSize);
+#ifdef _WIN32
+        // Windows' curl (Schannel) refuses a certificate whose revocation it
+        // cannot look up: an antivirus's HTTPS scanning, or a network that
+        // blocks the lookup. Once more without insisting on the lookup; a
+        // revoked certificate is still refused. curl before 7.70 does not
+        // know the option and ends with 2: the first answer stands.
+        if (net == IUPDATE_NET_TLS && !stream.Received())
+        {
+            char again[256];
+            again[0] = '\0';
+            CurlStream retry(req, sink, true);
+            const iUpdateNet second = iUpdateHttpGet(&retry, req, sink, again, sizeof(again));
+            if (retry.ExitCode() != 2 || retry.Received())
+            {
+                snprintf(detail, detailSize, "%s", again);
+                return second;
+            }
+        }
+#endif
+        return net;
     }
 
     bool InstallAllowed(char* why, size_t size) override
@@ -542,6 +688,12 @@ public:
         if (install.empty() || !HasMarker(markerRoot) || !Regular(installedHelper))
         {
             snprintf(why, size, "Install updates from an official desktop package in a writable folder.");
+            return false;
+        }
+        if (!HaveTool("tar"))
+        {
+            snprintf(why, size, "This system has no tar program, which installing updates needs. Download "
+                                "the new version from the Releases page.");
             return false;
         }
         // Told now, before a download: the installer could not finish here.
@@ -680,12 +832,22 @@ private:
         std::string line;
         if (state == StageState::Interrupted)
         {
+            // tssm-update was putting the old version back.
+            const bool undo = Regular(stage / UndoMark);
             if (!RestoreBackup(install, stage))
             {
                 lock.Release();
                 ownsStage = false;
-                return "The last update stopped part way and the old files could not be put back. "
-                       "Close the game and run tssm-update in its folder.";
+                return undo ? "Putting the old version back stopped part way and could not be finished. "
+                              "Close the game and run tssm-update in its folder."
+                            : "The last update stopped part way and the old files could not be put back. "
+                              "Close the game and run tssm-update in its folder.";
+            }
+            if (undo)
+            {
+                RemoveStage();
+                return "Putting the old version back stopped part way. It is finished now: restart the "
+                       "game to play the old version.";
             }
             line = "It stopped part way, and the old files were put back.";
         }
@@ -700,8 +862,6 @@ private:
 
     void RemoveStage()
     {
-        lock.Release();
-        ownsStage = false;
         staged = false;
         updated = false;
         std::error_code error;
@@ -711,10 +871,33 @@ private:
             fs::remove(stage / Helper, error);
             if (!error)
             {
-                fs::remove_all(stage, error);
                 break;
             }
             SDL_Delay(25);
+        }
+        // Everything but the lock while it is held: a helper still waiting
+        // for it then finds nothing to install, never half a folder.
+        const bool helperGone = !error;
+        if (helperGone)
+        {
+            std::vector<fs::path> entries;
+            for (fs::directory_iterator it(stage, error), end; !error && it != end; it.increment(error))
+            {
+                if (it->path().filename() != "lock")
+                {
+                    entries.push_back(it->path());
+                }
+            }
+            for (const auto& entry : entries)
+            {
+                fs::remove_all(entry, error);
+            }
+        }
+        lock.Release();
+        ownsStage = false;
+        if (helperGone)
+        {
+            fs::remove_all(stage, error);
         }
     }
 
@@ -737,7 +920,8 @@ private:
         {
             args.push_back("quit");
         }
-        Child child(args, true);
+        // Not a system tool: it starts the game again with the game's own surroundings.
+        Child child(args, true, {}, false);
         launched = child.Started();
         return launched;
     }

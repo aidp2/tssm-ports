@@ -15,6 +15,9 @@ inline constexpr const char* Stage = ".tssm-update";
 inline constexpr const char* Marker = "tssm-update-package";
 inline constexpr const char* MarkerText = "TSSM desktop update package 1";
 inline constexpr const char* MacApp = "TSSM Dehydrated.app";
+// In the update folder while tssm-update puts the old version back: until it
+// is gone, the putting back is not finished.
+inline constexpr const char* UndoMark = "undo";
 
 #ifdef _WIN32
 inline constexpr const char* Helper = "tssm-update.exe";
@@ -46,7 +49,8 @@ bool FlushFile(const fs::path& path);
 // RestoreBackup needs. On a failure the old files are back.
 bool InstallFiles(const fs::path& install, const fs::path& stage, std::string& error);
 
-// Puts back the files InstallFiles replaced. False when one could not be.
+// Puts back the files InstallFiles replaced, the program last. False when one
+// could not be.
 bool RestoreBackup(const fs::path& install, const fs::path& stage);
 
 // What an earlier run left in the update folder.
@@ -54,7 +58,7 @@ enum class StageState
 {
     None,
     Leftover,    // nothing of the installation is in it
-    Interrupted, // the swap stopped part way: RestoreBackup
+    Interrupted, // the swap, or putting the old files back, stopped part way: RestoreBackup
     Installed    // the new version is in, and the old one's files are kept
 };
 StageState ReadStage(const fs::path& stage);
