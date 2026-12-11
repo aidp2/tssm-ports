@@ -234,6 +234,34 @@ static void TestRealReleases()
     FindIn(*r, "-Android.apk", "TSSM-Dehydrated-0.9-Android.apk", "0.9");
     FindIn(*r, "-Android-32bit.apk", "TSSM-Dehydrated-0.9-Android-32bit.apk", "0.9");
 
+    // v0.9.9, the last release before the desktop updater: its desktop files
+    // are the names 0.9.10 and later look for, its SHA256SUMS has a line for
+    // each (twice, with the same sum), and the disk image is not the Mac's.
+    {
+        const std::string v099 = Fixture("release-v0.9.9.json");
+        CHECK(iUpdateParseRelease(v099.data(), v099.size(), r, why, sizeof(why)), "0.9.9: %s", why);
+        CHECK(strcmp(r->tag, "v0.9.9") == 0 && !r->draft && !r->prerelease && r->assetCount == 17,
+              "0.9.9 tag %s, %d files", r->tag, r->assetCount);
+        const std::string sums099 = Fixture("SHA256SUMS-v0.9.9");
+        for (const char* suffix : { "-Windows-x64.zip", "-Windows-x86.zip", "-Linux-x86_64.tar.gz", "-macOS.zip" })
+        {
+            const std::string name = std::string("TSSM-Dehydrated-0.9.9") + suffix;
+            FindIn(*r, suffix, name.c_str(), "0.9.9");
+            const int i = iUpdateFindAssetNamed(*r, name.c_str());
+            uint8_t sum[32];
+            CHECK(i >= 0 && r->assets[i].hasDigest &&
+                      iUpdateFindSum(sums099.data(), sums099.size(), name.c_str(), sum) == IUPDATE_SUM_FOUND &&
+                      memcmp(sum, r->assets[i].digest, 32) == 0,
+                  "0.9.9: %s's SHA256SUMS line and GitHub's digest", name.c_str());
+            CHECK(i >= 0 && r->assets[i].size < kUpdateMaxBytes, "0.9.9: %s under the size limit", name.c_str());
+        }
+        CHECK(iUpdateCompareVersions(V("0.9.9"), V("0.9.10")) < 0 &&
+                  iUpdateCompareVersions(V("0.9.10"), V("0.9.11")) < 0 &&
+                  iUpdateCompareVersions(V("0.9.10"), V("1.0.0")) < 0 &&
+                  iUpdateCompareVersions(V("0.9.10"), V("1.0")) < 0,
+              "0.9.9 < 0.9.10 < 0.9.11, 1.0, 1.0.0");
+    }
+
     // The same with CR LF (a checkout can make it so) and indented differently.
     std::string crlf = ToCrLf(json);
     CHECK(iUpdateParseRelease(crlf.data(), crlf.size(), r, why, sizeof(why)) && r->assetCount == 8,
@@ -1057,6 +1085,32 @@ static void CheckFlows()
               "only the updater's own headers");
     }
 
+    // v0.9.9 seen by the desktop builds: 0.9.10 and 0.9.9 are up to date (no
+    // going back), 0.9.8 is offered 0.9.9.
+    for (const char* suffix : { "-Windows-x64.zip", "-Windows-x86.zip", "-Linux-x86_64.tar.gz", "-macOS.zip" })
+    {
+        for (const char* current : { "0.9.10", "0.9.9", "0.9.8" })
+        {
+            FakePlatform* p = Fresh(current);
+            p->suffix = suffix;
+            p->routes.push_back({ kApi, kLatest, Ok(Fixture("release-v0.9.9.json"), true) });
+            const iUpdateStatus st = Run(iUpdateCheck);
+            if (strcmp(current, "0.9.8") == 0)
+            {
+                CHECK(st.state == IUPDATE_AVAILABLE && strcmp(st.latestVersion, "0.9.9") == 0 &&
+                          Has(st.assetName, suffix),
+                      "v0.9.9 from 0.9.8 (%s): %s %s", suffix, iUpdateStateName(st.state), st.message);
+            }
+            else
+            {
+                char expected[64];
+                snprintf(expected, sizeof(expected), "newest version (%s)", current);
+                CHECK(st.state == IUPDATE_UP_TO_DATE && Has(st.message, expected),
+                      "v0.9.9 from %s (%s): %s %s", current, suffix, iUpdateStateName(st.state), st.message);
+            }
+        }
+    }
+
     // 0.9.1 seen from 0.8: its Switch file is 0.9, which is newer. The body
     // served is not the real file, so the checksum refuses it after download.
     {
@@ -1448,6 +1502,15 @@ int main(int argc, char** argv)
         int code = 0;
         char path[1024];
         char why[512] = "";
+        //   --run allowed          whether this folder takes an update, and why not
+        if (strcmp(argv[2], "allowed") == 0)
+        {
+            code = platform->InstallAllowed(why, sizeof(why)) ? 0 : 1;
+            printf("%s %s\n", code == 0 ? "allowed" : "blocked:", why);
+            fflush(stdout);
+            iDesktopUpdateShutdown(true);
+            return code;
+        }
         if (strcmp(argv[2], "start") != 0 && strcmp(argv[2], "crash") != 0)
         {
             code = platform->DownloadPath(path, sizeof(path), why, sizeof(why)) ? 0 : 1;

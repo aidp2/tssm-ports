@@ -41,13 +41,15 @@ def fixture(root, helper, game):
     for directory in (install, payload):
         put(directory / resources / MARKER, MARKER_VALUE.encode())
     new = payload / executable
-    if WINDOWS:
-        # Bytes past a program's end do not change it.
+    if not MAC:
+        # Bytes past a program's end do not change it. A real program, as the
+        # updater takes only one built for this system.
         put(install / executable, game.read_bytes() + b"old executable")
         put(new, game.read_bytes() + b"new executable")
     else:
         put(install / executable, b"old executable")
         put(new, b"new executable")
+    if not WINDOWS:
         for directory in (install, payload):
             launch = directory / executable if MAC else directory / "run.sh"
             put(launch, b'#!/bin/sh\n: > "$(dirname "$0")/started"\n# ' + directory.name.encode() + b"\n")
@@ -284,6 +286,105 @@ def whole_update(helper, stage_test, game):
         assert (install / executable).read_bytes() == new
 
 
+def other_system(program):
+    """The same program, marked for the other Windows (x86 for x64 and back) or,
+    on Linux, for 32-bit x86."""
+    data = bytearray(program)
+    if WINDOWS:
+        at = int.from_bytes(data[0x3c:0x40], "little") + 4
+        machine = int.from_bytes(data[at:at + 2], "little")
+        data[at:at + 2] = (0x14c if machine == 0x8664 else 0x8664).to_bytes(2, "little")
+    else:
+        data[18:20] = (3).to_bytes(2, "little")
+    return bytes(data)
+
+
+def wrong_system(helper, stage_test, game):
+    """A package whose program is for another system is refused, and nothing changes."""
+    for which in (EXE, HELPER):
+        with folder() as root:
+            install, stage, executable, _ = fixture(root, helper, game)
+            old = (install / executable).read_bytes()
+            target = stage / "payload" / which
+            target.write_bytes(other_system(target.read_bytes()))
+            make_archive(root, stage)
+            shutil.rmtree(stage)
+            code, out = Game(root, stage_test).run("update", "synthetic-release")
+            assert code != 0 and "not for this system" in out, out
+            code, out = Game(root, stage_test).run("start")
+            assert (install / executable).read_bytes() == old
+            assert (install / "README.txt").read_bytes() == b"old packaged file"
+            wait_for(lambda: not stage.exists())
+
+
+def new_files(helper, stage_test, game):
+    """A later release's new files go in; the player's own never change, even
+    when a package names them."""
+    with folder() as root:
+        install, stage, executable, _ = fixture(root, helper, game)
+        payload = stage / "payload"
+        added = ["CODES.txt", "licenses/Something-New-MIT.txt", "start-here.md"]
+        added.append("newlib-2.dll" if WINDOWS else "lib/libnew.so.2")
+        if WINDOWS:
+            added.append("Another guide.bat")
+        else:
+            added.append("tools.sh")
+        for name in added:
+            put(payload / name, b"new in this release")
+        put(root / "gamecontrollerdb.txt", b"player data")
+        for name in ("config.ini", "gamecontrollerdb.txt", "mods/player/mod.ini", "saves/player.sav"):
+            put(payload / name, b"a package must not carry this")
+        new = (payload / executable).read_bytes()
+        make_archive(root, stage)
+        shutil.rmtree(stage)
+        runs = Game(root, stage_test)
+        code, out = runs.run("update", "synthetic-release")
+        assert code == 0, out
+        wait_for((stage / "complete").exists)
+        time.sleep(0.5)
+        assert (install / executable).read_bytes() == new
+        for name in added:
+            assert (install / name).read_bytes() == b"new in this release", name
+        for name in ("config.ini", "gamecontrollerdb.txt", "mods/player/mod.ini", "saves/player.sav"):
+            assert (root / name).read_bytes() == b"player data", name
+        if not WINDOWS:
+            assert os.access(install / "tools.sh", os.X_OK)
+            assert os.access(install / "lib/libnew.so.2", os.X_OK)
+        runs.run("start")
+        wait_for(lambda: not stage.exists())
+
+
+def read_only(helper, stage_test, game):
+    """A folder the game cannot change: said before any download, and nothing is left."""
+    if not WINDOWS and os.geteuid() == 0:
+        print("read_only: skipped (root can change any folder)", flush=True)
+        return
+    with folder() as root:
+        install, stage, executable, _ = fixture(root, helper, game)
+        shutil.rmtree(stage)
+        runs = Game(root, stage_test)
+        code, out = runs.run("allowed")
+        assert code == 0 and "allowed" in out, out
+        if WINDOWS:
+            user = os.environ["USERNAME"]
+            deny = ["icacls", str(root), "/deny", user + ":(WD,AD)"]
+            undo = ["icacls", str(root), "/remove:d", user]
+            subprocess.run(deny, check=True, capture_output=True)
+        else:
+            root.chmod(0o555)
+        try:
+            code, out = runs.run("allowed")
+            assert code != 0 and "cannot be changed" in out, out
+            assert not stage.exists() and not (root / ".tssm-update-check").exists()
+        finally:
+            if WINDOWS:
+                subprocess.run(undo, check=True, capture_output=True)
+            else:
+                root.chmod(0o755)
+        code, out = runs.run("allowed")
+        assert code == 0 and "allowed" in out, out
+
+
 def main():
     helper, stage_test, game = (Path(arg).resolve() for arg in sys.argv[1:4])
     # One test by name, or all of them.
@@ -294,7 +395,7 @@ def main():
     if WINDOWS:
         tests["lock"] = lambda: install(helper, stage_test, game, lock=True)
     if not MAC:
-        for test in (leftovers, interrupted, whole_update):
+        for test in (leftovers, interrupted, whole_update, wrong_system, new_files, read_only):
             tests[test.__name__] = lambda test=test: test(helper, stage_test, game)
     for name in sys.argv[4:] or tests:
         tests[name]()

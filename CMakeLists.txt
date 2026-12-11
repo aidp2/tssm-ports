@@ -1126,6 +1126,17 @@ if(TSSM_DESKTOP_UPDATE)
     target_link_options(tssm-update PRIVATE -municode)
   endif()
 endif()
+# A test build of the whole game's update path against a local server
+# (tools/desktop/update_e2e.py, docs/DESKTOP-UPDATES.md). Never a release.
+option(TSSM_DESKTOP_UPDATE_TEST "Test build: the updater asks a local test server; never for a release" OFF)
+if(TSSM_DESKTOP_UPDATE_TEST)
+  if(NOT TSSM_DESKTOP_UPDATE)
+    message(FATAL_ERROR "TSSM_DESKTOP_UPDATE_TEST needs TSSM_DESKTOP_UPDATE.")
+  endif()
+  message(WARNING "TSSM_DESKTOP_UPDATE_TEST: a test build of the updater, not for a release")
+  target_compile_definitions(tssm_desktop_update PRIVATE TSSM_DESKTOP_UPDATE_TEST)
+  target_compile_definitions(tssm_platform PRIVATE TSSM_DESKTOP_UPDATE_TEST)
+endif()
 # The About tab's build stamp (iBuildInfo.h).
 target_link_libraries(tssm_platform PRIVATE tssm_buildinfo)
 if(TSSM_GUI)

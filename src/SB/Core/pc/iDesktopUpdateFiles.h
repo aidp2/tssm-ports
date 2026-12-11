@@ -28,8 +28,14 @@ bool Regular(const fs::path& path);
 bool SafePath(const std::string& path);
 bool ManagedFile(const std::string& path);
 bool HasMarker(const fs::path& root);
+// The verified archive's files for this system, in `payload`. On a failure the
+// reason, when there are plain words for it, in `why`.
 bool StageArchive(const fs::path& archive, const fs::path& payload, const iUpdateVersion& version,
-                  const std::atomic<bool>& stop);
+                  const std::atomic<bool>& stop, std::string* why = nullptr);
+// A program built for this system: Windows x64 or x86 as this one is, Linux
+// x86-64, a Mac's.
+bool ForThisSystem(const fs::path& program);
+inline constexpr const char* WrongSystem = "The download is not for this system, so it was not installed.";
 
 // On disk, whatever the system has cached.
 bool FlushFile(const fs::path& path);

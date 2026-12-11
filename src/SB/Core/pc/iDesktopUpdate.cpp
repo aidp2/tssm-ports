@@ -152,18 +152,38 @@ private:
     bool detached = false;
 };
 
+#ifdef TSSM_DESKTOP_UPDATE_TEST
+// A test build only (CMake TSSM_DESKTOP_UPDATE_TEST, never a release): with
+// TSSM_UPDATE_TEST_SERVER=http://127.0.0.1:<port>, https://<host><path> is
+// asked of that server as /<host><path> (tools/desktop/update_server.py).
+std::string TestServer()
+{
+    const char* server = getenv("TSSM_UPDATE_TEST_SERVER");
+    return server && strncmp(server, "http://127.0.0.1:", 17) == 0 ? server : "";
+}
+#else
+std::string TestServer() { return {}; }
+#endif
+
+std::string RequestUrl(const iUpdateRequest& req)
+{
+    const std::string server = TestServer();
+    return (server.empty() ? std::string("https://") : server + "/") + req.host + req.path;
+}
+
 class CurlStream : public iUpdateStream
 {
 public:
     CurlStream(const iUpdateRequest& req, iUpdateSink* sink)
         : request(req), sink(sink),
           curl({SystemTool("curl"), "-q", "--silent", "--http1.1", "--globoff", "--raw",
-                "--include", "--suppress-connect-headers", "--proto", "=https",
+                "--include", "--suppress-connect-headers", "--proto",
+                TestServer().empty() ? "=https" : "=http",
                 "--connect-timeout", "20", "--speed-limit", "1", "--speed-time", "20",
                 "--user-agent", kUpdateUserAgent, "--header", std::string("Accept: ") + req.accept,
                 "--header", "Accept-Encoding: identity",
                 "--header", "Connection: close",
-                "--url", std::string("https://") + req.host + req.path})
+                "--url", RequestUrl(req)})
     {
     }
 
@@ -261,7 +281,7 @@ bool StageMember(const fs::path& archive, const std::string& member, const fs::p
             }
 #ifndef _WIN32
             const std::string file = target.filename().string();
-            if (file == Program || file == Helper || file == "run.sh" ||
+            if (file == Program || file == Helper || target.extension() == ".sh" ||
                 target.extension() == ".dylib" || target.parent_path().filename() == "lib")
             {
                 fs::permissions(target, fs::perms::owner_exec | fs::perms::group_exec | fs::perms::others_exec,
@@ -298,8 +318,42 @@ bool SignedBundle(const fs::path& app)
 
 } // namespace
 
+bool DesktopUpdate::ForThisSystem(const fs::path& program)
+{
+    std::ifstream input(program, std::ios::binary);
+    unsigned char head[64] = {};
+    if (!input.read(reinterpret_cast<char*>(head), sizeof(head)))
+    {
+        return false;
+    }
+#ifdef _WIN32
+    // MZ, then the PE header's machine: x64 or x86, as this program is.
+    if (head[0] != 'M' || head[1] != 'Z')
+    {
+        return false;
+    }
+    const uint32_t at = head[0x3c] | head[0x3d] << 8 | head[0x3e] << 16 | static_cast<uint32_t>(head[0x3f]) << 24;
+    unsigned char pe[6] = {};
+    if (at > 64 * 1024 || !input.seekg(at) || !input.read(reinterpret_cast<char*>(pe), sizeof(pe)))
+    {
+        return false;
+    }
+    const unsigned machine = pe[4] | pe[5] << 8;
+    return pe[0] == 'P' && pe[1] == 'E' && pe[2] == 0 && pe[3] == 0 &&
+           machine == (sizeof(void*) == 8 ? 0x8664u : 0x14cu);
+#elif defined(__APPLE__)
+    // Universal (cafebabe) or this machine's alone; the signature check does the rest.
+    const uint32_t magic = static_cast<uint32_t>(head[0]) << 24 | head[1] << 16 | head[2] << 8 | head[3];
+    return magic == 0xcafebabeu || magic == 0xcffaedfeu;
+#else
+    // ELF, 64-bit, little-endian, x86-64.
+    return head[0] == 0x7f && head[1] == 'E' && head[2] == 'L' && head[3] == 'F' && head[4] == 2 &&
+           head[5] == 1 && (head[18] | head[19] << 8) == 62;
+#endif
+}
+
 bool DesktopUpdate::StageArchive(const fs::path& archive, const fs::path& payload, const iUpdateVersion& version,
-                                 const std::atomic<bool>& stop)
+                                 const std::atomic<bool>& stop, std::string* why)
 {
     std::string listing;
     if (!ReadIndex(archive, listing, stop))
@@ -356,20 +410,8 @@ bool DesktopUpdate::StageArchive(const fs::path& archive, const fs::path& payloa
     const std::string helper = Helper;
     const fs::path markerRoot = payload;
     const std::string marker = Marker;
-#ifdef _WIN32
-    constexpr const char* libraries[] = {"avcodec-", "avformat-", "avutil-", "swresample-", "swscale-"};
-#else
-    constexpr const char* libraries[] = {"lib/libavcodec.so.", "lib/libavformat.so.", "lib/libavutil.so.",
-                                         "lib/libswresample.so.", "lib/libswscale.so."};
-#endif
-    for (const char* library : libraries)
-    {
-        const auto member = names.lower_bound(library);
-        if (member == names.end() || member->compare(0, strlen(library), library) != 0)
-        {
-            return false;
-        }
-    }
+    // Which libraries the program needs is the package's own business: a
+    // later release can drop or add one (docs/DESKTOP-UPDATES.md).
 #ifndef _WIN32
     if (names.count("run.sh") != 1)
     {
@@ -389,15 +431,44 @@ bool DesktopUpdate::StageArchive(const fs::path& archive, const fs::path& payloa
             return false;
         }
     }
-    return HasMarker(markerRoot) && Regular(payload / executable) && Regular(payload / helper)
+    if (!HasMarker(markerRoot) || !Regular(payload / executable) || !Regular(payload / helper))
+    {
+        return false;
+    }
+    if (!ForThisSystem(payload / executable) || !ForThisSystem(payload / helper))
+    {
+        if (why)
+        {
+            *why = WrongSystem;
+        }
+        return false;
+    }
 #ifdef __APPLE__
-           && SignedBundle(payload)
+    return SignedBundle(payload);
+#else
+    return true;
 #endif
-        ;
 }
 
 namespace
 {
+// Whether this process can make and remove files in `dir`.
+bool Writable(const fs::path& dir)
+{
+#ifdef _WIN32
+    HANDLE probe = CreateFileW((dir / ".tssm-update-check").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                               FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
+    if (probe == INVALID_HANDLE_VALUE)
+    {
+        return false;
+    }
+    CloseHandle(probe);
+    return true;
+#else
+    return access(dir.c_str(), W_OK | X_OK) == 0;
+#endif
+}
+
 fs::path InstallRoot()
 {
     const char* base = SDL_GetBasePath();
@@ -473,6 +544,24 @@ public:
             snprintf(why, size, "Install updates from an official desktop package in a writable folder.");
             return false;
         }
+        // Told now, before a download: the installer could not finish here.
+        if (!Writable(stage.parent_path()))
+        {
+#ifdef _WIN32
+            snprintf(why, size, "The game's folder cannot be changed from here (Program Files, for one, "
+                                "is not). Move the folder to one of your own, such as Documents, and "
+                                "update from there, or download the new version from the Releases page.");
+#elif defined(__APPLE__)
+            snprintf(why, size, "The folder this app is in cannot be changed from here. Move the app to "
+                                "Applications, open it from there and update again, or download the new "
+                                "version from the Releases page.");
+#else
+            snprintf(why, size, "The game's folder cannot be changed from here. Move the folder to one "
+                                "of your own and update from there, or download the new version from "
+                                "the Releases page.");
+#endif
+            return false;
+        }
         return true;
     }
 
@@ -529,12 +618,15 @@ public:
                 return false;
             }
 #endif
-            if (StageArchive(fs::u8path(path), stage / "payload", version, stopping))
+            std::string reason;
+            if (StageArchive(fs::u8path(path), stage / "payload", version, stopping, &reason))
             {
                 staged = true;
                 return true;
             }
-            snprintf(why, size, "Could not stage the verified desktop package.");
+            snprintf(why, size, "%s", reason.empty() ? "The download could not be unpacked, so it was not "
+                                                       "installed. Nothing was changed."
+                                                     : reason.c_str());
         }
         catch (const std::exception& error)
         {
