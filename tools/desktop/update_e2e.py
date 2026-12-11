@@ -273,6 +273,7 @@ class Scenario:
                 shutil.copy2(f, self.root / "save" / f.name)
         self.saves = {f.name: sha(f) for f in (self.root / "save").iterdir() if f.is_file()}
         self.config = self.root / "config.ini"
+        self.check_at_start = True
         self.config.write_text("[video]\nmode = windowed\naspect = 4:3\nwidth = 640\nheight = 480\n"
                                "[game]\nintro_movies = off\nskip_startup = on\n[gui]\nlauncher = never\n"
                                "[update]\ncheck_at_start = on\n", encoding="utf-8")
@@ -326,7 +327,8 @@ class Scenario:
         now = {n: sha(self.root / "save" / n) for n in self.saves if (self.root / "save" / n).is_file()}
         check("%s: saves as they were" % label, now == self.saves, str(now))
         cfg = text(self.config)
-        check("%s: settings kept" % label, "check_at_start = on" in cfg and "width = 640" in cfg, cfg[:200])
+        check("%s: settings kept" % label, "width = 640" in cfg and
+              ("check_at_start = on" in cfg) == self.check_at_start, cfg[:200])
         own = {p: sha(self.install / p) for p in self.own if (self.install / p).exists()}
         check("%s: the player's own files beside the game as they were" % label, own == self.own, str(own))
 
@@ -434,8 +436,9 @@ def scenario_locked(args):
         holder = open(s.program, "rb")
         try:
             p.wait(timeout=120)
-            done = wait_for(lambda: "Could not" in text(s.stage / "result.txt"), 60)
-            result = text(s.stage / "result.txt")
+            # The old version, started again, reads the result and clears the folder.
+            done = wait_for(lambda: "Could not update tssm.exe" in text(s.stage / "result.txt") + text(s.root / "tssm.log"), 60)
+            result = text(s.stage / "result.txt") + text(s.root / "tssm.log")
         finally:
             holder.close()
         check("locked: staged", staged)
@@ -481,6 +484,7 @@ def scenario_quiet(args, name, extra, config_off):
     if config_off:
         s.config.write_bytes(re.sub(rb"\[update\]\r?\ncheck_at_start = on\r?\n", b"", s.config.read_bytes()))
         check("%s: the settings as a new player has them" % name, b"check_at_start" not in s.config.read_bytes())
+        s.check_at_start = False
     with server(args.offered, "normal", s.root / "server.log", s.port), gpu_lock(args.lock):
         code, out = s.run("first", TSSM_EXIT_AFTER="600", **extra)
     served = text(s.root / "server.log")
