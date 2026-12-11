@@ -1015,7 +1015,7 @@ void iUpdateHex(const uint8_t* bytes, size_t n, char* out, size_t outSize)
 
 // --- URLs -------------------------------------------------------------------------------
 
-bool iUpdateHostAllowed(const char* host)
+bool iUpdateHostAllowed(const char* host, bool checked)
 {
     static const char* const kHosts[] = { "api.github.com", "github.com",
                                           "objects.githubusercontent.com",
@@ -1027,10 +1027,35 @@ bool iUpdateHostAllowed(const char* host)
             return true;
         }
     }
-    return false;
+    static const char kContent[] = ".githubusercontent.com";
+    const size_t n = strlen(host);
+    const size_t k = sizeof(kContent) - 1;
+    if (!checked || n <= k || strcmp(host + n - k, kContent) != 0)
+    {
+        return false;
+    }
+    // Names of letters, digits and '-' between dots, none empty.
+    for (size_t i = 0, start = 0; i <= n - k; i++)
+    {
+        const char c = host[i];
+        if (i == n - k || c == '.')
+        {
+            if (i == start || host[start] == '-' || host[i - 1] == '-')
+            {
+                return false;
+            }
+            start = i + 1;
+        }
+        else if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'))
+        {
+            return false;
+        }
+    }
+    return true;
 }
 
-bool iUpdateSplitUrl(const char* url, char* host, size_t hostSize, char* path, size_t pathSize)
+bool iUpdateSplitUrl(const char* url, char* host, size_t hostSize, char* path, size_t pathSize,
+                     bool checked)
 {
     static const char kScheme[] = "https://";
     if (strncmp(url, kScheme, sizeof(kScheme) - 1) != 0)
@@ -1058,7 +1083,7 @@ bool iUpdateSplitUrl(const char* url, char* host, size_t hostSize, char* path, s
         host[h++] = c;
     }
     host[h] = '\0';
-    if (h == 0 || !iUpdateHostAllowed(host))
+    if (h == 0 || !iUpdateHostAllowed(host, checked))
     {
         return false;
     }
@@ -1131,6 +1156,8 @@ const char* iUpdateNetName(iUpdateNet n)
         return "cancelled";
     case IUPDATE_NET_STOPPED:
         return "stopped";
+    case IUPDATE_NET_NO_CLIENT:
+        return "no client";
     default:
         return "error";
     }
@@ -1733,6 +1760,8 @@ namespace
     iUpdateAsset sAsset;
     iUpdateVersion sAssetVersion;
     char sSumsUrl[IUPDATE_URL_MAX];
+    bool sSumsHasDigest;
+    uint8_t sSumsDigest[32];
 
     void Log(const char* fmt, ...)
     {
@@ -1796,6 +1825,9 @@ namespace
             return "The connection to the update server broke off. Try again.";
         case IUPDATE_NET_PROTOCOL:
             return "The update server's answer could not be read.";
+        case IUPDATE_NET_NO_CLIENT:
+            return "This system has no curl program, which updates need. Install curl, or download "
+                   "the new version from the Releases page.";
         default:
             return "Something went wrong talking to the update server. Try again later.";
         }
@@ -1836,15 +1868,16 @@ namespace
         FETCH_BAD_HOST, // a redirect to somewhere this updater does not go
     };
 
+    // `checked`: the file's checksum came from api.github.com (iUpdateHostAllowed).
     FetchResult Fetch(const char* url, const char* accept, iUpdateSink* sink, int* status,
-                      iUpdateNet* net)
+                      iUpdateNet* net, bool checked = false)
     {
         std::string current = url;
         for (int hop = 0;; hop++)
         {
             char host[64];
             std::string path(IUPDATE_LOCATION_MAX, '\0');
-            if (!iUpdateSplitUrl(current.c_str(), host, sizeof(host), &path[0], path.size()))
+            if (!iUpdateSplitUrl(current.c_str(), host, sizeof(host), &path[0], path.size(), checked))
             {
                 const size_t q = current.find('?');
                 Log("refused %s: not https on an allowed host",
@@ -2132,6 +2165,8 @@ namespace
         if (sums >= 0)
         {
             snprintf(sSumsUrl, sizeof(sSumsUrl), "%s", release->assets[sums].url);
+            sSumsHasDigest = release->assets[sums].hasDigest;
+            memcpy(sSumsDigest, release->assets[sums].digest, sizeof(sSumsDigest));
         }
         delete release;
 
@@ -2260,7 +2295,8 @@ namespace
         MemorySink sums(IUPDATE_SUMS_MAX);
         int status = 0;
         iUpdateNet net = IUPDATE_NET_OK;
-        FetchResult fr = Fetch(sSumsUrl, "application/octet-stream", &sums, &status, &net);
+        FetchResult fr = Fetch(sSumsUrl, "application/octet-stream", &sums, &status, &net,
+                               sSumsHasDigest);
         // Too big is "no usable line", whether the transfer was stopped for it
         // or not (as for the release's JSON above).
         const bool sumsTooBig = sums.mTooBig && net != IUPDATE_NET_CANCELLED;
@@ -2268,6 +2304,21 @@ namespace
         {
             FailFetch(fr, net, status, IUPDATE_AVAILABLE, cancelled, false);
             return;
+        }
+        if (!sumsTooBig && sSumsHasDigest)
+        {
+            // The file itself, as GitHub's own checksum of it says.
+            uint8_t got[32];
+            iUpdateSha256 sha;
+            sha.Update(sums.mData.data(), sums.mData.size());
+            sha.Final(got);
+            if (!sha.Ok() || memcmp(got, sSumsDigest, 32) != 0)
+            {
+                Log("%s does not match its digest", kUpdateSumsName);
+                Set(IUPDATE_ERROR, "The release's checksums disagree, so nothing was downloaded. "
+                                   "Nothing was changed.");
+                return;
+            }
         }
         uint8_t expected[32];
         const iUpdateSumResult sr = sumsTooBig ? IUPDATE_SUM_MISSING :
@@ -2298,7 +2349,7 @@ namespace
         Set(IUPDATE_DOWNLOADING, "Downloading version %s...", latest);
         {
             FileSink file(path, asset.size);
-            fr = Fetch(asset.url, "application/octet-stream", &file, &status, &net);
+            fr = Fetch(asset.url, "application/octet-stream", &file, &status, &net, asset.hasDigest);
             const bool finished = fr == FETCH_OK && status == 200 && !file.mWrongLength &&
                                   file.mWritten == asset.size && file.Finish();
             file.Close();

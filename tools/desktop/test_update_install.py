@@ -1,5 +1,6 @@
 """Exercise the standalone updater in disposable installation folders."""
 from contextlib import contextmanager
+import io
 import os
 from pathlib import Path
 import shutil
@@ -243,6 +244,39 @@ def interrupted(helper, stage_test, game):
             assert (install / executable).read_bytes() == old
 
 
+def interrupted_undo(helper, stage_test, game):
+    """tssm-update stopped part way through putting the old version back: the
+    game's next start, or tssm-update again, finishes it."""
+    for finish in ("start", HELPER):
+        with folder() as root:
+            install, stage, executable, _ = fixture(root, helper, game)
+            old = (install / executable).read_bytes()
+            shutil.copytree(install, stage / "backup", ignore=shutil.ignore_patterns(
+                stage.name, "config.ini", "saves", "mods", HELPER))
+            payload = stage / "payload"
+            for path in [p for p in payload.rglob("*") if p.is_file()]:
+                target = install / path.relative_to(payload)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(path, target)
+            put(stage / "complete", b"")
+            put(stage / "result.txt", b"The desktop update was installed.\n")
+            # Stopped after the first file; the program goes back last.
+            os.replace(stage / "backup" / "README.txt", install / "README.txt")
+            put(stage / "undo", b"Putting the old version back\n")
+            if finish == "start":
+                code, out = Game(root, stage_test).run("start")
+                assert code == 0 and "Putting the old version back stopped part way" in out, out
+                wait_for(lambda: not stage.exists())
+            else:
+                result = subprocess.run([install / HELPER], timeout=20, stdin=subprocess.DEVNULL,
+                                        capture_output=True, text=True)
+                assert result.returncode == 0 and "(y/n)" not in result.stdout, result.stdout
+                wait_for((root / "started").exists)
+                assert not (stage / "undo").exists()
+            assert (install / executable).read_bytes() == old
+            assert (install / "README.txt").read_bytes() == b"old packaged file"
+
+
 def whole_update(helper, stage_test, game):
     """Download, quit the normal way, and the first runs of the new version."""
     with folder() as root:
@@ -354,6 +388,74 @@ def new_files(helper, stage_test, game):
         wait_for(lambda: not stage.exists())
 
 
+def odd_entries(helper, stage_test, game):
+    """What tar makes of an archive's entries: an empty text goes in; a link, two
+    entries tar takes as one ("./" or not, or one under the other) and an empty
+    program do not. A package all in "./" goes in."""
+    with folder() as root:
+        _, stage, executable, _ = fixture(root, helper, game)
+        payload = stage / "payload"
+        base = [("file", p.relative_to(payload).as_posix(), p.read_bytes())
+                for p in sorted(payload.rglob("*")) if p.is_file()]
+        prefix = "" if WINDOWS else "TSSM-Dehydrated-1.2.3-Linux-x86_64/"
+        program = executable.as_posix()
+
+        def stage_entries(label, entries, dot=""):
+            archive = root / ("odd-" + label)
+            if WINDOWS:
+                with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
+                    for kind, name, data in entries:
+                        info = zipfile.ZipInfo(dot + prefix + name, (2026, 12, 11, 0, 0, 0))
+                        info.create_system = 3
+                        mode = 0o120777 if kind == "symlink" else 0o100644
+                        info.external_attr = mode << 16
+                        output.writestr(info, data if kind == "file" else data.encode())
+            else:
+                with tarfile.open(archive, "w:gz") as output:
+                    for kind, name, data in entries:
+                        info = tarfile.TarInfo(dot + prefix + name)
+                        if kind == "file":
+                            info.size = len(data)
+                            info.mode = 0o755
+                            output.addfile(info, io.BytesIO(data))
+                        else:
+                            info.type = tarfile.SYMTYPE if kind == "symlink" else tarfile.LNKTYPE
+                            info.linkname = data if kind == "symlink" else dot + prefix + data
+                            output.addfile(info)
+            out = root / ("staged-" + label)
+            code = subprocess.run([stage_test, "--stage", archive.name, out.name], cwd=root,
+                                  timeout=60).returncode
+            return code, out
+
+        code, out = stage_entries("plain", base)
+        assert code == 0, "plain"
+        code, out = stage_entries("empty-texts", base + [("file", "CHANGES.md", b""),
+                                                         ("file", "licenses/New-Empty.txt", b"")])
+        assert code == 0, "empty texts"
+        assert (out / "CHANGES.md").read_bytes() == b"" and (out / "licenses/New-Empty.txt").is_file()
+        assert (out / program).read_bytes() == (payload / program).read_bytes()
+        code, out = stage_entries("dot-slash", base, dot="./")
+        assert code == 0, "all in ./"
+        assert (out / program).read_bytes() == (payload / program).read_bytes()
+        assert (out / "README.txt").read_bytes() == b"new packaged file"
+
+        refused = {
+            "empty-program": [e if e[1] != program else ("file", program, b"") for e in base],
+            "empty-helper": [e if e[1] != HELPER else ("file", HELPER, b"") for e in base],
+            "twin": base + [("file", "./" + prefix + program, b"another program")],
+            "under": base + [("file", program + "/x.txt", b"under the program's name")],
+            "symlink-text": base + [("symlink", "licenses/Link.txt", "../README.txt")],
+        }
+        if WINDOWS:
+            refused["case-twin"] = base + [("file", program.upper(), b"another program")]
+        else:
+            refused["symlink-lib"] = base + [("symlink", "lib/libextra.so.1", "libavcodec.so.1")]
+            refused["hard-link"] = base + [("hardlink", "licenses/Hard.txt", "README.txt")]
+        for label, entries in refused.items():
+            code, out = stage_entries(label, entries)
+            assert code != 0, label + " was staged"
+
+
 def read_only(helper, stage_test, game):
     """A folder the game cannot change: said before any download, and nothing is left."""
     if not WINDOWS and os.geteuid() == 0:
@@ -395,7 +497,8 @@ def main():
     if WINDOWS:
         tests["lock"] = lambda: install(helper, stage_test, game, lock=True)
     if not MAC:
-        for test in (leftovers, interrupted, whole_update, wrong_system, new_files, read_only):
+        for test in (leftovers, interrupted, interrupted_undo, whole_update, wrong_system, new_files,
+                     odd_entries, read_only):
             tests[test.__name__] = lambda test=test: test(helper, stage_test, game)
     for name in sys.argv[4:] or tests:
         tests[name]()
