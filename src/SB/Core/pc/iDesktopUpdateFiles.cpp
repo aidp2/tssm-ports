@@ -82,44 +82,70 @@ bool ManagedFile(const std::string& path)
 #ifdef __APPLE__
     return path.compare(0, 9, "Contents/") == 0;
 #else
-    if (path == Program || path == Helper || path == Marker || path == "recomplauncher.json" ||
-        path == "README.txt" || path == "LEGAL-NOTICE.md" || path == "THIRD-PARTY-NOTICES.txt")
+    // Kept wide, so that a later release's new files go in too: what a package
+    // may hold is in docs/DESKTOP-UPDATES.md ("What every release keeps"). The
+    // player's own files beside the game (config.ini, mods/,
+    // gamecontrollerdb.txt) are never among them.
+    const auto ends = [&](const char* tail)
     {
-        return true;
-    }
-    if (path.compare(0, 9, "licenses/") == 0 && path.find('/', 9) == std::string::npos)
+        const size_t n = std::char_traits<char>::length(tail);
+        return path.size() > n && path.compare(path.size() - n, n, tail) == 0;
+    };
+    const auto lower = [](std::string text)
     {
-        return path.size() > 13 && path.compare(path.size() - 4, 4, ".txt") == 0;
-    }
+        for (char& ch : text)
+        {
+            if (ch >= 'A' && ch <= 'Z')
+            {
+                ch += 'a' - 'A';
+            }
+        }
+        return text;
+    };
+    const size_t slash = path.find('/');
+    if (slash == std::string::npos)
+    {
+        if (path == Program || path == Helper || path == Marker)
+        {
+            return true;
+        }
+        // A player's own, read from beside the game (iPadHostSDL.cpp).
+        if (path == "gamecontrollerdb.txt")
+        {
+            return false;
+        }
+        // The texts, guides and the program's libraries.
+        const std::string name = lower(path);
+        for (const char* extension : {".txt", ".md", ".json"})
+        {
+            const size_t n = std::char_traits<char>::length(extension);
+            if (name.size() > n && name.compare(name.size() - n, n, extension) == 0)
+            {
+                return true;
+            }
+        }
 #ifdef _WIN32
-    if (path == "HOSTING.txt" || path == "JOINING.txt" || path == "LAN.txt" || path == "Local co-op.bat")
-    {
-        return true;
+        return ends(".dll") || ends(".bat");
+#else
+        return ends(".sh");
+#endif
     }
-    constexpr const char* libraries[] = {"avcodec-", "avformat-", "avutil-", "swresample-", "swscale-"};
-    const std::string extension = ".dll";
-    if (path.size() < extension.size() || path.compare(path.size() - extension.size(), extension.size(), extension) != 0)
+    const std::string folder = path.substr(0, slash);
+    if (path.find('/', slash + 1) != std::string::npos)
     {
         return false;
     }
-#else
-    if (path == "run.sh")
+    if (folder == "licenses")
     {
-        return true;
+        return ends(".txt");
     }
-    constexpr const char* libraries[] = {"lib/libavcodec.so.", "lib/libavformat.so.", "lib/libavutil.so.",
-                                         "lib/libswresample.so.", "lib/libswscale.so."};
-    const std::string extension;
+#ifndef _WIN32
+    // lib/libavcodec.so.63 and the like.
+    if (folder == "lib")
+    {
+        return path.compare(slash + 1, 3, "lib") == 0 && path.find(".so", slash) != std::string::npos;
+    }
 #endif
-    for (const char* library : libraries)
-    {
-        if (path.compare(0, std::char_traits<char>::length(library), library) == 0)
-        {
-            const size_t start = std::char_traits<char>::length(library);
-            const std::string version = path.substr(start, path.size() - start - extension.size());
-            return !version.empty() && version.find_first_not_of("0123456789") == std::string::npos;
-        }
-    }
     return false;
 #endif
 }
