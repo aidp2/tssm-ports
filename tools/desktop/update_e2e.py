@@ -270,7 +270,7 @@ class Scenario:
         for f in Path(args.saves).iterdir():
             if f.is_file():
                 shutil.copy2(f, self.root / "save" / f.name)
-        self.saves = {f.name: sha(f) for f in (self.root / "save").iterdir()}
+        self.saves = {f.name: sha(f) for f in (self.root / "save").iterdir() if f.is_file()}
         self.config = self.root / "config.ini"
         self.config.write_text("[video]\nmode = windowed\naspect = 4:3\nwidth = 640\nheight = 480\n"
                                "[game]\nintro_movies = off\nskip_startup = on\n[gui]\nlauncher = never\n"
@@ -321,7 +321,8 @@ class Scenario:
         self.kept(label)
 
     def kept(self, label):
-        now = {f.name: sha(f) for f in (self.root / "save").iterdir()}
+        # The game may add files of its own; the player's saves are the same.
+        now = {n: sha(self.root / "save" / n) for n in self.saves if (self.root / "save" / n).is_file()}
         check("%s: saves as they were" % label, now == self.saves, str(now))
         cfg = text(self.config)
         check("%s: settings kept" % label, "check_at_start = on" in cfg and "width = 640" in cfg, cfg[:200])
@@ -348,7 +349,7 @@ def scenario_restart(args):
         log = text(s.root / "tssm.log")
         check("restart: the new version knows it is in", "the new version is in" in log, log[:1500])
         wait_for(lambda: s.program.exists() and pids_of(s.program), 20)
-        time.sleep(8)
+        time.sleep(25)  # ten seconds of play make a run one that counts
         close_normally(s.program)
         check("restart: the new version closed normally", wait_for(lambda: not pids_of(s.program), 60))
     wrong = installed_matches(s.install, offered)

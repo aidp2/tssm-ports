@@ -656,6 +656,9 @@ namespace
     bool Frame()
     {
         sPresents++;
+#ifdef TSSM_DESKTOP_UPDATE
+        iGui::UpdatesPresent();
+#endif
         iGui::CoopFrame();
         TestClickStep();
         TestClickExpire();
