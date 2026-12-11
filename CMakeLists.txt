@@ -752,7 +752,7 @@ if(TSSM_PC_TITLE STREQUAL "The SpongeBob SquarePants Movie Video Game")
     "The program's name: window titles, the launcher, the overlay, message boxes, tssm.exe's version information"
     FORCE)
 endif()
-set(TSSM_PC_VERSION "0.9.9" CACHE STRING
+set(TSSM_PC_VERSION "0.9.10" CACHE STRING
   "The version in tssm.exe's version information: up to four numbers, such as 0.9.1")
 set(TSSM_VERSION_LINE "" CACHE STRING
   "The About tab's version line; empty: the branch and the build's commit")
@@ -773,7 +773,7 @@ message(STATUS "Program name: \"${TSSM_PC_TITLE}\", version ${TSSM_PC_VERSION}")
 # last_run.log's "built" stamp and the About tab name the build they are in.
 # The Switch names its own version there (TSSM_SWITCH_VERSION, the NACP's and the updater's).
 if(TSSM_SWITCH)
-  set(TSSM_SWITCH_VERSION "0.9.9" CACHE STRING "The version the Switch's NACP shows")
+  set(TSSM_SWITCH_VERSION "0.9.10" CACHE STRING "The version the Switch's NACP shows")
   set(_tssm_build_version "${TSSM_SWITCH_VERSION}")
 else()
   set(_tssm_build_version "${TSSM_PC_VERSION}")
