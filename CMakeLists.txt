@@ -1096,13 +1096,15 @@ target_include_directories(tssm_platform PRIVATE ${TSSM_COOP_ID_DIR})
 add_dependencies(tssm_platform tssm_coop_id)
 target_link_libraries(tssm_platform PUBLIC tssm_rw ${INPUT_LIBS} ${AUDIO_LIBS} ${NET_LIBS})
 target_link_libraries(tssm_platform PRIVATE ${FMV_LIBRARIES})
-option(TSSM_UPDATE "Enable the GitHub updater in desktop release packages" OFF)
+# The desktop's own switch: TSSM_UPDATE is the Switch's, the Android's and the
+# 3DS's, whose trees this file is merged into.
+option(TSSM_DESKTOP_UPDATE "Enable the GitHub updater in desktop release packages" OFF)
 set(TSSM_UPDATE_REPO "aidp2/tssm-ports" CACHE STRING "GitHub owner/repository for desktop updates")
-if(TSSM_UPDATE)
+if(TSSM_DESKTOP_UPDATE)
   if(NOT (WIN32 OR APPLE OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 8
                             AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$"))
      OR NOT TSSM_GUI OR NOT FMV_INCLUDES OR NOT TARGET tssm_sdl)
-    message(FATAL_ERROR "TSSM_UPDATE needs a supported desktop target, SDL, the GUI and FFmpeg.")
+    message(FATAL_ERROR "TSSM_DESKTOP_UPDATE needs a supported desktop target, SDL, the GUI and FFmpeg.")
   endif()
   if(NOT TSSM_UPDATE_REPO MATCHES "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
      OR NOT TSSM_PC_VERSION MATCHES "^[0-9]+(\\.[0-9]+)?(\\.[0-9]+)?(\\.[0-9]+)?$")
@@ -1114,7 +1116,7 @@ if(TSSM_UPDATE)
     target_compile_definitions(tssm_desktop_update PRIVATE TSSM_UPDATE_KEEP_OWN_BUILD)
   endif()
   target_sources(tssm_platform PRIVATE ${PC_DIR}/iUpdate.cpp ${PC_DIR}/gui/iGuiUpdates.cpp)
-  target_compile_definitions(tssm_platform PRIVATE TSSM_UPDATE
+  target_compile_definitions(tssm_platform PRIVATE TSSM_DESKTOP_UPDATE
     "TSSM_UPDATE_REPO=\"${TSSM_UPDATE_REPO}\"" "TSSM_UPDATE_VERSION=\"${TSSM_PC_VERSION}\"")
   target_link_libraries(tssm_platform PRIVATE tssm_desktop_update)
   add_executable(tssm-update ${PC_DIR}/iDesktopUpdateHelper.cpp ${PC_DIR}/iDesktopUpdateFiles.cpp)
@@ -2213,7 +2215,8 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_test(NAME tssm_geckotest COMMAND tssm_geckotest)
 endif()
 
-if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND FMV_INCLUDES)
+# The trees of the Switch, Android and 3DS already have this one, above.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND FMV_INCLUDES AND NOT TARGET tssm_updatetest)
   add_executable(tssm_updatetest ${PC_DIR}/tests/update_test.cpp ${PC_DIR}/iUpdate.cpp ${HOST_SOURCES})
   target_include_directories(tssm_updatetest PRIVATE ${TSSM_INCLUDES} ${FMV_INCLUDES})
   target_compile_options(tssm_updatetest PRIVATE ${TSSM_NO_WARNINGS})

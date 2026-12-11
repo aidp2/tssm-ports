@@ -53,7 +53,7 @@ const iConfigSetting kConfigSettings[] = {
     // draw_distance, a multiplier rather than a switch, is further down). A key that
     // nothing reads would be written into every config.ini as if it did
     // something. src/SB/Core/pc/PORTING.md lists what was removed.
-#ifdef TSSM_UPDATE
+#ifdef TSSM_DESKTOP_UPDATE
     { "update", "enabled", "on", "Allow checks for desktop releases on GitHub.",
       ICONFIG_BOOL, NULL, kNone, kNone },
     { "update", "check_at_start", "off", "Check for updates when the game starts.",

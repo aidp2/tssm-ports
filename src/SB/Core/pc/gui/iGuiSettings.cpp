@@ -2405,7 +2405,7 @@ void iGui::DrawSettings()
     }
     ImGui::Spacing();
     SettingsInterface();
-#ifdef TSSM_UPDATE
+#ifdef TSSM_DESKTOP_UPDATE
     ImGui::Spacing();
     SettingsUpdates();
 #endif
