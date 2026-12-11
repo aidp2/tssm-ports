@@ -339,6 +339,13 @@ bool iGui::UpdatesHud(const char* key, bool draw)
 
 void iGui::SettingsUpdates()
 {
+#ifdef TSSM_DESKTOP_UPDATE_TEST
+    // A test build's picture of this section (TSSM_GUI_CAPTURE): scrolled into view.
+    if (getenv("TSSM_UPDATE_TEST_SHOW") != NULL)
+    {
+        ImGui::SetScrollHereY(0.0f);
+    }
+#endif
     ImGui::SeparatorText("Updates");
     if (!iUpdateReady())
     {
