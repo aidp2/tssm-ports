@@ -99,9 +99,17 @@ namespace
         ImGui::PopStyleColor();
     }
 
+    // The game's frames this run (iGui::UpdatesPresent).
+    unsigned sPresents;
+
+    // Every way the game ends but a crash comes here: the window's close and
+    // the movie player's call exit() (rw/camera.cpp, iFMV.cpp) without the
+    // game's own exit path, so iSystemExit's call is rarely reached. A run that
+    // got ten seconds into the game ended the normal way: an update's old
+    // files can go (iDesktopUpdate.h).
     void AtExit()
     {
-        iDesktopUpdateShutdown(false);
+        iDesktopUpdateShutdown(sPresents >= 600);
     }
 
     void DrawRestart()
@@ -259,6 +267,14 @@ void iDesktopUpdateStartup()
         std::thread(TestDriver, strcmp(autoUpdate, "restart") == 0).detach();
     }
 #endif
+}
+
+void iGui::UpdatesPresent()
+{
+    if (sPresents < 600)
+    {
+        sPresents++;
+    }
 }
 
 void iGui::UpdatesNotice()
