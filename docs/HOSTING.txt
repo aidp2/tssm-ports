@@ -171,11 +171,12 @@ game".
 
 WHAT TO TELL THE OTHER PLAYER
 -----------------------------
-- Install the same version of the port as yours (TSSM Dehydrated 0.9.9,
-  from the Releases page). Both Co-op tabs show a "Co-op version" code at
-  the bottom: the two codes must be the same. 32-bit and 64-bit builds of
-  the same version play together, and so do Windows, Linux, macOS, Android
-  and Switch. The New 3DS has no co-op.
+- Install the same version of the port as yours (TSSM Dehydrated 0.9.10,
+  or 0.9.9, which plays with it; from the Releases page). Both Co-op tabs
+  show a "Co-op version" code at the bottom: the two codes must be the
+  same. 32-bit and 64-bit builds of the same version play together, and
+  so do Windows, Linux, macOS, Android and Switch. The New 3DS has no
+  co-op.
 - Use their own copy of the game files (from their own copy of the game,
   the same release and region as yours), with the same mods turned on as
   yours, or none. Never send them your game files.
