@@ -160,10 +160,16 @@ endif()
 file(STRINGS "${SRC}/${kPcDir}/iNetProto.h" proto REGEX "kProtoVersion = [0-9]+")
 string(REGEX REPLACE ".*kProtoVersion = ([0-9]+).*" "\\1" proto "${proto}")
 # The 0.9.9 desktop save-menu hotfix changes covered files, but only for
-# local save labels, slot display, and fonts. Keep this exact fingerprint
-# compatible with the published protocol 21 builds on all platforms.
-if(proto STREQUAL "21" AND coop_id STREQUAL
-    "8f50ee15d86f8892738f0cf776d13ad16b39d85af3b9d024b01392495df53ceb")
+# local save labels, slot display, and fonts. The 0.9.10 hotfix changes only
+# the local game files check (iCoopAssets.cpp, iCoop.cpp: no file written but
+# its own cache, and it stops when the game quits); the files code it sends
+# is the same. Keep these exact fingerprints compatible with the published
+# protocol 21 builds on all platforms:
+#   8f50ee15 the 0.9.9 desktop save-menu hotfix (Windows, Linux)
+#   6b21eb18 that one plus the 0.9.10 files check fix (Windows, Linux)
+#   7cb843bc the published 0.9.9 tree plus the 0.9.10 files check fix (macOS)
+if(proto STREQUAL "21" AND coop_id MATCHES
+    "^(8f50ee15d86f8892738f0cf776d13ad16b39d85af3b9d024b01392495df53ceb|6b21eb188f12e6cb42b5b909d338402a28e7a03d57fbf4f6460ac1fb214b0270|7cb843bc78f49c5237103b7f3b9773ba761e4c9288c81f5783fe04ca21296ba9)$")
   set(coop_id "084df4fe4aa3e08a7e79b5d1121c9eb8f2943098b237a9134631a658def7a588")
 endif()
 string(SHA256 full "tssm-coop build/2 ${coop_id} proto ${proto}")
