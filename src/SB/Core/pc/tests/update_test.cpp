@@ -160,6 +160,7 @@ static void TestVersions()
     CHECK(iUpdateCompareVersions(V("0.9.1"), V("0.10")) < 0, "0.9.1 < 0.10");
     CHECK(iUpdateCompareVersions(V("0.9"), V("0.10")) < 0, "0.9 < 0.10");
     CHECK(iUpdateCompareVersions(V("0.10"), V("0.9.9")) > 0, "0.10 > 0.9.9");
+    CHECK(iUpdateCompareVersions(V("0.9.10"), V("0.9.9")) > 0, "0.9.10 > 0.9.9");
     CHECK(iUpdateCompareVersions(V("0.9"), V("0.9.0")) == 0, "0.9 == 0.9.0");
     CHECK(iUpdateCompareVersions(V("1.0"), V("0.10")) > 0, "1.0 > 0.10");
     CHECK(iUpdateCompareVersions(V("0.8"), V("0.9")) < 0, "0.8 < 0.9");

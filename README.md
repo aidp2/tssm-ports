@@ -18,9 +18,9 @@ game files.
 Two ways to play
 ----------------
 
-- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.9
-  for Android: `TSSM-Dehydrated-0.9.9-Android.apk` for 64-bit phones and
-  `TSSM-Dehydrated-0.9.9-Android-32bit.apk` for older 32-bit-only ones, with no game data.
+- **Download it ready-made.** This repository's Releases page has *TSSM Dehydrated* 0.9.10
+  for Android: `TSSM-Dehydrated-0.9.10-Android.apk` for 64-bit phones and
+  `TSSM-Dehydrated-0.9.10-Android-32bit.apk` for older 32-bit-only ones, with no game data.
   0.9.2 and later update themselves when you ask: settings window (three fingers on the
   screen), Settings tab, *Updates*, *Check for updates*. A first install, or one over 0.9,
   is by hand (it installs over 0.9; saves stay). The APKs are this branch's release build
