@@ -1,9 +1,14 @@
 // Standalone so the game and its libraries can be replaced after they exit.
+//   tssm-update <install> <pid>        when the game ends: install, start the game
+//   tssm-update <install> <pid> quit   when the game ends: install
+//   tssm-update                        run by the player: put the old version back
 #include "iDesktopUpdateFiles.h"
 
 #include <chrono>
 #include <cstdlib>
+#include <cstdio>
 #include <fstream>
+#include <iostream>
 #include <thread>
 #include <cwchar>
 
@@ -69,7 +74,18 @@ bool Launch(const fs::path& program)
 #endif
 }
 
-int Apply(const fs::path& helper, const fs::path& install, unsigned long pid)
+fs::path ProgramIn(const fs::path& install)
+{
+#ifdef __APPLE__
+    return install / "Contents/MacOS/tssm";
+#elif defined(_WIN32)
+    return install / Program;
+#else
+    return install / "run.sh";
+#endif
+}
+
+int Apply(const fs::path& helper, const fs::path& install, unsigned long pid, bool relaunch)
 {
     const fs::path stage = helper.parent_path();
     if (stage.filename() != Stage ||
@@ -92,80 +108,129 @@ int Apply(const fs::path& helper, const fs::path& install, unsigned long pid)
         log << "The previous game process did not close. No files were installed.\n";
         return 1;
     }
+    // The game held this until it ended. A copy started since has it now.
+    StageLock lock;
+    bool locked = lock.Take(stage);
+    for (int i = 0; i < 100 && !locked; ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        locked = lock.Take(stage);
+    }
+    if (!locked)
+    {
+        return 1;
+    }
     std::string error;
+    bool installed = false;
     try
     {
-        const fs::path workingDirectory = fs::current_path();
-#ifdef __APPLE__
-        const fs::path program = install / "Contents/MacOS/tssm";
-#elif defined(_WIN32)
-        const fs::path program = install / Program;
-#else
-        const fs::path program = install / "run.sh";
-#endif
-        if (!InstallFiles(install, stage, error))
-        {
-            log << error << '\n';
-            log.close();
-            // An empty backup means moves were rolled back. The old game can
-            // start again and clear the staging folder after showing the result.
-            std::error_code ec;
-            const fs::path backup = stage / "backup";
-            bool stillHasBackup = fs::exists(backup, ec);
-            if (stillHasBackup && !ec)
-            {
-                stillHasBackup = false;
-                for (const auto& entry : fs::recursive_directory_iterator(backup))
-                {
-                    if (!entry.is_directory())
-                    {
-                        stillHasBackup = true;
-                        break;
-                    }
-                }
-            }
-            if (!ec && !stillHasBackup && Regular(program))
-            {
-                std::ofstream(stage / "complete").close();
-            }
-            return 1;
-        }
-        log << "The desktop update was installed.\n";
-        log.close();
-        std::ofstream(stage / "complete").close();
-        std::error_code ec;
-        fs::current_path(workingDirectory, ec);
-        if (!Launch(program))
-        {
-            std::ofstream(stage / "result.txt", std::ios::app) << "Open the game again to play.\n";
-            return 1;
-        }
+        installed = InstallFiles(install, stage, error);
     }
     catch (const std::exception& exception)
     {
-        log << exception.what() << '\n';
+        error = exception.what();
+        RestoreBackup(install, stage);
+    }
+    log << (installed ? "The desktop update was installed." : error) << '\n';
+    log.close();
+    if (installed)
+    {
+        std::ofstream(stage / "complete").close();
+    }
+    lock.Release();
+    // The new version, or after a failure the old one, which says why.
+    const fs::path program = ProgramIn(install);
+    if (relaunch && (!Regular(program) || !Launch(program)))
+    {
         return 1;
     }
+    return installed ? 0 : 1;
+}
+
+#ifndef __APPLE__
+int PutBack(const fs::path& self)
+{
+    if (self.filename() != Helper)
+    {
+        return 1;
+    }
+    const fs::path install = self.parent_path();
+    const fs::path stage = install / Stage;
+    const StageState state = ReadStage(stage);
+    if (state != StageState::Interrupted && state != StageState::Installed)
+    {
+        puts("There is no update to undo. Updates are in the game's Settings.");
+        return 0;
+    }
+    StageLock lock;
+    if (!lock.Take(stage))
+    {
+        puts("Close the game, then run this again.");
+        return 1;
+    }
+    if (state == StageState::Installed)
+    {
+        printf("Put back the version from before the last update? (y/n) ");
+        fflush(stdout);
+        std::string answer;
+        if (!std::getline(std::cin, answer) || (answer[0] != 'y' && answer[0] != 'Y'))
+        {
+            return 0;
+        }
+    }
+    if (!RestoreBackup(install, stage))
+    {
+        puts("Some files could not be put back. Close the game, then run this again.");
+        return 1;
+    }
+    std::error_code error;
+    fs::remove(stage / "complete", error);
+    fs::remove(stage / "result.txt", error);
+    lock.Release();
+    puts("The old version is back.");
+    Launch(ProgramIn(install));
     return 0;
 }
+#endif
 }
 
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv)
 {
-    if (argc != 3)
+    if (argc == 1)
+    {
+        wchar_t self[32768];
+        const DWORD count = GetModuleFileNameW(nullptr, self, 32768);
+        const int result = count && count < 32768 ? PutBack(fs::path(self)) : 1;
+        // Started from Explorer, the window would close on the words.
+        DWORD processes[2];
+        if (GetConsoleProcessList(processes, 2) == 1)
+        {
+            puts("Press Enter to close.");
+            getchar();
+        }
+        return result;
+    }
+    if (argc != 3 && argc != 4)
     {
         return 1;
     }
-    return Apply(fs::path(argv[0]), fs::path(argv[1]), std::wcstoul(argv[2], nullptr, 10));
+    return Apply(fs::path(argv[0]), fs::path(argv[1]), std::wcstoul(argv[2], nullptr, 10), argc == 3);
 }
 #else
 int main(int argc, char** argv)
 {
-    if (argc != 3)
+#ifndef __APPLE__
+    if (argc == 1)
+    {
+        std::error_code error;
+        return PutBack(fs::read_symlink("/proc/self/exe", error));
+    }
+#endif
+    if (argc != 3 && argc != 4)
     {
         return 1;
     }
-    return Apply(fs::path(argv[0]), fs::path(argv[1]), std::strtoul(argv[2], nullptr, 10));
+    return Apply(fs::path(argv[0]), fs::path(argv[1]), std::strtoul(argv[2], nullptr, 10), argc == 3);
 }
 #endif

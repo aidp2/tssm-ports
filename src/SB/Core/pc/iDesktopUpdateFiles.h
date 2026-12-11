@@ -30,7 +30,45 @@ bool ManagedFile(const std::string& path);
 bool HasMarker(const fs::path& root);
 bool StageArchive(const fs::path& archive, const fs::path& payload, const iUpdateVersion& version,
                   const std::atomic<bool>& stop);
+
+// On disk, whatever the system has cached.
+bool FlushFile(const fs::path& path);
+
+// Swaps the staged files in. Every file it replaces is first copied, whole, to
+// stage/backup, and each swap is one rename over the old file: a file is the
+// old one or the new one, never missing, and a power cut part way leaves what
+// RestoreBackup needs. On a failure the old files are back.
 bool InstallFiles(const fs::path& install, const fs::path& stage, std::string& error);
+
+// Puts back the files InstallFiles replaced. False when one could not be.
+bool RestoreBackup(const fs::path& install, const fs::path& stage);
+
+// What an earlier run left in the update folder.
+enum class StageState
+{
+    None,
+    Leftover,    // nothing of the installation is in it
+    Interrupted, // the swap stopped part way: RestoreBackup
+    Installed    // the new version is in, and the old one's files are kept
+};
+StageState ReadStage(const fs::path& stage);
+
+// Who is using the update folder: the game from its download on, and the
+// installer. Released when the process ends, however it ends.
+class StageLock
+{
+public:
+    ~StageLock() { Release(); }
+    bool Take(const fs::path& stage);
+    void Release();
+
+private:
+#ifdef _WIN32
+    void* handle = nullptr;
+#else
+    int handle = -1;
+#endif
+};
 }
 
 #endif

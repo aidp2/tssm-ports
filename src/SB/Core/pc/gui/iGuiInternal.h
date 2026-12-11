@@ -64,6 +64,8 @@ namespace iGui
     void SettingsGameFiles();
 #ifdef TSSM_DESKTOP_UPDATE
     void SettingsUpdates();
+    void UpdatesNotice();
+    bool UpdatesHud(const char* key, bool draw);
 #endif
     void SettingsDisplay();
     void SettingsExtras();

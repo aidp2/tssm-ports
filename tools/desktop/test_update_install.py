@@ -1,4 +1,6 @@
 """Exercise the standalone updater in disposable installation folders."""
+from contextlib import contextmanager
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,6 +17,9 @@ WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
 EXE = "tssm.exe" if WINDOWS else "tssm"
 HELPER = "tssm-update.exe" if WINDOWS else "tssm-update"
+RUNNER = "game-run.exe" if WINDOWS else "game-run"
+# Letters no one PC code page has all of.
+FOLDER = "desktop update J\u00fcrgen \u0416 \u65e5\u672c-"
 
 
 def put(path, data):
@@ -22,7 +27,7 @@ def put(path, data):
     path.write_bytes(data)
 
 
-def fixture(root, helper):
+def fixture(root, helper, game):
     install = root / "TSSM Dehydrated.app" if MAC else root
     stage = root / ".tssm-update"
     stage.mkdir()
@@ -35,15 +40,19 @@ def fixture(root, helper):
     shutil.copy2(helper, bundled_helper)
     for directory in (install, payload):
         put(directory / resources / MARKER, MARKER_VALUE.encode())
-    put(install / executable, b"old executable")
     new = payload / executable
-    put(new, b"new executable")
     if WINDOWS:
-        shutil.copy2(helper, new)
+        # Bytes past a program's end do not change it.
+        put(install / executable, game.read_bytes() + b"old executable")
+        put(new, game.read_bytes() + b"new executable")
     else:
-        launch = new if MAC else payload / "run.sh"
-        put(launch, b"#!/bin/sh\nexit 0\n")
-        launch.chmod(0o755)
+        put(install / executable, b"old executable")
+        put(new, b"new executable")
+        for directory in (install, payload):
+            launch = directory / executable if MAC else directory / "run.sh"
+            put(launch, b'#!/bin/sh\n: > "$(dirname "$0")/started"\n# ' + directory.name.encode() + b"\n")
+            launch.chmod(0o755)
+    shutil.copy2(helper, install / executable.parent / HELPER)
     put(install / resources / "README.txt", b"old packaged file")
     put(payload / resources / "README.txt", b"new packaged file")
     if not MAC:
@@ -52,10 +61,10 @@ def fixture(root, helper):
             put(payload / name, b"new packaged library")
     for name in ("config.ini", "saves/player.sav", "mods/player/mod.ini"):
         put(root / name, b"player data")
-    return install, stage, executable, resources, new.read_bytes()
+    return install, stage, executable, resources
 
 
-def stage_archive(root, stage, stage_test):
+def make_archive(root, stage):
     payload = stage / "payload"
     archive = root / "synthetic-release"
     files = [(path, path.relative_to(payload).as_posix()) for path in payload.rglob("*")
@@ -72,17 +81,65 @@ def stage_archive(root, stage, stage_test):
         with tarfile.open(archive, "w:gz") as output:
             for path, name in files:
                 output.add(path, prefix + name)
+    return archive
+
+
+def stage_archive(root, stage, stage_test):
+    archive = make_archive(root, stage)
+    payload = stage / "payload"
     shutil.rmtree(payload)
-    subprocess.run([stage_test, "--stage", archive, payload], check=True, timeout=30)
+    # Relative: a test's argv is in the code page that cannot spell the folder.
+    subprocess.run([stage_test, "--stage", archive.name, payload.relative_to(root)], cwd=root,
+                   check=True, timeout=30)
     assert not (payload / "unmanaged").exists()
 
 
-def run(helper, stage_test, lock=False):
-    with tempfile.TemporaryDirectory(prefix="desktop update Spiel-") as temporary:
-        root = Path(temporary)
-        install, stage, executable, resources, new = fixture(root, helper)
+def wait_for(what, seconds=15):
+    end = time.monotonic() + seconds
+    while not what():
+        assert time.monotonic() < end, "timed out"
+        time.sleep(0.05)
+
+
+@contextmanager
+def folder():
+    with tempfile.TemporaryDirectory(prefix=FOLDER, ignore_cleanup_errors=True) as temporary:
+        yield Path(temporary)
+
+
+class Game:
+    """The updater as the game runs it, in one installation folder (not on a Mac: its
+    installation is a bundle)."""
+
+    def __init__(self, root, stage_test):
+        self.root = root
+        if not (root / RUNNER).exists():
+            shutil.copy2(stage_test, root / RUNNER)
+        self.env = dict(os.environ)
+        for name in ("RECOMPLAUNCHER", "TSSM_LOCAL_COOP"):
+            self.env.pop(name, None)
+        library = "PATH" if WINDOWS else "LD_LIBRARY_PATH"
+        self.env[library] = str(stage_test.parent) + os.pathsep + self.env.get(library, "")
+
+    def start(self, *args):
+        return subprocess.Popen([self.root / RUNNER, "--run", *args], cwd=self.root, env=self.env,
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace")
+
+    def run(self, *args):
+        process = self.start(*args)
+        out, _ = process.communicate("\n", timeout=60)
+        return process.returncode, out
+
+
+def install(helper, stage_test, game, lock=False, restart=True):
+    """The installer, from the game's end on."""
+    with folder() as root:
+        install, stage, executable, resources = fixture(root, helper, game)
+        old, new = ((d / executable).read_bytes() for d in (install, stage / "payload"))
         if stage_test and not MAC:
             stage_archive(root, stage, stage_test)
+        started = install / executable.parent / "started"
         blocker = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(20)"])
         updater = None
         lock_file = None
@@ -90,26 +147,43 @@ def run(helper, stage_test, lock=False):
             if lock:
                 # Windows' normal CRT file handle denies rename while it is open.
                 lock_file = (install / executable).open("rb")
-            updater = subprocess.Popen([stage / HELPER, install, str(blocker.pid)])
+            updater = subprocess.Popen([stage / HELPER, install, str(blocker.pid)] +
+                                       ([] if restart else ["quit"]))
             time.sleep(0.25)
             assert updater.poll() is None
-            assert (install / executable).read_bytes() == b"old executable"
+            assert (install / executable).read_bytes() == old
             blocker.terminate()
             blocker.wait(timeout=5)
-            result = updater.wait(timeout=12)
+            result = updater.wait(timeout=20)
+            message = (stage / "result.txt").read_text()
             if lock:
-                message = (stage / "result.txt").read_text()
                 assert result != 0 and "Could not update" in message, message
-                assert (install / executable).read_bytes() == b"old executable"
+                assert (install / executable).read_bytes() == old
+                assert not list(p for p in (stage / "backup").rglob("*") if p.is_file())
                 expected = b"old packaged file"
             else:
-                assert result == 0, (stage / "result.txt").read_text()
+                assert result == 0, message
                 assert (install / executable).read_bytes() == new
                 assert (stage / "complete").is_file()
+                if not MAC:
+                    assert (stage / "backup" / executable).read_bytes() == old
                 expected = b"new packaged file"
             assert (install / resources / "README.txt").read_bytes() == expected
             for name in ("config.ini", "saves/player.sav", "mods/player/mod.ini"):
                 assert (root / name).read_bytes() == b"player data"
+            if restart:
+                wait_for(started.exists)  # the new game, or after a failure the old one
+            else:
+                time.sleep(0.5)
+                assert not started.exists()
+            if lock and stage_test:
+                # The old game's next start says so, once, and clears the folder.
+                lock_file.close()
+                code, out = Game(root, stage_test).run("start")
+                assert code == 0 and "not installed. Could not update " + EXE in out, out
+                wait_for(lambda: not stage.exists())
+                code, out = Game(root, stage_test).run("start")
+                assert "not installed" not in out, out
         finally:
             if lock_file:
                 lock_file.close()
@@ -117,18 +191,114 @@ def run(helper, stage_test, lock=False):
                 if child is not None and child.poll() is None:
                     child.kill()
                     child.wait()
-        # The relaunched Windows fixture can briefly hold the executable open.
-        if WINDOWS:
-            time.sleep(0.25)
+
+
+def leftovers(helper, stage_test, game):
+    """What a game that was ended part way through an update left behind."""
+    # A download, or a staged update that was never installed.
+    with folder() as root:
+        install, stage, executable, _ = fixture(root, helper, game)
+        put(stage / "download", b"half a download")
+        old = (install / executable).read_bytes()
+        code, out = Game(root, stage_test).run("download")
+        assert code == 0, "a leftover folder stops every later update: " + out
+        assert not (stage / "payload").exists() and (install / executable).read_bytes() == old
+
+    # Not while another copy of the game is using it.
+    with folder() as root:
+        stage = root / ".tssm-update"
+        holder = Game(root, stage_test).start("hold")
+        wait_for(stage.exists)
+        assert holder.stdout.readline() and holder.stdout.readline().startswith("ok")
+        put(stage / "download", b"half a download")
+        code, out = Game(root, stage_test).run("start")
+        assert code == 0 and (stage / "download").is_file(), out
+        code, out = Game(root, stage_test).run("download")
+        assert code != 0 and (stage / "download").is_file(), out
+        holder.communicate("\n", timeout=20)
+        assert not stage.exists()
+
+
+def interrupted(helper, stage_test, game):
+    """A power cut during the swap: one file swapped, one not yet."""
+    for undo in ("start", HELPER):
+        with folder() as root:
+            install, stage, executable, _ = fixture(root, helper, game)
+            old = (install / executable).read_bytes()
+            shutil.copytree(install, stage / "backup", ignore=shutil.ignore_patterns(
+                stage.name, "config.ini", "saves", "mods", HELPER))
+            shutil.copy2(stage / "payload" / "README.txt", install / "README.txt")
+            (stage / "payload" / "README.txt").unlink()
+            put(stage / "result.txt", b"")
+            if undo == "start":
+                code, out = Game(root, stage_test).run("start")
+                assert code == 0 and "the old files were put back" in out, out
+                wait_for(lambda: not stage.exists())
+            else:
+                subprocess.run([install / HELPER], check=True, timeout=20, stdin=subprocess.DEVNULL)
+                wait_for((root / "started").exists)
+            assert (install / "README.txt").read_bytes() == b"old packaged file"
+            assert (install / executable).read_bytes() == old
+
+
+def whole_update(helper, stage_test, game):
+    """Download, quit the normal way, and the first runs of the new version."""
+    with folder() as root:
+        install, stage, executable, _ = fixture(root, helper, game)
+        old, new = ((d / executable).read_bytes() for d in (install, stage / "payload"))
+        make_archive(root, stage)
+        shutil.rmtree(stage)
+        runs = Game(root, stage_test)
+        code, out = runs.run("update", "synthetic-release")
+        assert code == 0, out
+        wait_for((stage / "complete").exists)
+        time.sleep(0.5)
+        assert not (root / "started").exists()
+        assert (install / executable).read_bytes() == new
+        assert (install / "README.txt").read_bytes() == b"new packaged file"
+        # The old files are kept until a run of the new version ends normally.
+        code, out = runs.run("crash")
+        assert code == 0 and (stage / "backup" / executable).read_bytes() == old, out
+        assert (install / executable).read_bytes() == new
+        # The player can go back to them, and only on a yes.
+        for answer, expected in (("n\n", new), ("y\n", old)):
+            subprocess.run([install / HELPER], check=True, timeout=20, input=answer.encode())
+            assert (install / executable).read_bytes() == expected
+        wait_for((root / "started").exists)
+        assert (install / "README.txt").read_bytes() == b"old packaged file"
+        runs.run("start")
+        wait_for(lambda: not stage.exists())
+
+    # Or, after a normal end, they are gone.
+    with folder() as root:
+        install, stage, executable, _ = fixture(root, helper, game)
+        new = (stage / "payload" / executable).read_bytes()
+        make_archive(root, stage)
+        shutil.rmtree(stage)
+        runs = Game(root, stage_test)
+        runs.run("update", "synthetic-release")
+        wait_for((stage / "complete").exists)
+        time.sleep(0.5)
+        code, out = runs.run("start")
+        assert code == 0 and not stage.exists(), out
+        assert (install / executable).read_bytes() == new
 
 
 def main():
-    helper = Path(sys.argv[1]).resolve()
-    stage_test = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
-    run(helper, stage_test)
+    helper, stage_test, game = (Path(arg).resolve() for arg in sys.argv[1:4])
+    # One test by name, or all of them.
+    tests = {
+        "install": lambda: install(helper, stage_test, game),
+        "quit": lambda: install(helper, stage_test, game, restart=False),
+    }
     if WINDOWS:
-        run(helper, stage_test, lock=True)
-    print("Desktop update waited for the game and preserved player files.")
+        tests["lock"] = lambda: install(helper, stage_test, game, lock=True)
+    if not MAC:
+        for test in (leftovers, interrupted, whole_update):
+            tests[test.__name__] = lambda test=test: test(helper, stage_test, game)
+    for name in sys.argv[4:] or tests:
+        tests[name]()
+        print(name + ": ok", flush=True)
 
 
 if __name__ == "__main__":
