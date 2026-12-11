@@ -104,7 +104,7 @@ for arch in arm64 x86_64; do
     -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.9 -DTSSM_VERSION_LINE=0.9.9 \
     -DCMAKE_PREFIX_PATH="$(cd ../ffmpeg-$arch/usr && pwd)" \
     -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=@executable_path/../Frameworks'
-  cmake --build ../build-mac-$arch --target tssm tssm-update
+  cmake --build ../build-mac-$arch --target tssm
 done
 tools/macos/make_universal.sh ../build-mac-arm64 ../build-mac-x86_64 ../ffmpeg-arm64/usr/lib \
   ../ffmpeg-x86_64/usr/lib ../build-mac-universal
