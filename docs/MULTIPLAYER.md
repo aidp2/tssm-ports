@@ -510,6 +510,7 @@ New (all PC-only):
 | `src/SB/Core/pc/tests/netfuzzcore.h`, `netfuzzcore.cpp` | The fuzz targets and their invariants, shared by `tssm_nettest`'s loop and the libFuzzer target. |
 | `src/SB/Core/pc/tests/netfuzz.cpp` | Optional libFuzzer target (`TSSM_NETFUZZ=ON`; not part of regress). |
 | `tools/coop_test.py` | Two copies on one PC through 127.0.0.1 (4.7). |
+| `tools/coop_files_test.py` | Quitting while the game files are checked (2.5): no file changes. |
 | `docs/MULTIPLAYER.md` | This document. |
 
 Changed:

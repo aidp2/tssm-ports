@@ -14,12 +14,14 @@
 
 #include "iHost.h"
 #include "iNetCrypto.h"
+#include "iSaveStore.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include <algorithm>
+#include <atomic>
 #include <map>
 #include <string>
 #include <vector>
@@ -30,6 +32,8 @@ namespace
     // loop) cannot keep the I/O thread busy for ever.
     const S32 kMaxDepth = 12;
     const size_t kMaxFiles = 20000;
+
+    std::atomic<bool> sStop{ false }; // iCoopHashStop
 
     struct FileEntry
     {
@@ -87,7 +91,7 @@ namespace
 
         for (const std::string& name : names)
         {
-            if (out.size() >= kMaxFiles)
+            if (out.size() >= kMaxFiles || sStop)
             {
                 break;
             }
@@ -137,7 +141,7 @@ namespace
             {
                 iNet::sha256_update(&s, buf.data(), n);
             }
-            if (n < buf.size())
+            if (n < buf.size() || sStop)
             {
                 break;
             }
@@ -230,11 +234,20 @@ namespace
 
     void SaveCache(const std::string& path, const Cache& cache)
     {
-        if (path.empty())
+        if (path.empty() || sStop)
         {
             return;
         }
-        std::string temp = path + ".tmp";
+        // This file and no other: one written anywhere else could be a file of
+        // the player's.
+        const std::string own = std::string(iSaveStoreRoot()) + "/coop_files.cache";
+        if (path != own)
+        {
+            printf("tssm: coop: the game files cache was not written: not the save folder's own\n");
+            fflush(stdout);
+            return;
+        }
+        std::string temp = own + ".tmp";
         FILE* fp = fopen(temp.c_str(), "wb");
         if (fp == NULL)
         {
@@ -250,7 +263,7 @@ namespace
         bool ok = fclose(fp) == 0;
         if (ok)
         {
-            iHostRenameReplace(temp.c_str(), path.c_str());
+            iHostRenameReplace(temp.c_str(), own.c_str());
         }
         else
         {
@@ -280,7 +293,12 @@ namespace
             }
             else
             {
-                if (!HashFile(f.full, hash))
+                const bool read = HashFile(f.full, hash);
+                if (sStop)
+                {
+                    return false;
+                }
+                if (!read)
                 {
                     // Unreadable: counted as a file with no content, so both
                     // sides still have to agree on its name and size.
@@ -310,6 +328,16 @@ namespace
     }
 } // namespace
 
+void iCoopHashStop(bool stop)
+{
+    sStop = stop;
+}
+
+bool iCoopHashStopped()
+{
+    return sStop;
+}
+
 bool iCoopHashAssets(const iCoopAssetJob& job, uint8_t out[iNet::kHashSize], char* why,
                      size_t whySize, size_t* fileCount)
 {
@@ -325,7 +353,8 @@ bool iCoopHashAssets(const iCoopAssetJob& job, uint8_t out[iNet::kHashSize], cha
     std::string root = job.assetRoot.empty() ? "." : job.assetRoot;
     if (!HashFolder(total, "game", root, true, cache, &changed, &files) || files == 0)
     {
-        snprintf(why, whySize, "the game's files could not be read (check [assets] path)");
+        snprintf(why, whySize, "%s", sStop ? "the game is closing" :
+                 "the game's files could not be read (check [assets] path)");
         return false;
     }
     if (!job.modRoot.empty())
@@ -337,6 +366,11 @@ bool iCoopHashAssets(const iCoopAssetJob& job, uint8_t out[iNet::kHashSize], cha
         HashFolder(total, "mods", job.mods[i], false, cache, &changed, &files);
     }
     iNet::sha256_final(&total, out);
+    if (sStop)
+    {
+        snprintf(why, whySize, "the game is closing");
+        return false;
+    }
 
     if (changed)
     {
