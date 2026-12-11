@@ -1,27 +1,40 @@
 # Desktop updates
 
-In the game or its launcher, open **Settings → Updates** and select **Check for
-updates**. When a newer desktop release is available, select **Download**. The
-new version is installed when you quit the game, or at once with **Restart now**
-(save your progress first). You can turn update checks off or opt into a check
-at startup in the same section. A new version found at startup is named at the
-top of the game's picture for a few seconds, and at the top of the settings
-window.
+From 0.9.10, the Windows, Linux and Mac downloads can update themselves. In the
+game (F1) or its launcher, open the **Settings** tab; **Updates** is its last
+section. Select **Check for updates**. When a newer version is out, select
+**Download**. The new version is installed when you quit the game, or at once
+with **Restart now** (save your progress first).
 
-The updater chooses the Windows x64 or x86 ZIP, the Linux x86-64 tar.gz, or the
-universal macOS ZIP. It checks the download against the release's `SHA256SUMS`
-and GitHub's asset digest when available. The installer runs after the game
-closes. It replaces packaged files while keeping saves, configuration and mods.
+Nothing is looked up until you select **Check for updates**. To have the game
+look each time it starts, turn on **At start-up** in the same section; it is
+off until you do. A new version found at start-up is named at the top of the
+game's picture for a few seconds, and at the top of the settings window.
+**Updates** turns the checks off altogether.
 
-Use the updater from a writable installation folder or macOS Applications.
-RecompLauncher manages its own updates. Source builds use their own build
-recipe to keep custom names, icons and other modifications. A macOS bundle with
-modified contents must also be updated by hand.
+0.9.9 and earlier have no updater: download 0.9.10 from the Releases page once,
+by hand. Your settings and saves carry over.
+
+The updater takes the Windows x64 or x86 zip, the Linux x86-64 tar.gz, or the
+macOS zip, whichever this copy is. It checks the download against the release's
+`SHA256SUMS` and GitHub's own checksum of the file. The installer runs after the
+game closes. It replaces the downloaded package's files and keeps saves,
+settings, mods and anything else of yours beside the game.
+
+Update from a folder of your own (Documents, the desktop, a games folder) or,
+on a Mac, from Applications. A copy in a folder the game cannot change, such as
+Program Files, says so before anything is downloaded; download the new version
+by hand there. RecompLauncher keeps its own copy up to date, so the game's own
+updates are off when RecompLauncher starts it. A build of your own has no
+updater (see "Building a release").
 
 ## When an update goes wrong
 
 If a file is locked or a replacement fails, the installer puts the old files
 back and starts the game again, which says why in the same places.
+
+A download that does not match its checksum, breaks off, or is for another
+system is deleted, and nothing is changed.
 
 A crash, a forced close or a power cut during an update is put right the next
 time the game starts: an unfinished download is thrown away, and a half-done
@@ -51,10 +64,103 @@ Linux packagers. `tools/macos/make_universal.sh` joins the two Mac ones. The
 packagers add the updater marker alongside the helper, or inside the standard
 signed app on macOS.
 
-Include each desktop archive in the release's `SHA256SUMS`. The updater uses
-the same numeric version naming and GitHub release as the console builds.
-Windows uses the inbox `curl.exe` and `tar.exe`. On Linux, `curl` and `tar`
-must be installed in `/usr/bin`. macOS uses the system tools.
+Windows uses the inbox `curl.exe` and `tar.exe` (Windows 10 1803 and later). On
+Linux, `curl` and `tar` must be installed in `/usr/bin`. macOS uses the system
+tools.
 
 The CMake switch is `TSSM_DESKTOP_UPDATE`. `TSSM_UPDATE` is the one of the
 Switch, Android and 3DS builds, which have updaters of their own.
+`TSSM_DESKTOP_UPDATE_TEST` makes a test build (below), never a release.
+
+## What every release keeps
+
+A copy of 0.9.10 updates itself to every later release only if each release
+keeps to what 0.9.10's updater reads. Its rules cannot change once it is in
+players' hands, so a later release must keep all of these. (A later updater may
+read more, but the copies already installed read only this.)
+
+1. **Where.** The release is on `aidp2/tssm-ports` (not renamed or moved) and is
+   the one GitHub marks **Latest**: the updater asks for
+   `/repos/aidp2/tssm-ports/releases/latest`, which never returns a draft or a
+   pre-release. Drafts and pre-releases are never offered. A release marked
+   Latest without the desktop packages (one for a console alone, say) makes
+   every desktop copy say it is up to date: give such a release the desktop
+   packages again, or do not mark it Latest.
+2. **Names.** Exactly `TSSM-Dehydrated-<version>-Windows-x64.zip`,
+   `-Windows-x86.zip`, `-Linux-x86_64.tar.gz` and `-macOS.zip` (the `.dmg` is
+   not read). `<version>` is one to four numbers with dots between, each at most
+   nine digits: no letters, no `v`, no `-beta`. The tag's name is not read.
+3. **Versions** are compared number by number, a missing number counting as 0:
+   0.9.9 < 0.9.10 < 0.9.11 < 0.10 < 1.0 = 1.0.0. Only a higher version is
+   offered, so a copy never goes back; the same version is "up to date".
+4. **Checksums.** One file named exactly `SHA256SUMS` in the same release, at
+   most 64 KB, with a line `<64 hex digits><two spaces, or a space and *><file
+   name>` for each desktop package (as `sha256sum` writes them). A name may have
+   two lines only with the same sum. GitHub's own checksum of the upload must
+   agree with it (it does for a file uploaded as is).
+5. **Sizes and counts.** Each desktop package at most 64 MiB; at most 64 files
+   in the release (the desktop packages and `SHA256SUMS` among the first 64
+   GitHub lists); its JSON at most 1 MiB; at most 128 files in a package and
+   256 MiB unpacked.
+6. **Links.** The packages are files uploaded to the release, so their links
+   are `https://github.com/aidp2/tssm-ports/releases/download/...`. The updater
+   follows GitHub's redirect only to `objects.githubusercontent.com` or
+   `release-assets.githubusercontent.com`.
+7. **Layout.**
+   - Windows zip: the files at the top, no folder. It must have `tssm.exe` and
+     `tssm-update.exe` built for the zip's Windows (x64 or x86), and
+     `tssm-update-package`.
+   - Linux tar.gz: one folder, `TSSM-Dehydrated-<version>-Linux-x86_64/`, the
+     version the file's name has, holding `tssm` and `tssm-update` (x86-64
+     programs), `run.sh` and `tssm-update-package`.
+   - macOS zip: `TSSM-Dehydrated-<version>-macOS/TSSM Dehydrated.app/`, with
+     `Contents/Info.plist`, `Contents/_CodeSignature/CodeResources`,
+     `Contents/MacOS/tssm`, `Contents/MacOS/tssm-update` and
+     `Contents/Resources/tssm-update-package`, signed so that
+     `codesign --verify --strict --deep` passes (the ad hoc signature the
+     packager makes is enough).
+   - `tssm-update-package` holds the line `TSSM desktop update package 1`.
+8. **What is installed** (Windows and Linux; on a Mac the whole app is
+   swapped). The installer is the *installed* version's `tssm-update`, so
+   0.9.10's rules decide what of a later package goes in:
+   - at the top: `tssm.exe`/`tssm`, `tssm-update(.exe)`,
+     `tssm-update-package`, and any `.txt`, `.md` or `.json` file; on Windows
+     any `.dll` and `.bat`; on Linux any `.sh`;
+   - `licenses/<name>.txt`;
+   - on Linux, `lib/lib<name>.so<...>`.
+
+   Anything else in a package (another folder, a program under another name, a
+   `.ini`) is left out by 0.9.10. A release that needs such a file must first
+   ship an updater that takes it, and keep the file optional for one release.
+   Names use only letters A-Z and a-z, digits, spaces and `_ . - ( )`, and do
+   not end in a dot or a space. A package never carries `config.ini`,
+   `gamecontrollerdb.txt`, `mods/` or saves: those are the player's. A file the
+   new version no longer has stays where it was.
+9. **The update folder.** A later version must still read the
+   `.tssm-update` folder 0.9.10's installer leaves (`backup/`, `payload/`,
+   `complete`, `result.txt`, `lock`; `iDesktopUpdateFiles.h`): at its first
+   start it finds the update in, keeps the old files until its first normal
+   end, and then clears them.
+
+## Testing a release
+
+`tssm_updatetest` and `tssm_desktop_install_test` (ctest) cover the updater's
+parts with stand-in packages. `tools/desktop/update_e2e.py` plays the whole
+update with the real game, from one release's package to the next, against
+`tools/desktop/update_server.py`, a stand-in for GitHub on this PC:
+
+1. Build the installed version and the offered one with
+   `-DTSSM_DESKTOP_UPDATE_TEST=ON` (the offered one at a higher version), and
+   package each the release's way. With that switch the updater asks
+   `TSSM_UPDATE_TEST_SERVER` (`http://127.0.0.1:<port>`) instead of GitHub, and
+   `TSSM_UPDATE_TEST_AUTO=restart` or `quit` presses Download and Restart now (or
+   quits) after the check at start-up.
+2. Put the offered package and its `SHA256SUMS` in a folder; in another, a
+   package for the other system under this system's name, with its own
+   `SHA256SUMS`.
+3. `python -I tools/desktop/update_e2e.py --installed <package> --offered <folder>
+   --wrong <folder> --assets <a copy of the game's files> --saves <a save folder>
+   --out <folder> --lock <the GPU lock>`. The scenarios are listed at the top of
+   the script: a restart, a quit, a rollback, a bad checksum, a broken download,
+   no checksum file, a pre-release, no internet, a wrong system, a locked file,
+   a folder that cannot be changed, the default settings and RecompLauncher.
