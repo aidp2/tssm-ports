@@ -54,7 +54,8 @@ def main():
         stamp = ("TSSM desktop update version " + version).encode()
         with open(os.path.join(bin_dir, "tssm.exe"), "rb") as f:
             data = f.read()
-        if stamp + b"\0" not in data and stamp + b"\n" not in data:
+        # Its end, as the bytes before it can belong to the constant before it.
+        if not re.search(re.escape(stamp) + b"[\0\n]", data):
             sys.exit("tssm.exe is not version %s, as the name %s says (configure with "
                      "-DTSSM_PC_VERSION=%s)" % (version, os.path.basename(out), version))
     for t in TEXTS:
