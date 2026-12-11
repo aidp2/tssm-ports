@@ -58,7 +58,7 @@ By hand:
 | `TSSM_LIBRW_PATCHES` | ON | apply the port's librw fixes (`tools/librw/*.patch`) to `third_party/librw`; needs git. `docs/RENDERING.md` |
 | `TSSM_SOURCE_CHECK` | ON | stop the build when a git checkout is only partly updated: submodules left at another commit, a git command cut off (`tools/check_source.cmake`, "Updating your build" below) |
 | `TSSM_PC_TITLE` | `TSSM Dehydrated` | the program's name: message boxes, the first line of `config.ini` and of the save tools' help, the notices, and the name in `tssm.exe`'s version information (Explorer's Properties, Task Manager). The launcher's and the game's window titles, the launcher's heading, the settings window's title and the About tab's heading show it until the game's files are found and accepted; with the default name they then show the long name, *The SpongeBob SquarePants Movie: Dehydrated* (`iHost.h`, `iHostDisplayTitle`), and a name of your own stays as given. No double quotes, backslashes or `%` |
-| `TSSM_PC_VERSION` | `0.9.9` | the version in `tssm.exe`'s version information: up to four numbers |
+| `TSSM_PC_VERSION` | `0.9.10` | the version in `tssm.exe`'s version information: up to four numbers |
 | `TSSM_VERSION_LINE` | empty | the About tab's version line; empty: the branch and the build's commit |
 | `TSSM_ICON_DIR` | empty | a folder made by `tools/make_icons.ps1`: the icon of `tssm.exe` and of its windows (`docs/ICON.md`); empty: the port's sponge block, `dist/pc` |
 
@@ -236,8 +236,8 @@ icon and, like every build, none of the game's files (players bring their
 own, as above). They are ordinary Release builds of this branch with clang++ on
 the MSVC ABI (as `build-release.bat`), set up like this:
 
-- `TSSM_PC_TITLE=TSSM Dehydrated`, `TSSM_PC_VERSION=0.9.9` and
-  `TSSM_VERSION_LINE=0.9.9`: the name and version in every place the options
+- `TSSM_PC_TITLE=TSSM Dehydrated`, `TSSM_PC_VERSION=0.9.10` and
+  `TSSM_VERSION_LINE=0.9.10`: the name and version in every place the options
   table above lists;
 - the default icon, a dried sponge and sea star. The executable uses
   `dist/pc/default_icon.ico` and SDL uses `dist/pc/default_icon-64.png`;
@@ -268,7 +268,7 @@ extracted into the work folder:
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ ^
           -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DTSSM_BUILD_TESTS=OFF ^
           -DCMAKE_PREFIX_PATH=%R%/ffmpeg-x64 ^
-          "-DTSSM_PC_TITLE=TSSM Dehydrated" -DTSSM_PC_VERSION=0.9.9 -DTSSM_VERSION_LINE=0.9.9 ^
+          "-DTSSM_PC_TITLE=TSSM Dehydrated" -DTSSM_PC_VERSION=0.9.10 -DTSSM_VERSION_LINE=0.9.10 ^
           -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=%R%/bin-x64
     cmake --build %R%\build-x64 --target tssm
 
@@ -281,7 +281,7 @@ reads it beside `tssm.exe`, `docs/RECOMPLAUNCHER.md`) and the co-op guides
 `tools/windows/package.py` makes it the same way every time:
 
     python -I %R%\src\tools\windows\package.py %R%\bin-x64 %R%\texts-x64 ^
-           %R%\TSSM-Dehydrated-0.9.9-Windows-x64.zip
+           %R%\TSSM-Dehydrated-0.9.10-Windows-x64.zip
 
 with the release's texts for that zip in `%R%\texts-x64` (`README.txt`,
 `LEGAL-NOTICE.md`, `THIRD-PARTY-NOTICES.txt`, `licenses\`), and `x86` for the
