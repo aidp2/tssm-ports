@@ -340,7 +340,7 @@ def scenario_restart(args):
     with server(args.offered, "normal", s.root / "server.log", s.port), gpu_lock(args.lock):
         code, out = s.run("first", TSSM_UPDATE_TEST_AUTO="restart", TSSM_EXIT_AFTER="3000")
         check("restart: the first run found 0.9.11", "Version 0.9.11 is available" in out, out[-1500:])
-        check("restart: downloaded, checked and staged", "update test: DONE_RESTART" in out, out[-1500:])
+        check("restart: downloaded, checked and staged", "update test: done:" in out, out[-1500:])
         check("restart: the first run ended", code == 0, str(code))
         new_started = wait_for(lambda: "PC port 0.9.11" in text(s.root / "tssm.log"), 90)
         check("restart: the new version started by itself", new_started, text(s.root / "tssm.log")[:400])
@@ -415,7 +415,7 @@ def scenario_offline(args):
     with gpu_lock(args.lock):
         code, out = s.run("first", TSSM_UPDATE_TEST_AUTO="restart", TSSM_EXIT_AFTER="900")
     out += text(s.root / "tssm.log")
-    check("offline: said so", "update test: ERROR" in out and
+    check("offline: said so", "update test: error:" in out and
           any(w in out for w in ("connect", "internet", "reach")), out[-1500:])
     check("offline: nothing left in the update folder", not s.stage.exists())
     s.unchanged("offline")
@@ -426,7 +426,7 @@ def scenario_locked(args):
     with gpu_lock(args.lock):
         with server(args.offered, "normal", s.root / "server.log", s.port):
             p = s.start("first", TSSM_UPDATE_TEST_AUTO="restart", TSSM_EXIT_AFTER="3000")
-            staged = wait_for(lambda: "update test: DONE_RESTART" in text(s.root / "first.stdout.txt"), 120)
+            staged = wait_for(lambda: "update test: done:" in text(s.root / "first.stdout.txt"), 120)
         # The server is gone, so the old version, started again, finds nothing to download.
         # Another program reads tssm.exe, as a virus scanner can, and keeps it open.
         holder = open(s.program, "rb")
@@ -519,6 +519,8 @@ def main():
     parser.add_argument("--lock")
     parser.add_argument("scenarios", nargs="*")
     args = parser.parse_args()
+    # The game's folder has letters outside any one code page.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     Path(args.out).mkdir(parents=True, exist_ok=True)
     for name in args.scenarios or SCENARIOS:
         print("--- %s" % name, flush=True)
