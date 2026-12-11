@@ -20,7 +20,8 @@ if [ -x "$build/tssm-update" ]; then
     if [ -z "$version" ]; then
         echo "$0: with the updater the name must be TSSM-Dehydrated-<version>-Linux-x86_64" >&2; exit 1
     fi
-    if ! tr '\0' '\n' < "$build/tssm" | grep -qxF "TSSM desktop update version $version"; then
+    # Its end: the bytes before it can belong to the constant before it.
+    if ! tr '\0' '\n' < "$build/tssm" | grep -aq "TSSM desktop update version $(printf '%s' "$version" | sed 's/\./\\./g')\$"; then
         echo "$0: tssm is not version $version, as the name says (configure with -DTSSM_PC_VERSION=$version)" >&2
         exit 1
     fi
