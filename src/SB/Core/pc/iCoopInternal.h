@@ -256,4 +256,12 @@ struct iCoopAssetJob
 bool iCoopHashAssets(const iCoopAssetJob& job, uint8_t out[iNet::kHashSize], char* why,
                      size_t whySize, size_t* files);
 
+// The cache is only ever written to coop_files.cache in iSaveStoreRoot()'s
+// folder: a job with any other `cachePath` writes none.
+//
+// The game is quitting (iCoopShutdown): a check under way stops early, FALSE,
+// with its cache not written, as does any after it until iCoopHashStop(false).
+void iCoopHashStop(bool stop);
+bool iCoopHashStopped();
+
 #endif

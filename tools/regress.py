@@ -560,6 +560,8 @@ UNIT_TESTS = [
     ("tssm_widentest", "tssm_widentest", ["{assets}"], {}),
     # The co-op network code (docs/MULTIPLAYER.md): no game, sockets on 127.0.0.1 only.
     ("tssm_nettest", "tssm_nettest", [], {}),
+    # Co-op's check of the game files: it writes its own cache and nothing else.
+    ("tssm_coopfilestest", "tssm_coopfilestest", ["{scratch}"], {}),
     ("tssm_extrastest", "tssm_extrastest", ["{scratch}"], {}),
     ("tssm_watertest", "tssm_watertest", [], {}),
 ]
