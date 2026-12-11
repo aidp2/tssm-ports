@@ -502,6 +502,9 @@ namespace
                 ImGui::TextWrapped("%s", iGui::SaveError());
                 ImGui::PopStyleColor();
             }
+#ifdef TSSM_DESKTOP_UPDATE
+            iGui::UpdatesNotice();
+#endif
             if (iGui::AnyRestartPending())
             {
                 ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32(250, 210, 80, 255));
@@ -578,13 +581,19 @@ namespace
         }
     }
 
-    // With the overlay closed: the co-op HUD layer alone, while co-op is on
-    // (iCoop.h). Nothing else, and no input: the SDL backend is left alone (it
+    // With the overlay closed: the co-op HUD layer, while co-op is on
+    // (iCoop.h), and an update's notice. Nothing else, and no input: the SDL backend is left alone (it
     // would capture the mouse and change the cursor under the game's mouse
     // camera), so the display size and the time step are set here.
     bool HudFrame()
     {
-        if (!iCoopHudActive())
+        const bool coop = iCoopHudActive() != 0;
+#ifdef TSSM_DESKTOP_UPDATE
+        const bool update = iGui::UpdatesHud("", false);
+#else
+        const bool update = false;
+#endif
+        if (!coop && !update)
         {
             return false;
         }
@@ -629,7 +638,16 @@ namespace
         iGuiRenderNewFrame();
         ImGui::NewFrame();
         iGuiRenderBackground();
-        iGui::DrawCoopHud();
+        if (coop)
+        {
+            iGui::DrawCoopHud();
+        }
+#ifdef TSSM_DESKTOP_UPDATE
+        if (update)
+        {
+            iGui::UpdatesHud(SDL_GetScancodeName(sKey), true);
+        }
+#endif
         ImGui::Render();
         return true;
     }
