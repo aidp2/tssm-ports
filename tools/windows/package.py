@@ -46,6 +46,17 @@ def main():
     program = PROGRAM + (["tssm-update.exe"] if "tssm-update.exe" in have else [])
     if have != sorted(program):
         sys.exit("%s holds %r, expected exactly %r" % (bin_dir, have, sorted(program)))
+    if "tssm-update.exe" in program:
+        # The updater offers a version by the package's name and compares it with the
+        # program's own (docs/DESKTOP-UPDATES.md): they must be the same, or every copy
+        # would take the same update again at each check.
+        version = re.match(r"^TSSM-Dehydrated-(\d+(?:\.\d+)+)-", os.path.basename(out)).group(1)
+        stamp = ("TSSM desktop update version " + version).encode()
+        with open(os.path.join(bin_dir, "tssm.exe"), "rb") as f:
+            data = f.read()
+        if stamp + b"\0" not in data and stamp + b"\n" not in data:
+            sys.exit("tssm.exe is not version %s, as the name %s says (configure with "
+                     "-DTSSM_PC_VERSION=%s)" % (version, os.path.basename(out), version))
     for t in TEXTS:
         if not os.path.isfile(os.path.join(texts_dir, t)):
             sys.exit("%s has no %s" % (texts_dir, t))

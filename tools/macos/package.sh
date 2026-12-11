@@ -32,6 +32,16 @@ mkdir -p -- "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Reso
 install -m 755 "$build/tssm" "$app/Contents/MacOS/tssm"
 strip -x "$app/Contents/MacOS/tssm"
 if [ -z "$icon" ] && [ -x "$build/tssm-update" ]; then
+    # The updater compares the package name's version with the program's own: they
+    # must be the same (docs/DESKTOP-UPDATES.md).
+    if [ "$name" != "TSSM-Dehydrated-$version-macOS" ]; then
+        echo "$0: with the updater the name must be TSSM-Dehydrated-$version-macOS (TSSM_VERSION=$version)" >&2
+        exit 1
+    fi
+    if ! tr '\0' '\n' < "$build/tssm" | grep -qxF "TSSM desktop update version $version"; then
+        echo "$0: tssm is not version $version (configure with -DTSSM_PC_VERSION=$version)" >&2
+        exit 1
+    fi
     install -m 755 "$build/tssm-update" "$app/Contents/MacOS/tssm-update"
     strip -x "$app/Contents/MacOS/tssm-update"
     install -m 644 "$root/tools/desktop/tssm-update-package" "$app/Contents/Resources/"
@@ -129,6 +139,12 @@ for f in "$root"/tools/linux/licenses/*; do
     case "$(basename "$f")" in GCC-runtime-*) continue ;; esac
     install -m 644 "$f" "$app/Contents/Resources/licenses/"
 done
+
+# Regular files only: an updater takes no links (docs/DESKTOP-UPDATES.md).
+if [ -n "$(find "$app" -type l)" ] || [ -n "$(find "$app" -type f -links +1)" ]; then
+    echo "$0: $app holds a link; the app has regular files only" >&2
+    exit 1
+fi
 
 # --- ad-hoc signature: the libraries first, then the app around them ---------------
 for l in "$app"/Contents/Frameworks/*.dylib; do
