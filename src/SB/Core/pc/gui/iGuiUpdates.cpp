@@ -6,10 +6,9 @@
 // Nothing connects unless the player asks: the "Check for updates" button, or
 // the check at start-up, which is off until they turn it on.
 //
-// On a narrow screen (the 3DS's bottom one, 320 pixels) the section packs
-// itself in: a shorter label column, the check box on a line of its own,
-// buttons side by side only when they fit, and the restart popup as wide as
-// the screen with its text wrapped. Wider screens keep the one layout.
+// The section's rows are the Settings tab's: a label column, then the
+// control. Buttons sit side by side while they fit; in a small window the
+// restart popup is as wide as the window, its text wrapped.
 
 #include "imgui.h"
 
@@ -24,6 +23,10 @@
 #include <SDL3/SDL_timer.h>
 #include <stdio.h>
 #include <cstdlib>
+#include <cstring>
+#ifdef TSSM_DESKTOP_UPDATE_TEST
+#include <thread>
+#endif
 
 #if !defined(TSSM_UPDATE_REPO) || !defined(TSSM_UPDATE_VERSION)
 #error "CMakeLists.txt sets TSSM_UPDATE_REPO and TSSM_UPDATE_VERSION for this file"
@@ -156,6 +159,67 @@ namespace
     {
         snprintf(out, outSize, "%.1f MB", (double)bytes / (1024.0 * 1024.0));
     }
+
+    // Why this copy has no updater, for the player.
+    const char* NoUpdaterReason()
+    {
+        const char* launcher = getenv("RECOMPLAUNCHER");
+        if (launcher != NULL && launcher[0] != '\0' && strcmp(launcher, "0") != 0)
+        {
+            return "RecompLauncher keeps this copy up to date, so the game's own updates are off.";
+        }
+        const char* guest = getenv("TSSM_LOCAL_COOP");
+        if (guest != NULL && guest[0] != '\0' && strcmp(guest, "0") != 0)
+        {
+            return "Local co-op's Player 2: updates are in Player 1's window.";
+        }
+        return "Updates are not available in this copy of the game.";
+    }
+
+#ifdef TSSM_DESKTOP_UPDATE_TEST
+    // A test build only (CMake TSSM_DESKTOP_UPDATE_TEST, never a release):
+    // TSSM_UPDATE_TEST_AUTO=restart or quit presses the buttons a player
+    // would after the check at start-up: Download, then Restart now, or a
+    // quit (tools/desktop/update_e2e.py).
+    void TestDriver(bool restart)
+    {
+        iUpdateState last = IUPDATE_IDLE;
+        for (int i = 0; i < 6000; i++)
+        {
+            iUpdateStatus st;
+            iUpdateGetStatus(&st);
+            if (st.state != last)
+            {
+                printf("tssm: update test: %s: %s\n", iUpdateStateName(st.state), st.message);
+                fflush(stdout);
+                last = st.state;
+            }
+            if (st.state == IUPDATE_AVAILABLE && !st.installAllowed)
+            {
+                printf("tssm: update test: not offered: %s\n", st.installBlocked);
+                fflush(stdout);
+                return;
+            }
+            if (st.state == IUPDATE_AVAILABLE && iUpdateCanDownload())
+            {
+                iUpdateDownload();
+            }
+            else if (st.state == IUPDATE_DONE_RESTART)
+            {
+                const bool armed = !restart || iUpdatePrepareRestart();
+                printf("tssm: update test: %s\n", armed ? (restart ? "restart now" : "quit") : "the installer did not start");
+                fflush(stdout);
+                iWindowRequestClose();
+                return;
+            }
+            else if (st.state == IUPDATE_UP_TO_DATE || st.state == IUPDATE_ERROR)
+            {
+                return;
+            }
+            SDL_Delay(50);
+        }
+    }
+#endif
 } // namespace
 
 void iDesktopUpdateStartup()
@@ -188,6 +252,13 @@ void iDesktopUpdateStartup()
     fflush(stdout);
     sCheckedAtStart = true;
     iUpdateCheck();
+#ifdef TSSM_DESKTOP_UPDATE_TEST
+    const char* autoUpdate = getenv("TSSM_UPDATE_TEST_AUTO");
+    if (autoUpdate != NULL && (strcmp(autoUpdate, "restart") == 0 || strcmp(autoUpdate, "quit") == 0))
+    {
+        std::thread(TestDriver, strcmp(autoUpdate, "restart") == 0).detach();
+    }
+#endif
 }
 
 void iGui::UpdatesNotice()
@@ -273,7 +344,7 @@ void iGui::SettingsUpdates()
     {
         if (sNoPlatform)
         {
-            Note("Updates are not available in this copy of the game.");
+            Note("%s", NoUpdaterReason());
         }
         else
         {
@@ -290,48 +361,42 @@ void iGui::SettingsUpdates()
         ColouredText(kBad, iDesktopUpdateResult());
     }
 
+    // The label column and its width as the rest of the Settings tab's.
     bool enabled = iConfigGetBool("update.enabled", TRUE) != 0;
-    if (ImGui::Checkbox("Enable update checks", &enabled))
-    {
-        Commit("update.enabled", enabled ? "on" : "off");
-        if (!enabled)
-        {
-            iUpdateCancel();
-        }
-    }
-    if (!enabled)
-    {
-        return;
-    }
-
-    const bool narrow = Narrow();
     bool atStart = iConfigGetBool("update.check_at_start", FALSE) != 0;
-    bool atStartChanged = false;
     if (ImGui::BeginTable("updates", 2, ImGuiTableFlags_SizingStretchProp))
     {
         ImGui::TableSetupColumn("label", ImGuiTableColumnFlags_WidthFixed,
-                                ImGui::GetFontSize() * (narrow ? 7.5f : 11.0f));
+                                ImGui::GetFontSize() * 11.0f);
         ImGui::TableSetupColumn("control", ImGuiTableColumnFlags_WidthStretch);
 
         Row("This version");
         ImGui::TextUnformatted(st.currentVersion);
 
-        if (!narrow)
+        Row("Updates");
+        if (ImGui::Checkbox("Allow checks for new versions##update_enabled", &enabled))
+        {
+            Commit("update.enabled", enabled ? "on" : "off");
+            if (!enabled)
+            {
+                iUpdateCancel();
+            }
+        }
+
+        if (enabled)
         {
             Row("At start-up");
-            atStartChanged = ImGui::Checkbox(
-                "Check for updates when the game starts##update_at_start", &atStart);
+            if (ImGui::Checkbox("Check for updates when the game starts##update_at_start", &atStart))
+            {
+                Commit("update.check_at_start", atStart ? "on" : "off");
+            }
         }
         ImGui::EndTable();
     }
-    if (narrow)
+    if (!enabled)
     {
-        atStartChanged =
-            ImGui::Checkbox("Check for updates when the game starts##update_at_start", &atStart);
-    }
-    if (atStartChanged)
-    {
-        Commit("update.check_at_start", atStart ? "on" : "off");
+        Note("The game does not look for new versions.");
+        return;
     }
 
     // The buttons the state allows.
@@ -364,6 +429,7 @@ void iGui::SettingsUpdates()
     }
     if (st.state == IUPDATE_DONE_RESTART && st.canRestart)
     {
+        NextTo(&sameLine, "Restart now");
         if (ImGui::Button("Restart now"))
         {
             ImGui::OpenPopup(kRestartPopup);
@@ -407,6 +473,7 @@ void iGui::SettingsUpdates()
         Note("The installer did not start. Quit the game to try it again.");
     }
 
-    Note("Updates come from GitHub and go in when the game closes. "
-         "Your saves, settings and mods stay in place.");
+    Note("Nothing is looked up until you select Check for updates, or turn on the check at "
+         "start-up. New versions come from the Releases page on GitHub and go in when the game "
+         "closes; your saves, settings and mods stay as they are.");
 }
