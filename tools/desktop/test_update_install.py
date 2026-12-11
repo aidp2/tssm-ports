@@ -374,7 +374,7 @@ def read_only(helper, stage_test, game):
             root.chmod(0o555)
         try:
             code, out = runs.run("allowed")
-            assert code != 0 and "cannot be changed" in out, out
+            assert code != 0 and "cannot change" in out, out
             assert not stage.exists() and not (root / ".tssm-update-check").exists()
         finally:
             if WINDOWS:

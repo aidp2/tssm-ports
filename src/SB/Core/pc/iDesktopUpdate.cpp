@@ -548,17 +548,17 @@ public:
         if (!Writable(stage.parent_path()))
         {
 #ifdef _WIN32
-            snprintf(why, size, "The game's folder cannot be changed from here (Program Files, for one, "
-                                "is not). Move the folder to one of your own, such as Documents, and "
-                                "update from there, or download the new version from the Releases page.");
+            snprintf(why, size, "This copy is in a folder the game cannot change, such as Program Files. "
+                                "Move the game's folder somewhere of your own, such as Documents, and update "
+                                "from there, or download the new version from the Releases page.");
 #elif defined(__APPLE__)
-            snprintf(why, size, "The folder this app is in cannot be changed from here. Move the app to "
-                                "Applications, open it from there and update again, or download the new "
-                                "version from the Releases page.");
+            snprintf(why, size, "This app is in a folder the game cannot change. Move it to Applications, "
+                                "open it from there and update again, or download the new version from the "
+                                "Releases page.");
 #else
-            snprintf(why, size, "The game's folder cannot be changed from here. Move the folder to one "
-                                "of your own and update from there, or download the new version from "
-                                "the Releases page.");
+            snprintf(why, size, "This copy is in a folder the game cannot change. Move the game's folder "
+                                "somewhere of your own and update from there, or download the new version "
+                                "from the Releases page.");
 #endif
             return false;
         }
