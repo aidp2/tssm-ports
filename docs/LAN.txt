@@ -20,7 +20,7 @@ WHAT YOU NEED
    Co-op tab says "Co-op version:" and eight letters and digits, and they
    must be the same. When a new release comes, every device updates to it
    (the PC zip, the phone's app and the Switch's .nro): an older one and a
-   newer one never play together (0.9.9 is the first with co-op).
+   newer one usually don't play together (0.9.10 and 0.9.9 do).
 2. Each player's own game files, the same release and region, and the same
    mods turned on (or none).
 3. Both devices on the same Wi-Fi or home network. Not a guest network: those

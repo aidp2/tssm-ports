@@ -9,8 +9,8 @@ You need to do steps 1 to 3 once. After that, hosting takes a few seconds.
 
 SAME HOME NETWORK? START HERE
 -----------------------------
-If the other player's PC, phone or Switch (with TSSM Dehydrated 0.9.9 on
-it) is on the same Wi-Fi or home network as you, you need none of
+If the other player's PC, phone or Switch (with TSSM Dehydrated 0.9.10 or
+0.9.9 on it) is on the same Wi-Fi or home network as you, you need none of
 the steps below: in the Co-op tab, press
 "Host on this network". Your game shows a join code in large letters, the
 other device finds your game in its list, and its player types the code.
