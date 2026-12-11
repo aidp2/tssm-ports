@@ -1,7 +1,7 @@
 // The Settings tab's Updates section, the line at the top of the window when
-// an update is waiting, and the start-up glue (iUpdate.h; docs/SWITCH.md
-// "Updates"). Built only with TSSM_UPDATE; the same file on every branch that
-// has updates.
+// an update is waiting, the same over the game, and the start-up glue
+// (iUpdate.h; docs/DESKTOP-UPDATES.md). The desktop's, built only with
+// TSSM_DESKTOP_UPDATE; the other systems have their own.
 //
 // Nothing connects unless the player asks: the "Check for updates" button, or
 // the check at start-up, which is off until they turn it on.
@@ -21,6 +21,7 @@
 #include "iWindow.h"
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_timer.h>
 #include <stdio.h>
 #include <cstdlib>
 
@@ -75,6 +76,30 @@ namespace
     }
 
     bool sRestartFailed;
+
+    // The check at start-up is the one to tell the player about (UpdatesHud).
+    bool sCheckedAtStart;
+
+    const ImU32 kGood = IM_COL32(120, 220, 140, 255);
+    const ImU32 kBad = IM_COL32(255, 120, 110, 255);
+
+    // The last update did not go in, and no new one waits to.
+    bool Failed(const iUpdateStatus& st)
+    {
+        return st.state != IUPDATE_DONE_RESTART && iDesktopUpdateResult()[0] != '\0';
+    }
+
+    void ColouredText(ImU32 colour, const char* text)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, colour);
+        ImGui::TextWrapped("%s", text);
+        ImGui::PopStyleColor();
+    }
+
+    void AtExit()
+    {
+        iDesktopUpdateShutdown(false);
+    }
 
     void DrawRestart()
     {
@@ -154,14 +179,91 @@ void iDesktopUpdateStartup()
     {
         return;
     }
-    atexit(iDesktopUpdateShutdown);
+    atexit(AtExit);
     if (!iConfigGetBool("update.enabled", TRUE) || !iConfigGetBool("update.check_at_start", FALSE))
     {
         return;
     }
     printf("tssm: update: checking at start-up (update.check_at_start = on)\n");
     fflush(stdout);
+    sCheckedAtStart = true;
     iUpdateCheck();
+}
+
+void iGui::UpdatesNotice()
+{
+    if (!iUpdateReady())
+    {
+        return;
+    }
+    iUpdateStatus st;
+    iUpdateGetStatus(&st);
+    if (Failed(st))
+    {
+        ColouredText(kBad, iDesktopUpdateResult());
+    }
+    char text[128];
+    if (st.state == IUPDATE_AVAILABLE)
+    {
+        snprintf(text, sizeof(text), "Version %s is available: Settings, Updates.", st.latestVersion);
+        ColouredText(kGood, text);
+    }
+    else if (st.state == IUPDATE_DONE_RESTART)
+    {
+        ColouredText(kGood, st.message);
+    }
+}
+
+// Over the game, once: an update found at start-up, or one that did not go in.
+// False when there is nothing (more) to show.
+bool iGui::UpdatesHud(const char* key, bool draw)
+{
+    static Uint64 sSince;
+    const Uint64 kShownMs = 12000;
+    const Uint64 kFadeMs = 2000;
+
+    if (!iUpdateReady() || (sSince != 0 && SDL_GetTicks() - sSince >= kShownMs))
+    {
+        return false;
+    }
+    iUpdateStatus st;
+    iUpdateGetStatus(&st);
+    char text[160];
+    if (Failed(st))
+    {
+        snprintf(text, sizeof(text), "The update was not installed (%s: Settings, Updates)", key);
+    }
+    else
+    {
+        if (!sCheckedAtStart || st.state != IUPDATE_AVAILABLE)
+        {
+            return false;
+        }
+        snprintf(text, sizeof(text), "Version %s is available (%s: Settings, Updates)",
+                 st.latestVersion, key);
+    }
+    if (!draw)
+    {
+        return true;
+    }
+    if (sSince == 0)
+    {
+        sSince = SDL_GetTicks();
+        printf("tssm: gui: update notice: %s\n", text);
+        fflush(stdout);
+    }
+    const Uint64 left = kShownMs - (SDL_GetTicks() - sSince);
+    const float alpha = left < kFadeMs ? (float)left / (float)kFadeMs : 1.0f;
+    // The top, in the middle: co-op's lines have the corners.
+    const ImVec2 size = ImGui::CalcTextSize(text);
+    const float pad = ImGui::GetTextLineHeight() * 0.5f;
+    const ImVec2 at((ImGui::GetIO().DisplaySize.x - size.x) * 0.5f, pad * 2.0f);
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled(ImVec2(at.x - pad, at.y - pad * 0.5f),
+                      ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.5f),
+                      IM_COL32(0, 20, 40, (int)(190 * alpha)), 4.0f);
+    dl->AddText(at, IM_COL32(255, 255, 255, (int)(255 * alpha)), text);
+    return true;
 }
 
 void iGui::SettingsUpdates()
@@ -183,6 +285,10 @@ void iGui::SettingsUpdates()
 
     iUpdateStatus st;
     iUpdateGetStatus(&st);
+    if (Failed(st))
+    {
+        ColouredText(kBad, iDesktopUpdateResult());
+    }
 
     bool enabled = iConfigGetBool("update.enabled", TRUE) != 0;
     if (ImGui::Checkbox("Enable update checks", &enabled))
@@ -284,25 +390,23 @@ void iGui::SettingsUpdates()
         ImU32 colour = ImGui::GetColorU32(ImGuiCol_Text);
         if (st.state == IUPDATE_ERROR)
         {
-            colour = IM_COL32(255, 120, 110, 255);
+            colour = kBad;
         }
         else if (st.state == IUPDATE_AVAILABLE || st.state == IUPDATE_DONE_RESTART)
         {
-            colour = IM_COL32(120, 220, 140, 255);
+            colour = kGood;
         }
-        ImGui::PushStyleColor(ImGuiCol_Text, colour);
-        ImGui::TextWrapped("%s", st.message);
-        ImGui::PopStyleColor();
+        ColouredText(colour, st.message);
     }
     if (st.state == IUPDATE_AVAILABLE && !st.installAllowed && st.installBlocked[0] != '\0')
     {
         Note("%s", st.installBlocked);
     }
-    if (st.state == IUPDATE_DONE_RESTART && (!st.canRestart || sRestartFailed))
+    if (st.state == IUPDATE_DONE_RESTART && sRestartFailed)
     {
-        Note("Use Restart now to apply the update.");
+        Note("The installer did not start. Quit the game to try it again.");
     }
 
-    Note("Updates come from GitHub. Restart now applies the verified package. "
+    Note("Updates come from GitHub and go in when the game closes. "
          "Your saves, settings and mods stay in place.");
 }
