@@ -1773,6 +1773,24 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   endif()
 endif()
 
+# --- tssm_coopfilestest -----------------------------------------------------------
+# tssm_coopfilestest: co-op's check of the game files writes no file but its own
+# cache, and ends early when the game quits (iCoopAssets.cpp). No game, no data.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND TSSM_COOP)
+  find_package(Threads REQUIRED)
+  add_executable(tssm_coopfilestest ${PC_DIR}/tests/coopfilestest.cpp ${PC_DIR}/iCoopAssets.cpp
+    ${PC_DIR}/iNetCrypto.cpp ${HOST_SOURCES})
+  target_include_directories(tssm_coopfilestest PRIVATE ${TSSM_INCLUDES})
+  target_compile_options(tssm_coopfilestest PRIVATE ${TSSM_NO_WARNINGS})
+  target_link_libraries(tssm_coopfilestest PRIVATE $<TARGET_NAME_IF_EXISTS:tssm_assetfile> ${NET_LIBS}
+    Threads::Threads ${CMAKE_DL_LIBS})
+  if(WIN32)
+    target_link_libraries(tssm_coopfilestest PRIVATE dbghelp)
+  endif()
+  add_test(NAME tssm_coopfilestest
+           COMMAND tssm_coopfilestest ${CMAKE_CURRENT_BINARY_DIR}/tssm_coopfilestest_run)
+endif()
+
 # --- tssm_watertest ---------------------------------------------------------------
 # The Xbox water's tiles, strips and bump clock (iXboxWaterGrid.h) on made-up
 # meshes: no game, no data. Run it as `tssm_watertest`.

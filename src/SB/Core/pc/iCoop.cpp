@@ -1143,6 +1143,10 @@ namespace
         char why[160];
         size_t files = 0;
         bool filesKnown = iCoopHashAssets(job, assets, why, sizeof(why), &files);
+        if (iCoopHashStopped())
+        {
+            return; // the game is quitting
+        }
         if (filesKnown)
         {
             if (sTestAssetSalt)
@@ -2151,7 +2155,9 @@ namespace
             U16 relAck = 0;
             bool findStart = false, findStop = false;
             U32 findGen = 0;
-            static iCoopAssetJob findJob; // this thread's own
+            // This pass's own. Never static: a quit destroys a static this
+            // thread made before it waits for the thread (iCoopShutdown).
+            iCoopAssetJob findJob;
             char findProbe[64] = "";
             {
                 std::unique_lock<std::mutex> hold(sLock);
@@ -2655,6 +2661,7 @@ namespace
             sIo->open = false;
             sIo->role = ICOOP_ROLE_OFF;
             sQuit = false;
+            iCoopHashStop(false);
             sThread = new std::thread(IoThread);
             sThreadStarted = true;
             atexit(iCoopShutdown);
@@ -3482,6 +3489,7 @@ void iCoopInit()
 
 void iCoopShutdown()
 {
+    iCoopHashStop(true); // a files check under way ends early and writes nothing
     iCoopLocalShutdown();
     if (!sThreadStarted)
     {
