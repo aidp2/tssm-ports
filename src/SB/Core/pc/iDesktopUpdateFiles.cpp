@@ -258,6 +258,10 @@ StageState ReadStage(const fs::path& stage)
     {
         return StageState::Leftover;
     }
+    if (Regular(stage / UndoMark))
+    {
+        return StageState::Interrupted;
+    }
     // The program is swapped last, so with nothing left to place it all went in.
     if (Regular(stage / "complete") || FilesIn(stage / "payload").empty())
     {
@@ -324,7 +328,10 @@ bool RestoreBackup(const fs::path& install, const fs::path& stage)
     return false;
 #else
     bool restored = true;
-    for (const auto& name : FilesIn(backup))
+    // The program last, as it went in: with the old one back, all of it is.
+    auto names = FilesIn(backup);
+    std::stable_partition(names.begin(), names.end(), [](const fs::path& name) { return name != Program; });
+    for (const auto& name : names)
     {
         if (!ManagedFile(name.generic_u8string()))
         {

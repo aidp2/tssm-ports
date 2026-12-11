@@ -538,6 +538,42 @@ static void TestUrls()
     // A path longer than the buffer is refused, not cut.
     std::string longPath = "https://github.com/" + std::string(5000, 'p');
     CHECK(!iUpdateSplitUrl(longPath.c_str(), host, sizeof(host), path, sizeof(path)), "long path");
+
+    // For a file GitHub's own checksum covers: GitHub's other download hosts too.
+    const char* content[] = {
+        "https://raw.githubusercontent.com/x",
+        "https://new-assets.githubusercontent.com/x?sig=1",
+        "https://a.b-c.githubusercontent.com/x",
+        "https://Release-Assets2.GitHubUserContent.com/x",
+    };
+    for (const char* c : content)
+    {
+        CHECK(!iUpdateSplitUrl(c, host, sizeof(host), path, sizeof(path)), "accepted %s without a digest", c);
+        CHECK(iUpdateSplitUrl(c, host, sizeof(host), path, sizeof(path), true), "refused %s with a digest", c);
+    }
+    CHECK(iUpdateSplitUrl("https://github.com/o/n", host, sizeof(host), path, sizeof(path), true) &&
+              strcmp(host, "github.com") == 0,
+          "github.com with a digest");
+    const char* notContent[] = {
+        "https://githubusercontent.com/x",
+        "https://.githubusercontent.com/x",
+        "https://a..githubusercontent.com/x",
+        "https://-a.githubusercontent.com/x",
+        "https://a-.githubusercontent.com/x",
+        "https://evilgithubusercontent.com/x",
+        "https://githubusercontent.com.example.com/x",
+        "https://a.githubusercontent.com.example/x",
+        "https://a.githubusercontent.co/x",
+        "https://example.com/x",
+        "https://a_b.githubusercontent.com/x",
+        "https://user@a.githubusercontent.com/x",
+        "https://a.githubusercontent.com:8443/x",
+        "http://a.githubusercontent.com/x",
+    };
+    for (const char* b : notContent)
+    {
+        CHECK(!iUpdateSplitUrl(b, host, sizeof(host), path, sizeof(path), true), "accepted %s with a digest", b);
+    }
 }
 
 // --- 8. the HTTP client ---------------------------------------------------------------------------
@@ -1341,6 +1377,34 @@ static void CheckFlows()
         setup(p, SumsFor(name, body), true);
         route(p, "github.com", Download(tag, name), Redirect("https://evil.example.com/x.nro"));
         run(p, { "redirect off the hosts", "does not go", IUPDATE_ERROR, 3 });
+
+        // Another of GitHub's download hosts: only for a file with GitHub's own
+        // checksum, which does not come through the redirect.
+        p = Fresh("0.9");
+        setup(p, SumsFor(name, body), false);
+        route(p, "github.com", Download(tag, name), Redirect("https://new-assets.githubusercontent.com/n/2"));
+        p->routes.push_back({ "new-assets.githubusercontent.com", "/n/2", Ok(body) });
+        run(p, { "another host, no digest", "does not go", IUPDATE_ERROR, 3 });
+
+        p = Fresh("0.9");
+        setup(p, SumsFor(name, body), true);
+        route(p, kAssets, sumsPath, Ok(SumsFor(name, body) + "\n"));
+        run(p, { "SHA256SUMS not as its digest says", "checksums disagree", IUPDATE_ERROR, 2 });
+
+        {
+            p = Fresh("0.9");
+            setup(p, SumsFor(name, body), true);
+            route(p, "github.com", Download(tag, "SHA256SUMS"), Redirect("https://new-assets.githubusercontent.com/n/1"));
+            route(p, "github.com", Download(tag, name), Redirect("https://new-assets.githubusercontent.com/n/2"));
+            p->routes.push_back({ "new-assets.githubusercontent.com", "/n/1", Ok(SumsFor(name, body)) });
+            p->routes.push_back({ "new-assets.githubusercontent.com", "/n/2", Ok(body) });
+            iUpdateStatus moved = Run(iUpdateCheck);
+            moved = Run(iUpdateDownload);
+            std::string now;
+            CHECK(moved.state == IUPDATE_DONE_RESTART && p->installs == 1 && ReadFile(sFake->installed, &now) &&
+                      now == body,
+                  "another host, with digests: %s: %s", iUpdateStateName(moved.state), moved.message);
+        }
 
         p = Fresh("0.9");
         setup(p, SumsFor(name, body), true);
