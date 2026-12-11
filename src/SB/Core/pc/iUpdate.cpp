@@ -2,7 +2,7 @@
 // what it enforces; this file is the same on every branch that has updates.
 
 #include "iUpdate.h"
-#ifdef TSSM_UPDATE
+#ifdef TSSM_DESKTOP_UPDATE
 #include "iDesktopUpdate.h"
 #else
 #define iDesktopUpdateOpen fopen

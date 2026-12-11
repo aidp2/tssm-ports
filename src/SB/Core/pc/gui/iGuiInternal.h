@@ -62,7 +62,7 @@ namespace iGui
     void DrawSettings();
     void DrawEnhancements();
     void SettingsGameFiles();
-#ifdef TSSM_UPDATE
+#ifdef TSSM_DESKTOP_UPDATE
     void SettingsUpdates();
 #endif
     void SettingsDisplay();

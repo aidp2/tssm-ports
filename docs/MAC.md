@@ -90,7 +90,7 @@ for arch in arm64 x86_64; do
   cmake -S . -B ../build-mac-$arch -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_ARCHITECTURES=$arch -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
     -DTSSM_SDL=vendored -DTSSM_RENDER_BACKENDS=GL3 -DTSSM_BUILD_TESTS=OFF \
-    -DTSSM_UPDATE=ON -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.6 -DTSSM_VERSION_LINE=0.9.6 \
+    -DTSSM_DESKTOP_UPDATE=ON -DTSSM_PC_TITLE='TSSM Dehydrated' -DTSSM_PC_VERSION=0.9.6 -DTSSM_VERSION_LINE=0.9.6 \
     -DCMAKE_PREFIX_PATH="$(cd ../ffmpeg-$arch/usr && pwd)" \
     -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=@executable_path/../Frameworks'
   cmake --build ../build-mac-$arch --target tssm tssm-update

@@ -23,7 +23,7 @@ install.
 
 ## Building a release
 
-Configure with `-DTSSM_UPDATE=ON` and build both `tssm` and `tssm-update`.
+Configure with `-DTSSM_DESKTOP_UPDATE=ON` and build both `tssm` and `tssm-update`.
 Keep the helper beside the game in the input to the Windows and Linux packagers.
 For macOS, build both architectures and use `tools/macos/make_universal.sh` so
 the package includes a universal helper. The packagers add the updater marker

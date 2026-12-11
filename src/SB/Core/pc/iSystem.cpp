@@ -6,7 +6,7 @@
 #include "iCheats.h"
 #include "iCodesState.h"
 #include "iConfig.h"
-#ifdef TSSM_UPDATE
+#ifdef TSSM_DESKTOP_UPDATE
 #include "iDesktopUpdate.h"
 #endif
 #include "iFile.h"
@@ -843,7 +843,7 @@ void iSystemInit(U32 options)
     // Local co-op (iCoopLocal.h): which copy this is, before any setting is
     // applied; Player 2 reads Player 1's session line here, at most 10 s.
     iCoopLocalInit();
-#ifdef TSSM_UPDATE
+#ifdef TSSM_DESKTOP_UPDATE
     iDesktopUpdateStartup();
 #endif
 
@@ -910,7 +910,7 @@ void iSystemInitGraphics()
 
 void iSystemExit()
 {
-#ifdef TSSM_UPDATE
+#ifdef TSSM_DESKTOP_UPDATE
     iDesktopUpdateShutdown();
 #endif
     iCoopShutdown();
