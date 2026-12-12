@@ -1148,6 +1148,10 @@ if(TSSM_GUI)
                   "https://libsdl.org" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/SDL/LICENSE.txt")
   tssm_gui_notice("librw" "MIT" "The RenderWare graphics layer the game draws through."
                   "" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/librw/LICENSE")
+  if(TSSM_DESKTOP_UPDATE OR TSSM_UPDATE)
+    tssm_gui_notice("Monocypher" "BSD 2-Clause or CC0 1.0" "Checks that an update is signed."
+                    "https://monocypher.org" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher/LICENCE.md")
+  endif()
   # A notice whose license file is not on this machine (MSYS2's FFmpeg package
   # installs none; a Linux cross toolchain keeps the MinGW-w64 ones elsewhere)
   # gets a short text saying where the license is, not the path looked in.
@@ -2349,6 +2353,14 @@ if(TSSM_3DS)
   endif()
 endif()
 
+# Monocypher's Ed25519: the updates' signature check (iUpdateSign.cpp). Built
+# only for what links it.
+add_library(tssm_monocypher STATIC EXCLUDE_FROM_ALL
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher/monocypher.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher/monocypher-ed25519.c)
+target_include_directories(tssm_monocypher PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher)
+target_compile_options(tssm_monocypher PRIVATE ${TSSM_NO_WARNINGS})
+
 # --- the updater's files (TSSM_UPDATE, above) ---------------------------------------
 # The core (iUpdate.cpp, the same on every platform), the Updates section and
 # the platform's transport and install. The version the updater compares is
@@ -2379,6 +2391,7 @@ if(TSSM_UPDATE)
   endif()
   target_sources(tssm_platform PRIVATE
     ${PC_DIR}/iUpdate.cpp
+    ${PC_DIR}/iUpdateSign.cpp
     ${PC_DIR}/gui/iGuiUpdates.cpp
     ${PC_DIR}/gui/iGuiBanner.cpp
     ${PC_DIR}/3ds/i3DSPackage.cpp
@@ -2389,6 +2402,7 @@ if(TSSM_UPDATE)
     ${PC_DIR}/3ds/banner/bmHip.cpp ${PC_DIR}/3ds/banner/bmRw.cpp ${PC_DIR}/3ds/banner/bmModel.cpp
     ${PC_DIR}/3ds/banner/bmCgfx.cpp ${PC_DIR}/3ds/banner/bmFiles.cpp ${PC_DIR}/3ds/banner/bmMaker.cpp
     ${PC_DIR}/3ds/banner/bmCia.cpp ${PC_DIR}/3ds/banner/bmRsa.cpp ${PC_DIR}/3ds/banner/bmRun.cpp)
+  target_link_libraries(tssm_platform PRIVATE tssm_monocypher)
   # The HOME Menu banner maker (src/SB/Core/pc/3ds/i3DSBanner.h): its libctru side is compiled as
   # the updater's is; its plain C++ core (3ds/banner/) is the same code tssm_makertest runs on a PC,
   # and the model steps match the Python script's doubles to the last bit.
@@ -2414,6 +2428,8 @@ if(TSSM_UPDATE)
   if(TSSM_UPDATE_TEST_BUILD)
     set_property(SOURCE ${PC_DIR}/3ds/i3DSUpdate.cpp ${PC_DIR}/3ds/i3DSUpdateSys.cpp APPEND PROPERTY
                  COMPILE_DEFINITIONS TSSM_UPDATE_TEST_BUILD)
+    # A test title only: it also trusts the test signing key, for a test kit's release.
+    set_property(SOURCE ${PC_DIR}/iUpdateSign.cpp APPEND PROPERTY COMPILE_DEFINITIONS TSSM_UPDATE_TEST_KEY)
     set_property(SOURCE ${PC_DIR}/3ds/i3DS.cpp APPEND PROPERTY
                  COMPILE_DEFINITIONS "TSSM_UPDATE_TEST_DATA=\"${TSSM_UPDATE_TEST_DATA}\"")
     message(STATUS "Updates: TEST BUILD: test hooks on; config.ini and saves in ${TSSM_UPDATE_TEST_DATA} (title ${TSSM_3DS_TITLE_ID})")
@@ -3161,10 +3177,12 @@ endif()
 #   build-*/tssm_updatetest <fixture folder> [scratch folder]
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND FMV_INCLUDES)
   add_executable(tssm_updatetest ${PC_DIR}/tests/update_test.cpp ${PC_DIR}/iUpdate.cpp
-    ${HOST_SOURCES})
+    ${PC_DIR}/iUpdateSign.cpp ${HOST_SOURCES})
   target_include_directories(tssm_updatetest PRIVATE ${TSSM_INCLUDES} ${FMV_INCLUDES})
   target_compile_options(tssm_updatetest PRIVATE ${TSSM_NO_WARNINGS})
-  target_link_libraries(tssm_updatetest PRIVATE ${FFMPEG_AVUTIL_LIBRARY})
+  # The stand-in releases are signed with the test key (tests/update_test.cpp).
+  target_compile_definitions(tssm_updatetest PRIVATE TSSM_UPDATE_TEST_KEY)
+  target_link_libraries(tssm_updatetest PRIVATE ${FFMPEG_AVUTIL_LIBRARY} tssm_monocypher)
   if(WIN32)
     target_link_libraries(tssm_updatetest PRIVATE dbghelp)
   else()

@@ -229,7 +229,9 @@ Nothing goes online unless you ask. In the settings menu, Settings tab, near the
 - **Check for updates**: asks GitHub for the newest release. The answer is "You have the
   newest version", or "Version X is available (size)".
 - **Download and install X**: downloads the new file (a progress bar shows how far it is;
-  **Cancel** stops it), checks it against the release's checksum file (SHA256SUMS), and
+  **Cancel** stops it), checks it against the release's checksum file (SHA256SUMS, which
+  must be signed with TSSM Dehydrated's key: SHA256SUMS.sig, docs/DESKTOP-UPDATES.md "Signed
+  updates"; an unsigned release is never installed, nor used by the banner maker), and
   installs it the way your copy was installed:
   - **the .cia** (started from the HOME Menu): the release's
     `TSSM-Dehydrated-<version>-3DS.cia`, installed over this title by the system's own
@@ -654,7 +656,7 @@ version>-3DS.cia` and `-3DS.3dsx`, each with its line in the release's SHA256SUM
 | `TSSM_3DS_UNIQUE_ID` | `0xF7553` | the .cia's unique ID; another one makes a title of its own (test builds) |
 | `TSSM_UPDATE_TEST_BUILD` | `OFF` | test builds only, never a release: the updater's test hooks, and `config.ini` and the saves in `TSSM_UPDATE_TEST_DATA`; refused with the game's unique ID |
 | `TSSM_UPDATE_TEST_DATA` | `sdmc:/3ds/tssm-update-test/data` | a test build's folder for `config.ini` and the saves (never inside `sdmc:/3ds/tssm`) |
-| `TSSM_UPDATE_TEST_SOURCE` | empty | test builds only: a folder on the SD card that stands in for GitHub |
+| `TSSM_UPDATE_TEST_SOURCE` | empty | test builds only: a folder on the SD card that stands in for GitHub (its `SHA256SUMS.sig` may be signed with the test key, which only a test build trusts) |
 
 Leave `TSSM_UPDATE` off for a build of your own (another name, icon or set of files). With
 it on and an icon or banner of your own (`TSSM_3DS_BANNER` a .bnr or a picture that is not

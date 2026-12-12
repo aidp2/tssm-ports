@@ -2,6 +2,7 @@
 // what it enforces; this file is the same on every branch that has updates.
 
 #include "iUpdate.h"
+#include "iUpdateSign.h"
 
 #include <atomic>
 #include <mutex>
@@ -1733,6 +1734,7 @@ namespace
     iUpdateAsset sAsset;
     iUpdateVersion sAssetVersion;
     char sSumsUrl[IUPDATE_URL_MAX];
+    char sSigUrl[IUPDATE_URL_MAX];
 
     void Log(const char* fmt, ...)
     {
@@ -2149,12 +2151,19 @@ namespace
         char prefix[256];
         snprintf(prefix, sizeof(prefix), "https://github.com/%s/releases/download/", sRepo);
         const int sums = iUpdateFindAssetNamed(*release, kUpdateSumsName);
+        const int sig = iUpdateFindAssetNamed(*release, kUpdateSigName);
         const bool assetUrlOk = strncmp(asset.url, prefix, strlen(prefix)) == 0;
         const bool sumsUrlOk =
             sums >= 0 && strncmp(release->assets[sums].url, prefix, strlen(prefix)) == 0;
+        const bool sigUrlOk =
+            sig >= 0 && strncmp(release->assets[sig].url, prefix, strlen(prefix)) == 0;
         if (sums >= 0)
         {
             snprintf(sSumsUrl, sizeof(sSumsUrl), "%s", release->assets[sums].url);
+        }
+        if (sig >= 0)
+        {
+            snprintf(sSigUrl, sizeof(sSigUrl), "%s", release->assets[sig].url);
         }
         delete release;
 
@@ -2175,6 +2184,14 @@ namespace
         {
             Set(IUPDATE_ERROR, "Version %s is out, but its release has no checksum file, so it "
                                "cannot be installed safely. Nothing was changed.",
+                latest);
+            return;
+        }
+        if (!sigUrlOk)
+        {
+            Log("no %s under %s", kUpdateSigName, prefix);
+            Set(IUPDATE_ERROR, "Version %s is out, but it isn't signed by TSSM Dehydrated, so it "
+                               "can't be installed. Nothing was changed.",
                 latest);
             return;
         }
@@ -2235,12 +2252,14 @@ namespace
         return ok;
     }
 
-    // The file of `asset`, saved at `path` and checked: its line in the SHA256SUMS at `sumsUrl` (and
-    // GitHub's own digest of it, when there is one) must match the SHA-256 of what was saved. True
-    // when it is there and matches; otherwise the state is set, the file is gone and nothing else
-    // was touched. `what` names it in the first message; a cancel goes to `cancelTo`.
-    bool DownloadChecked(const iUpdateAsset& asset, const char* sumsUrl, const char* path,
-                         const char* what, iUpdateState cancelTo)
+    // The file of `asset`, saved at `path` and checked: the SHA256SUMS at `sumsUrl` must be signed
+    // (the SHA256SUMS.sig at `sigUrl`, iUpdateSign.h; `unsignedText` says when it is not), and its
+    // line (and GitHub's own digest of it, when there is one) must match the SHA-256 of what was
+    // saved. True when it is there and matches; otherwise the state is set, the file is gone and
+    // nothing else was touched. `what` names it in the first message; a cancel goes to `cancelTo`.
+    bool DownloadChecked(const iUpdateAsset& asset, const char* sumsUrl, const char* sigUrl,
+                         const char* path, const char* what, iUpdateState cancelTo,
+                         const char* unsignedText)
     {
         const char* cancelled = "Download cancelled. Nothing was changed.";
         // Room for the whole file before anything is written.
@@ -2277,6 +2296,34 @@ namespace
         {
             FailFetch(fr, net, status, cancelTo, cancelled, false);
             return false;
+        }
+        // The signature, before any checksum in the file is trusted.
+        if (!sumsTooBig)
+        {
+            MemorySink sig(IUPDATE_SIG_MAX);
+            fr = Fetch(sigUrl, "application/octet-stream", &sig, &status, &net);
+            const bool sigTooBig = sig.mTooBig && net != IUPDATE_NET_CANCELLED;
+            if (!sigTooBig && (fr != FETCH_OK || status != 200))
+            {
+                FailFetch(fr, net, status, cancelTo, cancelled, false);
+                return false;
+            }
+            size_t count;
+            const iUpdateKey* keys = iUpdateTrustedKeys(&count);
+            const iUpdateKey* by = NULL;
+            const iUpdateSigResult signedBy =
+                sigTooBig ? IUPDATE_SIG_MALFORMED :
+                            iUpdateCheckSignature(sums.mData.data(), sums.mData.size(), sig.mData.data(),
+                                                  sig.mData.size(), keys, count, &by);
+            if (signedBy != IUPDATE_SIG_OK)
+            {
+                Log("%s: %s", kUpdateSigName, iUpdateSigResultName(signedBy));
+                Set(IUPDATE_ERROR, "%s", unsignedText);
+                return false;
+            }
+            char id[17];
+            iUpdateKeyId(by->key, id);
+            Log("%s: signed by the %s key (%s)", kUpdateSigName, by->name, id);
         }
         uint8_t expected[32];
         const iUpdateSumResult sr = sumsTooBig ? IUPDATE_SUM_MISSING :
@@ -2398,7 +2445,9 @@ namespace
 
         char what[64];
         snprintf(what, sizeof(what), "version %s", latest);
-        if (!DownloadChecked(asset, sSumsUrl, path, what, IUPDATE_AVAILABLE))
+        if (!DownloadChecked(asset, sSumsUrl, sSigUrl, path, what, IUPDATE_AVAILABLE,
+                             "This update isn't signed by TSSM Dehydrated, so it wasn't installed. "
+                             "Nothing was changed."))
         {
             return;
         }
@@ -2455,14 +2504,23 @@ namespace
         char prefix[256];
         snprintf(prefix, sizeof(prefix), "https://github.com/%s/releases/download/", sRepo);
         const int sums = iUpdateFindAssetNamed(*release, kUpdateSumsName);
+        const int sig = iUpdateFindAssetNamed(*release, kUpdateSigName);
         const bool assetUrlOk = strncmp(asset.url, prefix, strlen(prefix)) == 0;
         const bool sumsUrlOk =
             sums >= 0 && strncmp(release->assets[sums].url, prefix, strlen(prefix)) == 0;
+        const bool sigUrlOk =
+            sig >= 0 && strncmp(release->assets[sig].url, prefix, strlen(prefix)) == 0;
         char sumsUrl[IUPDATE_URL_MAX];
         sumsUrl[0] = '\0';
         if (sumsUrlOk)
         {
             snprintf(sumsUrl, sizeof(sumsUrl), "%s", release->assets[sums].url);
+        }
+        char sigUrl[IUPDATE_URL_MAX];
+        sigUrl[0] = '\0';
+        if (sigUrlOk)
+        {
+            snprintf(sigUrl, sizeof(sigUrl), "%s", release->assets[sig].url);
         }
         delete release;
         if (!assetUrlOk)
@@ -2483,13 +2541,22 @@ namespace
                                "safely. Nothing was changed.");
             return;
         }
+        if (!sigUrlOk)
+        {
+            Log("no %s under %s", kUpdateSigName, prefix);
+            Set(IUPDATE_ERROR, "The release isn't signed by TSSM Dehydrated, so its file wasn't "
+                               "used. Nothing was changed.");
+            return;
+        }
         {
             std::lock_guard<std::mutex> lock(sLock);
             sFetch.total = asset.size;
         }
         char temp[1100];
         snprintf(temp, sizeof(temp), "%s.download", dest);
-        if (!DownloadChecked(asset, sumsUrl, temp, "the file", IUPDATE_IDLE))
+        if (!DownloadChecked(asset, sumsUrl, sigUrl, temp, "the file", IUPDATE_IDLE,
+                             "The release isn't signed by TSSM Dehydrated, so its file wasn't used. "
+                             "Nothing was changed."))
         {
             return;
         }
