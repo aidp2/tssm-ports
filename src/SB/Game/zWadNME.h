@@ -465,10 +465,17 @@ struct zNMEGoalFogAttack : zNMEGoalLoopAnim
         U32 bul_startedBreath : 1;
         U32 bul_unused : 31;
     };
+#ifdef PLATFORM_PC
+    // The breaths owed, in original frames (iOriginalSteps).
+    F32 pc_breathDue;
+#endif
 
     zNMEGoalFogAttack()
     {
         SetFlags(0x2);
+#ifdef PLATFORM_PC
+        pc_breathDue = 1.0f;
+#endif
     }
 
     S32 Enter(F32 dt, void* updCtxt);
