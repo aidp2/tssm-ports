@@ -163,13 +163,17 @@ string(REGEX REPLACE ".*kProtoVersion = ([0-9]+).*" "\\1" proto "${proto}")
 # local save labels, slot display, and fonts. The 0.9.10 hotfix changes only
 # the local game files check (iCoopAssets.cpp, iCoop.cpp: no file written but
 # its own cache, and it stops when the game quits); the files code it sends
-# is the same. Keep these exact fingerprints compatible with the published
+# is the same. The 0.9.10 enemy cloud fix (issue 2) changes only how this
+# game's own clouds move and how often a Fogger breathes, by the frame's time:
+# the host's clouds decide every hit, the guest's are only drawn, and at 60
+# nothing changes. Keep these exact fingerprints compatible with the published
 # protocol 21 builds on all platforms:
 #   8f50ee15 the 0.9.9 desktop save-menu hotfix (Windows, Linux)
 #   6b21eb18 that one plus the 0.9.10 files check fix (Windows, Linux)
 #   7cb843bc the published 0.9.9 tree plus the 0.9.10 files check fix (macOS)
+#   1d1c0dc3 6b21eb18 plus the cloud fix (Windows)
 if(proto STREQUAL "21" AND coop_id MATCHES
-    "^(8f50ee15d86f8892738f0cf776d13ad16b39d85af3b9d024b01392495df53ceb|6b21eb188f12e6cb42b5b909d338402a28e7a03d57fbf4f6460ac1fb214b0270|7cb843bc78f49c5237103b7f3b9773ba761e4c9288c81f5783fe04ca21296ba9)$")
+    "^(8f50ee15d86f8892738f0cf776d13ad16b39d85af3b9d024b01392495df53ceb|6b21eb188f12e6cb42b5b909d338402a28e7a03d57fbf4f6460ac1fb214b0270|7cb843bc78f49c5237103b7f3b9773ba761e4c9288c81f5783fe04ca21296ba9|1d1c0dc3818bddce71e66b0584024ef084c772fce4d301e477351aa46eab0dc9)$")
   set(coop_id "084df4fe4aa3e08a7e79b5d1121c9eb8f2943098b237a9134631a658def7a588")
 endif()
 string(SHA256 full "tssm-coop build/2 ${coop_id} proto ${proto}")
