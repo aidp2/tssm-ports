@@ -18,7 +18,9 @@
 //     console's, 20 a block and 640 in all, on 32 and 64 bits alike;
 //   - the Fogger's breath (iOriginalSteps) comes 60 times a second at every
 //     cap, never twice or not at all in a frame at 60 or under the hold, starts
-//     on the attack's first frame, and a stall does not let out a burst.
+//     on the attack's first frame, and a stall does not let out a burst; a
+//     frame's own time (the guest's copy) gives what the enemies' clamped time
+//     (the host's) gives.
 // Exit code 0 when every check passes.
 
 #include "iOriginalRate.h"
@@ -192,6 +194,32 @@ int main()
         const int stall = iOriginalSteps(&due, 0.1f, frame);
         const int after = iOriginalSteps(&due, 0.1f, frame);
         Check(stall <= 1 && after <= 4, "a stall: %.0f then %.0f breaths", stall, after);
+    }
+    {
+        // At 120 with hitches up to a tenth of a second: the guest's copy, paced
+        // by the frame's own time, breathes as the host does on the enemies'
+        // clamped time (zMODEnemy::Timestep), never more than twice a frame.
+        F32 guest = 1.0f;
+        F32 host = 1.0f;
+        int differ = 0;
+        int most = 0;
+        unsigned seed = 7;
+        for (int k = 0; k < 120 * 600; k++)
+        {
+            seed = seed * 1664525u + 1013904223u;
+            F32 dt = Steady(120);
+            if ((seed >> 24) < 3)
+            {
+                dt = (F32)(0.02 + 0.08 * (double)((seed >> 8) & 0xffff) / 65535.0);
+            }
+            const F32 clamped = (dt <= (1.0f / 28.0f)) ? dt : (1.0f / 30.0f);
+            const int g = iOriginalSteps(&guest, dt, frame);
+            const int h = iOriginalSteps(&host, clamped, frame);
+            differ += g != h;
+            most = g > most ? g : most;
+        }
+        Check(differ == 0 && most <= 2, "hitches at 120: guest and host differ in %.0f frames, at most %.0f a frame",
+              differ, most);
     }
 
     for (int which = 0; which < 2; which++)
