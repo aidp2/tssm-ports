@@ -903,9 +903,8 @@ void iGui::SettingsDisplay()
                    "little every frame, so at 30 fps they grow; Original keeps that. Same size: "
                    "the size they have at 60. GameCube sizes: as Same size, and in the driving "
                    "levels, Bubble Blowing Baby Hunt and Google-Eyes and Smelly Knick Knacks the "
-                   "GameCube's bigger clouds.");
-        Note("At 30 fps the original game's enemy clouds grow. Same size keeps them as at 60; "
-             "GameCube sizes uses the GameCube's bigger ones in its 30 fps levels.");
+                   "GameCube's bigger clouds, as the GameCube runs those levels at 30 fps.");
+        Note("At 30 fps the original game's enemy clouds grow. Same size keeps them as at 60.");
 #else
         static const Choice kPaces[] = { { "original", "Original" },
                                          { "same_size", "Same size at every frame rate" },
