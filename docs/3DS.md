@@ -230,8 +230,8 @@ Nothing goes online unless you ask. In the settings menu, Settings tab, near the
   newest version", or "Version X is available (size)".
 - **Download and install X**: downloads the new file (a progress bar shows how far it is;
   **Cancel** stops it), checks it against the release's checksum file (SHA256SUMS, which
-  must be signed with TSSM Dehydrated's key: SHA256SUMS.sig, docs/DESKTOP-UPDATES.md "Signed
-  updates"; an unsigned release is never installed, nor used by the banner maker), and
+  must be signed with TSSM Dehydrated's key in SHA256SUMS.sig; an unsigned release is never
+  installed, nor used by the banner maker), and
   installs it the way your copy was installed:
   - **the .cia** (started from the HOME Menu): the release's
     `TSSM-Dehydrated-<version>-3DS.cia`, installed over this title by the system's own

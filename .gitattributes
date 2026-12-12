@@ -27,3 +27,6 @@ dist/3ds/cacert.pem -text
 # The signed fixtures of the updater test, byte for byte: their signatures are of the exact bytes
 # (src/SB/Core/pc/tests/update_test.cpp)
 src/SB/Core/pc/tests/update/SHA256SUMS-signing-fixture* -text
+
+# The pre-commit hook is a shell script, run as it is on every system
+tools/git-hooks/* text eol=lf

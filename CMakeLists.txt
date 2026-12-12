@@ -3208,6 +3208,17 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND FMV_INCLUDES)
            COMMAND tssm_updatetest ${PC_DIR}/tests/update ${CMAKE_CURRENT_BINARY_DIR}/updatetest_run)
 endif()
 
+# No private update signing key among the repository's files (iUpdateSign.h; the
+# pre-commit hook in tools/git-hooks checks a commit).
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME tssm_no_signing_keys
+      COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/update-signing/check_no_keys.py
+              ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
+endif()
+
 # --- tssm_update3dstest ------------------------------------------------------------
 # tssm_update3dstest: the 3DS updater's reading of a .cia's header and TMD and
 # a .3dsx's header (3ds/i3DSPackage.cpp), and the title version a
