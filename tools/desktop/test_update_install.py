@@ -402,9 +402,12 @@ def odd_entries(helper, stage_test, game):
 
         def stage_entries(label, entries, dot=""):
             archive = root / ("odd-" + label)
+            # A name given with "./" has it in front of the folder too.
+            entries = [(kind, name[2:], data, "./") if name.startswith("./") else (kind, name, data, dot)
+                       for kind, name, data in entries]
             if WINDOWS:
                 with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as output:
-                    for kind, name, data in entries:
+                    for kind, name, data, dot in entries:
                         info = zipfile.ZipInfo(dot + prefix + name, (2026, 12, 11, 0, 0, 0))
                         info.create_system = 3
                         mode = 0o120777 if kind == "symlink" else 0o100644
@@ -412,7 +415,7 @@ def odd_entries(helper, stage_test, game):
                         output.writestr(info, data if kind == "file" else data.encode())
             else:
                 with tarfile.open(archive, "w:gz") as output:
-                    for kind, name, data in entries:
+                    for kind, name, data, dot in entries:
                         info = tarfile.TarInfo(dot + prefix + name)
                         if kind == "file":
                             info.size = len(data)
@@ -442,7 +445,7 @@ def odd_entries(helper, stage_test, game):
         refused = {
             "empty-program": [e if e[1] != program else ("file", program, b"") for e in base],
             "empty-helper": [e if e[1] != HELPER else ("file", HELPER, b"") for e in base],
-            "twin": base + [("file", "./" + prefix + program, b"another program")],
+            "twin": base + [("file", "./" + program, b"another program")],
             "under": base + [("file", program + "/x.txt", b"under the program's name")],
             "symlink-text": base + [("symlink", "licenses/Link.txt", "../README.txt")],
         }
