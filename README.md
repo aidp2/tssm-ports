@@ -31,8 +31,9 @@ Two ways to play
   for Windows: `TSSM-Dehydrated-0.9.10-Windows-x64.zip` (64-bit) and
   `TSSM-Dehydrated-0.9.10-Windows-x86.zip` (32-bit; up to 0.9.8 the two were `-Windows.zip`
   and `-Windows-32bit.zip`). It is this branch, built under that neutral name with the port's
-  own simple icon, and has no game data. It has no updater: a new version is a new zip, or
-  RecompLauncher installs and updates it for you (`docs/RECOMPLAUNCHER.md`).
+  own simple icon, and has no game data. To update 0.9.9, download the new zip; releases after it
+  update themselves from Settings, Updates (`docs/DESKTOP-UPDATES.md`). RecompLauncher can also
+  install and update it for you (`docs/RECOMPLAUNCHER.md`).
 - **Build it yourself** from this source, as below. A build of your own is called *TSSM
   Dehydrated* too, unless you give it a name of your own (`TSSM_PC_TITLE`), and can carry an
   icon made from a picture of your choice (`docs/ICON.md`).
@@ -156,6 +157,10 @@ Playing
    environment variable) to the folder that holds `boot.HIP` (for a GameCube disc
    extracted with Dolphin, its `files` folder or the one above it).
 3. F1, or Back + Start on a controller, opens the settings window.
+
+The releases can check for and install newer versions from **Settings → Updates**; a build of
+your own leaves that off.
+See [Desktop updates](docs/DESKTOP-UPDATES.md).
 
 Saves go to `%APPDATA%\tssm\saves`, and the log of the last run to
 `%APPDATA%\tssm\last_run.log`.

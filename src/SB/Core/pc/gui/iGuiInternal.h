@@ -62,6 +62,13 @@ namespace iGui
     void DrawSettings();
     void DrawEnhancements();
     void SettingsGameFiles();
+#ifdef TSSM_DESKTOP_UPDATE
+    void SettingsUpdates();
+    void UpdatesNotice();
+    bool UpdatesHud(const char* key, bool draw);
+    // Each of the game's frames, for the updater: whether this run played.
+    void UpdatesPresent();
+#endif
     void SettingsDisplay();
     void SettingsExtras();
     void SettingsGameplayChanges();

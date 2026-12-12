@@ -246,8 +246,10 @@ the MSVC ABI (as `build-release.bat`), set up like this:
 - the static C and C++ runtime (`CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`;
   FFmpeg's DLLs have it too), so nothing needs the Visual C++ runtime
   installed;
-- only the `tssm` target built (`--target tssm`, and `TSSM_BUILD_TESTS=OFF`):
-  the output folder holds `tssm.exe` and the FFmpeg DLLs, no test programs.
+- the `tssm` and `tssm-update` release targets built with `TSSM_BUILD_TESTS=OFF`
+  and `TSSM_DESKTOP_UPDATE=ON`:
+  the output folder holds `tssm.exe`, `tssm-update.exe` and the FFmpeg DLLs, no
+  test programs.
 
 Build in a folder whose path has no spaces and nothing private in it: CMake
 maps the checkout out of `__FILE__` (`-fmacro-prefix-map`),
@@ -268,12 +270,14 @@ extracted into the work folder:
           -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ ^
           -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded -DTSSM_BUILD_TESTS=OFF ^
           -DCMAKE_PREFIX_PATH=%R%/ffmpeg-x64 ^
-          "-DTSSM_PC_TITLE=TSSM Dehydrated" -DTSSM_PC_VERSION=0.9.10 -DTSSM_VERSION_LINE=0.9.10 ^
+          -DTSSM_DESKTOP_UPDATE=ON "-DTSSM_PC_TITLE=TSSM Dehydrated" -DTSSM_PC_VERSION=0.9.10 -DTSSM_VERSION_LINE=0.9.10 ^
           -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=%R%/bin-x64
-    cmake --build %R%\build-x64 --target tssm
+    cmake --build %R%\build-x64 --target tssm tssm-update
 
-`%R%\bin-x64` then holds `tssm.exe` and the DLLs of `avcodec`, `avformat`,
-`avutil`, `swresample` and `swscale`: the zip is those six files with the
+`%R%\bin-x64` then holds `tssm.exe`, the updater's helper `tssm-update.exe` and
+the DLLs of `avcodec`, `avformat`, `avutil`, `swresample` and `swscale`: the zip
+is those seven files and the updater's marker `tssm-update-package`
+(`docs/DESKTOP-UPDATES.md`) with the
 release's `README.txt`, `LEGAL-NOTICE.md`, `THIRD-PARTY-NOTICES.txt` and
 `licenses\`, `recomplauncher.json` from this repository's root (RecompLauncher
 reads it beside `tssm.exe`, `docs/RECOMPLAUNCHER.md`) and the co-op guides
@@ -299,6 +303,21 @@ prints nothing (look for your user name the same way). FFmpeg's LGPL asks
 whoever hands out these DLLs to offer the FFmpeg source they were built from
 (the release carries it) and `tools/build_ffmpeg_msvc.sh`, which says how it
 was configured.
+
+The release's `SHA256SUMS` (every package of every system) is signed last,
+in a folder holding every file of the release as it will be uploaded:
+
+    python -I %R%\src\tools\update-signing\sign_release.py sign ^
+           %R%\bin-x64\tssm-sign.exe <primary key file> <release folder>
+
+It refuses a folder whose files do not match `SHA256SUMS` or hold an updater
+test build, then writes `SHA256SUMS.sig`. Upload it beside `SHA256SUMS`:
+without it, no copy from 0.9.10 on installs the update. Whenever `SHA256SUMS`
+changes, even on a published release (Mac files added later, a replaced file),
+sign again and upload both files together. After every upload,
+`sign_release.py published %R%\bin-x64\tssm-sign.exe` reads both back from
+GitHub and checks them (`docs/DESKTOP-UPDATES.md`, "Building a release" and
+"Signed updates"). `tssm-sign` is built with `--target tssm-sign`.
 
 ## The game's files
 

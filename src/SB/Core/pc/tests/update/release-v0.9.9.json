@@ -1,0 +1,248 @@
+{
+  "url": "https://api.github.com/repos/example-owner/tssm-ports/releases/1",
+  "tag_name": "v0.9.9",
+  "name": "TSSM Dehydrated 0.9.9",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+    {
+      "name": "FFmpeg-n9.0.2.tar.gz",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/x-gtar",
+      "state": "uploaded",
+      "size": 17319950,
+      "digest": "sha256:6e374ed621e48faa40639307dff48ba6fe574a509977956d2cce9669b7cc27e9",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/FFmpeg-n9.0.2.tar.gz"
+    },
+    {
+      "name": "LEGAL-NOTICE.md",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/octet-stream",
+      "state": "uploaded",
+      "size": 2110,
+      "digest": "sha256:a33f30eff629b56911049fad8067c2a78297ea01771f233c243281b2aa6b51a4",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/LEGAL-NOTICE.md"
+    },
+    {
+      "name": "SHA256SUMS",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/octet-stream",
+      "state": "uploaded",
+      "size": 1010,
+      "digest": "sha256:cdef76062a6129fb8ac490923bef7f840bbd41cb1ca5bdc195bc0b59cf6d1c4a",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/SHA256SUMS"
+    },
+    {
+      "name": "THIRD-PARTY-NOTICES-Linux.txt",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "text/plain; charset=utf-8",
+      "state": "uploaded",
+      "size": 7448,
+      "digest": "sha256:59c60c41b9e3d1dc79e49fcae2c405297583531583e74e6f0e212549977bc673",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/THIRD-PARTY-NOTICES-Linux.txt"
+    },
+    {
+      "name": "THIRD-PARTY-NOTICES-macOS.txt",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "text/plain; charset=utf-8",
+      "state": "uploaded",
+      "size": 7114,
+      "digest": "sha256:35a0ff888e0bee5419ff2e5a47f34098cbd1224c9a9645a66b0ade389ee62410",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/THIRD-PARTY-NOTICES-macOS.txt"
+    },
+    {
+      "name": "THIRD-PARTY-NOTICES.txt",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "text/plain; charset=utf-8",
+      "state": "uploaded",
+      "size": 233805,
+      "digest": "sha256:b3627c140e70c3d4a6d96e4ad9191723588dce62e0307b58680858c41789313c",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/THIRD-PARTY-NOTICES.txt"
+    },
+    {
+      "name": "TSSM-Dehydrated-0.9.9-3DS-cia-QR.png",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "image/png",
+      "state": "uploaded",
+      "size": 619,
+      "digest": "sha256:16979f610a45d184affe3553631193b298ab919a83409341e7e86b390c1156cd",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/TSSM-Dehydrated-0.9.9-3DS-cia-QR.png"
+    },
+    {
+      "name": "TSSM-Dehydrated-0.9.9-3DS.3dsx",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/octet-stream",
+      "state": "uploaded",
+      "size": 8655156,
+      "digest": "sha256:2833a431e760a0844c67fdf319a93e4cd053ea4fd143a6c57cddfd0a455cac77",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/TSSM-Dehydrated-0.9.9-3DS.3dsx"
+    },
+    {
+      "name": "TSSM-Dehydrated-0.9.9-3DS.cia",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/octet-stream",
+      "state": "uploaded",
+      "size": 5526464,
+      "digest": "sha256:d94c65512321564e428ec6572b0a1a5812939d7cb365ad55f269344d279f08cb",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/TSSM-Dehydrated-0.9.9-3DS.cia"
+    },
+    {
+      "name": "TSSM-Dehydrated-0.9.9-Android-32bit.apk",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/vnd.android.package-archive",
+      "state": "uploaded",
+      "size": 5462204,
+      "digest": "sha256:a02c930fdd9be89ddbb979b787822001752f18107bfea35e29e5658e222075d7",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/TSSM-Dehydrated-0.9.9-Android-32bit.apk"
+    },
+    {
+      "name": "TSSM-Dehydrated-0.9.9-Android.apk",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/vnd.android.package-archive",
+      "state": "uploaded",
+      "size": 6058754,
+      "digest": "sha256:65fdd1d7323a7c4f85706c8f830045772afc1743792c2c1fb64e1e8946890c2a",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/TSSM-Dehydrated-0.9.9-Android.apk"
+    },
+    {
+      "name": "TSSM-Dehydrated-0.9.9-Linux-x86_64.tar.gz",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/octet-stream",
+      "state": "uploaded",
+      "size": 7936790,
+      "digest": "sha256:082070b19f93b16bd75abef8836b6567e45bcf40e7c2a547edd9bf5d440ca353",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/TSSM-Dehydrated-0.9.9-Linux-x86_64.tar.gz"
+    },
+    {
+      "name": "TSSM-Dehydrated-0.9.9-macOS.dmg",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/x-apple-diskimage",
+      "state": "uploaded",
+      "size": 15713927,
+      "digest": "sha256:6065a623fec454b4efd399624f59ebe71674299a51bcefc218f91a628ff01dd7",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/TSSM-Dehydrated-0.9.9-macOS.dmg"
+    },
+    {
+      "name": "TSSM-Dehydrated-0.9.9-macOS.zip",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/zip",
+      "state": "uploaded",
+      "size": 13699669,
+      "digest": "sha256:e81e88808b5592da0b905976da5ea48b28c01d64e199e06eba90c3061b78679d",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/TSSM-Dehydrated-0.9.9-macOS.zip"
+    },
+    {
+      "name": "TSSM-Dehydrated-0.9.9-Switch.nro",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/octet-stream",
+      "state": "uploaded",
+      "size": 15348428,
+      "digest": "sha256:089a5c9f9a47df08cac1ec8f632b608145ba9df858716156fece47e09014ed26",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/TSSM-Dehydrated-0.9.9-Switch.nro"
+    },
+    {
+      "name": "TSSM-Dehydrated-0.9.9-Windows-x64.zip",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/octet-stream",
+      "state": "uploaded",
+      "size": 6638781,
+      "digest": "sha256:94b679549537351d4720009c3858fb01db069ba5410118894d7bea1a859e1f57",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/TSSM-Dehydrated-0.9.9-Windows-x64.zip"
+    },
+    {
+      "name": "TSSM-Dehydrated-0.9.9-Windows-x86.zip",
+      "label": "",
+      "uploader": {
+        "login": "example-owner",
+        "id": 1
+      },
+      "content_type": "application/octet-stream",
+      "state": "uploaded",
+      "size": 6133054,
+      "digest": "sha256:3eeed989db88bfbfb5f58a80201b2a4b12c81d202d0c7d567f61e051a33006c9",
+      "download_count": 0,
+      "browser_download_url": "https://github.com/example-owner/tssm-ports/releases/download/v0.9.9/TSSM-Dehydrated-0.9.9-Windows-x86.zip"
+    }
+  ],
+  "body": "The release notes."
+}
