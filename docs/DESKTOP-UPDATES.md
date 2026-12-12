@@ -16,9 +16,10 @@ game's picture for a few seconds, and at the top of the settings window.
 by hand. Your settings and saves carry over.
 
 The updater takes the Windows x64 or x86 zip, the Linux x86-64 tar.gz, or the
-macOS zip, whichever this copy is. It checks the download against the release's
-`SHA256SUMS` and GitHub's own checksum of the file. The installer runs after the
-game closes. It replaces the downloaded package's files and keeps saves,
+macOS zip, whichever this copy is. It checks that the release's `SHA256SUMS` is
+signed by TSSM Dehydrated's own key (`SHA256SUMS.sig`, see "Signed updates"),
+then checks the download against `SHA256SUMS` and GitHub's own checksum of the
+file. The installer runs after the game closes. It replaces the downloaded package's files and keeps saves,
 settings, mods and anything else of yours beside the game.
 
 Update from a folder of your own (Documents, the desktop, a games folder) or,
@@ -35,6 +36,11 @@ back and starts the game again, which says why in the same places.
 
 A download that does not match its checksum, breaks off, or is for another
 system is deleted, and nothing is changed.
+
+A release that is not signed with TSSM Dehydrated's key, or whose signature does
+not match, is never installed: the game says "This update isn't signed by TSSM
+Dehydrated, so it wasn't installed." Nothing is downloaded and nothing is
+changed.
 
 A crash, a forced close or a power cut during an update is put right the next
 time the game starts: an unfinished download is thrown away, and a half-done
@@ -66,7 +72,19 @@ packagers add the updater marker alongside the helper, or inside the standard
 signed app on macOS. With the helper, they refuse a program whose version is
 not the one in the package's name (a reused build folder keeps its old
 `TSSM_PC_VERSION`), and the Linux and Mac ones refuse a package that holds a
-link.
+link. All three refuse a program built with `TSSM_DESKTOP_UPDATE_TEST` (it
+trusts the test server and the test signing key; `tools/desktop/check_release_build.py`
+checks a program the same way) and a private signing key among the files.
+
+Last, sign the release's `SHA256SUMS` (see "Signed updates"):
+
+    tssm-sign sign <the primary key file> SHA256SUMS
+
+`tssm-sign` is built with the game (`cmake --build ... --target tssm-sign`). It
+writes `SHA256SUMS.sig` beside `SHA256SUMS` and checks it the way the game does.
+Upload both with the packages. Make `SHA256SUMS` last and do not change it after
+signing: the signature is of its exact bytes. Every release from 0.9.10 on has
+`SHA256SUMS.sig`; 0.9.9 and earlier copies do not read it.
 
 **macOS:** the Mac updater has not yet run on a real Mac. Until
 `tssm_desktop_install_test` and `update_e2e.py` (below) have passed on one,
@@ -112,11 +130,11 @@ read more, but the copies already installed read only this.)
    most 64 KB, with a line `<64 hex digits><two spaces, or a space and *><file
    name>` for each desktop package (as `sha256sum` writes them). A name may have
    two lines only with the same sum. GitHub's own checksum of the upload must
-   agree with it (it does for a file uploaded as is).
+   agree with it (it does for a file uploaded as is). It is signed (rule 10).
 5. **Sizes and counts.** Each desktop package at most 64 MiB; at most 64 files
-   in the release (the desktop packages and `SHA256SUMS` among the first 64
-   GitHub lists); its JSON at most 1 MiB; at most 128 files in a package and
-   256 MiB unpacked.
+   in the release (the desktop packages, `SHA256SUMS` and `SHA256SUMS.sig` among
+   the first 64 GitHub lists); its JSON at most 1 MiB; at most 128 files in a
+   package and 256 MiB unpacked.
 6. **Links.** The packages are files uploaded to the release, so their links
    are `https://github.com/aidp2/tssm-ports/releases/download/...`. The updater
    follows GitHub's redirect to `objects.githubusercontent.com` or
@@ -170,6 +188,61 @@ read more, but the copies already installed read only this.)
    normal end, and then clears them. `undo` means `tssm-update` was putting the
    old version back and stopped: put back the rest of `backup/`, the program
    last.
+10. **Signature.** One file named exactly `SHA256SUMS.sig` in the same release,
+    uploaded as `tssm-sign` writes it: three lines, each ending in a line feed,
+    with lower-case hex digits (182 bytes):
+
+        tssm-update-signature 1
+        key <16 hex digits>
+        ed25519 <128 hex digits>
+
+    The signature is Ed25519 (RFC 8032) of `SHA256SUMS`'s exact bytes, by the
+    primary key or the backup key; `key` is the first 8 bytes of that key's
+    public key. 0.9.10 reads this version 1 only, and refuses the update when
+    the file is missing, is any other size or shape, names another key, or
+    does not match. A later format can only be added beside it, in a file of
+    another name.
+
+## Signed updates
+
+Anyone who could upload to the repository's releases could otherwise put a
+program on every copy whose player selects Download. So the updater installs a
+release only when its `SHA256SUMS` carries a signature by one of two keys built
+into the game (`src/SB/Core/pc/iUpdateSign.cpp`):
+
+- **primary** (key id `ddf7694256d42595`): signs every release;
+- **backup** (key id `616e4b425b94d5c4`): kept offline, used only if the
+  primary key is lost or leaked.
+
+The private halves are files named `*.tssm-signing-key`. They never go into the
+repository, a package, a release, an email or a chat: `.gitignore` leaves them
+out, the packagers refuse them, `tssm_no_signing_keys` (ctest) looks for them
+among the repository's files, and `tools/git-hooks/pre-commit` refuses a
+commit holding one (`git config core.hooksPath tools/git-hooks` turns it on in a
+clone). `tssm-sign keygen` made them; it never writes over a key file and never
+prints a private key.
+
+To sign a release: `tssm-sign sign <primary key file> SHA256SUMS` (see
+"Building a release"). `tssm-sign verify SHA256SUMS` checks a signed file with
+the keys built into the game. The signature is plain Ed25519 of the file, so
+other tools can check it as well, given the public key.
+
+If the primary key is lost, sign the next releases with the backup key: every
+copy from 0.9.10 on accepts it. If the primary key is leaked, do the same, and
+ship a version whose updater no longer trusts the primary key (with a new
+backup key beside the old backup); copies before that version still accept the
+leaked key, so tell players to update. If both keys are lost, copies can no
+longer update themselves: the next version is downloaded by hand once, and it
+brings new keys.
+
+0.9.9 and earlier copies ignore `SHA256SUMS.sig` and keep updating the way they
+did (Android, Switch and 3DS) or by hand (desktop). The Android, Switch and 3DS
+updaters of 0.9.10 check the same signature.
+
+A test build (`TSSM_DESKTOP_UPDATE_TEST`, and `tssm_updatetest`) also trusts a
+test key, whose private half is public in `tools/desktop/update_server.py`. A
+release build never has it: CMake leaves it out, `tssm_update_release_check`
+(ctest) checks the build, and the packagers refuse a program that holds it.
 
 ## Testing a release
 
@@ -180,16 +253,21 @@ update with the real game, from one release's package to the next, against
 
 1. Build the installed version and the offered one with
    `-DTSSM_DESKTOP_UPDATE_TEST=ON` (the offered one at a higher version), and
-   package each the release's way. With that switch the updater asks
+   package each the release's way, with `TSSM_PACKAGE_UPDATER_TEST=1` in the
+   packager's environment (without it, a packager refuses a test build). With
+   that switch the updater asks
    `TSSM_UPDATE_TEST_SERVER` (`http://127.0.0.1:<port>`) instead of GitHub, and
    `TSSM_UPDATE_TEST_AUTO=restart` or `quit` presses Download and Restart now (or
    quits) after the check at start-up.
 2. Put the offered package and its `SHA256SUMS` in a folder; in another, a
    package for the other system under this system's name, with its own
-   `SHA256SUMS`.
+   `SHA256SUMS`. The server signs each `SHA256SUMS` with the test key. Never
+   sign a test package with the primary or backup key: a signed test build
+   would be installable by every copy.
 3. `python -I tools/desktop/update_e2e.py --installed <package> --offered <folder>
    --wrong <folder> --assets <a copy of the game's files> --saves <a save folder>
    --out <folder> --lock <the GPU lock>`. The scenarios are listed at the top of
    the script: a restart, a quit, a rollback, a bad checksum, a broken download,
-   no checksum file, a pre-release, no internet, a wrong system, a locked file,
-   a folder that cannot be changed, the default settings and RecompLauncher.
+   no checksum file, no signature, a bad signature, a pre-release, no internet,
+   a wrong system, a locked file, a folder that cannot be changed, the default
+   settings and RecompLauncher.

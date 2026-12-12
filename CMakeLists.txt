@@ -849,6 +849,10 @@ if(TSSM_GUI)
                   "https://libsdl.org" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/SDL/LICENSE.txt")
   tssm_gui_notice("librw" "MIT" "The RenderWare graphics layer the game draws through."
                   "" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/librw/LICENSE")
+  if(TSSM_DESKTOP_UPDATE OR TSSM_UPDATE)
+    tssm_gui_notice("Monocypher" "BSD 2-Clause or CC0 1.0" "Checks that an update is signed."
+                    "https://monocypher.org" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher/LICENCE.md")
+  endif()
   # A notice whose license file is not on this machine (MSYS2's FFmpeg package
   # installs none; a Linux cross toolchain keeps the MinGW-w64 ones elsewhere)
   # gets a short text saying where the license is, not the path looked in.
@@ -1096,6 +1100,14 @@ target_include_directories(tssm_platform PRIVATE ${TSSM_COOP_ID_DIR})
 add_dependencies(tssm_platform tssm_coop_id)
 target_link_libraries(tssm_platform PUBLIC tssm_rw ${INPUT_LIBS} ${AUDIO_LIBS} ${NET_LIBS})
 target_link_libraries(tssm_platform PRIVATE ${FMV_LIBRARIES})
+# Monocypher's Ed25519: the updates' signature check (iUpdateSign.cpp) and
+# tssm-sign. Built only for what links it.
+add_library(tssm_monocypher STATIC EXCLUDE_FROM_ALL
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher/monocypher.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher/monocypher-ed25519.c)
+target_include_directories(tssm_monocypher PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher)
+target_compile_options(tssm_monocypher PRIVATE ${TSSM_NO_WARNINGS})
+
 # The desktop's own switch: TSSM_UPDATE is the Switch's, the Android's and the
 # 3DS's, whose trees this file is merged into.
 option(TSSM_DESKTOP_UPDATE "Enable the GitHub updater in desktop release packages" OFF)
@@ -1115,10 +1127,10 @@ if(TSSM_DESKTOP_UPDATE)
   if(NOT TSSM_PC_TITLE STREQUAL "TSSM Dehydrated" OR TSSM_ICON_DIR)
     target_compile_definitions(tssm_desktop_update PRIVATE TSSM_UPDATE_KEEP_OWN_BUILD)
   endif()
-  target_sources(tssm_platform PRIVATE ${PC_DIR}/iUpdate.cpp ${PC_DIR}/gui/iGuiUpdates.cpp)
+  target_sources(tssm_platform PRIVATE ${PC_DIR}/iUpdate.cpp ${PC_DIR}/iUpdateSign.cpp ${PC_DIR}/gui/iGuiUpdates.cpp)
   target_compile_definitions(tssm_platform PRIVATE TSSM_DESKTOP_UPDATE
     "TSSM_UPDATE_REPO=\"${TSSM_UPDATE_REPO}\"" "TSSM_UPDATE_VERSION=\"${TSSM_PC_VERSION}\"")
-  target_link_libraries(tssm_platform PRIVATE tssm_desktop_update)
+  target_link_libraries(tssm_platform PRIVATE tssm_desktop_update tssm_monocypher)
   add_executable(tssm-update ${PC_DIR}/iDesktopUpdateHelper.cpp ${PC_DIR}/iDesktopUpdateFiles.cpp)
   if(MINGW)
     target_link_options(tssm-update PRIVATE -municode)
@@ -1133,7 +1145,8 @@ if(TSSM_DESKTOP_UPDATE_TEST)
   endif()
   message(WARNING "TSSM_DESKTOP_UPDATE_TEST: a test build of the updater, not for a release")
   target_compile_definitions(tssm_desktop_update PRIVATE TSSM_DESKTOP_UPDATE_TEST)
-  target_compile_definitions(tssm_platform PRIVATE TSSM_DESKTOP_UPDATE_TEST)
+  # The test server's signing key as well (iUpdateSign.cpp).
+  target_compile_definitions(tssm_platform PRIVATE TSSM_DESKTOP_UPDATE_TEST TSSM_UPDATE_TEST_KEY)
 endif()
 # The About tab's build stamp (iBuildInfo.h).
 target_link_libraries(tssm_platform PRIVATE tssm_buildinfo)
@@ -2228,10 +2241,13 @@ endif()
 
 # The trees of the Switch, Android and 3DS already have this one, above.
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND FMV_INCLUDES AND NOT TARGET tssm_updatetest)
-  add_executable(tssm_updatetest ${PC_DIR}/tests/update_test.cpp ${PC_DIR}/iUpdate.cpp ${HOST_SOURCES})
+  add_executable(tssm_updatetest ${PC_DIR}/tests/update_test.cpp ${PC_DIR}/iUpdate.cpp ${PC_DIR}/iUpdateSign.cpp
+                 ${HOST_SOURCES})
   target_include_directories(tssm_updatetest PRIVATE ${TSSM_INCLUDES} ${FMV_INCLUDES})
   target_compile_options(tssm_updatetest PRIVATE ${TSSM_NO_WARNINGS})
-  target_link_libraries(tssm_updatetest PRIVATE ${FFMPEG_AVUTIL_LIBRARY} ${CMAKE_DL_LIBS})
+  # The stand-in releases are signed with the test key (tests/update_test.cpp).
+  target_compile_definitions(tssm_updatetest PRIVATE TSSM_UPDATE_TEST_KEY)
+  target_link_libraries(tssm_updatetest PRIVATE ${FFMPEG_AVUTIL_LIBRARY} ${CMAKE_DL_LIBS} tssm_monocypher)
   if(TARGET tssm_desktop_update)
     target_compile_definitions(tssm_updatetest PRIVATE TSSM_UPDATE_STAGE_TEST)
     target_link_libraries(tssm_updatetest PRIVATE tssm_desktop_update)
@@ -2244,6 +2260,31 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND FMV_INCLUDES AND NOT TARGET tssm_upd
   endif()
   add_test(NAME tssm_updatetest
     COMMAND tssm_updatetest ${PC_DIR}/tests/update ${CMAKE_CURRENT_BINARY_DIR}/updatetest_run)
+endif()
+
+# The release's SHA256SUMS.sig (docs/DESKTOP-UPDATES.md, "Signed updates"),
+# with the keys built into the game and never the test key.
+if(TSSM_HOST_TOOLS)
+  add_executable(tssm-sign ${CMAKE_CURRENT_SOURCE_DIR}/tools/update-signing/tssm_sign.cpp ${PC_DIR}/iUpdateSign.cpp)
+  target_include_directories(tssm-sign PRIVATE ${PC_DIR})
+  target_link_libraries(tssm-sign PRIVATE tssm_monocypher)
+  if(WIN32)
+    target_link_libraries(tssm-sign PRIVATE bcrypt)
+  endif()
+endif()
+
+if(TSSM_BUILD_TESTS AND TARGET tssm-update AND NOT TSSM_DESKTOP_UPDATE_TEST)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    # A build configured as a release's holds no updater test parts (the packagers check the same).
+    add_test(NAME tssm_update_release_check
+      COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/desktop/check_release_build.py
+              $<TARGET_FILE:tssm> $<TARGET_FILE:tssm-update> $<TARGET_FILE:tssm-sign>)
+    # No private signing key among the repository's files (the pre-commit hook checks a commit).
+    add_test(NAME tssm_no_signing_keys
+      COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/update-signing/check_no_keys.py
+              ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
 endif()
 
 if(TSSM_BUILD_TESTS AND TARGET tssm-update AND TARGET tssm_updatetest)
