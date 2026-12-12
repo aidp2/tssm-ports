@@ -13,8 +13,8 @@
 // steps of the banner (the car, its skin and 60 posed frames) hold about 26 MB at their peak.
 // "Make my banner" in the overlay saves the settings, leaves a flag file and restarts the game;
 // iSystemInit (before xMemInit and before any window) sees the flag, runs the maker on the
-// console's own text screens, and restarts the game again. Only an installed .cia has a HOME
-// Menu title to change.
+// console's own text screens, and restarts the console (the game, when it did not work). Only an
+// installed .cia has a HOME Menu title to change.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -32,7 +32,7 @@ void i3DSMakerStatus(const char* what, uint64_t done, uint64_t total);
 // A message on the top screen, below the status (cleared each time), wrapped.
 void i3DSMakerMessage(const char* text);
 // Waits for a button: returns 1 for A, 2 for B, 3 for START, or 0 when `timeoutMs` (0: never)
-// passes first. The system closing the program also returns 3.
+// passes first; 4 at once when the system is closing the program (the caller then exits).
 int i3DSMakerWait(int timeoutMs);
 
 // The system's software keyboard for a name, UTF-8 in and out (at most outSize-1 bytes).
@@ -75,12 +75,16 @@ struct i3DSBannerState
     int sound;          // the banner's sound: 0 Patrick ("How much of a man..."), 1 SpongeBob ("We're meeen!")
     int made;           // the settings file exists: a banner was made
     char builtFor[32];  // the version it was made for
+    int behind;         // made for another version, so the HOME Menu shows the standard look:
+                        // 1 an older one (an update put it back), 2 a newer one
+    int autoTried;      // behind, and the automatic run for this version was tried and did not finish
 };
 void i3DSBannerGetState(struct i3DSBannerState* st);
 void i3DSBannerSetState(const struct i3DSBannerState* st);
 // Whether the game's own .cia is already on the SD card for this installed version (looked at each
 // time it is asked). A manual run can fetch it from the release, with progress on the maker's
-// screens. It is kept as 3ds/tssm/game.cia after signature, hash, title and version checks.
+// screens, and after an update the quiet download does. It is kept as 3ds/tssm/game.cia after
+// signature, hash, title and version checks.
 int i3DSBannerSourceReady(void);
 // The file the game keeps for this (3ds/tssm/game.cia): nonzero when it is there. Delete removes
 // only that file (never a .cia the player put elsewhere); a manual run can fetch it again.
@@ -90,9 +94,24 @@ int i3DSBannerDeleteKept(void);
 // settings first. Nonzero when it is set (the caller then closes the game and restarts it).
 int i3DSBannerRequestRun(int mode);
 
-// From iSystemInit, before the game's memory and any window. Runs the maker on request or
-// after an update when the matching .cia is already on the SD card.
+// From iSystemInit, before the game's memory and any window. Runs the maker on request, or after
+// an update when the matching .cia is already on the SD card (a 3-second notice first, B: later).
+// A run that got past checking the .cia ends in a restart (the console's, when it worked; the
+// game's, when not); an early stop or B comes back here and the game starts. With a made banner
+// from an older version and no .cia, it leaves the .cia to the quiet download below.
 void i3DSBannerStartup(void);
+
+// Each frame of the game's (the overlay's BannerFrame), with the overlay open or not: the quiet
+// download. Once the game's frames have come steadily for a while (after the updater's own
+// start-up check), this version's .cia is fetched in the background on the updater's
+// lowest-priority worker, checked as an update is (the signed SHA256SUMS, the file's SHA-256) and
+// then for this title and version, and kept as 3ds/tssm/game.cia; the next start makes the banner
+// again from it. Opening the overlay or a sleep stops it and it starts over later (3 times at
+// most); a failure waits for the next start. Nothing is held: HOME and sleep work as always.
+void i3DSBannerQuietFrame(int overlayOpen);
+// 0 not wanted this start, 1 waiting for the game to run, 2 downloading, 3 the file is there,
+// 4 it failed this start.
+int i3DSBannerQuietState(void);
 
 // The updater's: nonzero when the installed title's icon and banner are the ones the maker
 // recorded (settings file there, hashes equal to the SHA-256 hex of the installed ones).

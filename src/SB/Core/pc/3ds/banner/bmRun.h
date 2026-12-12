@@ -73,6 +73,8 @@ struct MakerResult
     bool ok = false;
     std::string message;  // plain words: what happened, or what is wrong and what to do
     std::string iconSha, bannerSha;
+    std::string source;      // the .cia the run used, once one was picked
+    bool pastCheck = false;  // the .cia passed its check and the heavy steps began
 };
 
 MakerResult runMaker(const MakerJob& job, MakerHost& host);

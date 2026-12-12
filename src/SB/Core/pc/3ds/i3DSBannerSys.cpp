@@ -236,7 +236,7 @@ int i3DSMakerWait(int timeoutMs)
             svcSleepThread(16000000);
         }
     }
-    return 3;
+    return 4;
 }
 
 int i3DSMakerKeyboard(const char* initial, char* out, size_t outSize)

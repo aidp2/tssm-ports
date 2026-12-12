@@ -318,24 +318,43 @@ changed). **Put back the standard look** installs the usual icon, banner and nam
   standard look** download it as the first step of the run, with a progress bar and B to cancel on
   the maker's own screens: the player never handles a file. The fetch is this version's
   `TSSM-Dehydrated-<version>-3DS.cia` from the newest release the updater uses (the same HTTPS hosts
-  and checks: its SHA-256 must match its line in the release's `SHA256SUMS`, and it must be this title
-  at this version before it is saved; `iUpdateFetchAsset`, tested in `tssm_updatetest`; the SOC
-  service is closed again before the maker takes its memory). The updater replaces it with each new
-  version's .cia while it is there, and if it is missing at the automatic re-run after an update
-  it is fetched the same way. HOME and sleep are held during the fetch (as for the rest of the
-  run); a connection that still breaks off leaves no partial file and ends in the failure screen.
-  The section shows only "Install file: ready" or "will be downloaded when needed"; when the kept
-  file is there it also has **Delete the install file** (with a (?) note and a one-line confirm)
-  to free the 5 MB: the next run fetches it again. The confirmation says it needs the internet
-  when a download is due. Off the network, or when the newest release no longer has this version's
-  file, the run stops with a short failure screen (connect to the internet and try again;
-  copying the .cia to `3ds/tssm/game.cia` by hand is the second hint).
+  and checks: `SHA256SUMS` must carry a valid `SHA256SUMS.sig`, the file's SHA-256 must match its
+  line there, and it must be this title at this version before it is saved; `iUpdateFetchAsset`,
+  tested in `tssm_updatetest`; the SOC service is closed again before the maker takes its memory).
+  HOME and sleep are held during the fetch (as for the rest of the run); a connection that still
+  breaks off leaves no partial file. Off the network, or when the newest release no longer has
+  this version's file, the run stops with a failure screen that waits for A (connect to the
+  internet and try again; copying the .cia to `3ds/tssm/game.cia` by hand is the second hint),
+  and the game starts. While a made banner is in use, the updater keeps each new version's
+  verified .cia as `3ds/tssm/game.cia`, even when the old one was deleted. The section shows only
+  "Install file: ready" or "will be downloaded when needed"; when the kept file is there it also
+  has **Delete the install file** (with a (?) note and a one-line confirm) to free the 5 MB: the
+  game downloads it again when it needs it. The confirmation says it needs the internet when a
+  download is due.
+- **The quiet download.** A made banner from an older version with no .cia of this version on
+  the SD card (an install by QR code or FBI, a deleted file, and every update made by 0.9.9's
+  updater) never makes the start-up wait for the network: the game starts, and once it runs
+  (after about 5 seconds of steady frames, and after the updater's own start-up check) it fetches
+  this version's .cia in the background on the updater's lowest-priority worker, checked exactly
+  as an update is (the signed `SHA256SUMS`, then the file's SHA-256, then this title and version),
+  and keeps it as `3ds/tssm/game.cia`. The next start makes the banner again from it, offline. It
+  holds nothing: HOME and sleep work as always. Opening the overlay or a sleep stops it, and it
+  starts over once the game runs again (three times at most); a failure (no network, a 404, a bad
+  signature) is tried again at the next start, at most once per start. It is skipped when the
+  updater's check found a newer version (that update keeps its own .cia). The log's lines start
+  with `tssm: banner maker: quiet download:`.
 - **The run.** The button saves the choices (`3ds/tssm/banner-maker.ini`), leaves a flag file and
   restarts the game. The start-up sees the flag before the game's memory is taken (the car, its
-  skin and 60 posed frames need about 26 MB), shows the work on both screens, streams the new
+  skin and 60 posed frames need about 26 MB), shows the work on both screens and streams the new
   title straight into the system's installer (AM; no .cia is written to the SD card; the title
-  ID, the saves and the settings stay) and restarts the game. `3ds/tssm/banner-maker.log` has the
-  steps. A failed run leaves the installed title as it was.
+  ID, the saves and the settings stay). `3ds/tssm/banner-maker.log` has the steps. A failed run
+  leaves the installed title as it was; a run the player started says why and waits for A. A run
+  that got past checking the .cia then starts the game in a fresh process (as the maker always
+  did); one that stopped before that (the download failed, the .cia was damaged) goes straight on
+  into the game's start-up. A damaged `3ds/tssm/game.cia` is deleted, so the next run gets a whole
+  one. `3ds/tssm/banner-maker.running` is there while the maker works: a run cut off by the power
+  is told at the next start (a 5-second notice). When the system closes the program during the
+  maker's screens, it ends there and the game does not start.
 - **How the title is rebuilt.** `3ds/banner/bmCia.cpp`: the ExeFS `icon` and `banner` are
   swapped (and the icon in the .cia's meta section); the ExeFS header and its hashes, the NCCH
   header (sizes, the ExeFS hash, the RomFS offset; signed again with makerom's public test key, as
@@ -349,9 +368,16 @@ changed). **Put back the standard look** installs the usual icon, banner and nam
   same file, that the ExeFS equals makerom's for the same icon and banner, and ctrtool's hash
   checks.
 - **Updates keep it.** The updater replaces a title with art of its own only when the icon and
-  banner are the ones the maker recorded in the settings file (their SHA-256). After the update
-  the new game sees the file at its first start and makes the banner again by itself (a few
-  seconds' notice, B skips it; a run tried for a version is not tried again at every start).
+  banner are the ones the maker recorded in the settings file (their SHA-256); the new version
+  comes with the standard look. At the next start with this version's .cia on the SD card (the
+  one the updater kept, or the quiet download's), the game makes the banner again by itself: a
+  3-second notice first ("A new version was installed. Your HOME Menu banner is being made again
+  (about 1-2 minutes, then the console restarts). B: later"). B puts it off to a later start;
+  otherwise `tried_for` records the version before the work, so a run that fails or is cut off is
+  not repeated at every start. An automatic run never waits for a button: a failure is a
+  5-second notice, then the game starts. Until the banner is back, the Settings section says so
+  in plain words (comes back by itself at a later start, or at the next start, or making it by
+  itself did not work), and **Make my banner** does it at once.
 - **Versions only count up.** The system refuses a title older than the one installed, and the
   HOME Menu takes a new icon and name only when the version changes, so every run installs the
   title one version above the installed one (what the system and FBI show as its version). The
@@ -359,7 +385,8 @@ changed). **Put back the standard look** installs the usual icon, banner and nam
   number is at or above a new release's, the updater installs the release one version above it.
   A release .cia keeps its own number (0.9.8 is 152), so a fresh install shows the real version.
 - **The restart.** When a run is done the console restarts by itself after 3 seconds (A restarts
-  at once). The HOME Menu keeps the old icon and name until that restart.
+  at once). The HOME Menu keeps the old icon and name until that restart. If the restart does not
+  happen, the screen says to restart before opening the HOME Menu, and the game starts again.
 - **The PlayStation 2 files in the banner maker.** They differ from the Xbox files in two of
   its inputs: the car's skins and the voice clip. The car's model (`patty_wagon_bind.dff`) and
   its anim table are the Xbox's byte for byte; the drive animation has the Xbox's format

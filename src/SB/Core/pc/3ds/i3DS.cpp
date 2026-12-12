@@ -5049,6 +5049,15 @@ int i3DSNetStart()
     return up ? 1 : 0;
 }
 
+void i3DSNetStop()
+{
+    LightLock_Lock(&sNetLock);
+    // The pull-log server's thread keeps calling accept(): it ends before the sockets go.
+    StopLogServer();
+    CloseSockets();
+    LightLock_Unlock(&sNetLock);
+}
+
 #ifdef TSSM_UPDATE
 int i3DSUpdateInstalled(uint64_t* titleId)
 {

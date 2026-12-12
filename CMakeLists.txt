@@ -2426,8 +2426,8 @@ if(TSSM_UPDATE)
   set_source_files_properties(${PC_DIR}/gui/iGuiUpdates.cpp PROPERTIES
     COMPILE_DEFINITIONS "TSSM_UPDATE_REPO=\"${TSSM_UPDATE_REPO}\";TSSM_UPDATE_VERSION=\"${TSSM_3DS_VERSION}\"")
   if(TSSM_UPDATE_TEST_BUILD)
-    set_property(SOURCE ${PC_DIR}/3ds/i3DSUpdate.cpp ${PC_DIR}/3ds/i3DSUpdateSys.cpp APPEND PROPERTY
-                 COMPILE_DEFINITIONS TSSM_UPDATE_TEST_BUILD)
+    set_property(SOURCE ${PC_DIR}/3ds/i3DSUpdate.cpp ${PC_DIR}/3ds/i3DSUpdateSys.cpp
+                 ${PC_DIR}/3ds/i3DSBanner.cpp APPEND PROPERTY COMPILE_DEFINITIONS TSSM_UPDATE_TEST_BUILD)
     # A test title only: it also trusts the test signing key, for a test kit's release.
     set_property(SOURCE ${PC_DIR}/iUpdateSign.cpp APPEND PROPERTY COMPILE_DEFINITIONS TSSM_UPDATE_TEST_KEY)
     set_property(SOURCE ${PC_DIR}/3ds/i3DS.cpp APPEND PROPERTY

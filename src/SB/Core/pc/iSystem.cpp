@@ -972,8 +972,9 @@ void iSystemInit(U32 options)
     iGuiLauncherRun();
 
 #if defined(__3DS__) && defined(TSSM_UPDATE)
-    // The HOME Menu banner maker's run, when one was asked for: before the game's memory and any
-    // window, and it ends in a restart (3ds/i3DSBanner.h).
+    // The HOME Menu banner maker's run, when one was asked for or an update's .cia is on the SD
+    // card: before the game's memory and any window (3ds/i3DSBanner.h). A run that got as far as
+    // making the banner ends in a restart; an early stop, or B on its notice, carries on here.
     i3DSBannerStartup();
 #endif
 

@@ -1,7 +1,8 @@
 // The Settings tab's "HOME Menu banner" section (3DS, built with the updater): the button that
 // makes this console's HOME Menu show a 3D banner and an icon made from the player's own game
 // files, the name choice, and the button that puts the standard look back. The work itself is
-// 3ds/i3DSBanner.cpp's: it runs at the next start, before the game's memory is taken.
+// 3ds/i3DSBanner.cpp's: it runs at the next start, before the game's memory is taken. Each frame
+// also drives the quiet download of the game's install file after an update (BannerFrame).
 //
 // A .3dsx has no HOME Menu title, so there the section only says so.
 
@@ -32,6 +33,7 @@ namespace
     bool sStateLoaded;
     bool sKept;  // the file the game keeps (3ds/tssm/game.cia) is there: it can be deleted
     bool sReady; // the game's install file is on the SD card (else the run downloads it)
+    int sQuietSeen = -1; // the quiet download's state when the two above were last asked
     bool sKeyboard; // the name keyboard is wanted: opened at the next frame, outside drawing
     bool sFailed;
 
@@ -95,6 +97,7 @@ namespace
 
 void iGui::BannerFrame()
 {
+    i3DSBannerQuietFrame(iGuiIsOpen() ? 1 : 0);
     if (!sKeyboard)
     {
         return;
@@ -125,9 +128,11 @@ void iGui::SettingsBanner()
              "one.");
         return;
     }
-    if (!sChecked)
+    const int quiet = i3DSBannerQuietState();
+    if (!sChecked || quiet != sQuietSeen)
     {
-        Check();
+        Check(); // again when the quiet download has saved the file (or given up)
+        sQuietSeen = quiet;
     }
 
     if (!sStateLoaded)
@@ -140,9 +145,32 @@ void iGui::SettingsBanner()
     ImGui::TextWrapped("Gives this console's HOME Menu a 3D Patty Wagon banner and an icon, made "
                        "from your own game files.");
     ImGui::TextWrapped("The result is for this console only. Do not share it.");
-    if (st.made)
+    if (st.made && st.behind == 0)
     {
-        Note("Made for version %s. After an update it is made again by itself.", st.builtFor);
+        Note("Made for version %s. After an update the game makes it again by itself when it starts "
+             "(about 1-2 minutes, then the console restarts).",
+             st.builtFor);
+    }
+    else if (st.behind == 1 && st.autoTried)
+    {
+        Note("This update put back the standard look, and making your banner again by itself did not "
+             "work. Make my banner tries again now.");
+    }
+    else if (st.behind == 1 && sReady)
+    {
+        Note("This update put back the standard look. Your banner is made again by itself at the next "
+             "start (about 1-2 minutes, then the console restarts). Make my banner does it now.");
+    }
+    else if (st.behind == 1)
+    {
+        Note("This update put back the standard look. Your banner comes back by itself at a later start "
+             "(it downloads the install file once, while you play). Make my banner does it now.");
+    }
+    else if (st.behind == 2)
+    {
+        Note("Your banner was made for version %s, so this version shows the standard look. Make my "
+             "banner makes it for this version.",
+             st.builtFor);
     }
 
     ImGui::Spacing();
@@ -212,7 +240,8 @@ void iGui::SettingsBanner()
                      "man do I have to be?\" (the Macho Sound Pack's first clip). SpongeBob: \"We're "
                      "meeen!\" (one of the lines he says at random when he picks up Manliness "
                      "Points). Both come from your own game files. A change is used the next time the "
-                     "banner is made: when you press Make my banner, or by itself after an update.");
+                     "banner is made: when you press Make my banner, or by itself at a start after an "
+                     "update.");
     ImGui::SetNextItemWidth(-FLT_MIN); // the whole line, so the quote is not cut
     if (ImGui::BeginCombo("##banner_sound", kSounds[st.sound == 1 ? 1 : 0]))
     {
@@ -233,7 +262,8 @@ void iGui::SettingsBanner()
     }
 
     ImGui::Spacing();
-    // The game's install file is fetched by the run itself when it is not on the card.
+    // When the game's install file is not on the card, Make my banner fetches it first, and after an
+    // update the quiet download does.
     Note(sReady ? "Install file: ready." : "Install file: will be downloaded when needed (about 5 MB).");
     if (sKept)
     {
@@ -242,10 +272,10 @@ void iGui::SettingsBanner()
             ImGui::OpenPopup(kDeletePopup);
         }
         ImGui::SameLine();
-        iGui::HelpMarker("The game's own install file (about 5 MB), kept so your banner can be rebuilt and "
-                         "kept after updates. Deleting it frees the space. If you make a banner, put "
-                         "back the standard look or update later, the game downloads it again when "
-                         "needed.");
+        iGui::HelpMarker("The game's own install file (about 5 MB), kept so your banner can be made again "
+                         "after updates. Deleting it frees the space. While you have a banner, each "
+                         "update keeps a new copy; if it is missing, the game downloads it again when "
+                         "it needs it.");
     }
     if (ImGui::Button("Make my banner##banner_make"))
     {
@@ -258,7 +288,7 @@ void iGui::SettingsBanner()
         ImGui::OpenPopup(kStandardPopup);
     }
 
-    if (Confirm(kDeletePopup, "It is downloaded again when needed."))
+    if (Confirm(kDeletePopup, "The game downloads it again when it needs it (about 5 MB)."))
     {
         i3DSBannerDeleteKept();
         Check();
@@ -266,7 +296,7 @@ void iGui::SettingsBanner()
     char popup[420];
     snprintf(popup, sizeof(popup),
              "The game closes, %smakes the banner from your game files (a minute or two, "
-             "with progress on the screens) and starts again. Progress since the last "
+             "with progress on the screens), and the console restarts. Progress since the last "
              "save is lost. Do not turn the console off while it works.",
              sReady ? "" : "downloads its install file (about 5 MB, needs the internet), ");
     if (Confirm(kMakePopup, popup))
@@ -285,7 +315,7 @@ void iGui::SettingsBanner()
     char popupStd[420];
     snprintf(popupStd, sizeof(popupStd),
              "The game closes, %sputs the usual HOME Menu icon, banner and name back, and "
-             "starts again. Progress since the last save is lost. Your banner settings "
+             "the console restarts. Progress since the last save is lost. Your banner settings "
              "are forgotten.",
              sReady ? "" : "downloads its install file (about 5 MB, needs the internet), ");
     if (Confirm(kStandardPopup, popupStd))
