@@ -10,6 +10,18 @@ name=$3
 out="$build/$name"
 rm -rf -- "$out"
 mkdir -p -- "$out/lib" "$out/licenses"
+# An updater test build (CMake TSSM_DESKTOP_UPDATE_TEST) is never a release: it holds the
+# local test server's switches and the test signing key (src/SB/Core/pc/iUpdateSign.cpp).
+# TSSM_PACKAGE_UPDATER_TEST=1 packages one for tools/desktop/update_e2e.py alone.
+test_key=' 70 51 d8 08 49 b1 f3 68 ee 5c 3f 17 7d 00 9e 4a 57 fd d9 16 a7 25 02 1f e9 3a 05 07 53 b4 f5 64'
+if grep -aq -e TSSM_UPDATE_TEST_SERVER -e TSSM_UPDATE_TEST_AUTO "$build/tssm" ||
+   od -An -v -tx1 "$build/tssm" | tr -s ' \n' '  ' | grep -q "$test_key"; then
+    if [ "${TSSM_PACKAGE_UPDATER_TEST:-}" != 1 ]; then
+        echo "$0: tssm is an updater test build (TSSM_DESKTOP_UPDATE_TEST), never a release" >&2
+        exit 1
+    fi
+    echo "note: an updater test build, packaged for update_e2e.py only" >&2
+fi
 install -m 755 "$build/tssm" "$out/tssm"
 strip --strip-unneeded "$out/tssm"
 install -m 755 "$here/run.sh" "$out/run.sh"
@@ -40,6 +52,12 @@ done
 install -m 644 "$root/docs/LINUX.md" "$out/README.txt"
 install -m 644 "$here/LEGAL-NOTICE.md" "$here/THIRD-PARTY-NOTICES.txt" "$out/"
 install -m 644 "$here"/licenses/* "$out/licenses/"
+# Never a private signing key: tools/update-signing/tssm_sign.cpp starts one with this line
+# (split here, so that this file does not hold it).
+if grep -rqF "TSSM Dehydrated update signing key (PRIV""ATE" "$out"; then
+    echo "$0: a private signing key is among the package's files: it never goes in a package" >&2
+    exit 1
+fi
 # Regular files only: an updater takes no links (docs/DESKTOP-UPDATES.md).
 if [ -n "$(find "$out" -type l)" ] || [ -n "$(find "$out" -type f -links +1)" ]; then
     echo "$0: $out holds a link; a package has regular files only" >&2
