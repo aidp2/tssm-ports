@@ -29,6 +29,11 @@ picojson reads mod.json. It uses the BSD 2-Clause license in
 licenses/picojson-BSD-2-Clause.txt. Source: https://github.com/kazuho/picojson,
 vendored in third_party/picojson/picojson.h.
 
+Monocypher 4.0.3 checks that an update is signed by TSSM Dehydrated. It is under the
+BSD 2-Clause license or CC0 1.0, whichever you choose
+(licenses/Monocypher-BSD-2-Clause-or-CC0.txt). Source: https://monocypher.org, vendored
+unchanged in third_party/monocypher.
+
 tssm was built with GCC 13.3 on Ubuntu 24.04 (glibc 2.39, x86-64). The system's own
 libraries (the C library, OpenGL, X11 or Wayland, and the sound server) are part of
 the player's Linux system and are not in the archive.
