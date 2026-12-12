@@ -798,6 +798,41 @@ void iGui::SettingsDisplay()
         }
     }
 
+    // The enemies' clouds at frame rates other than 60 (iEnemyTweaks.h,
+    // iOriginalRate.h; GitHub issue 2). Read where the clouds move, so a change
+    // applies at once. Each game's own: in co-op the host's decides the hits.
+    {
+        static const Choice kPaces[] = { { "original", "Original" },
+                                         { "same_size", "Same size at every frame rate" },
+                                         { "gamecube", "GameCube sizes" } };
+        Row("Enemy clouds");
+        ChoiceCombo("##enemyclouds", "gameplay.enemy_clouds", kPaces, 3, "same_size");
+        HelpMarker("The Fogger's breath and the Slammer's dust. The original game makes them a "
+                   "little every frame, so above 60 fps they shrink and below it they grow; "
+                   "Original keeps that. Same size: the size they have at 60, or at 30 where "
+                   "\"30 fps levels\" (Xbox extras) holds a level at 30. GameCube sizes: as Same "
+                   "size, and in the driving levels, Bubble Blowing Baby Hunt and Google-Eyes "
+                   "and Smelly Knick Knacks the GameCube's bigger clouds, also when those levels "
+                   "run faster. In co-op the host's choice decides the hits.");
+        Note("Above 60 fps the original game's enemy clouds (the Fogger's breath, the "
+             "Slammer's dust) shrink and can miss you. Same size keeps them as they are at "
+             "60 fps. GameCube sizes also uses the GameCube's bigger clouds in the six levels "
+             "it runs at 30 fps.");
+
+        // TSSM_GUI_SCROLL_TO=enemy_clouds: the tab kept scrolled to here, for a capture
+        // (docs/GUI.md).
+        static int sScrollToClouds = -1;
+        if (sScrollToClouds < 0)
+        {
+            const char* to = getenv("TSSM_GUI_SCROLL_TO");
+            sScrollToClouds = to != NULL && strcmp(to, "enemy_clouds") == 0;
+        }
+        if (sScrollToClouds)
+        {
+            ImGui::SetScrollHereY(0.5f);
+        }
+    }
+
     {
         float fov = 75.0f;
         Row("Field of view");
