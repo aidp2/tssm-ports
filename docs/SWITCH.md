@@ -488,7 +488,8 @@ Notes:
 
 - **The updater** (`TSSM_UPDATE`). The core (`iUpdate.cpp`, the same on every
   platform) reads the release's JSON, picks `TSSM-Dehydrated-<version>-Switch.nro`,
-  fetches SHA256SUMS and the file, follows GitHub's redirects only to its four
+  fetches SHA256SUMS, then SHA256SUMS.sig (the signature is checked before any
+  checksum is trusted), then the file, follows GitHub's redirects only to its four
   hosts, and hashes the download back from the card before anything is
   replaced. `iSwitchUpdate.cpp` gives it a TLS connection: nifm for "is the
   console connected", BSD sockets for the name and the TCP connection, and the
