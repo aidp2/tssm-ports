@@ -133,7 +133,9 @@ In the settings window, Settings tab, **Updates**:
   "You have the newest version", or "Version X is available (size)".
 - **Download and install X**: downloads the new `.nro` (a progress bar shows how
   far it is; **Cancel** stops it), checks it against the release's checksum
-  file (SHA256SUMS), and puts it in place of the `.nro` you started. Then
+  file (SHA256SUMS, which must be signed with TSSM Dehydrated's key:
+  SHA256SUMS.sig, docs/DESKTOP-UPDATES.md "Signed updates"; an unsigned
+  release is never installed), and puts it in place of the `.nro` you started. Then
   **Restart now** quits and starts the new version straight away (progress
   since the last save is lost, as with Quit game), or quit later and start it
   from the Homebrew Menu.

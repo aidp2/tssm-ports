@@ -916,6 +916,10 @@ if(TSSM_GUI)
                   "https://libsdl.org" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/SDL/LICENSE.txt")
   tssm_gui_notice("librw" "MIT" "The RenderWare graphics layer the game draws through."
                   "" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/librw/LICENSE")
+  if(TSSM_DESKTOP_UPDATE OR TSSM_UPDATE)
+    tssm_gui_notice("Monocypher" "BSD 2-Clause or CC0 1.0" "Checks that an update is signed."
+                    "https://monocypher.org" "${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher/LICENCE.md")
+  endif()
   # A notice whose license file is not on this machine (MSYS2's FFmpeg package
   # installs none; a Linux cross toolchain keeps the MinGW-w64 ones elsewhere)
   # gets a short text saying where the license is, not the path looked in.
@@ -1659,6 +1663,14 @@ if(TSSM_SWITCH)
   nx_create_nro(tssm NACP tssm.nacp ICON "${_nro_icon}" ROMFS "${TSSM_SWITCH_ROMFS}")
 endif()
 
+# Monocypher's Ed25519: the updates' signature check (iUpdateSign.cpp). Built
+# only for what links it.
+add_library(tssm_monocypher STATIC EXCLUDE_FROM_ALL
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher/monocypher.c
+  ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher/monocypher-ed25519.c)
+target_include_directories(tssm_monocypher PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/monocypher)
+target_compile_options(tssm_monocypher PRIVATE ${TSSM_NO_WARNINGS})
+
 # --- the updater's files (TSSM_UPDATE, above) ---------------------------------------
 # The core (iUpdate.cpp, the same on every platform), the Updates section and
 # the platform's transport and install. The version the updater compares is
@@ -1689,8 +1701,10 @@ if(TSSM_UPDATE)
   endif()
   target_sources(tssm_platform PRIVATE
     ${PC_DIR}/iUpdate.cpp
+    ${PC_DIR}/iUpdateSign.cpp
     ${PC_DIR}/gui/iGuiUpdates.cpp
     ${PC_DIR}/switch/iSwitchUpdate.cpp)
+  target_link_libraries(tssm_platform PRIVATE tssm_monocypher)
   set_source_files_properties(${PC_DIR}/gui/iGuiUpdates.cpp PROPERTIES
     COMPILE_DEFINITIONS "TSSM_UPDATE_REPO=\"${TSSM_UPDATE_REPO}\";TSSM_UPDATE_VERSION=\"${TSSM_SWITCH_VERSION}\"")
   message(STATUS "Updates: on, from the releases of ${TSSM_UPDATE_REPO}; this is version ${TSSM_SWITCH_VERSION}")
@@ -2395,10 +2409,12 @@ endif()
 #   build-*/tssm_updatetest <fixture folder> [scratch folder]
 if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS AND FMV_INCLUDES)
   add_executable(tssm_updatetest ${PC_DIR}/tests/update_test.cpp ${PC_DIR}/iUpdate.cpp
-    ${HOST_SOURCES})
+    ${PC_DIR}/iUpdateSign.cpp ${HOST_SOURCES})
   target_include_directories(tssm_updatetest PRIVATE ${TSSM_INCLUDES} ${FMV_INCLUDES})
   target_compile_options(tssm_updatetest PRIVATE ${TSSM_NO_WARNINGS})
-  target_link_libraries(tssm_updatetest PRIVATE ${FFMPEG_AVUTIL_LIBRARY})
+  # The stand-in releases are signed with the test key (tests/update_test.cpp).
+  target_compile_definitions(tssm_updatetest PRIVATE TSSM_UPDATE_TEST_KEY)
+  target_link_libraries(tssm_updatetest PRIVATE ${FFMPEG_AVUTIL_LIBRARY} tssm_monocypher)
   if(WIN32)
     target_link_libraries(tssm_updatetest PRIVATE dbghelp)
   else()
