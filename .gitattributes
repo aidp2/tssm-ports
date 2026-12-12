@@ -17,3 +17,7 @@ tools/librw/*.patch text eol=lf
 
 # Patches applied to the Switch SDL3 source by tools/switch/build_sdl.sh
 tools/switch/sdl/*.patch text eol=lf
+
+# The signed fixtures of the updater test, byte for byte: their signatures are of the exact bytes
+# (src/SB/Core/pc/tests/update_test.cpp)
+src/SB/Core/pc/tests/update/SHA256SUMS-signing-fixture* -text

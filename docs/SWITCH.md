@@ -133,7 +133,9 @@ In the settings window, Settings tab, **Updates**:
   "You have the newest version", or "Version X is available (size)".
 - **Download and install X**: downloads the new `.nro` (a progress bar shows how
   far it is; **Cancel** stops it), checks it against the release's checksum
-  file (SHA256SUMS), and puts it in place of the `.nro` you started. Then
+  file (SHA256SUMS, which must be signed with TSSM Dehydrated's key:
+  SHA256SUMS.sig, docs/DESKTOP-UPDATES.md "Signed updates"; an unsigned
+  release is never installed), and puts it in place of the `.nro` you started. Then
   **Restart now** quits and starts the new version straight away (progress
   since the last save is lost, as with Quit game), or quit later and start it
   from the Homebrew Menu.
@@ -486,7 +488,8 @@ Notes:
 
 - **The updater** (`TSSM_UPDATE`). The core (`iUpdate.cpp`, the same on every
   platform) reads the release's JSON, picks `TSSM-Dehydrated-<version>-Switch.nro`,
-  fetches SHA256SUMS and the file, follows GitHub's redirects only to its four
+  fetches SHA256SUMS, then SHA256SUMS.sig (the signature is checked before any
+  checksum is trusted), then the file, follows GitHub's redirects only to its four
   hosts, and hashes the download back from the card before anything is
   replaced. `iSwitchUpdate.cpp` gives it a TLS connection: nifm for "is the
   console connected", BSD sockets for the name and the TCP connection, and the
