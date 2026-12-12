@@ -1002,7 +1002,8 @@ take about 25, 35 and 50 minutes; in an emulator, which cannot restart them, a f
   (`tssm: 3ds: sound: no firmware file, on a console`, or `..., in an emulator`).
 - **The updater** (`TSSM_UPDATE`). The core (`src/SB/Core/pc/iUpdate.cpp`, the same on
   every platform) reads the latest release's JSON, picks `TSSM-Dehydrated-<version>-3DS.cia`
-  for the installed title or `-3DS.3dsx` for a .3dsx, fetches SHA256SUMS and the file,
+  for the installed title or `-3DS.3dsx` for a .3dsx, fetches SHA256SUMS, then
+  SHA256SUMS.sig (the signature is checked before any checksum is trusted), then the file,
   follows GitHub's redirects only to its four hosts, and hashes the download back from the
   card before anything is installed. The TLS is **mbedtls** (devkitPro's 3ds-mbedtls
   2.28.8) over the SOC service, not the system's HTTP service: the 3DS's ssl module cannot
