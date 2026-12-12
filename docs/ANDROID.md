@@ -668,9 +668,9 @@ Nothing goes online unless you ask. In the settings window, Settings tab,
   "You have the newest version", or "Version X is available (size)".
 - **Download and install X**: downloads the new APK (a progress bar shows how
   far it is; **Cancel** stops it), checks it against the release's checksum
-  file (SHA256SUMS, which must be signed with TSSM Dehydrated's key:
-  SHA256SUMS.sig, docs/DESKTOP-UPDATES.md "Signed updates"; an unsigned
-  release is never installed), and hands it to Android to install:
+  file (SHA256SUMS, which must be signed with TSSM Dehydrated's key in
+  SHA256SUMS.sig; an unsigned release is never installed), and hands it to
+  Android to install:
   - The first time, Android must let this app install apps. The game says so
     and offers **Open settings**: turn on **Allow from this source** (Android
     8 and later; on Android 7 the one **Unknown sources** switch), then come
@@ -1173,9 +1173,11 @@ The picker itself needs a person's hands.
 release's JSON, picks `TSSM-Dehydrated-<version>-Android.apk` or
 `-Android-32bit.apk` by the ABI `libmain.so` was built for, fetches
 SHA256SUMS, then SHA256SUMS.sig (the signature is checked before any checksum
-is trusted), then the file, follows GitHub's redirects only to its four
-hosts, and hashes the download back from storage (libavutil's SHA-256) before
-anything is installed. Android's side is Java, in
+is trusted, `src/SB/Core/pc/iUpdateSign.h`), then the file, follows GitHub's
+redirects only to its four hosts, and hashes the download back from storage
+(libavutil's SHA-256) before anything is installed. A release is signed once
+for every system, with the desktop source's tools: its docs/DESKTOP-UPDATES.md,
+"Signed updates", which `iUpdateSign.h` names, is not on this branch. Android's side is Java, in
 `android/app/src/update/java/io/github/tssmport/game/`, called from
 `src/SB/Core/pc/android/iAndroidUpdate.cpp` on the updater's worker thread
 (SDL attaches it to Java, and detaches it when it ends):

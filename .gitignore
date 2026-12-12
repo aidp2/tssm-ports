@@ -92,5 +92,5 @@ PROGRESS_NOTES.md
 *.dll
 *.so
 config.ini
-# Update signing keys never enter the repository (docs/DESKTOP-UPDATES.md, "Signed updates")
+# Update signing keys never enter the repository (tools/update-signing/check_no_keys.py)
 *.tssm-signing-key
