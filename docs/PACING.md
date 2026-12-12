@@ -249,6 +249,18 @@ console's arithmetic once a frame) and a breath every frame; Same size gives the
 sizes gives the GameCube's held clouds in a 30 fps level unheld (bit for bit at 30) and 30 breaths
 a second there.
 
+Measured with the same logging build at a cap of 120 (`frame_lock = xbox`), the player held in
+front of the Fogger as above:
+
+| Run | Original | Same size | GameCube sizes |
+|---|---|---|---|
+| DE01 Fogger: reach, closest, particles | 1.06, 1.26, 156 | 1.96, 0.54, 80 | 1.93, 0.51, 80 |
+| TT01 Fogger (a 30 fps level, unheld): reach, closest, particles | 1.31, 0.86, 136 | 1.99, 0.04, 134 | 3.38, 0.15, 40 |
+
+Original at 120 is 0.9.9's small, thick cloud (DE01 at 60 with Original: 2.00, 0.53, 76); it
+refuses no particle in DE01, where 0.9.9 refused 113, because the 64-bit blocks now hold the
+console's count. GameCube sizes in TT01 is the GameCube's held cloud (3.43 under the hold above).
+
 ## A stream's start
 
 A stream (music, ambience, some voices) is kept three seconds ahead of the mixer, decoded. The
