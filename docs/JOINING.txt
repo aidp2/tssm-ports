@@ -7,8 +7,8 @@ own guide, HOSTING.txt. You do not need to change anything on your router.
 
 SAME HOME NETWORK? START HERE
 -----------------------------
-If the host's PC, phone or Switch (with TSSM Dehydrated 0.9.9 on it) is on
-the same Wi-Fi or home network as you, there is no address to
+If the host's PC, phone or Switch (with TSSM Dehydrated 0.9.10 or 0.9.9 on
+it) is on the same Wi-Fi or home network as you, there is no address to
 type: the Co-op tab's list "Games on this
 network" shows the host's game by itself. Pick it, press "Join" and type the
 code shown on the host's screen (a controller or a touch screen gets a code
