@@ -22,6 +22,9 @@
 //     the platform's suffix), at most kUpdateMaxBytes, and its SHA-256 matches
 //     its line in the same release's SHA256SUMS (and GitHub's own digest of it,
 //     when the release lists one) before the platform's Install sees it;
+//   - that SHA256SUMS is signed by one of the keys built into the program
+//     (SHA256SUMS.sig, iUpdateSign.h), checked before anything in it is
+//     trusted: no signature, no update;
 //   - the download goes to a temporary file that is removed on any failure;
 //     saves and settings are never touched;
 //   - nothing runs unless asked: a check or a download starts from the
@@ -339,8 +342,8 @@ bool iUpdatePrepareRestart();
 // One named file of the latest release, saved at `destPath` (not an update: nothing is installed,
 // and the update status above is not touched). The 3DS banner maker's use: the game's own .cia, which
 // a program cannot read from itself. The same checks as a download: HTTPS to the same hosts, a
-// SHA256SUMS line of the same release that the file's SHA-256 matches (and GitHub's digest, when
-// there is one), at most kUpdateMaxBytes, a temporary file beside `destPath` (".download") that is
+// signed SHA256SUMS (SHA256SUMS.sig, iUpdateSign.h) whose line of the same release the file's
+// SHA-256 matches (and GitHub's digest, when there is one), at most kUpdateMaxBytes, a temporary file beside `destPath` (".download") that is
 // removed on any failure, and `destPath` replaced only by a file that passed. States: CHECKING,
 // DOWNLOADING, VERIFYING, then FETCHED, ERROR, or IDLE after a cancel (iUpdateCancel).
 struct iUpdateFetchStatus

@@ -23,3 +23,7 @@ tools/3ds/sdl/*.patch text eol=lf
 
 # Mozilla's CA list, byte for byte as curl publishes it (its SHA-256 in docs/3DS.md).
 dist/3ds/cacert.pem -text
+
+# The signed fixtures of the updater test, byte for byte: their signatures are of the exact bytes
+# (src/SB/Core/pc/tests/update_test.cpp)
+src/SB/Core/pc/tests/update/SHA256SUMS-signing-fixture* -text

@@ -5052,6 +5052,8 @@ int i3DSNetStart()
 void i3DSNetStop()
 {
     LightLock_Lock(&sNetLock);
+    // The pull-log server's thread keeps calling accept(): it ends before the sockets go.
+    StopLogServer();
     CloseSockets();
     LightLock_Unlock(&sNetLock);
 }

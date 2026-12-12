@@ -303,10 +303,12 @@ MakerResult runMaker(const MakerJob& job, MakerHost& host)
             return res;
         }
         host.say(("Using " + path).c_str());
+        res.source = path;
         FileByteSource src(path);
         CiaRebuild rebuild(src);
         Prog prog{&host};
         rebuild.verifySource(progThunk, &prog);
+        res.pastCheck = true;
 
         Bytes icon, banner;  // empty: the .cia's own stay
         if (make)

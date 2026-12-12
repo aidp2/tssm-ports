@@ -59,7 +59,8 @@ int i3DSNetStart();
 
 // The SOC service closed again and its memory block given back, once nothing uses the sockets:
 // the banner maker's own run, which fetches one file before it takes its memory. Call it with no
-// request under way (the updater's worker joined).
+// request under way (the updater's worker joined). The pull-log server stops with it;
+// i3DSNetStart opens the sockets again when needed (without that server).
 void i3DSNetStop();
 
 // A non-blocking connect() is asked again with a second connect() on the
