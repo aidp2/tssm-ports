@@ -26,7 +26,13 @@
 // console's late frame acted once: the time-correct result, not the console's.
 
 // The original's frame, in seconds: `retraces` frames of 1/60 s, 1 when 0
-// (iExtrasHeldRetraces: nothing held).
+// (iExtrasHeldRetraces: nothing held). A build with PAL timing must use its
+// retrace rate here, or every 50 Hz frame counts as off the original's rate. A
+// build without the GameCube's hold (the 3DS) has 1/60 s in the held levels.
+//
+// Not covered by the co-op version (tools/coop_id.cmake): the host alone
+// decides the hits, and the guest's breath (zNMEFogger_PcBreathShown) is only
+// drawn.
 inline F32 iOriginalFrame(S32 retraces)
 {
     return (retraces > 1 ? (F32)retraces : 1.0f) / 60.0f;
@@ -70,10 +76,13 @@ inline F32 iOriginalStep(F32 keep, F32 dt, F32 frame)
 // How many times an action the original ran once a frame runs this frame.
 // `*due` is what is owed, in original frames: 1 when the action starts, so its
 // first frame runs it at once. An on-time frame runs it once and owes the next
-// frame one, so a cap of 60 never runs it twice or skips it. At most four
-// frames are owed, so a stall does not let out a burst.
+// frame one, so a cap of 60 never runs it twice or skips it. A frame counts
+// for at most 1/30 s, as the enemies' update clamps it (zMODEnemy::Timestep),
+// so the guest's copy, which gets the frame's own time, owes what the host's
+// does; at most four frames are owed.
 inline S32 iOriginalSteps(F32* due, F32 dt, F32 frame)
 {
+    dt = (dt <= (1.0f / 28.0f)) ? dt : (1.0f / 30.0f);
     if (iOriginalOnTime(dt, frame))
     {
         *due = 1.0f;
