@@ -221,6 +221,34 @@ frame it spins, `zNMETypeStdSpinner.cpp`) fills all 32 blocks at that rate, out 
 Fogger's breath then gets what is left. It is the same once-a-frame pattern in another enemy,
 left as it is for now.
 
+### The enemy clouds setting (0.9.10, 2026-12-12)
+
+The owner made the fix a choice: **Enemy clouds** in Settings > Display, under the frame-rate cap
+(`[gameplay] enemy_clouds`, `iEnemyCloudPace` in `iEnemyTweaks.h`), with a note under the row.
+`iCloudFrame` (`iOriginalRate.h`) gives the frame each choice follows:
+
+| Choice | Word | The frame | What it gives |
+|---|---|---|---|
+| Original | `original` | none: once a frame | 0.9.9's clouds: the update and the breaths once a frame, so above 60 the clouds shrink and at 30 in a 60 fps level they grow |
+| Same size at every frame rate (the default) | `same_size` | 1/60 s, or 2/60 s while the hold paces the game (`iExtrasHeldRetraces`) | the fix above |
+| GameCube sizes | `gamecube` | the level's own: 2/60 s in BB01, GG02, PT02, SC02, TT01 and TT02 (`globals.minVSyncCnt`), held or not; 1/60 s elsewhere | Same size's, except in those six levels without the hold (`frame_lock = xbox`, or a build with no hold such as the 3DS), where the clouds have the GameCube's own, bigger size at any cap |
+
+Original takes a frame of 0, which `iOriginalOnTime` counts as on time, so the update runs the
+code it ran before the fix and the Fogger breathes once each frame. In any other level at an
+on-time 60 the three choices are the same to the bit. The particle blocks above are a 64-bit
+port difference, not part of the clouds' pacing, and stay as they are whatever the choice.
+The setting is read where the clouds move, so it applies at once.
+
+In co-op each game reads its own: the host's choice decides the hits, and the guest's only shapes
+its harmless copy of the host's breath. Nothing goes over the wire, so 0.9.10 keeps protocol 21
+and plays with 0.9.9 (`tools/coop_id.cmake`).
+
+`tssm_cloudratetest` checks each choice at 30, 60, 120 and 240, in a 60 fps level and in one of
+the six with the hold on and off: Original gives the numbers 0.9.9's code gave (bit for bit the
+console's arithmetic once a frame) and a breath every frame; Same size gives the fix's; GameCube
+sizes gives the GameCube's held clouds in a 30 fps level unheld (bit for bit at 30) and 30 breaths
+a second there.
+
 ## A stream's start
 
 A stream (music, ambience, some voices) is kept three seconds ahead of the mixer, decoded. The
