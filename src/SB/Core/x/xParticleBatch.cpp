@@ -14,7 +14,17 @@
 namespace
 {
     // Every system's particles live in fixed-size blocks carved out of block_buffer.
+#ifdef PLATFORM_PC
+    // A 64-bit host's enemy particles hold a pointer and are 8 bytes longer (72
+    // rather than 64, the Orient one 104 rather than 96), so 0x500 held 17 where
+    // the console's block holds 20: a Fogger's breath had 544 particles in all
+    // rather than 640, and a puff ring, spread over the particles one block
+    // takes, came out in other places. Those blocks are 0x600 and hold the
+    // console's count (ConsoleStride); 32-bit hosts are the console's sizes.
+    const S32 BLOCK_SIZE = sizeof(void*) > 4 ? 0x600 : 0x500;
+#else
     const S32 BLOCK_SIZE = 0x500;
+#endif
     const S32 MAX_BLOCKS = 32;
     const S32 MAX_SYSTEMS = 128;
     const S32 MAX_BUCKETS = 128;
@@ -368,6 +378,25 @@ void xParticleBatchPreRender()
         buckets[PGT_POS_COLOR_SIZE_ROT_UV2] + buckets_size[PGT_POS_COLOR_SIZE_ROT_UV2], dt);
 }
 
+#ifdef PLATFORM_PC
+namespace
+{
+    // The console's size of a particle `stride` bytes long here. On a 64-bit host
+    // every kind of 72 or 104 bytes is one of the enemies' (zNMEParFXType*.cpp,
+    // and zDust's), 64 or 96 on the console with its pointer grown; the
+    // others are the console's sizes. (The unused Dummy kind is 60 there: 20
+    // rather than 21 to a block.)
+    inline S32 ConsoleStride(S32 stride)
+    {
+        if (sizeof(void*) > 4 && (stride == 72 || stride == 104))
+        {
+            return stride - 8;
+        }
+        return stride;
+    }
+} // namespace
+#endif
+
 S32 xParticleBatchAddSystem(const xParticleBatchSystem& system)
 {
     S32 system_id = systems_size;
@@ -378,7 +407,11 @@ S32 xParticleBatchAddSystem(const xParticleBatchSystem& system)
     isys.block_list = NULL;
     isys.blocks_used = 0;
     isys.units_used = 0;
+#ifdef PLATFORM_PC
+    isys.units_per_block = 0x500 / ConsoleStride(isys.stride);
+#else
     isys.units_per_block = BLOCK_SIZE / isys.stride;
+#endif
     isys.best_block = NULL;
 
     if (!(isys.rs.flags & 0x4))
