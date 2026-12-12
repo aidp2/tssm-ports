@@ -1824,6 +1824,21 @@ if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
   add_test(NAME tssm_steadyframetest COMMAND tssm_steadyframetest)
 endif()
 
+# --- tssm_cloudratetest -----------------------------------------------------------
+# The enemies' clouds at any frame rate (iOriginalRate.h, GitHub issue 2): one
+# particle through the game's own FogSysUpdate and PuffSysUpdate (compiled in
+# with the game's flags) at 30, 60, 120 and 240, and the Fogger's breaths a
+# second; no game, no data. Run it as `tssm_cloudratetest`.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  add_executable(tssm_cloudratetest ${PC_DIR}/tests/cloudratetest.cpp ${PC_DIR}/tests/cloudratetest_game.cpp)
+  target_include_directories(tssm_cloudratetest PRIVATE ${TSSM_INCLUDES})
+  target_compile_options(tssm_cloudratetest PRIVATE ${TSSM_NO_WARNINGS})
+  set_source_files_properties(${PC_DIR}/tests/cloudratetest_game.cpp TARGET_DIRECTORY tssm_cloudratetest
+    PROPERTIES COMPILE_OPTIONS "${TSSM_GAME_OPTIONS};-include;${SB_DIR}/SBPrefix.h"
+               COMPILE_DEFINITIONS "NON_MATCHING")
+  add_test(NAME tssm_cloudratetest COMMAND tssm_cloudratetest)
+endif()
+
 # --- tssm_poserowstest ----------------------------------------------------------
 # The guest's pose of a host-owned thing, its rows (iCoopPoseRows.h): a thing
 # held still for a long time keeps its scale; no game, no data.
