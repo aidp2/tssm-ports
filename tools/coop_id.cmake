@@ -164,13 +164,16 @@ string(REGEX REPLACE ".*kProtoVersion = ([0-9]+).*" "\\1" proto "${proto}")
 # send each other or must agree on. The 0.9.10 enemy cloud fix (issue 2)
 # changes only how this game's own clouds move and how often a Fogger
 # breathes, by the frame's time: the host's clouds decide every hit, the
-# guest's are only drawn, and at 60 nothing changes. Keep these exact
-# fingerprints compatible with the published protocol 21 builds on all
-# platforms:
+# guest's are only drawn, and at 60 nothing changes. Its setting (Enemy
+# clouds: original, same_size, gamecube) is each game's own and is not sent:
+# the host's choice decides the hits, a guest's only shapes its harmless copy,
+# and original is 0.9.9's own clouds. Keep these exact fingerprints compatible
+# with the published protocol 21 builds on all platforms:
 #   7cb843bc the published 0.9.9 tree plus the 0.9.10 files check fix
 #   5e4120e7 that one plus the cloud fix
+#   a7f98fdb 5e4120e7 plus the enemy clouds setting
 if(proto STREQUAL "21" AND coop_id MATCHES
-    "^(7cb843bc78f49c5237103b7f3b9773ba761e4c9288c81f5783fe04ca21296ba9|5e4120e771e9611ced41610dac870c3bbe6f9007f10216c851fa671bd9a860bc)$")
+    "^(7cb843bc78f49c5237103b7f3b9773ba761e4c9288c81f5783fe04ca21296ba9|5e4120e771e9611ced41610dac870c3bbe6f9007f10216c851fa671bd9a860bc|a7f98fdb076eeed0a42a15336c4dbd9e03163517a9ca458ad358f0685cba79a1)$")
   set(coop_id "084df4fe4aa3e08a7e79b5d1121c9eb8f2943098b237a9134631a658def7a588")
 endif()
 string(SHA256 full "tssm-coop build/2 ${coop_id} proto ${proto}")
