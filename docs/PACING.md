@@ -187,7 +187,9 @@ On a 64-bit build the enemies' particles hold a pointer and are 8 bytes longer, 
 particle blocks (`xParticleBatch.cpp`) held 17 of them where the console's hold 20: a breath had
 544 particles in all rather than 640, and a puff ring, which is spread over the particles one
 block takes, came out in other places. Those builds now use 0x600-byte blocks (32 of them, 48 KB
-rather than 40 KB, from the level's heap) that hold exactly the console's count of every kind.
+rather than 40 KB, from the level's heap) that hold exactly the console's count of every kind
+in use (the unused Dummy kind gets 20 rather than 21). `ConsoleStride` takes a 72- or 104-byte
+particle to be the console's 64 or 96 plus a pointer, so a new kind of either size needs a look.
 32-bit builds keep the console's 0x500.
 
 `tssm_cloudratetest` flies one particle through the game's own `FogSysUpdate` and
