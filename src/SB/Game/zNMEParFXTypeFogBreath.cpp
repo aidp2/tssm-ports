@@ -10,6 +10,8 @@
 
 #ifdef PLATFORM_PC
 #include "iCoop.h"
+#include "iExtras.h"
+#include "iOriginalRate.h"
 #endif
 
 // Size: 0x40 (PS2 DWARF)
@@ -153,6 +155,16 @@ S32 FogBreath::FogSysUpdate(U8* mem, S32 count, ptank_pool& apool, F32 dt, void*
     end = par + count;
     pos_plyr = *xEntGetCenter(xglobals->___player_ent_dont_use_directly);
 
+#ifdef PLATFORM_PC
+    // Off the original's frame rate, the speed kept and the step taken follow the
+    // frame's time (iOriginalRate.h).
+    const F32 dt_orig = iOriginalFrame(iExtrasHeldRetraces());
+    const bool off_rate = !iOriginalOnTime(dt, dt_orig);
+    S32 pct_last = -1;
+    F32 keep_last = 1.0f;
+    F32 step_last = 1.0f;
+#endif
+
     while (par != end)
     {
         emitter = par->emitter;
@@ -168,9 +180,30 @@ S32 FogBreath::FogSysUpdate(U8* mem, S32 count, ptank_pool& apool, F32 dt, void*
         rat = tym_life / par->tym_lifespan;
         rat_rev = 1.0f - rat;
 
+#ifdef PLATFORM_PC
+        if (off_rate)
+        {
+            // Once per share (the Fogger's two breaths keep 90 and 87%).
+            if (par->pct_keep != pct_last)
+            {
+                pct_last = par->pct_keep;
+                fac_keep = CLAMP(0.01f * par->pct_keep, 0.0f, 100.0f);
+                keep_last = iOriginalKeep(fac_keep, dt, dt_orig);
+                step_last = iOriginalStep(fac_keep, dt, dt_orig);
+            }
+            par->pos += par->vel * (dt * step_last);
+        }
+        else
+#endif
         par->pos += par->vel * dt;
 
         fac_keep = CLAMP(0.01f * par->pct_keep, 0.0f, 100.0f);
+#ifdef PLATFORM_PC
+        if (off_rate)
+        {
+            fac_keep = keep_last;
+        }
+#endif
         beans = dt * par->fac_abuse;
         par->vel *= fac_keep;
         par->vel += emitter->acc_base * beans;
