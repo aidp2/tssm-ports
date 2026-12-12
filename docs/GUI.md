@@ -65,6 +65,7 @@ Most settings take effect immediately:
 - the controls
 - the save screen text
 - the draw distance
+- the enemy clouds
 
 These settings take effect at the next start, and are tagged **restart**:
 
@@ -83,8 +84,8 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
 ### The tabs
 
 - **Settings:**
-  - **Display:** renderer, window mode, aspect ratio, render size, anti-aliasing, vsync, frame-rate cap, field of view, glow
-    and screen warp. Three of the settings say what they cost, in a line
+  - **Display:** renderer, window mode, aspect ratio, render size, anti-aliasing, vsync, frame-rate cap, enemy clouds,
+    field of view, glow and screen warp. Three of the settings say what they cost, in a line
     under the control:
     - **Frame rate cap** above 60 (a number, or "Display rate" on a 90, 120 or 144 Hz screen) says
       how many times the work of 60 that is. The game draws and simulates every frame, so the work
@@ -109,6 +110,18 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     - **Anti-aliasing** says when the GPU gave fewer samples than asked (most phones give 4x for
       8x), and that it costs GPU time in every frame otherwise.
     - **Render size** says that a bigger picture costs more GPU time in every frame.
+
+    Under the frame-rate cap, **Enemy clouds** (`[gameplay] enemy_clouds`) chooses how the
+    Fogger's breath and the Slammer's dust follow the frame rate, with a note under the row that
+    is always shown and a (?) with the details. The original game makes them a little every
+    frame, so above 60 they shrink and can miss you, and at 30 in a 60 fps level they grow
+    (GitHub issue 2, `docs/PACING.md`). **Original** keeps that, exactly as 0.9.9 and the
+    original code did. **Same size at every frame rate** (the default) gives them the size they
+    have at 60, or at 30 where "30 fps levels" holds a level at 30. **GameCube sizes** is Same
+    size, except that in the six levels the GameCube runs at 30 (the driving levels, Bubble
+    Blowing Baby Hunt and Google-Eyes and Smelly Knick Knacks) the clouds have the GameCube's
+    bigger size also when the port runs those levels faster. In any other level at 60 the three
+    are the same. It applies at once.
   - **Audio:** master, music, effects and movie volumes, all live. Music is the game's music,
     Sound effects its effects and speech, Movies the movies and the cutscenes, whose tracks are one
     mix of speech, music and effects. Master scales all of them. The game's own music and effects
@@ -812,6 +825,7 @@ saves then, so they are changed there.
 | `[ghost] coop` | `fastest` | **Co-op ghost** in Enhancements > Time trials: `fastest` (both players see the faster player's ghost) or `mine` (each their own); the host's choice is the session's. |
 | `[gameplay] popper_sneak`, `spinner_dizzy` | `off` | **Poppers** and **Spinners** in Enhancements > Gameplay changes, above: `on` and a Popper does not notice SpongeBob sneaking behind it; `on` and a Spinner gets dizzy after spinning for `spinner_dizzy_seconds` |
 | `[gameplay] spinner_dizzy_seconds` | `10` | **Seconds spinning** under **Spinners**, above: 1 to 60, tenths count; read only while `spinner_dizzy` is on |
+| `[gameplay] enemy_clouds` | `same_size` | **Enemy clouds** in Settings > Display, above: `original` (once a frame, as the original game: the clouds shrink above 60), `same_size` or `gamecube`. A `[gameplay]` key, though the row is under the frame-rate cap, because it changes where the clouds reach and so whether they hit. Each game's own in 0.9.10: in co-op the host's decides the hits. |
 | `[rings] next_rings` | `1` | **Rings shown at once** in Enhancements > Challenges: 1 to 5; a hand-typed value above 5 is used as 5 |
 | `[rings] checkpoints`, `no_time_limit`, `[time] show_both`, `both_tokens` | `off` | **Challenges** in the Enhancements tab, above |
 | `[replay] tasks` | `off` | **Replay** in the Enhancements tab, above: `on` starts a finished task fresh when it is chosen in the pause menu (`docs/REPLAY.md`). |
@@ -1095,7 +1109,7 @@ All of these are environment variables.
 | `TSSM_GUI_OPEN_AT=<n>` | open the overlay at the n-th present instead of at startup, so a capture shows it over the game (with `TSSM_INPUT` to get there) |
 | `TSSM_GUI_IMPORT=<file>` | open the Saves tab's import dialog for that file the first time the tab is drawn, as if it had been picked |
 | `TSSM_GUI_SAVES_SCROLL=<0..1>` | keep the Saves tab scrolled that far down (1 is the bottom), so a capture shows the sections below the first screenful |
-| `TSSM_GUI_SCROLL_TO=spinners` | keep the Enhancements tab scrolled to the Spinners rows of Gameplay changes, for a capture of them |
+| `TSSM_GUI_SCROLL_TO=spinners` | keep the Enhancements tab scrolled to the Spinners rows of Gameplay changes, for a capture of them; `enemy_clouds` keeps the Settings tab scrolled to the Enemy clouds row of Display |
 | `TSSM_GUI_ENHANCEMENTS_SCROLL=<0..1>` | the same for the Enhancements tab (its Gameplay changes and Challenges rows are below the first screenful) |
 | `TSSM_GUI_CODES_OPEN=1` | open every heading of the Codes tab's list, for a capture |
 | `TSSM_GUI_CODES_SCROLL=<0..1>` | the same as `TSSM_GUI_SAVES_SCROLL`, for the Codes tab |

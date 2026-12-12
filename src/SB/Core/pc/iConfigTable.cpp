@@ -490,6 +490,18 @@ const iConfigSetting kConfigSettings[] = {
       "With spinner_dizzy on: the seconds a Spinner spins before it gets dizzy,\n"
       "; 1 to 60; tenths count (7.5).",
       ICONFIG_FLOAT, NULL, 1.0f, 60.0f, "spinner_dizzy" },
+    // TSSM: the enemies' clouds at any frame rate (iEnemyTweaks.h, iOriginalRate.h;
+    // GitHub issue 2). In Settings > Display under the frame rate cap, but a
+    // [gameplay] key: it changes where the clouds reach and so whether they hit.
+    { "gameplay", "enemy_clouds", "same_size",
+      "Enemy clouds (the Foggers' breath, the Slammers' dust) at frame rates other\n"
+      "; than 60: same_size (they keep the size they have at 60), original (once a\n"
+      "; frame, as the original game: above 60 they shrink and can miss you) or\n"
+      "; gamecube (as same_size, and in the six levels the GameCube runs at 30\n"
+      "; frames a second, the GameCube's bigger clouds even with [extras]\n"
+      "; frame_lock = xbox). In the other levels all three are the same at 60.\n"
+      "; Applies at once. In co-op the host's decides the hits.",
+      ICONFIG_ENUM, "original|same_size|gamecube", kNone, kNone },
     // TSSM: the Enhancements tab's "Player options" (iPlayerOpts.h): Proboscis-2's
     // suggestions, each off by default; off, the game plays as the original. In co-op the
     // host decides all but the two buttons (iGameplayShared.h).

@@ -10,6 +10,7 @@
 
 #ifdef PLATFORM_PC
 #include "iCoop.h"
+#include "iEnemyTweaks.h"
 #include "iExtras.h"
 #include "iOriginalRate.h"
 #endif
@@ -157,8 +158,10 @@ S32 FogBreath::FogSysUpdate(U8* mem, S32 count, ptank_pool& apool, F32 dt, void*
 
 #ifdef PLATFORM_PC
     // Off the original's frame rate, the speed kept and the step taken follow the
-    // frame's time (iOriginalRate.h).
-    const F32 dt_orig = iOriginalFrame(iExtrasHeldRetraces());
+    // frame's time (iOriginalRate.h), unless the enemy clouds setting asks for
+    // the original's once a frame (a frame of 0: always on time).
+    const F32 dt_orig =
+        iCloudFrame(iEnemyCloudPace(), iExtrasHeldRetraces(), (S32)globals.minVSyncCnt);
     const bool off_rate = !iOriginalOnTime(dt, dt_orig);
     S32 pct_last = -1;
     F32 keep_last = 1.0f;
