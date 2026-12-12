@@ -39,6 +39,8 @@ mods and logs are under `${XDG_DATA_HOME:-$HOME/.local/share}/tssm/`.
 F1 (or Back + Start on a controller) opens the settings. The Controls tab
 lists the keyboard and controller bindings.
 
+See [Desktop updates](DESKTOP-UPDATES.md) to update from Settings.
+
 ## Steam Deck
 
 On a Steam Deck the program starts fullscreen and draws at the screen's
@@ -85,9 +87,9 @@ for Windows only.
 
 ## Updates
 
-This build has no updater. Download a newer archive from the releases page
-and extract it to a new folder. Run its `run.sh`: settings and saves are in
-your home folder, so they carry over.
+Open **Settings → Updates** and check for a newer release. For a manual update,
+extract a newer archive to a new folder and run its `run.sh`. Settings and saves
+carry over from your home folder.
 
 RecompLauncher can also install and update it: the archive carries the
 `recomplauncher.json` it reads. Under the launcher, settings, saves, mods and

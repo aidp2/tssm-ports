@@ -14,3 +14,10 @@ config/**/*.txt  text eol=lf
 
 # Patches applied to third_party/librw by CMakeLists.txt
 tools/librw/*.patch text eol=lf
+
+# The desktop updater test's copies of real release files, byte for byte: GitHub
+# lists their checksums (src/SB/Core/pc/tests/update_test.cpp)
+src/SB/Core/pc/tests/update/SHA256SUMS-* -text
+
+# The pre-commit hook is a shell script, run as it is on every system
+tools/git-hooks/* text eol=lf

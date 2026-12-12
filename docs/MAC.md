@@ -31,6 +31,8 @@ The game's files, extracted from a disc you own:
 A disc image (.iso, .rvz) is not read directly: extract it first. The files
 are only read, never changed.
 
+See [Desktop updates](DESKTOP-UPDATES.md) to update from Settings.
+
 ## macOS says it cannot check the app
 
 The app is not signed with a paid Apple developer certificate, so macOS warns
@@ -76,8 +78,8 @@ the game's files. Two copies on one computer ("Local co-op") is for Windows only
 
 ## Updates
 
-There is no updater. Download the newer version and replace the app in
-Applications. Settings and saves are in your home folder, so they carry over.
+Open **Settings → Updates** and check for a newer release. For a manual update,
+replace the app in Applications. Settings and saves carry over from your home folder.
 
 RecompLauncher can also install and update the zip: it carries the
 `recomplauncher.json` the launcher reads, beside the app. Under the launcher,

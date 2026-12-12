@@ -1,0 +1,12 @@
+#!/bin/sh
+# Refuses a commit that holds a private update signing key (docs/DESKTOP-UPDATES.md, "Signed
+# updates"). To use it in a clone: git config core.hooksPath tools/git-hooks
+root=$(git rev-parse --show-toplevel) || exit 1
+# The first Python that runs (Windows' python3 can be a stand-in that only points to the Store).
+for py in python3 python py; do
+    if "$py" -I -c "" >/dev/null 2>&1; then
+        exec "$py" -I "$root/tools/update-signing/check_no_keys.py" --staged "$root"
+    fi
+done
+echo "pre-commit: no Python to check for signing keys; not committing" >&2
+exit 1

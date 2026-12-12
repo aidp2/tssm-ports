@@ -9,6 +9,9 @@ if [ "$#" -ne 5 ]; then
 fi
 mkdir -p "$5/lib"
 lipo -create "$1/tssm" "$2/tssm" -output "$5/tssm"
+if [ -x "$1/tssm-update" ] || [ -x "$2/tssm-update" ]; then
+    lipo -create "$1/tssm-update" "$2/tssm-update" -output "$5/tssm-update"
+fi
 for l in libavcodec.63 libavformat.63 libavutil.61 libswresample.7 libswscale.10; do
     lipo -create "$3/$l.dylib" "$4/$l.dylib" -output "$5/lib/$l.dylib"
 done
