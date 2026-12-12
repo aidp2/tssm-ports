@@ -3,6 +3,8 @@
 #include "zUICustom.h"
 #ifdef PLATFORM_PC
 #include "iGameplayShared.h"
+#include "iExtras.h"
+#include "iOriginalRate.h"
 #include <stdio.h>
 #endif
 
@@ -1718,6 +1720,9 @@ S32 zNMEGoalFogAttack::Enter(F32 dt, void* updCtxt)
 
     tmr_attack = 1.0f;
     bul_startedBreath = 0;
+#ifdef PLATFORM_PC
+    pc_breathDue = 1.0f;
+#endif
     GoalLoop_Enter(npc);
     return 0;
 }
@@ -1753,7 +1758,17 @@ S32 zNMEGoalFogAttack::Process(en_trantype* trantype, F32 dt, void* ctxt)
 
     if (anid_played == anid_stage[1])
     {
+#ifdef PLATFORM_PC
+        // A breath per original frame, not per frame: at 120 the cloud came
+        // twice as thick (iOriginalRate.h).
+        for (S32 n = iOriginalSteps(&pc_breathDue, dt, iOriginalFrame(iExtrasHeldRetraces()));
+             n > 0; n--)
+        {
+            BreathAttack();
+        }
+#else
         BreathAttack();
+#endif
     }
 
     return zNMEGoalLoopAnim::Process(trantype, dt, ctxt);
@@ -1855,10 +1870,48 @@ void zNMEFogger_PcBreathShown(xEnt* ent)
     static FogBreathEmitter chunks = FogAttack::foggyChunks;
     pain.doDamage = 0;
     chunks.doDamage = 0;
+
+    // As many breaths as the host's Process gives (iOriginalSteps), each Fogger
+    // owing its own: one breathing on the last frame goes on, any other starts.
+    struct Breathing
+    {
+        xEnt* ent;
+        U32 frame;
+        F32 due;
+    };
+    static Breathing breathing[8];
+    Breathing* b = NULL;
+    for (S32 i = 0; i < 8 && b == NULL; i++)
+    {
+        if (breathing[i].ent == ent && breathing[i].frame + 1 >= gFrameCount)
+        {
+            b = &breathing[i];
+        }
+    }
+    for (S32 i = 0; i < 8 && b == NULL; i++)
+    {
+        if (breathing[i].ent == ent || breathing[i].ent == NULL ||
+            breathing[i].frame + 1 < gFrameCount)
+        {
+            b = &breathing[i];
+            b->ent = ent;
+            b->due = 1.0f;
+        }
+    }
+    S32 n = 1;
+    if (b != NULL)
+    {
+        b->frame = gFrameCount;
+        n = iOriginalSteps(&b->due, xglobals->update_dt, iOriginalFrame(iExtrasHeldRetraces()));
+    }
+
     xVec3 pos_emit = FogAttack::vec_boneOffset;
     xMat4x3Toworld(&pos_emit, (xMat4x3*)&ent->model->Mat[4], &pos_emit);
     xMat4x3Toworld(&pos_emit, (xMat4x3*)ent->model->Mat, &pos_emit);
-    pain.SpewVolume(&pos_emit, (xMat3x3*)ent->model->Mat);
-    chunks.SpewVolume(&pos_emit, (xMat3x3*)ent->model->Mat);
+    for (; n > 0; n--)
+    {
+        pain.SpewVolume(&pos_emit, (xMat3x3*)ent->model->Mat);
+        chunks.SpewVolume(&pos_emit, (xMat3x3*)ent->model->Mat);
+    }
 }
 #endif
