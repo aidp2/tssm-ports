@@ -7084,3 +7084,18 @@ review fixes:
 
 `tssm_nettest` 1486 of 1486 on x64 and x86 (1480 before: five checks for the ask, one that every
 fuzz seed is encoded); ctest 32 of 32 on x64 and x86; the co-op-off x64 build compiles.
+
+## 36. The enemy clouds setting (0.9.10, no wire change)
+
+0.9.10 makes the cloud fix (`docs/PACING.md`, issue 2) a setting, **Enemy clouds** in Settings >
+Display (`[gameplay] enemy_clouds`: `original`, `same_size`, `gamecube`). It changes only how each
+game moves its own clouds and how often its own Foggers breathe. In co-op it is each game's own and
+is not sent: the host's game runs the enemies, so the host's choice decides every hit, and a
+guest's choice only shapes its harmless copy of the host's breath (`zNMEFogger_PcBreathShown`).
+`original` is 0.9.9's own clouds. So 0.9.10 keeps protocol 21 and the published 0.9.9 co-op
+version 3550c372: `tools/coop_id.cmake` takes this tree's fingerprint (a3b695d2 on Windows and
+Linux, a7f98fdb on macOS) as 0.9.9's.
+
+**Tests** (2026-12-12, x64 Release, two copies on one PC, BB02 `normal`, logs in
+`D:/TSSM/work/v099hot/cloudsetting/logs`): this build as host with the published 0.9.9 as guest,
+25 of 25; the published 0.9.9 as host with this build as guest, 25 of 25.
