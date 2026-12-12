@@ -10,7 +10,8 @@ PACKAGE  the installed version: a package (zip on Windows, tar.gz on Linux) made
          tools/desktop/update_server.py instead of GitHub.
 DIR      --offered: the newer release's files as they would be uploaded (this system's package
          and SHA256SUMS); --wrong: the same with a package for another system under this
-         system's name.
+         system's name. update_server.py signs each SHA256SUMS with the test key, which only a
+         test build trusts.
 --assets the game's files (a copy: a run can write to them); --saves a save folder to copy.
 
 Each scenario installs PACKAGE in a folder of its own under --out, named with spaces and letters
@@ -25,6 +26,9 @@ outside any one PC code page, and plays the game there under the GPU lock:
   badsum     the download does not match its checksum: refused, nothing changed.
   partial    the connection breaks half way: refused, nothing changed.
   nosums     the release has no SHA256SUMS: not downloaded, nothing changed.
+  unsigned   the release has no SHA256SUMS.sig: said so at the check, nothing downloaded or changed.
+  badsig     a byte of SHA256SUMS.sig's signature is changed: refused before the package is
+             downloaded, nothing changed.
   prerelease the release says it is a pre-release: not offered.
   offline    nothing answers: said so, nothing changed.
   wrong      a package for another system under this system's name: refused, nothing changed.
@@ -346,6 +350,8 @@ def scenario_restart(args):
         code, out = s.run("first", TSSM_UPDATE_TEST_AUTO="restart", TSSM_EXIT_AFTER="3000")
         check("restart: the first run found 0.9.11", "Version 0.9.11 is available" in out, out[-1500:])
         check("restart: downloaded, checked and staged", "update test: done:" in out, out[-1500:])
+        check("restart: the release's signature was checked", "SHA256SUMS.sig: signed by the test key" in out,
+              out[-1500:])
         check("restart: the first run ended", code == 0, str(code))
         new_started = wait_for(lambda: "PC port 0.9.11" in text(s.root / "tssm.log"), 90)
         check("restart: the new version started by itself", new_started, text(s.root / "tssm.log")[:400])
@@ -413,6 +419,14 @@ def refused(args, name, mode, words, release=None):
     check("%s: nothing left in the update folder" % name, not s.stage.exists(),
           str(list(s.stage.rglob("*"))[:5]) if s.stage.exists() else "")
     s.unchanged(name)
+
+
+def scenario_signature(args, name, mode):
+    refused(args, name, mode, ["isn't signed by TSSM Dehydrated"])
+    served = text(Path(args.out) / name / "server.log")
+    check("%s: the package was never downloaded" % name, "/a/TSSM-Dehydrated-" not in served, served[-800:])
+    if mode == "badsig":
+        check("%s: the signature was read" % name, "/a/SHA256SUMS.sig" in served, served[-800:])
 
 
 def scenario_offline(args):
@@ -501,6 +515,8 @@ SCENARIOS = {
     "badsum": lambda a: refused(a, "badsum", "badsum", ["did not match its checksum"]),
     "partial": lambda a: refused(a, "partial", "partial", ["incomplete", "connection", "broke off"]),
     "nosums": lambda a: refused(a, "nosums", "nosums", ["no checksum file"]),
+    "unsigned": lambda a: scenario_signature(a, "unsigned", "unsigned"),
+    "badsig": lambda a: scenario_signature(a, "badsig", "badsig"),
     "prerelease": lambda a: refused(a, "prerelease", "prerelease", ["No update information found"]),
     "offline": scenario_offline,
     "wrong": lambda a: refused(a, "wrong", "normal", ["not for this system"], release=a.wrong),
