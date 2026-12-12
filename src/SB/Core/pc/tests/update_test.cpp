@@ -22,11 +22,18 @@
 //      bad JSON, no checksum file or line, checksums that disagree, a hash
 //      mismatch, a redirect off the allowed hosts, a redirect loop, a file too
 //      large or the wrong size, the network down, the install failing,
-//      cancels) -- each leaving the installed file as it was.
+//      cancels, no signature or a bad one) -- each leaving the installed file
+//      as it was;
+//  10. SHA256SUMS.sig (iUpdateSign.h): the real primary and backup keys'
+//      signatures of tests/update/SHA256SUMS-signing-fixture, and every way a
+//      signature is refused (another key, a byte changed in either file, the
+//      signature of another file, cut short, too long, another version).
 //
 // Run: tssm_updatetest <fixture folder> [scratch folder]
 
 #include "iUpdate.h"
+#include "iUpdateSign.h"
+#include "monocypher-ed25519.h"
 #ifdef TSSM_UPDATE_STAGE_TEST
 #include "iDesktopUpdate.h"
 #include "iDesktopUpdateFiles.h"
@@ -36,6 +43,7 @@
 #include <string>
 #include <vector>
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -127,6 +135,39 @@ static std::string Sha(const std::string& data)
     iUpdateHex(d, 32, hex, sizeof(hex));
     return hex;
 }
+
+// tools/desktop/update_server.py's key (its seed is public on purpose), which
+// this test build trusts (TSSM_UPDATE_TEST_KEY), and a key nobody trusts.
+static const char kTestSeed[] = "980d681ef668dbc73594ff8f852acaf4171342542bc1689b08c404f344e9a9f8";
+static const char kStrangerSeed[] = "0101010101010101010101010101010101010101010101010101010101010101";
+
+static std::string HexOf(const uint8_t* bytes, size_t n)
+{
+    char hex[257];
+    iUpdateHex(bytes, n, hex, sizeof(hex));
+    return hex;
+}
+
+// SHA256SUMS.sig as tools/update-signing/tssm_sign.cpp writes it, by the key
+// with this seed.
+static std::string SignAs(const char* seedHex, const std::string& sums)
+{
+    uint8_t seed[32];
+    for (int i = 0; i < 32; i++)
+    {
+        unsigned v = 0;
+        sscanf(seedHex + 2 * i, "%2x", &v);
+        seed[i] = (uint8_t)v;
+    }
+    uint8_t secret[64];
+    uint8_t pub[32];
+    uint8_t sig[64];
+    crypto_ed25519_key_pair(secret, pub, seed);
+    crypto_ed25519_sign(sig, secret, (const uint8_t*)sums.data(), sums.size());
+    return "tssm-update-signature 1\nkey " + HexOf(pub, 8) + "\ned25519 " + HexOf(sig, 64) + "\n";
+}
+
+static std::string SignTest(const std::string& sums) { return SignAs(kTestSeed, sums); }
 
 static iUpdateVersion V(const char* text)
 {
@@ -474,6 +515,148 @@ static void TestSha()
     iUpdateHex(d, 32, hex, sizeof(hex));
     CHECK(strcmp(hex, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0") == 0,
           "a million a: %s", hex);
+}
+
+// --- 10. SHA256SUMS.sig --------------------------------------------------------------------------
+
+static iUpdateSigResult Check(const std::string& sums, const std::string& sig, const iUpdateKey** by = NULL)
+{
+    size_t count;
+    const iUpdateKey* keys = iUpdateTrustedKeys(&count);
+    return iUpdateCheckSignature(sums.data(), sums.size(), sig.data(), sig.size(), keys, count, by);
+}
+
+static void TestSignatures()
+{
+    size_t count;
+    const iUpdateKey* keys = iUpdateTrustedKeys(&count);
+    CHECK(count == 3 && strcmp(keys[0].name, "primary") == 0 && strcmp(keys[1].name, "backup") == 0 &&
+              strcmp(keys[2].name, "test") == 0,
+          "the built-in keys, and the test key in this test build: %zu", count);
+
+    // The real keys, as tssm-sign signed the fixture with each.
+    const std::string sums = Fixture("SHA256SUMS-signing-fixture");
+    const std::string primary = Fixture("SHA256SUMS-signing-fixture.primary.sig");
+    const std::string backup = Fixture("SHA256SUMS-signing-fixture.backup.sig");
+    const iUpdateKey* by = NULL;
+    CHECK(primary.size() == IUPDATE_SIG_SIZE && Check(sums, primary, &by) == IUPDATE_SIG_OK && by == &keys[0],
+          "the primary key's signature: %s", iUpdateSigResultName(Check(sums, primary)));
+    CHECK(Check(sums, backup, &by) == IUPDATE_SIG_OK && by == &keys[1], "the backup key's signature: %s",
+          iUpdateSigResultName(Check(sums, backup)));
+    char id[17];
+    iUpdateKeyId(keys[0].key, id);
+    CHECK(strcmp(id, "ddf7694256d42595") == 0 && primary.find(std::string("key ") + id + "\n") != std::string::npos,
+          "the primary key's id: %s", id);
+    iUpdateKeyId(keys[1].key, id);
+    CHECK(strcmp(id, "616e4b425b94d5c4") == 0, "the backup key's id: %s", id);
+    CHECK(Check(sums, SignTest(sums), &by) == IUPDATE_SIG_OK && by == &keys[2], "the test key's signature");
+
+    // Only the keys passed count: the release keys alone refuse the test key's.
+    const std::string test = SignTest(sums);
+    CHECK(iUpdateCheckSignature(sums.data(), sums.size(), test.data(), test.size(), keys, 2, NULL) ==
+              IUPDATE_SIG_UNKNOWN_KEY,
+          "the test key, among the release keys only");
+
+    CHECK(Check(sums, SignAs(kStrangerSeed, sums)) == IUPDATE_SIG_UNKNOWN_KEY, "another key");
+    // A key whose id is a trusted key's, but which is not that key.
+    {
+        iUpdateKey impostor = keys[0];
+        impostor.key[31] ^= 1;
+        CHECK(iUpdateCheckSignature(sums.data(), sums.size(), primary.data(), primary.size(), &impostor, 1, NULL) ==
+                  IUPDATE_SIG_MISMATCH,
+              "the right id, another key");
+    }
+
+    // One byte of SHA256SUMS changed, at every place.
+    int accepted = 0;
+    for (size_t i = 0; i < sums.size(); i++)
+    {
+        std::string changed = sums;
+        changed[i] ^= 0x01;
+        accepted += Check(changed, primary) != IUPDATE_SIG_MISMATCH;
+        accepted += Check(changed, backup) != IUPDATE_SIG_MISMATCH;
+    }
+    CHECK(accepted == 0, "a changed SHA256SUMS: %d not refused as a mismatch", accepted);
+    CHECK(Check(sums + "\n", primary) == IUPDATE_SIG_MISMATCH && Check(sums.substr(0, sums.size() - 1), primary) ==
+              IUPDATE_SIG_MISMATCH,
+          "SHA256SUMS a byte longer or shorter");
+    CHECK(Check(ToCrLf(sums), primary) == IUPDATE_SIG_MISMATCH, "SHA256SUMS with CR LF");
+
+    // One byte of the signature changed, at every place: never accepted.
+    accepted = 0;
+    for (size_t i = 0; i < primary.size(); i++)
+    {
+        for (int bit = 0; bit < 8; bit++)
+        {
+            std::string changed = primary;
+            changed[i] ^= (char)(1 << bit);
+            accepted += Check(sums, changed) == IUPDATE_SIG_OK;
+        }
+    }
+    CHECK(accepted == 0, "a changed signature: %d accepted", accepted);
+    {
+        // A different hex digit in the signature itself is a well-formed file
+        // whose signature does not match; in the key id, a key nobody has.
+        std::string changed = primary;
+        char& last = changed[changed.size() - 2];
+        last = last == '0' ? '1' : '0';
+        CHECK(Check(sums, changed) == IUPDATE_SIG_MISMATCH, "a signature digit changed");
+        changed = primary;
+        char& first = changed[changed.find("key ") + 4];
+        first = first == '0' ? '1' : '0';
+        CHECK(Check(sums, changed) == IUPDATE_SIG_UNKNOWN_KEY, "a key id digit changed");
+    }
+
+    // The signature of another file.
+    const std::string other = Fixture("SHA256SUMS-v0.9.9");
+    CHECK(Check(other, primary) == IUPDATE_SIG_MISMATCH && Check(other, backup) == IUPDATE_SIG_MISMATCH,
+          "the signature of another file");
+
+    // Cut short at every length, and longer in every way.
+    accepted = 0;
+    for (size_t n = 0; n < primary.size(); n++)
+    {
+        accepted += Check(sums, primary.substr(0, n)) != IUPDATE_SIG_MALFORMED;
+    }
+    CHECK(accepted == 0, "a signature cut short: %d not refused as malformed", accepted);
+    for (const std::string& longer :
+         { primary + "\n", primary + " ", primary + std::string(1, '\0'), primary + "ed25519 " + std::string(128, '0') + "\n",
+           primary + primary, std::string(IUPDATE_SIG_MAX, 'x') })
+    {
+        CHECK(Check(sums, longer) == IUPDATE_SIG_MALFORMED, "a longer signature file (%zu bytes)", longer.size());
+    }
+    CHECK(Check(sums, "") == IUPDATE_SIG_MALFORMED, "empty");
+    CHECK(iUpdateCheckSignature(sums.data(), sums.size(), NULL, 0, keys, count, NULL) == IUPDATE_SIG_MALFORMED,
+          "none");
+
+    // Another format version, or the same one spelled another way.
+    const std::string body = primary.substr(primary.find('\n'));
+    CHECK(Check(sums, "tssm-update-signature 2" + body) == IUPDATE_SIG_VERSION, "version 2");
+    CHECK(Check(sums, "tssm-update-signature 10" + body) == IUPDATE_SIG_VERSION, "version 10");
+    CHECK(Check(sums, "tssm-update-signature 01" + body) == IUPDATE_SIG_VERSION, "version 01");
+    CHECK(Check(sums, "tssm-update-signature 0" + body) == IUPDATE_SIG_VERSION, "version 0");
+    CHECK(Check(sums, "tssm-update-signature 2\nwhatever a later format holds\n") == IUPDATE_SIG_VERSION,
+          "version 2, another layout");
+    CHECK(Check(sums, "tssm-update-signature \n" + body.substr(1)) == IUPDATE_SIG_MALFORMED, "no version");
+    CHECK(Check(sums, "tssm-update-signature 1x" + body) == IUPDATE_SIG_MALFORMED, "version 1x");
+    CHECK(Check(sums, "tssm-update-signature -1" + body) == IUPDATE_SIG_MALFORMED, "version -1");
+    CHECK(Check(sums, "TSSM-update-signature 1" + body) == IUPDATE_SIG_MALFORMED, "another first line");
+    CHECK(Check(sums, Replace(primary, "\n", "\r\n")) == IUPDATE_SIG_MALFORMED, "CR LF");
+    std::string upper = primary;
+    for (size_t i = primary.find("ed25519 ") + 8; i < upper.size(); i++)
+    {
+        upper[i] = (char)toupper((unsigned char)upper[i]);
+    }
+    CHECK(upper != primary && Check(sums, upper) == IUPDATE_SIG_MALFORMED, "upper-case hex");
+    CHECK(Check(sums, Replace(primary, "ed25519 ", "ed25519  ").substr(0, primary.size())) == IUPDATE_SIG_MALFORMED,
+          "two spaces");
+    CHECK(Check(sums, Replace(primary, "ed25519 ", "ed448 ")) == IUPDATE_SIG_MALFORMED, "another algorithm");
+
+    for (iUpdateSigResult r : { IUPDATE_SIG_OK, IUPDATE_SIG_MALFORMED, IUPDATE_SIG_VERSION, IUPDATE_SIG_UNKNOWN_KEY,
+                                IUPDATE_SIG_MISMATCH })
+    {
+        CHECK(iUpdateSigResultName(r)[0] != '\0', "a name for %d", (int)r);
+    }
 }
 
 // --- 7. URLs ----------------------------------------------------------------------------------------
@@ -1064,17 +1247,33 @@ static bool Has(const char* message, const char* part)
     return strstr(message, part) != NULL;
 }
 
-// A release with a Switch file `body`, its SHA256SUMS and redirects as GitHub
-// serves them.
+// Serve's `sig`: SHA256SUMS signed with the test key, or no SHA256SUMS.sig.
+static const std::string kSignIt = "(the test key's signature)";
+static const std::string kNoSig = "(no signature)";
+
+// The release's SHA256SUMS.sig, as Serve routes it.
+static const char kSigPath[] = "/github-production-release-asset/3?sp=r&sig=g%3D";
+
+// A release with a Switch file `body`, its SHA256SUMS and SHA256SUMS.sig, and
+// redirects as GitHub serves them.
 static void Serve(FakePlatform* p, const char* tag, const char* version, const std::string& body,
-                  const std::string& sumsText, bool digest = true)
+                  const std::string& sumsText, bool digest = true, const std::string& sig = kSignIt)
 {
     const std::string name = std::string("TSSM-Dehydrated-") + version + "-Switch.nro";
+    const std::string sigText = sig == kSignIt ? SignTest(sumsText) : sig;
     std::vector<FakeAsset> assets = {
         { "SHA256SUMS", sumsText.size(), "https://github.com" + Download(tag, "SHA256SUMS"), Sha(sumsText) },
         { name, body.size(), "https://github.com" + Download(tag, name), digest ? Sha(body) : "" },
         { std::string("TSSM-Dehydrated-") + version + "-3DS.cia", 4, "https://github.com" + Download(tag, "c"), "" },
     };
+    if (sig != kNoSig)
+    {
+        assets.push_back({ "SHA256SUMS.sig", sigText.size(), "https://github.com" + Download(tag, "SHA256SUMS.sig"),
+                           Sha(sigText) });
+        p->routes.push_back({ "github.com", Download(tag, "SHA256SUMS.sig"),
+                              Redirect(std::string("https://release-assets.githubusercontent.com") + kSigPath) });
+        p->routes.push_back({ kAssets, kSigPath, Ok(sigText) });
+    }
     p->routes.push_back({ kApi, kLatest, Ok(MakeRelease(tag, assets), true) });
     p->routes.push_back({ "github.com", Download(tag, "SHA256SUMS"),
                           Redirect("https://release-assets.githubusercontent.com/"
@@ -1100,6 +1299,23 @@ static std::string Body(size_t n)
 static std::string SumsFor(const std::string& name, const std::string& body)
 {
     return std::string(64, '0') + "  TSSM-Dehydrated-9.9-3DS.cia\n" + Sha(body) + "  " + name + "\n";
+}
+
+// A real release's JSON with a SHA256SUMS.sig among its files (the real ones
+// before 0.9.10 have none), and its route: the test key's signature of `sums`.
+static std::string WithSig(FakePlatform* p, const std::string& json, const char* tag, const std::string& sums)
+{
+    const std::string sig = SignTest(sums);
+    p->routes.push_back({ "github.com", Download(tag, "SHA256SUMS.sig"),
+                          Redirect(std::string("https://release-assets.githubusercontent.com") + kSigPath) });
+    p->routes.push_back({ kAssets, kSigPath, Ok(sig) });
+    char size[32];
+    snprintf(size, sizeof(size), "%zu", sig.size());
+    const std::string asset = std::string("{\"name\": \"SHA256SUMS.sig\", \"state\": \"uploaded\", \"size\": ") + size +
+                              ", \"browser_download_url\": \"https://github.com" + Download(tag, "SHA256SUMS.sig") +
+                              "\"}, ";
+    const size_t at = json.find("\"assets\": [");
+    return at == std::string::npos ? json : json.substr(0, at + 11) + asset + json.substr(at + 11);
 }
 
 static void CheckFlows()
@@ -1133,9 +1349,19 @@ static void CheckFlows()
             const iUpdateStatus st = Run(iUpdateCheck);
             if (strcmp(current, "0.9.8") == 0)
             {
-                CHECK(st.state == IUPDATE_AVAILABLE && strcmp(st.latestVersion, "0.9.9") == 0 &&
-                          Has(st.assetName, suffix),
-                      "v0.9.9 from 0.9.8 (%s): %s %s", suffix, iUpdateStateName(st.state), st.message);
+                // 0.9.9 has no SHA256SUMS.sig: what 0.9.10 and later do with
+                // such a release.
+                CHECK(st.state == IUPDATE_ERROR && Has(st.message, "Version 0.9.9 is out, but it isn't signed"),
+                      "v0.9.9 (unsigned) from 0.9.8 (%s): %s %s", suffix, iUpdateStateName(st.state), st.message);
+                p = Fresh(current);
+                p->suffix = suffix;
+                p->routes.push_back({ kApi, kLatest,
+                                      Ok(WithSig(p, Fixture("release-v0.9.9.json"), "v0.9.9", Fixture("SHA256SUMS-v0.9.9")),
+                                         true) });
+                const iUpdateStatus signedSt = Run(iUpdateCheck);
+                CHECK(signedSt.state == IUPDATE_AVAILABLE && strcmp(signedSt.latestVersion, "0.9.9") == 0 &&
+                          Has(signedSt.assetName, suffix),
+                      "v0.9.9 from 0.9.8 (%s): %s %s", suffix, iUpdateStateName(signedSt.state), signedSt.message);
             }
             else
             {
@@ -1151,8 +1377,15 @@ static void CheckFlows()
     // served is not the real file, so the checksum refuses it after download.
     {
         FakePlatform* p = Fresh("0.8");
-        const std::string json = Fixture("release-dehydrated-0.9.1.json");
         const std::string sums = Fixture("SHA256SUMS-dehydrated-0.9.1");
+        p->routes.push_back({ kApi, kLatest, Ok(Fixture("release-dehydrated-0.9.1.json"), true) });
+        iUpdateStatus unsignedSt = Run(iUpdateCheck);
+        CHECK(unsignedSt.state == IUPDATE_ERROR && Has(unsignedSt.message, "isn't signed by TSSM Dehydrated") &&
+                  p->requests.size() == 1,
+              "0.9.1 as released (no signature) from 0.8: %s %s", iUpdateStateName(unsignedSt.state),
+              unsignedSt.message);
+        p = Fresh("0.8");
+        const std::string json = WithSig(p, Fixture("release-dehydrated-0.9.1.json"), "dehydrated-0.9.1", sums);
         p->routes.push_back({ kApi, kLatest, Ok(json, true) });
         p->routes.push_back({ "github.com", Download("dehydrated-0.9.1", "SHA256SUMS"),
                               Redirect("https://release-assets.githubusercontent.com/s?sig=1") });
@@ -1171,7 +1404,7 @@ static void CheckFlows()
         CHECK(st.state == IUPDATE_ERROR && Has(st.message, "did not match its checksum"),
               "a body that is not the release's: %s: %s", iUpdateStateName(st.state), st.message);
         CHECK(p->installs == 0 && Untouched(), "nothing installed, the download deleted");
-        CHECK(p->requests.size() == 5, "requests %zu", p->requests.size());
+        CHECK(p->requests.size() == 7, "requests %zu", p->requests.size());
     }
 
     // A good update, start to end.
@@ -1195,7 +1428,9 @@ static void CheckFlows()
                   !iHostPathExists((p->installed + ".download").c_str()),
               "the new file is in place, the download gone");
         CHECK(!iUpdateCanCheck() && !iUpdateCanDownload(), "nothing more until a restart");
-        CHECK(p->requests.size() == 5 && p->accepts[1] == std::string("application/octet-stream"),
+        CHECK(p->requests.size() == 7 && p->accepts[1] == std::string("application/octet-stream") &&
+                  p->requests[3] == std::string("github.com") + Download("dehydrated-0.9.2", "SHA256SUMS.sig") &&
+                  p->accepts[3] == std::string("application/octet-stream"),
               "requests %zu", p->requests.size());
         for (const std::string& s : p->sent)
         {
@@ -1282,6 +1517,16 @@ static void CheckFlows()
             { MakeRelease("t", { { "SHA256SUMS", 10, sumsUrl, "" },
                                  { "TSSM-Dehydrated-0.9.0-Switch.nro", 5, url, "" } }),
               "newest version (0.9)", IUPDATE_UP_TO_DATE },
+            // No SHA256SUMS.sig, or one from somewhere else.
+            { MakeRelease("t", { { "SHA256SUMS", 10, sumsUrl, "" }, { name, body.size(), url, "" } }),
+              "Version 0.9.2 is out, but it isn't signed by TSSM Dehydrated", IUPDATE_ERROR },
+            { MakeRelease("t", { { "SHA256SUMS", 10, sumsUrl, "" }, { name, body.size(), url, "" },
+                                 { "SHA256SUMS.sig", 182,
+                                   "https://github.com/someone-else/tssm-ports/releases/download/t/SHA256SUMS.sig", "" } }),
+              "isn't signed by TSSM Dehydrated", IUPDATE_ERROR },
+            { MakeRelease("t", { { "SHA256SUMS", 10, sumsUrl, "" }, { name, body.size(), url, "" },
+                                 { "SHA256SUMS.asc", 182, "https://github.com" + Download("t", "SHA256SUMS.asc"), "" } }),
+              "isn't signed by TSSM Dehydrated", IUPDATE_ERROR },
         };
         for (const auto& r : rel)
         {
@@ -1342,11 +1587,11 @@ static void CheckFlows()
 
         FakePlatform* p = Fresh("0.9");
         setup(p, std::string(64, 'a') + "  some-other-file\n", true);
-        run(p, { "no line", "no usable line", IUPDATE_ERROR, 2 });
+        run(p, { "no line", "no usable line", IUPDATE_ERROR, 4 });
 
         p = Fresh("0.9");
         setup(p, SumsFor(name, body) + std::string(64, 'b') + "  " + name + "\n", true);
-        run(p, { "two lines", "no usable line", IUPDATE_ERROR, 2 });
+        run(p, { "two lines", "no usable line", IUPDATE_ERROR, 4 });
 
         // Over the limit, with a length and without one (stopped part-way).
         p = Fresh("0.9");
@@ -1362,11 +1607,11 @@ static void CheckFlows()
 
         p = Fresh("0.9");
         setup(p, std::string(64, 'c') + "  " + name + "\n", true);
-        run(p, { "digest and sums disagree", "checksums disagree", IUPDATE_ERROR, 2 });
+        run(p, { "digest and sums disagree", "checksums disagree", IUPDATE_ERROR, 4 });
 
         p = Fresh("0.9");
         setup(p, std::string(64, 'c') + "  " + name + "\n", false);
-        run(p, { "sum wrong, no digest", "did not match its checksum", IUPDATE_ERROR, 4 });
+        run(p, { "sum wrong, no digest", "did not match its checksum", IUPDATE_ERROR, 6 });
 
         p = Fresh("0.9");
         setup(p, SumsFor(name, body), true);
@@ -1376,7 +1621,7 @@ static void CheckFlows()
         p = Fresh("0.9");
         setup(p, SumsFor(name, body), true);
         route(p, "github.com", Download(tag, name), Redirect("https://evil.example.com/x.nro"));
-        run(p, { "redirect off the hosts", "does not go", IUPDATE_ERROR, 3 });
+        run(p, { "redirect off the hosts", "does not go", IUPDATE_ERROR, 5 });
 
         // Another of GitHub's download hosts: only for a file with GitHub's own
         // checksum, which does not come through the redirect.
@@ -1384,12 +1629,100 @@ static void CheckFlows()
         setup(p, SumsFor(name, body), false);
         route(p, "github.com", Download(tag, name), Redirect("https://new-assets.githubusercontent.com/n/2"));
         p->routes.push_back({ "new-assets.githubusercontent.com", "/n/2", Ok(body) });
-        run(p, { "another host, no digest", "does not go", IUPDATE_ERROR, 3 });
+        run(p, { "another host, no digest", "does not go", IUPDATE_ERROR, 5 });
 
+        // Signed as served, so that GitHub's digest of it is what refuses it.
         p = Fresh("0.9");
         setup(p, SumsFor(name, body), true);
         route(p, kAssets, sumsPath, Ok(SumsFor(name, body) + "\n"));
-        run(p, { "SHA256SUMS not as its digest says", "checksums disagree", IUPDATE_ERROR, 2 });
+        route(p, kAssets, kSigPath, Ok(SignTest(SumsFor(name, body) + "\n")));
+        run(p, { "SHA256SUMS not as its digest says", "checksums disagree", IUPDATE_ERROR, 4 });
+
+        // SHA256SUMS.sig: every way it is refused, before the package is asked
+        // for and before any line of SHA256SUMS is used.
+        const char* const unsignedText = "This update isn't signed by TSSM Dehydrated, so it wasn't installed. "
+                                         "Nothing was changed.";
+        const std::string sums = SumsFor(name, body);
+        const std::string good = SignTest(sums);
+        std::string flipped = good;
+        flipped[flipped.size() - 2] = flipped[flipped.size() - 2] == '0' ? '1' : '0';
+        struct
+        {
+            const char* what;
+            std::string sig;
+        } sigs[] = {
+            { "signed by another key", SignAs(kStrangerSeed, sums) },
+            { "a byte of the signature changed", flipped },
+            { "the signature of another file", SignTest(sums + "\n") },
+            { "cut short", good.substr(0, good.size() - 1) },
+            { "a byte too long", good + "\n" },
+            { "another format version", "tssm-update-signature 2" + good.substr(good.find('\n')) },
+            { "empty", "" },
+            { "a release key's signature of another file", Fixture("SHA256SUMS-signing-fixture.primary.sig") },
+        };
+        for (const auto& c : sigs)
+        {
+            p = Fresh("0.9");
+            setup(p, sums, true);
+            route(p, kAssets, kSigPath, Ok(c.sig));
+            run(p, { c.what, unsignedText, IUPDATE_ERROR, 4 });
+        }
+
+        // A byte of SHA256SUMS changed on the way: its signature no longer
+        // matches (GitHub's digest, checked after, would refuse it as well).
+        p = Fresh("0.9");
+        setup(p, sums, true);
+        std::string changedSums = sums;
+        changedSums[3] = changedSums[3] == 'a' ? 'b' : 'a';
+        route(p, kAssets, sumsPath, Ok(changedSums));
+        run(p, { "a byte of SHA256SUMS changed", unsignedText, IUPDATE_ERROR, 4 });
+
+        // Larger than any signature, with a length and without one (stopped part-way).
+        for (bool chunked : { false, true })
+        {
+            p = Fresh("0.9");
+            setup(p, sums, true);
+            route(p, kAssets, kSigPath, Ok(good + std::string(IUPDATE_SIG_MAX, '\n'), chunked));
+            run(p, { chunked ? "an oversized signature, chunked" : "an oversized signature", unsignedText,
+                     IUPDATE_ERROR, 4 });
+        }
+
+        // Listed, then gone.
+        p = Fresh("0.9");
+        setup(p, sums, true);
+        route(p, kAssets, kSigPath, Status(404));
+        run(p, { "SHA256SUMS.sig gone", "HTTP 404", IUPDATE_ERROR, 4 });
+
+        // From another of GitHub's hosts: the signature proves itself.
+        {
+            p = Fresh("0.9");
+            setup(p, sums, false);
+            route(p, "github.com", Download(tag, "SHA256SUMS.sig"), Redirect("https://new-assets.githubusercontent.com/n/3"));
+            p->routes.push_back({ "new-assets.githubusercontent.com", "/n/3", Ok(good) });
+            iUpdateStatus moved = Run(iUpdateCheck);
+            moved = Run(iUpdateDownload);
+            CHECK(moved.state == IUPDATE_DONE_RESTART && p->installs == 1,
+                  "the signature from another GitHub host: %s: %s", iUpdateStateName(moved.state), moved.message);
+        }
+        // But never from off GitHub.
+        p = Fresh("0.9");
+        setup(p, sums, true);
+        route(p, "github.com", Download(tag, "SHA256SUMS.sig"), Redirect("https://evil.example.com/s.sig"));
+        run(p, { "the signature redirected off the hosts", "does not go", IUPDATE_ERROR, 3 });
+
+        // The backup key's signature is as good as the primary's; the test
+        // build's test key stands in for both here, so the real fixtures are
+        // served as a release of their own.
+        for (const char* which : { "primary", "backup" })
+        {
+            p = Fresh("0.9");
+            const std::string realSums = Fixture("SHA256SUMS-signing-fixture");
+            setup(p, realSums, true);
+            route(p, kAssets, kSigPath, Ok(Fixture((std::string("SHA256SUMS-signing-fixture.") + which + ".sig").c_str())));
+            // The fixture names no package, so the release key's signature
+            // passes and the missing line is what stops it.
+            run(p, { which, "no usable line", IUPDATE_ERROR, 4 });
+        }
 
         {
             p = Fresh("0.9");
@@ -1409,27 +1742,27 @@ static void CheckFlows()
         p = Fresh("0.9");
         setup(p, SumsFor(name, body), true);
         route(p, "github.com", Download(tag, name), Redirect("https://github.com" + Download(tag, name)));
-        run(p, { "redirect loop", "could not be read", IUPDATE_ERROR, 3 + kUpdateMaxRedirects });
+        run(p, { "redirect loop", "could not be read", IUPDATE_ERROR, 5 + kUpdateMaxRedirects });
 
         p = Fresh("0.9");
         setup(p, SumsFor(name, body), true);
         route(p, kAssets, bodyPath, Ok(body.substr(0, 40000)));
-        run(p, { "shorter than listed", "not the size the release lists", IUPDATE_ERROR, 4 });
+        run(p, { "shorter than listed", "not the size the release lists", IUPDATE_ERROR, 6 });
 
         p = Fresh("0.9");
         setup(p, SumsFor(name, body), true);
         route(p, kAssets, bodyPath, Ok(body + "extra"));
-        run(p, { "longer than listed", "not the size the release lists", IUPDATE_ERROR, 4 });
+        run(p, { "longer than listed", "not the size the release lists", IUPDATE_ERROR, 6 });
 
         p = Fresh("0.9");
         setup(p, SumsFor(name, body), true);
         route(p, kAssets, bodyPath, Ok(body + "extra", true));
-        run(p, { "longer than listed, chunked", "not the size the release lists", IUPDATE_ERROR, 4 });
+        run(p, { "longer than listed, chunked", "not the size the release lists", IUPDATE_ERROR, 6 });
 
         p = Fresh("0.9");
         setup(p, SumsFor(name, body), true);
         route(p, kAssets, bodyPath, Ok(body).substr(0, 30000));
-        run(p, { "cut off", "broke off", IUPDATE_ERROR, 4 });
+        run(p, { "cut off", "broke off", IUPDATE_ERROR, 6 });
 
         p = Fresh("0.9");
         setup(p, SumsFor(name, body), true);
@@ -1624,6 +1957,7 @@ int main(int argc, char** argv)
     TestBadJson();
     TestSums();
     TestSha();
+    TestSignatures();
     TestUrls();
     TestHttp();
     CheckFlows();

@@ -304,6 +304,12 @@ whoever hands out these DLLs to offer the FFmpeg source they were built from
 (the release carries it) and `tools/build_ffmpeg_msvc.sh`, which says how it
 was configured.
 
+The release's `SHA256SUMS` (every package of every system) is signed last,
+with `tssm-sign sign <primary key file> SHA256SUMS`, and `SHA256SUMS.sig` is
+uploaded beside it: without it, no copy from 0.9.10 on installs the update
+(`docs/DESKTOP-UPDATES.md`, "Signed updates"). `tssm-sign` is built with
+`--target tssm-sign`.
+
 ## The game's files
 
 Not part of the port, never committed, and never to be. Extract your own Xbox,
