@@ -104,8 +104,9 @@ namespace
 
     // --- controls bound to a setting ------------------------------------------
 
+    // `width`, when not 0, is the control's own width (a choice too long for the usual one).
     bool ChoiceCombo(const char* id, const char* key, const Choice* choices, S32 count,
-                     const char* def, ImGuiComboFlags comboFlags = 0)
+                     const char* def, ImGuiComboFlags comboFlags = 0, float width = 0.0f)
     {
         const char* current = iConfigGetString(key, def);
         S32 selected = -1;
@@ -118,7 +119,14 @@ namespace
         }
 
         bool changed = false;
-        ControlWidth();
+        if (width > 0.0f)
+        {
+            ImGui::SetNextItemWidth(width);
+        }
+        else
+        {
+            ControlWidth();
+        }
         if (ImGui::BeginCombo(id, selected >= 0 ? choices[selected].label : current, comboFlags))
         {
             for (S32 i = 0; i < count; i++)
@@ -869,7 +877,11 @@ void iGui::SettingsDisplay()
                                          { "same_size", "Same size at every frame rate" },
                                          { "gamecube", "GameCube sizes" } };
         Row("Enemy clouds");
-        ChoiceCombo("##enemyclouds", "gameplay.enemy_clouds", kPaces, 3, "same_size");
+        // Wide enough for "Same size at every frame rate", which the usual width cuts.
+        const float wide = ImGui::CalcTextSize(kPaces[1].label).x +
+                           ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetFrameHeight();
+        ChoiceCombo("##enemyclouds", "gameplay.enemy_clouds", kPaces, 3, "same_size", 0,
+                    wide > ImGui::GetFontSize() * 16.0f ? wide : ImGui::GetFontSize() * 16.0f);
         HelpMarker("The Fogger's breath and the Slammer's dust. The original game makes them a "
                    "little every frame, so above 60 fps they shrink and below it they grow; "
                    "Original keeps that. Same size: the size they have at 60, or at 30 where "
