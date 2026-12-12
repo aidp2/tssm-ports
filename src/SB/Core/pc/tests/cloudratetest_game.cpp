@@ -4,7 +4,8 @@
 // the update the game runs rather than a copy of it, and the game's particle
 // blocks (xParticleBatch.cpp). What else the files
 // reach for is stood in for below: no camera sees the particles (so nothing is
-// drawn and nobody is hurt), and the hold is the test's to set.
+// drawn and nobody is hurt), and the hold, the level's count and the enemy
+// clouds setting are the test's to set.
 
 #include "zWadNME.h"
 
@@ -21,6 +22,7 @@
 // ---- stand-ins -----------------------------------------------------------------
 
 static S32 sHeld;
+static S32 sPace = iCLOUD_SAME_SIZE;
 alignas(16) static U8 sPlayer[sizeof(zPlayer)];
 zGlobals globals;
 xGlobals* xglobals = &globals;
@@ -30,6 +32,11 @@ NPARMgmt g_npar_mgmt[NPAR_TYP_NOMORE];
 S32 iExtrasHeldRetraces()
 {
     return sHeld;
+}
+
+S32 iEnemyCloudPace()
+{
+    return sPace;
 }
 
 void iCoopParticleHit(const F32*, F32)
@@ -86,9 +93,11 @@ namespace
 {
     template <class Par, class Emitter>
     CloudRun Fly(S32 (*update)(U8*, S32, ptank_pool&, F32, void*), Emitter& emitter, F32 dt,
-                 S32 held, F32 seconds, F32 speed, F32 lift)
+                 S32 held, F32 seconds, F32 speed, F32 lift, S32 pace, S32 level)
     {
         sHeld = held;
+        sPace = pace;
+        globals.minVSyncCnt = (U32)(level > 0 ? level : held > 1 ? held : 1);
         xglobals->___player_ent_dont_use_directly = (zPlayer*)sPlayer;
 
         Par par;
@@ -108,7 +117,10 @@ namespace
         while (t < seconds)
         {
             update((U8*)&par, 1, pool, dt, NULL);
-            run.vel[run.frames < CLOUDRUN_FRAMES ? run.frames : CLOUDRUN_FRAMES - 1] = par.vel.z;
+            if (run.frames < CLOUDRUN_FRAMES)
+            {
+                run.vel[run.frames] = par.vel.z;
+            }
             run.frames++;
             t += dt;
         }
@@ -119,7 +131,8 @@ namespace
     }
 } // namespace
 
-CloudRun CloudTestFog(F32 pct_keep, F32 dt, S32 held, F32 seconds, F32 speed, F32 lift)
+CloudRun CloudTestFog(F32 pct_keep, F32 dt, S32 held, F32 seconds, F32 speed, F32 lift, S32 pace,
+                      S32 level)
 {
     static FogBreathEmitter emitter;
     memset(&emitter, 0, sizeof(emitter));
@@ -128,10 +141,12 @@ CloudRun CloudTestFog(F32 pct_keep, F32 dt, S32 held, F32 seconds, F32 speed, F3
     emitter.siz_base[1] = 1.4f;
     emitter.colr_base.a = 0xC8;
     emitter.acc_base.assign(0.0f, lift, 0.0f);
-    return Fly<FogParticle>(FogBreath::FogSysUpdate, emitter, dt, held, seconds, speed, lift);
+    return Fly<FogParticle>(FogBreath::FogSysUpdate, emitter, dt, held, seconds, speed, lift, pace,
+                            level);
 }
 
-CloudRun CloudTestPuff(F32 pct_keep, F32 dt, S32 held, F32 seconds, F32 speed, F32 lift)
+CloudRun CloudTestPuff(F32 pct_keep, F32 dt, S32 held, F32 seconds, F32 speed, F32 lift, S32 pace,
+                       S32 level)
 {
     static PuffEmitter emitter;
     memset(&emitter, 0, sizeof(emitter));
@@ -140,7 +155,8 @@ CloudRun CloudTestPuff(F32 pct_keep, F32 dt, S32 held, F32 seconds, F32 speed, F
     emitter.siz_base[1] = 1.4f;
     emitter.colr_base.a = 0xC8;
     emitter.acc_base.assign(0.0f, lift, 0.0f);
-    return Fly<PuffParticle>(PuffRing::PuffSysUpdate, emitter, dt, held, seconds, speed, lift);
+    return Fly<PuffParticle>(PuffRing::PuffSysUpdate, emitter, dt, held, seconds, speed, lift, pace,
+                             level);
 }
 
 CloudPool CloudTestPool(S32 which)

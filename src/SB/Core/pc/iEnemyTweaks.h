@@ -23,6 +23,16 @@ const F32 kEnemySpinnerDizzyMin = 1.0f;
 const F32 kEnemySpinnerDizzyMax = 60.0f;
 F32 iEnemySpinnerDizzySeconds();
 
+// gameplay.enemy_clouds, in Settings > Display under the frame rate cap: how
+// the Foggers' breath and the Slammers' dust follow the frame rate, an
+// iCloudPace (iOriginalRate.h). original (once a frame, as 0.9.9: the clouds
+// shrink above 60), same_size (the default) or gamecube; an unknown word is
+// same_size. Read where the clouds move (zNMEParFXTypeFogBreath.cpp,
+// zNMEParFXTypePuffRing.cpp, zNMETypeStdFogger.cpp), so it applies at once.
+// Each game's own: in co-op the host's decides the hits, and a guest's only
+// shapes its copy of the host's clouds, which hurts nobody.
+S32 iEnemyCloudPace();
+
 // Whether the player's current animation is the game's sneak: SpongeBob's
 // tiptoe or slow walk, the animations his sneak sound plays with
 // (zEntPlayer.cpp: the state's user flags & 0x1e are 2 or 4).

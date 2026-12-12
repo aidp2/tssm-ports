@@ -40,6 +40,11 @@
 //     written off, each on by itself and saved; gameplay.spinner_dizzy_seconds
 //     (10, 1 to 60, read held to that, decimals kept); which player
 //     animations are the sneak, and which side of an enemy is behind it.
+//   - the enemy clouds (iEnemyTweaks.h): gameplay.enemy_clouds in the table, once,
+//     as original|same_size|gamecube that is same_size, written so into a new
+//     file with its comment; the defaults beside it unchanged; each word read in
+//     any case (an unknown one as same_size), saved changing that line alone, and
+//     same_size giving the file back.
 //   - the Manliness Points cap and sound (iGameplay.h): two settings, off,
 //     either on alone, and an older file with only the cap on keeps it on and
 //     the sound not muted.
@@ -67,6 +72,7 @@
 #include "iEnemyTweaks.h"
 #include "iGameplayShared.h"
 #include "iGhostSettings.h"
+#include "iOriginalRate.h"
 #include "iPadBind.h"
 #include "iPlayerMoves.h"
 #include "iReplay.h"
@@ -846,6 +852,96 @@ static void TestEnemyTweaks(const char* scratch)
 }
 
 // After TestConfig: the config layer is loaded, over the scratch folder's file.
+static void TestEnemyClouds(const char* scratch)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/config.ini", scratch);
+    static char before[131072];
+    static char text[131072];
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, before, sizeof(before)));
+
+    // One row, [gameplay] enemy_clouds: original|same_size|gamecube, same_size,
+    // written so into a new file with its comment above it.
+    S32 rows = 0;
+    for (S32 i = 0; i < kConfigSettingCount; i++)
+    {
+        rows += strcmp(kConfigSettings[i].name, "enemy_clouds") == 0;
+    }
+    CHECK(rows == 1);
+    const iConfigSetting* row = iConfigTableFind("gameplay.enemy_clouds");
+    CHECK(row != NULL && row->kind == ICONFIG_ENUM && strcmp(row->value, "same_size") == 0 &&
+          row->choices != NULL && strcmp(row->choices, "original|same_size|gamecube") == 0 &&
+          row->comment != NULL && row->group == NULL);
+    CHECK(row != NULL && strcmp(iConfigTableStartValue(row), "same_size") == 0);
+    CHECK(strstr(before, "enemy_clouds = same_size") != NULL);
+    CHECK(strstr(before, "; Enemy clouds (the Foggers' breath") != NULL);
+    CHECK(row != NULL && iConfigTableValidate(row, "original", NULL, 0) &&
+          iConfigTableValidate(row, "same_size", NULL, 0) && iConfigTableValidate(row, "gamecube", NULL, 0) &&
+          !iConfigTableValidate(row, "fast", NULL, 0));
+    CHECK(iEnemyCloudPace() == iCLOUD_SAME_SIZE);
+
+    // The other defaults it sits among are unchanged.
+    const struct
+    {
+        const char* key;
+        const char* value;
+    } kOthers[] = { { "video.framerate", "60" },          { "video.vsync", "on" },
+                    { "gameplay.popper_sneak", "off" },   { "gameplay.spinner_dizzy", "off" },
+                    { "gameplay.spinner_dizzy_seconds", "10" }, { "gameplay.fogger_size", "1" },
+                    { "gameplay.hold_dash", "off" },      { "gameplay.manliness_max", "off" } };
+    for (size_t i = 0; i < sizeof(kOthers) / sizeof(kOthers[0]); i++)
+    {
+        const iConfigSetting* other = iConfigTableFind(kOthers[i].key);
+        CHECK(other != NULL && strcmp(other->value, kOthers[i].value) == 0);
+    }
+    const iConfigSetting* lock = iConfigTableFind("extras.frame_lock");
+    const iConfigSetting* glow = iConfigTableFind("extras.glow");
+    CHECK(lock != NULL && glow != NULL && strcmp(lock->value, glow->value) == 0);
+
+    // Each word, in any case; an unknown one is same_size. Saved, the file
+    // changes in that line alone, and same_size again gives the file back.
+    const struct
+    {
+        const char* word;
+        S32 pace;
+    } kWords[] = { { "original", iCLOUD_ORIGINAL }, { "gamecube", iCLOUD_GAMECUBE },
+                   { "same_size", iCLOUD_SAME_SIZE } };
+    for (size_t i = 0; i < sizeof(kWords) / sizeof(kWords[0]); i++)
+    {
+        iConfigSet("gameplay.enemy_clouds", kWords[i].word);
+        CHECK(iEnemyCloudPace() == kWords[i].pace);
+        CHECK(iConfigSave());
+        CHECK(ReadFile(path, text, sizeof(text)));
+        char line[64];
+        snprintf(line, sizeof(line), "enemy_clouds = %s", kWords[i].word);
+        char* at = strstr(text, line);
+        CHECK(at != NULL);
+        if (at != NULL)
+        {
+            // Put same_size back in the text read: then it is the file before.
+            static char back[131072];
+            snprintf(back, sizeof(back), "%.*senemy_clouds = same_size%s", (int)(at - text), text,
+                     at + strlen(line));
+            CHECK(strcmp(back, before) == 0);
+        }
+    }
+    CHECK(strcmp(text, before) == 0);
+    iConfigSet("gameplay.enemy_clouds", "Original");
+    CHECK(iEnemyCloudPace() == iCLOUD_ORIGINAL);
+    iConfigSet("gameplay.enemy_clouds", "GAMECUBE");
+    CHECK(iEnemyCloudPace() == iCLOUD_GAMECUBE);
+    iConfigSet("gameplay.enemy_clouds", "fast");
+    CHECK(iEnemyCloudPace() == iCLOUD_SAME_SIZE);
+    iConfigSet("gameplay.enemy_clouds", "");
+    CHECK(iEnemyCloudPace() == iCLOUD_SAME_SIZE);
+    iConfigSet("gameplay.enemy_clouds", "same_size");
+    CHECK(iConfigSave());
+    CHECK(ReadFile(path, text, sizeof(text)));
+    CHECK(strcmp(text, before) == 0);
+}
+
+// After TestConfig: the config layer is loaded, over the scratch folder's file.
 static void TestChallenges(const char* scratch)
 {
     char path[1024];
@@ -1507,6 +1603,7 @@ int main(int argc, char** argv)
     TestBowl(argv[1]);
     TestDrawDistance(argv[1]);
     TestEnemyTweaks(argv[1]);
+    TestEnemyClouds(argv[1]);
     TestChallenges(argv[1]);
     TestChallengesCoop();
     TestReplay(argv[1]);

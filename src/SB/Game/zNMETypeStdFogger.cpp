@@ -3,6 +3,7 @@
 #include "zUICustom.h"
 #ifdef PLATFORM_PC
 #include "iGameplayShared.h"
+#include "iEnemyTweaks.h"
 #include "iExtras.h"
 #include "iOriginalRate.h"
 #include <stdio.h>
@@ -1760,9 +1761,11 @@ S32 zNMEGoalFogAttack::Process(en_trantype* trantype, F32 dt, void* ctxt)
     {
 #ifdef PLATFORM_PC
         // A breath per original frame, not per frame: at 120 the cloud came
-        // twice as thick (iOriginalRate.h).
-        for (S32 n = iOriginalSteps(&pc_breathDue, dt, iOriginalFrame(iExtrasHeldRetraces()));
-             n > 0; n--)
+        // twice as thick (iOriginalRate.h). The enemy clouds setting's Original
+        // breathes once a frame, as before.
+        const F32 frame =
+            iCloudFrame(iEnemyCloudPace(), iExtrasHeldRetraces(), (S32)globals.minVSyncCnt);
+        for (S32 n = iOriginalSteps(&pc_breathDue, dt, frame); n > 0; n--)
         {
             BreathAttack();
         }
@@ -1902,7 +1905,9 @@ void zNMEFogger_PcBreathShown(xEnt* ent)
     if (b != NULL)
     {
         b->frame = gFrameCount;
-        n = iOriginalSteps(&b->due, xglobals->update_dt, iOriginalFrame(iExtrasHeldRetraces()));
+        const F32 frame =
+            iCloudFrame(iEnemyCloudPace(), iExtrasHeldRetraces(), (S32)globals.minVSyncCnt);
+        n = iOriginalSteps(&b->due, xglobals->update_dt, frame);
     }
 
     xVec3 pos_emit = FogAttack::vec_boneOffset;

@@ -24,11 +24,15 @@
 // keeps such frames well inside that. A shorter or longer frame takes its share
 // of the original's frame. A late frame takes its whole time, where the
 // console's late frame acted once: the time-correct result, not the console's.
+//
+// The enemy clouds setting (iCloudPace, below) picks the frame, or none: its
+// Original runs the clouds once a frame as the original code and 0.9.9 do.
 
 // The original's frame, in seconds: `retraces` frames of 1/60 s, 1 when 0
 // (iExtrasHeldRetraces: nothing held). A build with PAL timing must use its
 // retrace rate here, or every 50 Hz frame counts as off the original's rate. A
-// build without the GameCube's hold (the 3DS) has 1/60 s in the held levels.
+// build without the GameCube's hold (the 3DS) has 1/60 s in the held levels,
+// unless the setting asks for the GameCube's sizes (iCloudFrame).
 //
 // Not covered by the co-op version (tools/coop_id.cmake): the host alone
 // decides the hits, and the guest's breath (zNMEFogger_PcBreathShown) is only
@@ -38,9 +42,45 @@ inline F32 iOriginalFrame(S32 retraces)
     return (retraces > 1 ? (F32)retraces : 1.0f) / 60.0f;
 }
 
+// The enemy clouds setting ([gameplay] enemy_clouds, iEnemyTweaks.h): which
+// frame the clouds above are measured against.
+enum iCloudPace
+{
+    // Once a frame, whatever its time, as 0.9.9 and the original code: above 60
+    // the clouds shrink, at 30 in a 60 level they go almost twice as far.
+    iCLOUD_ORIGINAL = 0,
+
+    // The original's frame for the level as the port runs it: 1/60 s, or 2/60
+    // while the GameCube's hold (frame_lock = gamecube) holds it.
+    iCLOUD_SAME_SIZE = 1,
+
+    // The GameCube's own frame for the level, whether or not the port holds it:
+    // 2/60 s in its six 30 fps levels (zSceneInit's globals.minVSyncCnt), so
+    // their clouds have the GameCube's bigger size at any cap.
+    iCLOUD_GAMECUBE = 2
+};
+
+// The frame the clouds follow for `pace`, with `held` retraces held now
+// (iExtrasHeldRetraces) and `level` the level's own count (globals.minVSyncCnt):
+// 0 for iCLOUD_ORIGINAL, which every function below takes as "once a frame".
+// The two others agree wherever the hold is on, and in every 60 fps level.
+inline F32 iCloudFrame(S32 pace, S32 held, S32 level)
+{
+    if (pace == iCLOUD_ORIGINAL)
+    {
+        return 0.0f;
+    }
+    return iOriginalFrame(pace == iCLOUD_GAMECUBE && level > held ? level : held);
+}
+
 // Whether a frame of `dt` seconds is one of the original's own frames.
+// A frame of 0 (iCLOUD_ORIGINAL) takes every frame as one.
 inline bool iOriginalOnTime(F32 dt, F32 frame)
 {
+    if (frame <= 0.0f)
+    {
+        return true;
+    }
     const F32 off = dt - frame;
     return off < frame / 8.0f && off > -frame / 8.0f;
 }
@@ -65,8 +105,12 @@ inline F32 iOriginalKeep(F32 keep, F32 dt, F32 frame)
 // frame of no time, which moves nothing.
 inline F32 iOriginalStep(F32 keep, F32 dt, F32 frame)
 {
+    if (iOriginalOnTime(dt, frame))
+    {
+        return 1.0f;
+    }
     const F64 r = (F64)(dt / frame);
-    if (iOriginalOnTime(dt, frame) || r < 1e-6 || (keep > 0.999999f && keep < 1.000001f))
+    if (r < 1e-6 || (keep > 0.999999f && keep < 1.000001f))
     {
         return 1.0f;
     }
