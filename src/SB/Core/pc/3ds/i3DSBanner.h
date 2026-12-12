@@ -79,22 +79,19 @@ struct i3DSBannerState
 void i3DSBannerGetState(struct i3DSBannerState* st);
 void i3DSBannerSetState(const struct i3DSBannerState* st);
 // Whether the game's own .cia is already on the SD card for this installed version (looked at each
-// time it is asked). When it is not, the run gets it from the release by itself (this version's
-// TSSM-Dehydrated-<version>-3DS.cia, saved as 3ds/tssm/game.cia once its SHA-256 matches the
-// release's SHA256SUMS and the file is this title at this version), with progress on the maker's
-// screens: the player never handles the file.
+// time it is asked). A manual run can fetch it from the release, with progress on the maker's
+// screens. It is kept as 3ds/tssm/game.cia after signature, hash, title and version checks.
 int i3DSBannerSourceReady(void);
 // The file the game keeps for this (3ds/tssm/game.cia): nonzero when it is there. Delete removes
-// only that file (never a .cia the player put elsewhere); the next run fetches it again.
+// only that file (never a .cia the player put elsewhere); a manual run can fetch it again.
 int i3DSBannerKeptFile(void);
 int i3DSBannerDeleteKept(void);
 // Leaves the flag file for the next start: mode 0 make, 1 put back the standard look. Writes the
 // settings first. Nonzero when it is set (the caller then closes the game and restarts it).
 int i3DSBannerRequestRun(int mode);
 
-// From iSystemInit, before the game's memory and any window: runs the maker when a run was asked
-// for or the settings file says a new version needs its banner again. Does not return then: the
-// game restarts. Returns at once otherwise.
+// From iSystemInit, before the game's memory and any window. Runs the maker on request or
+// after an update when the matching .cia is already on the SD card.
 void i3DSBannerStartup(void);
 
 // The updater's: nonzero when the installed title's icon and banner are the ones the maker

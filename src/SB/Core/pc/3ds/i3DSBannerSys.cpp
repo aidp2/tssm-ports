@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/iosupport.h>
 #include <sys/statvfs.h>
 
 namespace
@@ -18,6 +19,8 @@ namespace
     PrintConsole sTop, sBottom;
     bool sOpen;
     bool sOwnGfx;
+    const devoptab_t* sSavedStdout;
+    const devoptab_t* sSavedStderr;
     u64 sLastDraw;
     char sStatus[64];
     char sMessage[1200];
@@ -91,6 +94,9 @@ namespace
 void i3DSMakerOpen(const char* heading)
 {
     fflush(stdout);
+    fflush(stderr);
+    sSavedStdout = devoptab_list[STD_OUT];
+    sSavedStderr = devoptab_list[STD_ERR];
     sOwnGfx = !gspHasGpuRight();
     if (sOwnGfx)
     {
@@ -113,6 +119,10 @@ void i3DSMakerClose(void)
         return;
     }
     fflush(stdout);
+    fflush(stderr);
+    // The game can resume in this process. Restore its log tee before freeing the screens.
+    devoptab_list[STD_OUT] = sSavedStdout;
+    devoptab_list[STD_ERR] = sSavedStderr;
     if (sOwnGfx)
     {
         gfxExit();

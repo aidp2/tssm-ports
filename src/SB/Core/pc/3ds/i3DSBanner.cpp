@@ -49,6 +49,21 @@ namespace
         return stat(path, &st) == 0 && S_ISREG(st.st_mode);
     }
 
+    bool SaveSettings(const bm::MakerSettings& settings, std::string& why)
+    {
+        const std::string pending = std::string(sIni) + ".pending";
+        if (!settings.write(pending, why))
+        {
+            return false;
+        }
+        if (!iHostRenameReplace(pending.c_str(), sIni))
+        {
+            why = "cannot replace the banner settings";
+            return false;
+        }
+        return true;
+    }
+
     // Files that may be the game's own .cia: the one the updater keeps, then any .cia in the
     // game's folder, sdmc:/cias and the SD card's top.
     void Candidates(std::vector<std::string>& out)
@@ -279,8 +294,8 @@ namespace
                 i3DSSleepNs(20000000);
             }
         }
-        iUpdateShutdown(); // joins the worker: nothing uses the sockets after this
-        i3DSNetStop();     // and the SOC memory goes back before the maker takes its own
+        // The worker closes each TLS connection. The game still owns the shared SOC service.
+        iUpdateShutdown();
         iUpdateGetFetchStatus(&st);
 
         if (st.state == IUPDATE_FETCHED)
@@ -323,77 +338,54 @@ namespace
         return false;
     }
 
-    // The line of a run's log on the bottom screen and in banner-maker.log.
-    void RunMaker(bm::MakerJob::Mode mode, bool automatic)
+    void RunMaker(bm::MakerJob::Mode mode, uint64_t titleId, const bm::MakerSettings& settings,
+                  const std::string& localSource)
     {
-        Paths();
-        uint64_t titleId = 0;
-        i3DSUpdateInstalled(&titleId);
+        const bool automatic = !localSource.empty();
         printf("tssm: banner maker: %s run, title %016llx\n", mode == bm::MakerJob::Make ? "make" : "standard look",
                (unsigned long long)titleId);
         fflush(stdout);
 
         bm::MakerJob job;
         job.mode = mode;
-        job.settings.read(sIni);
+        job.settings = settings;
         job.gameFiles = GameFiles();
         job.buildName = TSSM_BANNER_NAME;
         job.titleId = titleId;
         job.titleVersion = i3DSMakerInstalledVersion(titleId);
         job.sourceVersion = OwnVersion();
-        Candidates(job.ciaCandidates);
+        if (automatic)
+        {
+            job.ciaCandidates.push_back(localSource);
+        }
+        else
+        {
+            Candidates(job.ciaCandidates);
+        }
 
         i3DSMakerOpen(TSSM_BANNER_NAME ": HOME Menu banner");
         i3DSHoldHome(1); // HOME and sleep wait for the work
         Host host;
         host.log = fopen(sLog, "w");
-        if (automatic)
-        {
-            i3DSMakerMessage("A new version was installed. Your HOME Menu banner is made again, from your game files.\n\n"
-                             "It starts in a few seconds. Press B to skip it.");
-            if (i3DSMakerWait(5000) == 2)
-            {
-                bm::MakerSettings s = job.settings;
-                s.triedFor = TSSM_BANNER_VERSION;
-                std::string why;
-                s.write(sIni, why);
-                i3DSMakerMessage("Skipped. The game starts again. Settings, HOME Menu banner makes it again.");
-                i3DSMakerWait(2500);
-                i3DSHoldHome(0);
-                if (host.log != NULL)
-                {
-                    fclose(host.log);
-                }
-                i3DSMakerClose();
-                i3DSMakerRestartAfterQuit();
-                exit(0);
-            }
-        }
-        // The game's own .cia: found on the SD card, or fetched now (the player never has to
-        // know it exists).
         bm::MakerResult res;
         bool haveSource = true;
+        std::string why;
+        if (!automatic &&
+            bm::pickSourceCia(job.ciaCandidates, titleId, job.sourceVersion ? job.sourceVersion : job.titleVersion,
+                              why).empty())
         {
-            std::string w;
-            if (bm::pickSourceCia(job.ciaCandidates, titleId, job.sourceVersion ? job.sourceVersion : job.titleVersion, w).empty())
+            host.say("Getting the game's install file");
+            haveSource = FetchSourceCia(titleId, why);
+            if (haveSource)
             {
-                host.say("Getting the game's install file");
-                if (FetchSourceCia(titleId, w))
-                {
-                    host.say("Got it");
-                    job.ciaCandidates.clear();
-                    Candidates(job.ciaCandidates);
-                }
-                else
-                {
-                    host.say("Could not get it");
-                    haveSource = false;
-                    res.message = w;
-                    if (automatic)
-                    {
-                        res.message += "\n\nSettings, HOME Menu banner makes it again.";
-                    }
-                }
+                host.say("Got it");
+                job.ciaCandidates.clear();
+                Candidates(job.ciaCandidates);
+            }
+            else
+            {
+                host.say("Could not get it");
+                res.message = why;
             }
         }
         if (haveSource)
@@ -417,18 +409,13 @@ namespace
             res = bm::runMaker(job, host);
         }
 
-        bm::MakerSettings s = job.settings;
-        if (automatic)
-        {
-            s.triedFor = TSSM_BANNER_VERSION;
-        }
-        std::string why;
         if (res.ok && mode == bm::MakerJob::Make)
         {
+            bm::MakerSettings s = job.settings;
             s.builtFor = TSSM_BANNER_VERSION;
             s.iconSha = res.iconSha;
             s.bannerSha = res.bannerSha;
-            if (!s.write(sIni, why))
+            if (!SaveSettings(s, why))
             {
                 res.message += " (The settings file could not be saved: " + why + ")";
             }
@@ -436,10 +423,6 @@ namespace
         else if (res.ok)
         {
             remove(sIni); // the standard look: nothing for the updater to keep
-        }
-        else if (automatic)
-        {
-            s.write(sIni, why);
         }
         if (host.log != NULL)
         {
@@ -479,14 +462,17 @@ namespace
             text += "\n\nThe 3DS did not restart by itself. Restart it before you open the HOME Menu, "
                     "or the HOME Menu keeps the old icon and name.";
         }
+        if (!automatic || res.ok)
+        {
+            text += "\n\nStarting the game shortly (A: now).";
+            i3DSMakerStatus(res.ok ? "Done" : "Not done", 0, 0);
+            i3DSMakerMessage(text.c_str());
+            i3DSMakerWait(4000);
+        }
         i3DSHoldHome(0);
-        text += "\n\nPress A to start the game.";
-        i3DSMakerStatus(res.ok ? "Done" : "Not done", 0, 0);
-        i3DSMakerMessage(text.c_str());
-        i3DSMakerWait(0);
         i3DSMakerClose();
-        i3DSMakerRestartAfterQuit();
-        exit(0);
+        printf("tssm: banner maker: continuing to the game (%s)\n", res.ok ? "done" : res.message.c_str());
+        fflush(stdout);
     }
 } // namespace
 
@@ -571,7 +557,7 @@ void i3DSBannerSetState(const struct i3DSBannerState* st)
     s.iconSource = st->iconSource;
     s.sound = st->sound;
     std::string why;
-    s.write(sIni, why);
+    SaveSettings(s, why);
 }
 
 int i3DSBannerSourceReady(void)
@@ -623,6 +609,8 @@ void i3DSBannerStartup(void)
         return;
     }
     Paths();
+    bm::MakerSettings s;
+    const bool haveSettings = s.read(sIni);
     if (Exists(sRun))
     {
         char word[16] = "";
@@ -636,13 +624,30 @@ void i3DSBannerStartup(void)
             fclose(f);
         }
         remove(sRun); // first, so that a crash cannot repeat the run at every start
-        RunMaker(strncmp(word, "standard", 8) == 0 ? bm::MakerJob::Standard : bm::MakerJob::Make, false);
+        RunMaker(strncmp(word, "standard", 8) == 0 ? bm::MakerJob::Standard : bm::MakerJob::Make, id, s, "");
         return;
     }
-    bm::MakerSettings s;
-    if (s.read(sIni) && !s.builtFor.empty() && s.builtFor != TSSM_BANNER_VERSION && s.triedFor != TSSM_BANNER_VERSION)
+    if (!haveSettings || s.builtFor.empty() || s.builtFor == TSSM_BANNER_VERSION || s.triedFor == TSSM_BANNER_VERSION)
     {
-        RunMaker(bm::MakerJob::Make, true);
+        return;
+    }
+    std::vector<std::string> candidates;
+    Candidates(candidates);
+    std::string why;
+    const std::string source = bm::pickSourceCia(candidates, id, OwnVersion(), why);
+    if (source.empty())
+    {
+        return;
+    }
+    // Record the attempt before opening the maker so an interrupted rebuild won't restart it.
+    s.triedFor = TSSM_BANNER_VERSION;
+    if (SaveSettings(s, why))
+    {
+        RunMaker(bm::MakerJob::Make, id, s, source);
+    }
+    else
+    {
+        printf("tssm: banner maker: skipped automatic rebuild (%s)\n", why.c_str());
     }
 }
 
@@ -660,9 +665,9 @@ int i3DSBannerArtIsMakers(const char* iconHex, const char* bannerHex)
 void i3DSBannerKeepUpdate(const char* ciaPath)
 {
     Paths();
-    // Only a file that is there is replaced by the new version's: a player who deleted it gets it
-    // again by the run's own fetch, when one is needed.
-    if (!Exists(sGameCia))
+    // Keep the verified update for an existing made banner so startup can rebuild it offline.
+    bm::MakerSettings s;
+    if (!Exists(sGameCia) && (!s.read(sIni) || s.builtFor.empty()))
     {
         return;
     }
