@@ -1172,7 +1172,8 @@ The picker itself needs a person's hands.
 `src/SB/Core/pc/iUpdate.cpp` (the same on every platform), reads the
 release's JSON, picks `TSSM-Dehydrated-<version>-Android.apk` or
 `-Android-32bit.apk` by the ABI `libmain.so` was built for, fetches
-SHA256SUMS and then the file, follows GitHub's redirects only to its four
+SHA256SUMS, then SHA256SUMS.sig (the signature is checked before any checksum
+is trusted), then the file, follows GitHub's redirects only to its four
 hosts, and hashes the download back from storage (libavutil's SHA-256) before
 anything is installed. Android's side is Java, in
 `android/app/src/update/java/io/github/tssmport/game/`, called from
