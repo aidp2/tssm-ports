@@ -2,6 +2,7 @@
 // what it enforces; this file is the same on every branch that has updates.
 
 #include "iUpdate.h"
+#include "iUpdateSign.h"
 
 #include <atomic>
 #include <mutex>
@@ -1727,6 +1728,7 @@ namespace
     iUpdateAsset sAsset;
     iUpdateVersion sAssetVersion;
     char sSumsUrl[IUPDATE_URL_MAX];
+    char sSigUrl[IUPDATE_URL_MAX];
 
     void Log(const char* fmt, ...)
     {
@@ -2120,12 +2122,19 @@ namespace
         char prefix[256];
         snprintf(prefix, sizeof(prefix), "https://github.com/%s/releases/download/", sRepo);
         const int sums = iUpdateFindAssetNamed(*release, kUpdateSumsName);
+        const int sig = iUpdateFindAssetNamed(*release, kUpdateSigName);
         const bool assetUrlOk = strncmp(asset.url, prefix, strlen(prefix)) == 0;
         const bool sumsUrlOk =
             sums >= 0 && strncmp(release->assets[sums].url, prefix, strlen(prefix)) == 0;
+        const bool sigUrlOk =
+            sig >= 0 && strncmp(release->assets[sig].url, prefix, strlen(prefix)) == 0;
         if (sums >= 0)
         {
             snprintf(sSumsUrl, sizeof(sSumsUrl), "%s", release->assets[sums].url);
+        }
+        if (sig >= 0)
+        {
+            snprintf(sSigUrl, sizeof(sSigUrl), "%s", release->assets[sig].url);
         }
         delete release;
 
@@ -2146,6 +2155,14 @@ namespace
         {
             Set(IUPDATE_ERROR, "Version %s is out, but its release has no checksum file, so it "
                                "cannot be installed safely. Nothing was changed.",
+                latest);
+            return;
+        }
+        if (!sigUrlOk)
+        {
+            Log("no %s under %s", kUpdateSigName, prefix);
+            Set(IUPDATE_ERROR, "Version %s is out, but it isn't signed by TSSM Dehydrated, so it "
+                               "can't be installed. Nothing was changed.",
                 latest);
             return;
         }
@@ -2262,6 +2279,35 @@ namespace
         {
             FailFetch(fr, net, status, IUPDATE_AVAILABLE, cancelled, false);
             return;
+        }
+        // The signature, before any checksum in the file is trusted.
+        if (!sumsTooBig)
+        {
+            MemorySink sig(IUPDATE_SIG_MAX);
+            fr = Fetch(sSigUrl, "application/octet-stream", &sig, &status, &net);
+            const bool sigTooBig = sig.mTooBig && net != IUPDATE_NET_CANCELLED;
+            if (!sigTooBig && (fr != FETCH_OK || status != 200))
+            {
+                FailFetch(fr, net, status, IUPDATE_AVAILABLE, cancelled, false);
+                return;
+            }
+            size_t count;
+            const iUpdateKey* keys = iUpdateTrustedKeys(&count);
+            const iUpdateKey* by = NULL;
+            const iUpdateSigResult signedBy =
+                sigTooBig ? IUPDATE_SIG_MALFORMED :
+                            iUpdateCheckSignature(sums.mData.data(), sums.mData.size(), sig.mData.data(),
+                                                  sig.mData.size(), keys, count, &by);
+            if (signedBy != IUPDATE_SIG_OK)
+            {
+                Log("%s: %s", kUpdateSigName, iUpdateSigResultName(signedBy));
+                Set(IUPDATE_ERROR, "This update isn't signed by TSSM Dehydrated, so it wasn't "
+                                   "installed. Nothing was changed.");
+                return;
+            }
+            char id[17];
+            iUpdateKeyId(by->key, id);
+            Log("%s: signed by the %s key (%s)", kUpdateSigName, by->name, id);
         }
         uint8_t expected[32];
         const iUpdateSumResult sr = sumsTooBig ? IUPDATE_SUM_MISSING :

@@ -668,7 +668,9 @@ Nothing goes online unless you ask. In the settings window, Settings tab,
   "You have the newest version", or "Version X is available (size)".
 - **Download and install X**: downloads the new APK (a progress bar shows how
   far it is; **Cancel** stops it), checks it against the release's checksum
-  file (SHA256SUMS), and hands it to Android to install:
+  file (SHA256SUMS, which must be signed with TSSM Dehydrated's key:
+  SHA256SUMS.sig, docs/DESKTOP-UPDATES.md "Signed updates"; an unsigned
+  release is never installed), and hands it to Android to install:
   - The first time, Android must let this app install apps. The game says so
     and offers **Open settings**: turn on **Allow from this source** (Android
     8 and later; on Android 7 the one **Unknown sources** switch), then come

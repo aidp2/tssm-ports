@@ -14,3 +14,7 @@ config/**/*.txt  text eol=lf
 
 # Patches applied to third_party/librw by CMakeLists.txt
 tools/librw/*.patch text eol=lf
+
+# The signed fixtures of the updater test, byte for byte: their signatures are of the exact bytes
+# (src/SB/Core/pc/tests/update_test.cpp)
+src/SB/Core/pc/tests/update/SHA256SUMS-signing-fixture* -text

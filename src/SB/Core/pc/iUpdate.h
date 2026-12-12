@@ -22,6 +22,9 @@
 //     the platform's suffix), at most kUpdateMaxBytes, and its SHA-256 matches
 //     its line in the same release's SHA256SUMS (and GitHub's own digest of it,
 //     when the release lists one) before the platform's Install sees it;
+//   - that SHA256SUMS is signed by one of the keys built into the program
+//     (SHA256SUMS.sig, iUpdateSign.h), checked before anything in it is
+//     trusted: no signature, no update;
 //   - the download goes to a temporary file that is removed on any failure;
 //     saves and settings are never touched;
 //   - nothing runs unless asked: a check or a download starts from the
