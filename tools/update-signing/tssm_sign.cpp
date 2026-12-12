@@ -4,13 +4,15 @@
 //   tssm-sign keygen NAME FOLDER      a new key pair: FOLDER/tssm-update-NAME.tssm-signing-key
 //                                     (private) and FOLDER/tssm-update-NAME.pub
 //   tssm-sign sign KEY SHA256SUMS     SHA256SUMS.sig beside SHA256SUMS, then checked as the game
-//                                     checks it
+//                                     checks it. Every file SHA256SUMS lists must be beside it,
+//                                     with that sum.
 //   tssm-sign verify SHA256SUMS [SIG] the game's own check, with the keys built into it
 //   tssm-sign public KEY              a key file's public key and id
 //
 // A private key is never printed. CMake builds this program from the same
 // iUpdateSign.cpp as the game, without the test key.
 
+#include "iNetCrypto.h"
 #include "iUpdateSign.h"
 #include "monocypher-ed25519.h"
 #include "monocypher.h"
@@ -271,6 +273,59 @@ std::string Base(const std::string& path)
     return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
+// A signature can never be withdrawn, so only the packages really being
+// released are signed: a SHA256SUMS copied out alone, or one left over from
+// an earlier build of the packages, is refused.
+bool FilesMatch(const std::string& sumsPath, const std::string& sums)
+{
+    const size_t slash = sumsPath.find_last_of("/\\");
+    const std::string folder = slash == std::string::npos ? "" : sumsPath.substr(0, slash + 1);
+    bool ok = true;
+    for (size_t at = 0; at < sums.size();)
+    {
+        const size_t end = sums.find('\n', at);
+        const std::string line = sums.substr(at, end - at);
+        at = end + 1;
+        const std::string name = line.substr(66);
+        if (name.find_first_of("/\\:") != std::string::npos || name == "." || name == "..")
+        {
+            fprintf(stderr, "tssm-sign: SHA256SUMS lists \"%s\", which is not a file name\n", name.c_str());
+            ok = false;
+            continue;
+        }
+        FILE* f = fopen((folder + name).c_str(), "rb");
+        if (f == NULL)
+        {
+            fprintf(stderr, "tssm-sign: %s is in SHA256SUMS but not beside it\n", name.c_str());
+            ok = false;
+            continue;
+        }
+        iNet::Sha256 sha;
+        iNet::sha256_init(&sha);
+        char buf[65536];
+        size_t n;
+        while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+        {
+            iNet::sha256_update(&sha, buf, n);
+        }
+        const bool readOk = ferror(f) == 0;
+        fclose(f);
+        uint8_t digest[32];
+        iNet::sha256_final(&sha, digest);
+        std::string want = line.substr(0, 64);
+        for (char& c : want)
+        {
+            c = (c >= 'A' && c <= 'F') ? (char)(c - 'A' + 'a') : c;
+        }
+        if (!readOk || Hex(digest, 32) != want)
+        {
+            fprintf(stderr, "tssm-sign: %s does not match its line in SHA256SUMS\n", name.c_str());
+            ok = false;
+        }
+    }
+    return ok;
+}
+
 int Verify(const std::string& sumsPath, const std::string& sigPath)
 {
     std::string sums, sig;
@@ -352,6 +407,11 @@ int Sign(const std::string& keyPath, const std::string& sumsPath)
     {
         fprintf(stderr, "tssm-sign: %s is not a release's SHA256SUMS (sha256sum's lines, at most 64 KB)\n",
                 sumsPath.c_str());
+        return 1;
+    }
+    if (!FilesMatch(sumsPath, sums))
+    {
+        fprintf(stderr, "tssm-sign: nothing was signed\n");
         return 1;
     }
     Key key;
