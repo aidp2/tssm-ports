@@ -2278,7 +2278,8 @@ endif()
 # The release's SHA256SUMS.sig (docs/DESKTOP-UPDATES.md, "Signed updates"),
 # with the keys built into the game and never the test key.
 if(TSSM_HOST_TOOLS)
-  add_executable(tssm-sign ${CMAKE_CURRENT_SOURCE_DIR}/tools/update-signing/tssm_sign.cpp ${PC_DIR}/iUpdateSign.cpp)
+  add_executable(tssm-sign ${CMAKE_CURRENT_SOURCE_DIR}/tools/update-signing/tssm_sign.cpp ${PC_DIR}/iUpdateSign.cpp
+    ${PC_DIR}/iNetCrypto.cpp)
   target_include_directories(tssm-sign PRIVATE ${PC_DIR})
   target_link_libraries(tssm-sign PRIVATE tssm_monocypher)
   if(WIN32)
@@ -2297,6 +2298,16 @@ if(TSSM_BUILD_TESTS AND TARGET tssm-update AND NOT TSSM_DESKTOP_UPDATE_TEST)
     add_test(NAME tssm_no_signing_keys
       COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/update-signing/check_no_keys.py
               ${CMAKE_CURRENT_SOURCE_DIR})
+  endif()
+endif()
+
+if(TSSM_BUILD_TESTS AND TARGET tssm-sign)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    # Signing refuses anything but the packages really being released.
+    add_test(NAME tssm_sign_release_test
+      COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/tools/update-signing/test_sign_release.py
+              $<TARGET_FILE:tssm-sign> ${PC_DIR}/tests/update ${CMAKE_CURRENT_BINARY_DIR}/sign_release_test)
   endif()
 endif()
 

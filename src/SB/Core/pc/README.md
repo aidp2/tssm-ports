@@ -305,10 +305,19 @@ whoever hands out these DLLs to offer the FFmpeg source they were built from
 was configured.
 
 The release's `SHA256SUMS` (every package of every system) is signed last,
-with `tssm-sign sign <primary key file> SHA256SUMS`, and `SHA256SUMS.sig` is
-uploaded beside it: without it, no copy from 0.9.10 on installs the update
-(`docs/DESKTOP-UPDATES.md`, "Signed updates"). `tssm-sign` is built with
-`--target tssm-sign`.
+in a folder holding every file of the release as it will be uploaded:
+
+    python -I %R%\src\tools\update-signing\sign_release.py sign ^
+           %R%\bin-x64\tssm-sign.exe <primary key file> <release folder>
+
+It refuses a folder whose files do not match `SHA256SUMS` or hold an updater
+test build, then writes `SHA256SUMS.sig`. Upload it beside `SHA256SUMS`:
+without it, no copy from 0.9.10 on installs the update. Whenever `SHA256SUMS`
+changes, even on a published release (Mac files added later, a replaced file),
+sign again and upload both files together. After every upload,
+`sign_release.py published %R%\bin-x64\tssm-sign.exe` reads both back from
+GitHub and checks them (`docs/DESKTOP-UPDATES.md`, "Building a release" and
+"Signed updates"). `tssm-sign` is built with `--target tssm-sign`.
 
 ## The game's files
 
