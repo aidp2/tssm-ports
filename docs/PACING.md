@@ -242,6 +242,12 @@ In co-op each game reads its own: the host's choice decides the hits, and the gu
 its harmless copy of the host's breath. Nothing goes over the wire, so 0.9.10 keeps protocol 21
 and plays with 0.9.9 (`tools/coop_id.cmake`).
 
+On the 3DS the row is the same three choices, the middle one named **Same size** to fit the
+small screen, with a shorter note. The 3DS has no co-op and no hold, and its cap is 30 or 60,
+so there the original's clouds grow at 30 rather than shrink: Same size gives them 60's size,
+and GameCube sizes gives the six 30 fps levels the GameCube's own, bigger clouds (2/60 s,
+bit for bit the GameCube's at 30), as the hold would.
+
 `tssm_cloudratetest` checks each choice at 30, 60, 120 and 240, in a 60 fps level and in one of
 the six with the hold on and off: Original gives the numbers 0.9.9's code gave (bit for bit the
 console's arithmetic once a frame) and a breath every frame; Same size gives the fix's; GameCube

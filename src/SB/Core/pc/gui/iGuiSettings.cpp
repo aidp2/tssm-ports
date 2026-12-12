@@ -890,6 +890,23 @@ void iGui::SettingsDisplay()
     // iOriginalRate.h; GitHub issue 2). Read where the clouds move, so a change
     // applies at once. Each game's own: in co-op the host's decides the hits.
     {
+#ifdef __3DS__
+        // The small screen: a short name, the usual width, a short note. No
+        // co-op and no hold here; the cap is 30 or 60, so the original's
+        // clouds grow at 30 rather than shrink.
+        static const Choice kPaces[] = { { "original", "Original" },
+                                         { "same_size", "Same size" },
+                                         { "gamecube", "GameCube sizes" } };
+        Row("Enemy clouds");
+        ChoiceCombo("##enemyclouds", "gameplay.enemy_clouds", kPaces, 3, "same_size");
+        HelpMarker("The Fogger's breath and the Slammer's dust. The original game makes them a "
+                   "little every frame, so at 30 fps they grow; Original keeps that. Same size: "
+                   "the size they have at 60. GameCube sizes: as Same size, and in the driving "
+                   "levels, Bubble Blowing Baby Hunt and Google-Eyes and Smelly Knick Knacks the "
+                   "GameCube's bigger clouds.");
+        Note("At 30 fps the original game's enemy clouds grow. Same size keeps them as at 60; "
+             "GameCube sizes uses the GameCube's bigger ones in its 30 fps levels.");
+#else
         static const Choice kPaces[] = { { "original", "Original" },
                                          { "same_size", "Same size at every frame rate" },
                                          { "gamecube", "GameCube sizes" } };
@@ -910,6 +927,7 @@ void iGui::SettingsDisplay()
              "Slammer's dust) shrink and can miss you. Same size keeps them as they are at "
              "60 fps. GameCube sizes also uses the GameCube's bigger clouds in the six levels "
              "it runs at 30 fps.");
+#endif
 
         // TSSM_GUI_SCROLL_TO=enemy_clouds: the tab kept scrolled to here, for a capture
         // (docs/GUI.md).

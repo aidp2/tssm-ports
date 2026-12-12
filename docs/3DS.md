@@ -1154,6 +1154,11 @@ librw draws through a device per platform; the 3DS's is `rw::c3d` in
   been looked at on the 3DS.
 - **The frame-rate cap is the 3DS's own.** With the cap at 60 (Settings), the levels the
   GameCube holds at 30 fps are not held there, as in 0.9.2.
+- **Enemy clouds** (0.9.10, Settings > Display under the frame-rate cap, `[gameplay]
+  enemy_clouds`). At 30 the original game's Fogger breath and Slammer dust go further than
+  at 60. **Same size** (the default) keeps their size at 60; **Original** is 0.9.9's;
+  **GameCube sizes** is Same size except in the six levels the GameCube runs at 30, which get
+  the GameCube's own, bigger clouds although the 3DS does not hold them (`docs/PACING.md`).
 - **GameCube disc files** (offered since 0.9.7). Each package is converted as it is
   opened, so loads take longer than with the Xbox files, and a level takes more memory
   (BB02 about 60 MB of the 84 MB heap, 46 MB with the Xbox files). The converted level

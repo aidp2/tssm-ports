@@ -7089,9 +7089,9 @@ game moves its own clouds and how often its own Foggers breathe. In co-op it is 
 is not sent: the host's game runs the enemies, so the host's choice decides every hit, and a
 guest's choice only shapes its harmless copy of the host's breath (`zNMEFogger_PcBreathShown`).
 `original` is 0.9.9's own clouds. So 0.9.10 keeps protocol 21 and the published 0.9.9 co-op
-version 3550c372: `tools/coop_id.cmake` takes this tree's fingerprint (a3b695d2 on Windows) as
-0.9.9's.
+version 3550c372: on Windows `tools/coop_id.cmake` takes the fingerprint a3b695d2 as 0.9.9's.
+The 3DS has no co-op, so its tree has no such list.
 
-**Tests** (2026-12-12, x64 Release, two copies on one PC, BB02 `normal`, logs in
+**Tests** (2026-12-12, Windows x64 Release, two copies on one PC, BB02 `normal`, logs in
 `D:/TSSM/work/v099hot/cloudsetting/logs`): this build as host with the published 0.9.9 as guest,
 25 of 25; the published 0.9.9 as host with this build as guest, 25 of 25.

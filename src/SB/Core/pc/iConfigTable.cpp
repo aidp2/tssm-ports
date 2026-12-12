@@ -534,6 +534,15 @@ const iConfigSetting kConfigSettings[] = {
     // GitHub issue 2). In Settings > Display under the frame rate cap, but a
     // [gameplay] key: it changes where the clouds reach and so whether they hit.
     { "gameplay", "enemy_clouds", "same_size",
+#ifdef __3DS__
+      // No co-op and no hold here: at 30 the original's clouds grow.
+      "Enemy clouds (the Foggers' breath, the Slammers' dust) at frame rates other\n"
+      "; than 60: same_size (they keep the size they have at 60), original (once a\n"
+      "; frame, as the original game: at 30 they grow) or gamecube (as same_size,\n"
+      "; and in the six levels the GameCube runs at 30 frames a second, the\n"
+      "; GameCube's bigger clouds). In the other levels all three are the same at\n"
+      "; 60. Applies at once.",
+#else
       "Enemy clouds (the Foggers' breath, the Slammers' dust) at frame rates other\n"
       "; than 60: same_size (they keep the size they have at 60), original (once a\n"
       "; frame, as the original game: above 60 they shrink and can miss you) or\n"
@@ -541,6 +550,7 @@ const iConfigSetting kConfigSettings[] = {
       "; frames a second, the GameCube's bigger clouds even with [extras]\n"
       "; frame_lock = xbox). In the other levels all three are the same at 60.\n"
       "; Applies at once. In co-op the host's decides the hits.",
+#endif
       ICONFIG_ENUM, "original|same_size|gamecube", kNone, kNone },
     // TSSM: the Enhancements tab's "Player options" (iPlayerOpts.h): Proboscis-2's
     // suggestions, each off by default; off, the game plays as the original. In co-op the

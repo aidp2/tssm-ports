@@ -124,7 +124,8 @@ The Xbox extras' spotlights, crowds and water (`[extras]`) take effect when the 
     size, except that in the six levels the GameCube runs at 30 (the driving levels, Bubble
     Blowing Baby Hunt and Google-Eyes and Smelly Knick Knacks) the clouds have the GameCube's
     bigger size also when the port runs those levels faster. In any other level at 60 the three
-    are the same. It applies at once.
+    are the same. It applies at once. On the 3DS the middle choice is named **Same size** and the
+    note is shorter: there the cap is 30 or 60, so the original's clouds grow at 30.
   - **Audio:** master, music, effects and movie volumes, all live. Music is the game's music,
     Sound effects its effects and speech, Movies the movies and the cutscenes, whose tracks are one
     mix of speech, music and effects. Master scales all of them. The game's own music and effects
