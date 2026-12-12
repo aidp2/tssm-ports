@@ -162,6 +162,63 @@ place the steady time steps, onto the scene's own rate when the load comes or go
 else it moved by microseconds. At 1440x1080 with 4x MSAA and no load the
 cutscene's picture moved 6.2 ms against its sound, as before. `regress --quick` passes 22 of 22.
 
+## Effects that act once a frame (issue 2, 2026-12-11)
+
+A few of the game's effects act once a frame rather than by the frame's time: a Fogger's breath
+spews its particles every frame of the attack, and the particles of the breath and of a Slammer's
+dust keep a fixed share of their speed every frame (90 and 87% for the breath, 99% for the dust).
+The console ran them at its own rate, 60 a second, or 30 in the six levels the GameCube holds
+there (`frame_lock = gamecube`). On the PC every drawn frame is a game frame, so above 60 the
+breath came thicker and stopped sooner, and the part of it that hurts (each particle within half a
+unit of the player) shrank with the picture: GitHub issue 2. At 30 in a 60 fps level it went
+almost twice as far.
+
+`src/SB/Core/pc/iOriginalRate.h` runs them against the original's frame (1/60 s, or 2/60 s while
+the hold paces the game, `iExtrasHeldRetraces`). A frame within an eighth of that period is one of
+the original's own frames and runs exactly as before; the steady frame time above keeps a cap of
+60, and the hold, well inside it. Any other frame takes its share: the speed kept is
+`keep^(dt / frame)`, the step is scaled so a particle covers the distance the original's frames
+give it (they move it a whole frame before its speed drops), and the Fogger's breath comes once
+per original frame of attack time (every other frame at 120, twice a frame at 30 in a 60 level).
+A frame held up by a load (0.1 s at most) takes its whole time too, where the console's late
+frame acted once. The guest's harmless copy of a host's breath (co-op) is paced the same way.
+
+On a 64-bit build the enemies' particles hold a pointer and are 8 bytes longer, and the shared
+particle blocks (`xParticleBatch.cpp`) held 17 of them where the console's hold 20: a breath had
+544 particles in all rather than 640, and a puff ring, which is spread over the particles one
+block takes, came out in other places. Those builds now use 0x600-byte blocks (32 of them, 48 KB
+rather than 40 KB, from the level's heap) that hold exactly the console's count of every kind.
+32-bit builds keep the console's 0x500.
+
+`tssm_cloudratetest` flies one particle through the game's own `FogSysUpdate` and
+`PuffSysUpdate` at 30, 60, 120 and 240, counts the breaths a second, and fills the game's own
+particle blocks. Before the fix 29 of its 63 checks fail on a 64-bit build.
+
+Measured with a logging build in DE01 (a Fogger and a Slammer, the player held 5 units in front
+of each) and TT01, against the same runs of 0.9.9. The reach is the median, over the run's
+clouds, of the furthest a hurting particle went; the closest is the median of how near the
+cloud came to the player (it hurts within 0.5).
+
+| Run | 0.9.9 reach | now | 0.9.9 closest | now | 0.9.9 particles refused | now |
+|---|---|---|---|---|---|---|
+| DE01 Fogger, cap 30 / 60 / 120 / 240 | 3.65 / 2.14 / 1.21 / 1.01 | 2.00 / 1.94 / 1.96 / 1.98 | 0.12 / 0.43 / 1.14 / 1.27 | 0.49 / 0.52 / 0.51 / 0.48 | 0 / 0 / 113 / 1468 | 0 / 0 / 0 / 0 |
+| DE01 Slammer dust, cap 30 / 60 / 120 / 240 | 1.77 / 1.72 / 1.56 / 1.47 | 1.67 / 1.71 / 1.71 / 1.67 | | | 0 | 0 |
+| TT01 Fogger, GameCube hold, cap 60 / 240 | 3.55 / 3.46 | 3.43 / 3.45 | 0.14 | 0.07 | 0 | 0 |
+| TT01 Fogger, Xbox (60 fps), cap 60 / 240 | 1.96 / 0.63 | 1.92 / 1.98 | 0.24 / 1.63 | 0.22 / 0.36 | 0 / 2716 | 0 / 3712 |
+
+The hits themselves are few in a run and come and go with where the Fogger stands; the closest
+distance is the steadier measure. At a cap of 60 in DE01, 11,253 of 11,259 updates came on time
+and every particle's speed was the old arithmetic's to the bit (the other 6 were a 47 ms hitch).
+Under the hold all 4,156 came on time. With every frame given the same time, a run with the
+old update and one with the new (both with the new blocks) gave the same position and speed for
+all 173,670 breath and dust particle states, frame by frame. Against the old 64-bit blocks the
+dust rings differ, as the blocks now hold the console's count.
+
+The particles TT01 still refuses at 240 are a Spinner's: its whirl of dust (`PropWash`, every
+frame it spins, `zNMETypeStdSpinner.cpp`) fills all 32 blocks at that rate, out of view, and the
+Fogger's breath then gets what is left. It is the same once-a-frame pattern in another enemy,
+left as it is for now.
+
 ## A stream's start
 
 A stream (music, ambience, some voices) is kept three seconds ahead of the mixer, decoded. The
