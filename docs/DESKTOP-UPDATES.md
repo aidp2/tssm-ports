@@ -19,8 +19,9 @@ The updater takes the Windows x64 or x86 zip, the Linux x86-64 tar.gz, or the
 macOS zip, whichever this copy is. It checks that the release's `SHA256SUMS` is
 signed by TSSM Dehydrated's own key (`SHA256SUMS.sig`, see "Signed updates"),
 then checks the download against `SHA256SUMS` and GitHub's own checksum of the
-file. The installer runs after the game closes. It replaces the downloaded package's files and keeps saves,
-settings, mods and anything else of yours beside the game.
+file. The installer runs after the game closes. It replaces the downloaded
+package's files and keeps saves, settings, mods and anything else of yours
+beside the game.
 
 Update from a folder of your own (Documents, the desktop, a games folder) or,
 on a Mac, from Applications. A copy in a folder the game cannot change, such as
@@ -73,18 +74,44 @@ signed app on macOS. With the helper, they refuse a program whose version is
 not the one in the package's name (a reused build folder keeps its old
 `TSSM_PC_VERSION`), and the Linux and Mac ones refuse a package that holds a
 link. All three refuse a program built with `TSSM_DESKTOP_UPDATE_TEST` (it
-trusts the test server and the test signing key; `tools/desktop/check_release_build.py`
-checks a program the same way) and a private signing key among the files.
+trusts the test server and the test signing key;
+`tools/desktop/check_release_build.py` checks a program the same way) and a
+private signing key among the files.
 
-Last, sign the release's `SHA256SUMS` (see "Signed updates"):
+Last, put every file of the release in one folder, as it will be uploaded, with
+`SHA256SUMS` listing every package (desktop, Android, Switch and 3DS), and sign
+it (see "Signed updates"):
 
-    tssm-sign sign <the primary key file> SHA256SUMS
+    python -I tools/update-signing/sign_release.py sign <tssm-sign> <the primary key file> <folder>
 
-`tssm-sign` is built with the game (`cmake --build ... --target tssm-sign`). It
-writes `SHA256SUMS.sig` beside `SHA256SUMS` and checks it the way the game does.
-Upload both with the packages. Make `SHA256SUMS` last and do not change it after
-signing: the signature is of its exact bytes. Every release from 0.9.10 on has
-`SHA256SUMS.sig`; 0.9.9 and earlier copies do not read it.
+`tssm-sign` is built with the game (`cmake --build ... --target tssm-sign`).
+The command first refuses the folder if a file `SHA256SUMS` lists is missing or
+has another sum, or if any file, or anything inside a `.zip`, `.apk` or
+`.tar.gz`, holds an updater test build's parts or a private key. Then it writes
+`SHA256SUMS.sig` beside `SHA256SUMS` and checks it the way the game does. Upload
+both with the packages. Every release from 0.9.10 on has `SHA256SUMS.sig`;
+0.9.9 and earlier copies do not read it.
+
+The signature is of `SHA256SUMS`'s exact bytes. **Whenever `SHA256SUMS`
+changes, sign again**, even on a release that is already published: Mac files
+added later, a package replaced, a line fixed. Upload the new `SHA256SUMS` and
+`SHA256SUMS.sig` together. A `SHA256SUMS` without its matching `.sig` makes
+every copy from 0.9.10 on, desktop and device, refuse the update as "not signed
+by TSSM Dehydrated".
+
+After every upload to a release, check what GitHub now serves:
+
+    python -I tools/update-signing/sign_release.py published <tssm-sign> [<tag>]
+
+It reads `SHA256SUMS` and `SHA256SUMS.sig` back from the release (the Latest
+one, or the tag given), checks the signature with the keys built into the game,
+and checks that every file `SHA256SUMS` lists is in the release with GitHub's
+checksum matching its line.
+
+For a trial run, use `sign_release.py check <folder>`, which signs nothing, or a
+throwaway key (`tssm-sign keygen trial <a scratch folder>`). Sign with the
+primary or backup key only the files that are about to be uploaded: a signature
+cannot be withdrawn.
 
 **macOS:** the Mac updater has not yet run on a real Mac. Until
 `tssm_desktop_install_test` and `update_e2e.py` (below) have passed on one,
@@ -214,24 +241,31 @@ into the game (`src/SB/Core/pc/iUpdateSign.cpp`):
 - **backup** (key id `616e4b425b94d5c4`): kept offline, used only if the
   primary key is lost or leaked.
 
-The private halves are files named `*.tssm-signing-key`. They never go into the
-repository, a package, a release, an email or a chat: `.gitignore` leaves them
-out, the packagers refuse them, `tssm_no_signing_keys` (ctest) looks for them
-among the repository's files, and `tools/git-hooks/pre-commit` refuses a
-commit holding one (`git config core.hooksPath tools/git-hooks` turns it on in a
-clone). `tssm-sign keygen` made them; it never writes over a key file and never
-prints a private key.
+The private halves are files named `*.tssm-signing-key`. Keep the backup's only
+on removable media (two USB sticks, say), never on the PC that holds the
+primary: a break-in that takes both leaves no way to replace them. They never
+go into the repository, a package, a release, an email or a chat: `.gitignore`
+leaves them out, the packagers refuse them, `tssm_no_signing_keys` (ctest)
+looks for them among the repository's files, and `tools/git-hooks/pre-commit`
+refuses a commit holding one (`git config core.hooksPath tools/git-hooks` turns
+it on in a clone). `tssm-sign keygen` made them; it never writes over a key file
+and never prints a private key.
 
-To sign a release: `tssm-sign sign <primary key file> SHA256SUMS` (see
-"Building a release"). `tssm-sign verify SHA256SUMS` checks a signed file with
-the keys built into the game. The signature is plain Ed25519 of the file, so
-other tools can check it as well, given the public key.
+To sign a release: `sign_release.py sign` (see "Building a release"), which
+runs `tssm-sign sign <primary key file> SHA256SUMS` once the folder passes its
+checks; `tssm-sign sign` on its own also refuses a `SHA256SUMS` whose files are
+not beside it with those sums. `tssm-sign verify SHA256SUMS` checks a signed
+file with the keys built into the game. The signature is plain Ed25519 of the
+file, so other tools can check it as well, given the public key.
 
 If the primary key is lost, sign the next releases with the backup key: every
-copy from 0.9.10 on accepts it. If the primary key is leaked, do the same, and
-ship a version whose updater no longer trusts the primary key (with a new
-backup key beside the old backup); copies before that version still accept the
-leaked key, so tell players to update. If both keys are lost, copies can no
+copy from 0.9.10 on accepts it. Then make a new key pair (`tssm-sign keygen`),
+add its public key to `iUpdateSign.cpp` on every branch in place of the lost
+one, ship it, and keep the new private key offline as the next backup. If the
+primary key is leaked, sign with the backup key too, and ship a version whose
+updater no longer trusts the primary key (with a new backup key beside the old
+backup); copies before that version still accept the leaked key, so tell
+players to update. If both keys are lost, copies can no
 longer update themselves: the next version is downloaded by hand once, and it
 brings new keys.
 
