@@ -99,6 +99,10 @@ added later, a package replaced, a line fixed. Upload the new `SHA256SUMS` and
 every copy from 0.9.10 on, desktop and device, refuse the update as "not signed
 by TSSM Dehydrated".
 
+Signing needs every file `SHA256SUMS` lists in the folder, so for a published
+release download its files first (`gh release download <tag> -D <folder>`), then
+add or replace the changed ones and write the new `SHA256SUMS`.
+
 After every upload to a release, check what GitHub now serves:
 
     python -I tools/update-signing/sign_release.py published <tssm-sign> [<tag>]
