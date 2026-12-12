@@ -29,6 +29,18 @@ rm -rf -- "$out" "$build/$name.zip" "$build/$name.dmg"
 mkdir -p -- "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources/licenses"
 
 # --- the program and FFmpeg ---------------------------------------------------------
+# An updater test build (CMake TSSM_DESKTOP_UPDATE_TEST) is never a release: it holds the
+# local test server's switches and the test signing key (src/SB/Core/pc/iUpdateSign.cpp).
+# TSSM_PACKAGE_UPDATER_TEST=1 packages one for tools/desktop/update_e2e.py alone.
+test_key=' 70 51 d8 08 49 b1 f3 68 ee 5c 3f 17 7d 00 9e 4a 57 fd d9 16 a7 25 02 1f e9 3a 05 07 53 b4 f5 64'
+if grep -aq -e TSSM_UPDATE_TEST_SERVER -e TSSM_UPDATE_TEST_AUTO "$build/tssm" ||
+   od -An -v -tx1 "$build/tssm" | tr -s ' \n' '  ' | grep -q "$test_key"; then
+    if [ "${TSSM_PACKAGE_UPDATER_TEST:-}" != 1 ]; then
+        echo "$0: tssm is an updater test build (TSSM_DESKTOP_UPDATE_TEST), never a release" >&2
+        exit 1
+    fi
+    echo "note: an updater test build, packaged for update_e2e.py only" >&2
+fi
 install -m 755 "$build/tssm" "$app/Contents/MacOS/tssm"
 strip -x "$app/Contents/MacOS/tssm"
 if [ -z "$icon" ] && [ -x "$build/tssm-update" ]; then
@@ -141,6 +153,12 @@ for f in "$root"/tools/linux/licenses/*; do
     install -m 644 "$f" "$app/Contents/Resources/licenses/"
 done
 
+# Never a private signing key: tools/update-signing/tssm_sign.cpp starts one with this line
+# (split here, so that this file does not hold it).
+if grep -rqF "TSSM Dehydrated update signing key (PRIV""ATE" "$out"; then
+    echo "$0: a private signing key is among the package's files: it never goes in a package" >&2
+    exit 1
+fi
 # Regular files only: an updater takes no links (docs/DESKTOP-UPDATES.md).
 if [ -n "$(find "$app" -type l)" ] || [ -n "$(find "$app" -type f -links +1)" ]; then
     echo "$0: $app holds a link; the app has regular files only" >&2

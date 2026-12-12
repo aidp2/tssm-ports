@@ -16,6 +16,9 @@ by RecompLauncher beside the program, docs/RECOMPLAUNCHER.md) at the top, then t
 the co-op guides the Co-op tab names (docs/HOSTING.txt, JOINING.txt, LAN.txt) and Local co-op.bat
 (docs/), which the build copies beside tssm.exe (CMake target tssm_guides, not built by
 --target tssm), as the earlier zips had them.
+A program built with TSSM_DESKTOP_UPDATE_TEST (the updater's test build: a local test server
+and the test signing key) is refused, unless TSSM_PACKAGE_UPDATER_TEST=1 asks for a package for
+tools/desktop/update_e2e.py; a private signing key among the files is always refused.
 Members are in a fixed order with one fixed date (SOURCE_DATE_EPOCH if set, else the date of
 the code's last commit), so the same input makes the same zip.
 """
@@ -31,6 +34,13 @@ PROGRAM = ["tssm.exe", "avcodec-63.dll", "avformat-63.dll", "avutil-61.dll",
 TEXTS = ["README.txt", "LEGAL-NOTICE.md", "THIRD-PARTY-NOTICES.txt"]
 GUIDES = ["HOSTING.txt", "JOINING.txt", "LAN.txt", "Local co-op.bat"]
 NAME = re.compile(r"^TSSM-Dehydrated-\d+(\.\d+)+-Windows-(x64|x86)\.zip$")
+# What only an updater test build holds (CMake TSSM_DESKTOP_UPDATE_TEST): the local test server's
+# switches and the test signing key, whose private half is public (src/SB/Core/pc/iUpdateSign.cpp).
+TEST_BUILD = [b"TSSM_UPDATE_TEST_SERVER", b"TSSM_UPDATE_TEST_AUTO",
+              bytes.fromhex("7051d80849b1f368ee5c3f177d009e4a57fdd916a725021fe93a050753b4f564")]
+# The first line of a private signing key file (tools/update-signing/tssm_sign.cpp), in two
+# parts so that this file does not hold it.
+SECRET = b"TSSM Dehydrated update signing key " + b"(PRIVATE"
 
 
 def main():
@@ -58,6 +68,13 @@ def main():
         if not re.search(re.escape(stamp) + b"[\0\n]", data):
             sys.exit("tssm.exe is not version %s, as the name %s says (configure with "
                      "-DTSSM_PC_VERSION=%s)" % (version, os.path.basename(out), version))
+    with open(os.path.join(bin_dir, "tssm.exe"), "rb") as f:
+        data = f.read()
+    if any(t in data for t in TEST_BUILD):
+        # TSSM_PACKAGE_UPDATER_TEST=1: for tools/desktop/update_e2e.py alone.
+        if os.environ.get("TSSM_PACKAGE_UPDATER_TEST") != "1":
+            sys.exit("tssm.exe is an updater test build (TSSM_DESKTOP_UPDATE_TEST), never a release")
+        print("note: an updater test build, packaged for update_e2e.py only", file=sys.stderr)
     for t in TEXTS:
         if not os.path.isfile(os.path.join(texts_dir, t)):
             sys.exit("%s has no %s" % (texts_dir, t))
@@ -89,6 +106,11 @@ def main():
     members += [(n, os.path.join(root, "docs", n)) for n in GUIDES]
     members.append(("recomplauncher.json", manifest))
     members += [("licenses/" + n, os.path.join(lic_dir, n)) for n in licenses]
+
+    for name, path in members:
+        with open(path, "rb") as f:
+            if SECRET in f.read():
+                sys.exit("%s is a private signing key: it never goes in a package" % path)
 
     if os.path.exists(out):
         os.remove(out)
