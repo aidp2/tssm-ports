@@ -43,7 +43,9 @@ if grep -aq -e TSSM_UPDATE_TEST_SERVER -e TSSM_UPDATE_TEST_AUTO "$build/tssm" ||
 fi
 install -m 755 "$build/tssm" "$app/Contents/MacOS/tssm"
 strip -x "$app/Contents/MacOS/tssm"
-if [ -z "$icon" ] && [ -x "$build/tssm-update" ]; then
+# With the helper in BUILD-DIR (a release build, -DTSSM_DESKTOP_UPDATE=ON) the app has the
+# updater, whatever icon it is given.
+if [ -x "$build/tssm-update" ]; then
     # The updater compares the package name's version with the program's own: they
     # must be the same (docs/DESKTOP-UPDATES.md).
     if [ "$name" != "TSSM-Dehydrated-$version-macOS" ]; then
