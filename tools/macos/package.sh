@@ -179,6 +179,15 @@ codesign --verify --strict --deep "$app"
 
 # --- the zip and the disk image ---------------------------------------------------
 install -m 644 "$root/docs/MAC.md" "$out/README.txt"
+# the page README.txt links to for updates, with what to do when one goes wrong
+install -m 644 "$root/docs/DESKTOP-UPDATES.md" "$out/"
+# Every page README.txt links to is beside it.
+for f in $(grep -o '\][(][A-Za-z0-9_.-]*[.]md' "$out/README.txt" | cut -c3- | sort -u); do
+    if [ ! -f "$out/$f" ]; then
+        echo "$0: README.txt links $f, which is not in the zip" >&2
+        exit 1
+    fi
+done
 install -m 644 "$root/tools/linux/LEGAL-NOTICE.md" "$here/THIRD-PARTY-NOTICES.txt" "$out/"
 # RecompLauncher installs the zip and reads this beside the app, never inside it
 # (that would break the signature). The disk image, dragged to Applications by
