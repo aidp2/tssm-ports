@@ -375,16 +375,20 @@ void CiaRebuild::prepare(ProgressFn fn, void* ctx)
     uint8_t* info = th + 0xC4;
     uint8_t* chunk = info + 0x900;
     putbe64(chunk + 8, newContentSize_);
-    // A changed content gets a content ID of its own. The installed title's content file is
-    // named by its ID and is open while the game runs, so AM refused (0xC8E083FC) a stream
-    // that kept the old ID; FBI, run as another program, took the same file. makerom gives
-    // every build a new random ID, which is why the updater never met this.
-    if (std::memcmp(chunk + 0x10, digest, 32) != 0)
+    // Every new title gets a content ID of its own. The installed title's content file is
+    // named by its ID and is open while the game runs, so AM refuses (0xC8E083FC) a stream
+    // with the same ID; FBI, run as another program, takes the same file. The content alone
+    // does not tell two titles apart: the same banner made twice, or the standard look put
+    // back twice, is the same content. The title version does, since every run counts it up:
+    // it is the ID's low half, so no two versions share an ID. The other half is not from the
+    // hash's first bytes, which are the ID a title made by 0.9.10 or older has.
+    const bool changed = std::memcmp(chunk + 0x10, digest, 32) != 0;
+    if (changed || setVersion_)
     {
         const uint32_t oldId = be32(chunk);
-        uint32_t newId = be32(digest);
+        uint32_t newId = setVersion_ ? (uint32_t)be16(digest + 4) << 16 | newVersion_ : be32(digest);
         if (newId == oldId)
-            newId ^= 1;
+            newId ^= 0x10000;  // the half the version is not in
         putbe32(chunk, newId);
     }
     std::memcpy(chunk + 0x10, digest, 32);

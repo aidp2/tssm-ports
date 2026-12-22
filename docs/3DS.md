@@ -384,6 +384,9 @@ changed). **Put back the standard look** installs the usual icon, banner and nam
   game knows its own version from the build, not from the installed title: when the installed
   number is at or above a new release's, the updater installs the release one version above it.
   A release .cia keeps its own number (0.9.8 is 152), so a fresh install shows the real version.
+  The new version is also in the title's content ID (its low half, `bmCia.cpp`): the system
+  refuses a title with the ID of the one that runs (0xC8E083FC), as the same banner made
+  twice had. `tssm_ciaidtest` checks it on a made-up .cia.
 - **The restart.** When a run is done the console restarts by itself after 3 seconds (A restarts
   at once). The HOME Menu keeps the old icon and name until that restart. If the restart does not
   happen, the screen says to restart before opening the HOME Menu, and the game starts again.

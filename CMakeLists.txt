@@ -2801,6 +2801,18 @@ if(TSSM_BANNERMAKE AND TSSM_HOST_TOOLS)
   endif()
 endif()
 
+# --- tssm_ciaidtest ---------------------------------------------------------------------
+# The banner maker's new titles (src/SB/Core/pc/3ds/banner/bmCia.cpp, bmRun.cpp) on a made-up
+# .cia: a content ID of its own for every run, and a whole file; no game files, no real .cia.
+if(TSSM_BUILD_TESTS AND TSSM_HOST_TOOLS)
+  set(_ciaid_dir ${PC_DIR}/3ds/banner)
+  add_executable(tssm_ciaidtest ${_ciaid_dir}/bmHip.cpp ${_ciaid_dir}/bmRw.cpp ${_ciaid_dir}/bmModel.cpp
+    ${_ciaid_dir}/bmCgfx.cpp ${_ciaid_dir}/bmFiles.cpp ${_ciaid_dir}/bmMaker.cpp ${_ciaid_dir}/bmCia.cpp
+    ${_ciaid_dir}/bmRsa.cpp ${_ciaid_dir}/bmRun.cpp ${_ciaid_dir}/tssm_ciaidtest.cpp)
+  target_include_directories(tssm_ciaidtest PRIVATE ${_ciaid_dir})
+  add_test(NAME tssm_ciaidtest COMMAND tssm_ciaidtest)
+endif()
+
 # --- tssm_steadyframetest ---------------------------------------------------------
 # The game's steady frame time (iSteadyFrame.h) on made-up frame times: the
 # enemies' end-of-animation check at 60, 120 and the GameCube's 30, the clock

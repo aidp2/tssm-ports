@@ -800,7 +800,7 @@ int i3DSBannerInstallCiaAs(const char* path, uint16_t version, char* why, size_t
 {
     // The updater's way in when the installed version is a made one (each banner maker run
     // counts the version up, bmRun.cpp): AM refuses an older version than the installed one
-    // (0xD8E08027), so the release goes in unchanged but for its version.
+    // (0xD8E08027), so the release goes in unchanged but for its version and content ID.
     AmSink sink;
     bool begun = false;
     try
