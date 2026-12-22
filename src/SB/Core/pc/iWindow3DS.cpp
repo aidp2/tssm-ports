@@ -16,6 +16,7 @@
 // them instead and this file goes with it.
 
 #include "iHost.h"
+#include "iReturnFrame.h"
 #include "iSpike.h"
 #include "iSteadyFrame.h"
 #include "3ds/i3DS.h"
@@ -252,7 +253,7 @@ static iSteadyFrame sSteady;
 
 F32 iWindowGameFrameTime(F32 measured)
 {
-    return iSteadyFrameTime(&sSteady, sPacedPeriodNs, measured);
+    return iReturnFrameTime(iSteadyFrameTime(&sSteady, sPacedPeriodNs, measured), PacedRate());
 }
 
 void iWindowSetFrameRate(S32 fps)

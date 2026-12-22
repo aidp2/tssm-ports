@@ -713,6 +713,19 @@ namespace
         }
     }
 
+    // TSSM_TEST_AUDIO_RESTART_MS: one more device user, whose open takes that
+    // long.
+    U32 sRestartMs;
+
+    bool SlowUser(bool up)
+    {
+        if (up)
+        {
+            SDL_Delay(sRestartMs);
+        }
+        return true;
+    }
+
     // The thread, the lock and the log watch, once SDL is up: at the first
     // frame, or at the first movie, whose sound opens before it presents.
     void EnsureStarted()
@@ -725,6 +738,10 @@ namespace
 
         sLock = SDL_CreateMutex();
         SDL_AddEventWatch(LogWatch, NULL);
+        if (sRestartMs != 0)
+        {
+            iAudioSDLAttach(SlowUser, false);
+        }
 
         // The level lines' meter.
         iSndHostSDLTestMeter(true);
@@ -895,6 +912,12 @@ void iAudioSDLTestInit()
     }
 
     sOn = sCount > 0;
+    const char* takes = getenv("TSSM_TEST_AUDIO_RESTART_MS");
+    if (takes != NULL && (!ParseU32(takes, &sRestartMs) || *takes != '\0' || sRestartMs > 5000))
+    {
+        printf("tssm: test: audio: TSSM_TEST_AUDIO_RESTART_MS is not 0 to 5000 ms; ignored\n");
+        sRestartMs = 0;
+    }
     if (sOn)
     {
         printf("tssm: test: audio: %d TSSM_TEST_AUDIO_RESTART entr%s: %s\n", sCount,

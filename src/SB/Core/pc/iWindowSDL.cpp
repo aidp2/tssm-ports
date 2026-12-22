@@ -3,6 +3,7 @@
 #include "iHangDump.h"
 #include "iMouseLook.h"
 #include "iPerf.h"
+#include "iReturnFrame.h"
 #include "iScreen.h"
 #include "iSteadyFrame.h"
 #include "rw/backend.h"
@@ -1209,7 +1210,7 @@ static iSteadyFrame sSteady;
 
 F32 iWindowGameFrameTime(F32 measured)
 {
-    return iSteadyFrameTime(&sSteady, sPacedPeriodNs, measured);
+    return iReturnFrameTime(iSteadyFrameTime(&sSteady, sPacedPeriodNs, measured), PacedRate());
 }
 
 void iWindowPaceFrame()

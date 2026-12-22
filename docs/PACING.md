@@ -72,6 +72,9 @@ instead (`iWindowGameFrameTime`, `src/SB/Core/pc/iSteadyFrame.h`):
   two retraces. Under the 30 fps hold a late frame keeps it too, since the hold never follows it
   with a short one. With no cap (`framerate = off`) nothing paces the frames, and every frame keeps
   its measured time.
+- A frame with a return from the HOME menu, a sleep or the background in it, or an audio
+  restart, and the seven after it get one frame of the cap each at most (1/30 s with no cap):
+  `iReturnFrame.h`. Any other late frame keeps its measured time.
 - The pacing and the pictures do not change: frames come at the cap or the display's rate as
   before. The game's clock runs about 6 ms a minute ahead of the wall clock (the ten-thousandth),
   and is otherwise never more than three eighths of a frame off it (3 ms at 120, 6 ms at 60),

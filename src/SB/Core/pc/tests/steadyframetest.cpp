@@ -1,5 +1,6 @@
 // tssm_steadyframetest: the game's steady frame time (iSteadyFrame.h) on its
-// own, with made-up frame times: no game, no data, no window.
+// own, with made-up frame times: no game, no data, no window. And the frame
+// time after coming back from the HOME menu (iReturnFrame.h).
 //
 //     tssm_steadyframetest
 //
@@ -13,6 +14,7 @@
 // ends after the frame count `ConsoleFrames` gives. Exit code 0 when every
 // check passed.
 
+#include "iReturnFrame.h"
 #include "iSteadyFrame.h"
 
 #include <math.h>
@@ -208,6 +210,83 @@ static void TestPassThrough()
     Check(fabs((double)back - ((double)steady - 2.0 * (1.0 / 60.0 - 0.013))) < 1e-6,
           "the short frame after it pays back what the two short frames were given too much");
     Check(iSteadyFrameTime(&t, 16666666, (F32)(1.0 / 60.0)) == steady, "and the next frame is steady again");
+}
+
+// The hand that brings the player back (zEntPlayerOOBState.cpp, grab's
+// update_moving_in): 2 screen units a second, and it stops only on a frame that
+// ends within 0.05 of its spot. TRUE when it does, from 0.82 away at `fps`, with
+// the late frames of a return from HOME from its frame `at` on (measured in an
+// emulator), each at most zGameLoop's 0.1 s.
+static bool HandStops(S32 fps, int at, bool marked)
+{
+    static const F32 kLate[4] = { 0.067f, 0.254f, 0.055f, 0.067f };
+    F32 off = 0.82f;
+    bool stops = false;
+    for (int i = 0; i < 600; i++)
+    {
+        F32 dt = i >= at && i < at + 4 ? kLate[i - at] : 1.0f / (F32)fps;
+        if (marked && (i == at || i == at + 1))
+        {
+            iReturnFrameMark(); // the return, then the audio restart
+        }
+        dt = iReturnFrameTime(dt, fps);
+        off -= 2.0f * (dt > 0.1f ? 0.1f : dt);
+        stops = stops || off * off <= 0.05f * 0.05f;
+    }
+    return stops;
+}
+
+static void TestReturnFrame()
+{
+    Check(iReturnFrameTime(0.25f, 60) == 0.25f, "a late frame of the game's own keeps its time");
+
+    iReturnFrameMark();
+    bool all = true;
+    for (int i = 0; i < kReturnFrames; i++)
+    {
+        all = all && iReturnFrameTime(0.25f, 60) == 1.0f / 60.0f;
+    }
+    Check(all, "the frame with a return in it and the few after it: one frame of a 60 cap each");
+    Check(iReturnFrameTime(0.25f, 60) == 0.25f, "and only those: a late frame after them keeps its time");
+
+    iReturnFrameMark();
+    Check(iReturnFrameTime(0.25f, 30) == 1.0f / 30.0f, "at a 30 cap, 1/30 s");
+    Check(iReturnFrameTime(0.25f, 120) == 1.0f / 120.0f, "at a 120 cap, 1/120 s");
+    Check(iReturnFrameTime(0.25f, 0) == 1.0f / 30.0f, "with no cap, 1/30 s");
+    Check(iReturnFrameTime(0.25f, 20) == 1.0f / 30.0f, "at a cap under 30, still 1/30 s");
+    Check(iReturnFrameTime(0.012f, 60) == 0.012f, "a short frame gets no more than it took");
+
+    // Back twice before the frame ends, and again a few frames later.
+    iReturnFrameMark();
+    iReturnFrameMark();
+    iReturnFrameTime(0.4f, 60);
+    iReturnFrameTime(0.4f, 60);
+    iReturnFrameMark();
+    int given = 0;
+    while (given < 100 && iReturnFrameTime(0.25f, 60) == 1.0f / 60.0f)
+    {
+        given++;
+    }
+    Check(given == kReturnFrames, "each return counts from its own frame, and none adds up");
+
+    const S32 caps[3] = { 30, 60, 120 };
+    for (int c = 0; c < 3; c++)
+    {
+        const S32 fps = caps[c];
+        int lost = 0;
+        int kept = 0;
+        const int frames = (int)(0.41f * (F32)fps) + 1;
+        for (int at = 0; at < frames; at++)
+        {
+            lost += HandStops(fps, at, false) ? 0 : 1;
+            kept += HandStops(fps, at, true) ? 1 : 0;
+        }
+        char text[128];
+        snprintf(text, sizeof(text), "at %d: with the measured times the hand misses its spot on some frame", (int)fps);
+        Check(lost > 0, text);
+        snprintf(text, sizeof(text), "at %d: with the times given it stops, whichever frame the return is on", (int)fps);
+        Check(kept == frames, text);
+    }
 }
 
 static void TestEndCheck(const char* name, const Run& r, int mult, double frame, int loopsPer10k = 0)
@@ -493,6 +572,7 @@ static void TestLoad()
 int main()
 {
     TestPassThrough();
+    TestReturnFrame();
     TestCaps();
     TestClock();
     TestLoad();

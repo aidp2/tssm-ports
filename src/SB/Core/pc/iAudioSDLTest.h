@@ -149,6 +149,11 @@
 // =movie+500*6/300 (six restarts 300 ms apart from half a second into the first
 // logo, which is the quick-restart hold); =load/bb02+200@lost.
 
+// TSSM_TEST_AUDIO_RESTART_MS=<ms> (0 to 5000) with it: every audio restart takes
+// that much longer. f<n>@bg with 200 is a 3DS's or Switch's return from HOME on
+// a PC: the clock stopped and started again, then the devices' restart on the
+// game's time (a New 3DS takes about 200 ms).
+
 // iCapture.cpp: read the variable (the game thread, before the window opens).
 void iAudioSDLTestInit();
 

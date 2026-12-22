@@ -1011,7 +1011,10 @@ take about 25, 35 and 50 minutes; in an emulator, which cannot restart them, a f
   from the HOME Menu the audio devices restart; after a sleep they stay open, as libctru
   stops and starts the DSP itself, and the mixer's one-second check restarts them if the
   sound does not come back. Sleep, wake, the DSP's own sleep and wake and each step of an
-  audio restart are logged and synced to the SD card as they happen.
+  audio restart are logged and synced to the SD card as they happen. A frame with a return
+  or an audio restart in it, and the few after it, move the game by one ordinary frame each at
+  most (`src/SB/Core/pc/iReturnFrame.h`): at 0.1 s, zGameLoop's cap, the hand that brings the
+  player back could move past the spot where it stops, and the game stayed dark for good.
 - **Sound.** SDL's 3DS audio (ndsp) with the port's own mixer. SDL asks for its audio
   thread on core 1 with a 30% time limit; the game makes it on core 2 of a New 3DS
   instead, which is the game's alone (on core 1 if core 2 is refused; `TSSM_AUDIO_CORE=1`

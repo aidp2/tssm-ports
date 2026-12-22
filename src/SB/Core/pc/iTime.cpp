@@ -4,6 +4,7 @@
 // shared code spells it (see iTime.h).
 #include "iTime.h"
 #include "iHost.h"
+#include "iReturnFrame.h"
 #include "iWindow.h"
 
 #include <types.h>
@@ -107,6 +108,7 @@ void iTimeResume()
     {
         sSuspendedNs += iHostMonotonicNs() - sSuspendStartNs;
         sSuspended = false;
+        iReturnFrameMark();
     }
 }
 

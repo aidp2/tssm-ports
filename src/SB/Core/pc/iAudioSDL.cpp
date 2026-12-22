@@ -1,5 +1,7 @@
 #include "iAudioSDL.h"
 
+#include "iReturnFrame.h"
+
 #ifdef __3DS__
 #include "3ds/i3DS.h"
 #include "iLog.h"
@@ -563,6 +565,8 @@ void iAudioSDLPoll()
     i3DSNdspRenewIfCancelled();
 #endif
     OpenAll();
+    // Whatever the reason: after a sleep it comes a second late, as a stall.
+    iReturnFrameMark();
 
     if (!sDown)
     {

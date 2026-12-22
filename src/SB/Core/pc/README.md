@@ -628,7 +628,7 @@ of sound or close, or a load: a removed playback device, as SDL's event
 alone or through the calls SDL makes when Windows reports a device gone or
 a new default (or one SDL cannot open, `swapfail`); SDL dropping the game's own devices (`drop`); a device that
 stopped taking audio (`stall`); or Android's put-away (`bg`)
-(`iAudioSDLTest.h`). It logs every audio device event and, about once a
+(`iAudioSDLTest.h`; `TSSM_TEST_AUDIO_RESTART_MS=<ms>` makes each restart take longer). It logs every audio device event and, about once a
 second, the mixer's callbacks and loudest sample and what the movie's
 device has taken.
 `TSSM_TEST_HANG_DUMP=<s>` writes every thread's stack to the log and ends the

@@ -142,7 +142,9 @@ S32 iWindowGetPacedRate();
 // a frame within a quarter of the period that paced it, the same steady time
 // every frame (the on-time frames' average, a ten-thousandth long), with what
 // that gives too much or too little paid back at three eighths of a period;
-// otherwise the measured time. Why: iSteadyFrame.h.
+// otherwise the measured time. Why: iSteadyFrame.h. A frame with a return from
+// the HOME menu, a sleep or the background in it, or an audio restart, and the
+// few after it get one frame of the cap each at most (iReturnFrame.h).
 F32 iWindowGameFrameTime(F32 measured);
 
 // The monitor's refresh rate in Hz, or 0 if it cannot be determined. This is
