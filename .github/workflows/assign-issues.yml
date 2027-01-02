@@ -1,0 +1,15 @@
+name: Assign new issues
+on:
+  issues:
+    types: [opened]
+permissions:
+  issues: write
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh api "repos/$GH_REPO/issues/$NUMBER/assignees" -f "assignees[]=aidp2" --silent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
